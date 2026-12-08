@@ -1,0 +1,410 @@
+"""Check a film and render it. cairo draws each frame, numpy finishes it, ffmpeg encodes; chunks render in parallel.
+
+A film is one Python file that defines:
+
+    DUR      length in seconds
+    SHOTS    [(t0, t1, fn), ...]     fn(ctx, t) draws one shot; the shots cover 0..DUR without gaps
+    TRACK    timing.Track            (optional) words and beats; with beats, every cut must fall on one
+    CAM      camera.Camera           (optional) applied to every shot
+    overlay  fn(ctx, t)              (optional) a steady layer on top, not moved by the camera (logo, captions)
+    post     fn(frame, t) -> frame   (optional) numpy effects on the finished frame (fx.grain ...)
+    AUDIO    'song.mp3' or [{'file': ..., 'gain': dB, 'start': s, 'skip': s, 'fade_in': s, 'fade_out': s}, ...]
+    CUES     [(t, kind), ...]        (optional) synthesized sound effects (sfx.py)
+    OFFBEAT  {t: 'why'}              (optional) cuts that are allowed off the beat
+    SAFE     0.04                    (optional) the safe margin as a fraction of the screen
+
+    python -m motionkit.render film.py --check                  # hook, cuts, every frame drawn, nothing off screen
+    python -m motionkit.render film.py --sheet out/sheet.png    # one frame per shot: look before you render
+    python -m motionkit.render film.py --frames 1.0,2.5 --png out/f [--scale 0.5]
+    python -m motionkit.render film.py --out out/film.mp4       # the 1080p master (it runs --check first)
+    python -m motionkit.render film.py --out out/film.mp4 --max-mb 28   # and a copy that fits a size limit
+"""
+import argparse, importlib.util, math, multiprocessing as mp, os, shutil, subprocess, sys, tempfile, time
+import numpy as np
+import cairo
+from . import core as C
+
+_film = None
+EDGE = 6            # px: nothing that logs itself may come closer to the screen edge than this, ever
+CRF = 17            # x264 quality of the master: lower is better and larger. 17 is visually lossless for flat graphics
+
+
+def load(path):
+    global _film
+    path = os.path.abspath(path)
+    sys.path.insert(0, os.path.dirname(path))
+    spec = importlib.util.spec_from_file_location('film', path)
+    m = importlib.util.module_from_spec(spec)
+    cwd = os.getcwd()
+    os.chdir(os.path.dirname(path))                 # a film reads its files relative to itself
+    try:
+        spec.loader.exec_module(m)
+    finally:
+        os.chdir(cwd)
+    m._dir = os.path.dirname(path)
+    shots = sorted(m.SHOTS, key=lambda s: s[0])
+    assert abs(shots[0][0]) < 1e-6, 'the first shot must start at 0'
+    for a, b in zip(shots, shots[1:]):
+        assert abs(a[1] - b[0]) < 1e-6, f'gap or overlap between shots at {a[1]:.3f}s / {b[0]:.3f}s'
+    assert abs(shots[-1][1] - m.DUR) < 1e-6, f'the last shot ends at {shots[-1][1]}, DUR is {m.DUR}'
+    m.SHOTS = shots
+    _film = m
+    return m
+
+
+def shot_at(t):
+    for s in _film.SHOTS:
+        if s[0] <= t < s[1]:
+            return s
+    return _film.SHOTS[-1]
+
+
+def draw(ctx, t):
+    """one frame onto ctx (already scaled): the shot under the camera, then the steady overlay"""
+    s = shot_at(t)
+    ctx.save()
+    cam = getattr(_film, 'CAM', None)
+    if cam is not None:
+        cam.apply(ctx, t)
+    s[2](ctx, t)
+    ctx.restore()
+    over = getattr(_film, 'overlay', None)
+    if over:
+        ctx.save(); over(ctx, t); ctx.restore()
+
+
+def frame(t, scale=1.0):
+    """the finished frame at t as a (h, w, 4) uint8 array (BGRA)"""
+    w, h = int(C.W * scale), int(C.H * scale)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    ctx = cairo.Context(s)
+    ctx.scale(scale, scale)
+    C.RS, C.LOG = scale, None
+    draw(ctx, t)
+    s.flush()
+    fr = np.ndarray((h, w, 4), np.uint8, s.get_data()).copy()
+    post = getattr(_film, 'post', None)
+    return post(fr, t) if post else fr
+
+
+def measure(t, scale=0.25):
+    """draw the frame without pixels and return what logged itself: [(x0, y0, x1, y1, tag)] in full-size pixels.
+    The surface has no edges, so a box that leaves the screen is still measured whole."""
+    rs = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+    ctx = cairo.Context(rs)
+    ctx.scale(scale, scale)
+    C.RS, C.LOG = scale, []
+    try:
+        draw(ctx, t)
+        log = C.LOG
+    finally:
+        C.LOG = None
+    rs.finish()
+    return [(a / scale, b / scale, c / scale, d / scale, tag) for a, b, c, d, tag in log]
+
+
+# ---------- checks ----------
+def check_cuts(m, tol=0.05):
+    """every cut within `tol` seconds of a beat, or listed in OFFBEAT with a reason"""
+    tr = getattr(m, 'TRACK', None)
+    if tr is None or not tr.beats:
+        return []
+    off = getattr(m, 'OFFBEAT', {})
+    bad = []
+    for s in m.SHOTS[1:]:
+        t = s[0]
+        if any(abs(t - k) < 1e-3 for k in off):
+            continue
+        b = tr.beat_near(t)
+        if abs(b - t) > tol:
+            bad.append(f'  cut at {t:.3f}s is {abs(b - t):.3f}s from the nearest beat ({b:.3f}s)')
+    return bad
+
+
+def check_hook(m):
+    """frame 1 is the hook: a full picture (no fade from black) that is already moving across the screen"""
+    a, b = frame(0.0, 0.125).astype(np.int16), frame(0.5, 0.125).astype(np.int16)
+    bad = []
+    if a[..., :3].std() < 12:
+        bad.append('  the first frame is nearly one flat colour: open on the picture, not on a fade')
+    d = np.abs(a - b)[..., :3].mean(axis=2)
+    gh, gw = 4, 8
+    cells = d[:d.shape[0] // gh * gh, :d.shape[1] // gw * gw].reshape(gh, d.shape[0] // gh, gw, d.shape[1] // gw).mean(axis=(1, 3))
+    moving = (cells > 1.5).mean()
+    if moving < 0.3:
+        bad.append(f'  only {moving:.0%} of the screen moves in the first half second: the hook reads as a still')
+    return bad
+
+
+def _faults(log, cam_still, safe):
+    mx, my = C.W * safe, C.H * safe
+    out = []
+    for x0, y0, x1, y1, tag in log:
+        if x1 <= 0 or y1 <= 0 or x0 >= C.W or y0 >= C.H:
+            continue                                # wholly off screen: not in yet, or already gone
+        if x0 < EDGE or y0 < EDGE or x1 > C.W - EDGE or y1 > C.H - EDGE:
+            out.append((x0, y0, x1, y1, tag, 'crosses the screen edge'))
+        elif cam_still and (x0 < mx - 1 or y0 < my - 1 or x1 > C.W - mx + 1 or y1 > C.H - my + 1):
+            out.append((x0, y0, x1, y1, tag, 'outside the safe area'))
+    return out
+
+
+def _by_tag(log):
+    d = {}
+    for b in log:
+        d.setdefault(b[4], []).append(b[:4])
+    return d
+
+
+def check_safe(m, times):
+    """At every time: everything that logged itself (all text, and whatever called core.log_box) must be on the
+    screen, and inside the safe area while the camera is at rest. A thing in flight is not a fault: one that is
+    more than 12 px from where it is a tenth of a second later (or was a tenth earlier in the same shot), or that
+    is already more than half outside. A thing that RESTS across the edge is.
+    Returns [(t, tag, why, box)]; a frame that raises is reported as ('error', ...)."""
+    cam = getattr(m, 'CAM', None)
+    safe = getattr(m, 'SAFE', 0.04)
+    bad, seen = [], set()
+    for t in times:
+        t = float(t)
+        try:
+            log = measure(t)
+        except Exception as e:                      # the dry pass: name the frame that cannot be drawn
+            bad.append((round(t, 3), 'error', f'{type(e).__name__}: {e}', None)); continue
+        still = cam is None or (cam.still(t) and abs(cam.view(t)[0] - 1) < 1e-3)
+        f = _faults(log, still, safe)
+        if not f:
+            continue
+        s0, s1 = shot_at(t)[0], shot_at(t)[1]
+        later = _by_tag(measure(min(t + 0.1, s1 - 1e-3))) if t + 0.1 < s1 else None
+        earlier = _by_tag(measure(t - 0.1)) if t - 0.1 >= s0 else None
+        now = _by_tag(log)
+
+        def moved(other, tag, box):
+            if other is None:
+                return False
+            then, mine = other.get(tag, []), now.get(tag, [])
+            if len(then) == len(mine) and box in mine:
+                then = [then[mine.index(box)]]       # the same thing is the one drawn in the same order
+            return not any(max(abs(b[i] - box[i]) for i in range(4)) < 12 for b in then)
+
+        for x0, y0, x1, y1, tag, why in f:
+            box = (x0, y0, x1, y1)
+            area = max(1.0, (x1 - x0) * (y1 - y0))
+            vis = max(0.0, min(x1, C.W) - max(x0, 0)) * max(0.0, min(y1, C.H) - max(y0, 0))
+            if vis / area < 0.5 or moved(later, tag, box) or moved(earlier, tag, box):
+                continue
+            key = (tag, why, int(t))
+            if key not in seen:
+                seen.add(key); bad.append((round(t, 2), tag, why, tuple(int(v) for v in box)))
+    return bad
+
+
+def _safe_part(args):
+    path, times = args
+    if _film is None:
+        load(path)
+    return check_safe(_film, times)
+
+
+def run_checks(path, m, every=None, jobs=None, quiet=False):
+    """all four checks; returns the number of findings"""
+    n = 0
+    hook, cuts = check_hook(m), check_cuts(m)
+    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts)):
+        if lines:
+            n += len(lines); print(name); print('\n'.join(lines))
+    times = np.arange(0, m.DUR, every or 1.0 / C.FPS)
+    jobs = max(1, min(jobs or os.cpu_count() or 1, len(times) // 30 or 1))
+    with mp.get_context('fork').Pool(jobs) as pool:
+        res = pool.map(_safe_part, [(path, part) for part in np.array_split(times, jobs)])
+    bad, seen = [], set()
+    for b in sorted((x for r in res for x in r), key=lambda x: x[0]):
+        key = (b[1], b[2], int(b[0]))
+        if key not in seen:
+            seen.add(key); bad.append(b)
+    if bad:
+        print('SAFE CHECK')
+        for t, tag, why, box in bad[:60]:
+            print(f'  {t:7.2f}s  {why:26s} {str(tag)[:40]!r} {box or ""}')
+        if len(bad) > 60:
+            print(f'  ... and {len(bad) - 60} more')
+    n += len(bad)
+    if not quiet or n:
+        print(f'checks: {n} finding{"" if n == 1 else "s"} ({len(times)} frames drawn, {len(m.SHOTS)} shots, {m.DUR:.1f}s)')
+    return n
+
+
+# ---------- looking ----------
+def save_png(fr, path):
+    h, w = fr.shape[:2]
+    s = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, w, h)
+    s.write_to_png(path)
+
+
+def sheet(m, path, cols=5, tw=480, at=0.6, times=None):
+    """a contact sheet: one frame per shot (taken `at` of the way through it), with its time and name.
+    With `times`, a strip of exactly those moments instead: the way to look at one move, frame by frame."""
+    th = int(tw * C.H / C.W)
+    if times:
+        cells = [(t, f'{t:7.2f}s  {getattr(shot_at(t)[2], "__name__", "")}') for t in times]
+    else:
+        cells = [(t0 + (t1 - t0) * at, f'{i + 1:02d}  {t0:.2f}-{t1:.2f}s  {getattr(fn, "__name__", "")}') for i, (t0, t1, fn) in enumerate(m.SHOTS)]
+    cols = max(1, min(cols, len(cells)))
+    rows = math.ceil(len(cells) / cols)
+    pad, lab = 12, 34
+    W_, H_ = cols * (tw + pad) + pad, rows * (th + lab + pad) + pad
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_)
+    ctx = cairo.Context(s)
+    ctx.set_source_rgb(0.12, 0.12, 0.14); ctx.paint()
+    for i, (t, name) in enumerate(cells):
+        fr = frame(min(t, m.DUR - 1e-3), tw / C.W)
+        img = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
+        x, y = pad + (i % cols) * (tw + pad), pad + (i // cols) * (th + lab + pad)
+        ctx.set_source_surface(img, x, y); ctx.paint()
+        C.RS = 1.0
+        C.text(ctx, name[:46], x + 2, y + th + 24, 15, (0.9, 0.9, 0.9, 1), 'mono', 'l')
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    s.write_to_png(path)
+    return path
+
+
+# ---------- rendering ----------
+def _chunk(args):
+    path, f0, f1, scale, out = args
+    if _film is None:
+        load(path)
+    w, h = int(C.W * scale) // 2 * 2, int(C.H * scale) // 2 * 2
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{w}x{h}', '-r', str(C.FPS),
+                          '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', str(CRF), '-pix_fmt', 'yuv420p', out + '.part.mp4'],
+                         stdin=subprocess.PIPE)
+    for f in range(f0, f1):
+        p.stdin.write(frame(f / C.FPS, scale)[:h, :w].tobytes())
+    p.stdin.close()
+    if p.wait() != 0:
+        raise RuntimeError(f'ffmpeg failed on frames {f0}-{f1}')
+    os.replace(out + '.part.mp4', out)
+    return out
+
+
+def audio_mix(m, out_path, tmp):
+    """mix the film's AUDIO entries and its sound-effect CUES to one file at -14 LUFS; returns None for a silent film"""
+    spec = getattr(m, 'AUDIO', None)
+    entries = [] if not spec else [{'file': spec}] if isinstance(spec, str) else list(spec)
+    cues = getattr(m, 'CUES', None)
+    if cues:
+        from . import sfx
+        entries.append({'file': sfx.render(cues, m.DUR, os.path.join(tmp, 'sfx.wav')), 'gain': getattr(m, 'SFX_DB', -14)})
+    entries = [e for e in entries if os.path.exists(os.path.join(m._dir, e['file']))] if entries else []
+    if not entries:
+        return None
+    cmd, parts = ['ffmpeg', '-v', 'error', '-y'], []
+    for i, e in enumerate(entries):
+        cmd += ['-i', os.path.join(m._dir, e['file'])]
+        f = f'[{i}:a]aresample=48000,aformat=channel_layouts=stereo'
+        if e.get('skip'):
+            f += f",atrim=start={e['skip']},asetpts=PTS-STARTPTS"
+        if e.get('fade_in'):
+            f += f",afade=t=in:d={e['fade_in']}"
+        f += f",volume={e.get('gain', 0)}dB"
+        if e.get('start'):
+            f += f",adelay={int(e['start'] * 1000)}:all=1"
+        if e.get('fade_out'):
+            f += f",afade=t=out:st={m.DUR - e['fade_out']}:d={e['fade_out']}"
+        parts.append(f + f'[a{i}]')
+    mix = ''.join(f'[a{i}]' for i in range(len(entries))) + f'amix=inputs={len(entries)}:normalize=0:duration=longest,'
+    mix += f'atrim=0:{m.DUR},afade=t=out:st={m.DUR - 0.4}:d=0.4,loudnorm=I=-14:TP=-1.5:LRA=11,apad=whole_dur={m.DUR}[out]'
+    cmd += ['-filter_complex', ';'.join(parts) + ';' + mix, '-map', '[out]', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', out_path]
+    subprocess.run(cmd, check=True)
+    return out_path
+
+
+def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
+    t1 = m.DUR if t1 is None else t1
+    f0, f1 = int(round(t0 * C.FPS)), int(round(t1 * C.FPS))
+    jobs = jobs or os.cpu_count() or 1
+    n = max(1, min(jobs * 2, (f1 - f0) // 60 or 1))
+    edges = np.linspace(f0, f1, n + 1).astype(int)
+    out = os.path.abspath(out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix='mk_', dir=os.path.dirname(out))
+    try:
+        tasks = [(path, int(a), int(b), scale, os.path.join(tmp, f'c{i:03d}.mp4')) for i, (a, b) in enumerate(zip(edges, edges[1:]))]
+        with mp.get_context('fork').Pool(jobs) as pool:
+            parts = pool.map(_chunk, tasks)
+        with open(os.path.join(tmp, 'list.txt'), 'w') as f:
+            f.write(''.join(f"file '{p}'\n" for p in parts))
+        video = os.path.join(tmp, 'video.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', os.path.join(tmp, 'list.txt'), '-c', 'copy', video], check=True)
+        audio = audio_mix(m, os.path.join(tmp, 'audio.m4a'), tmp) if (t0 == 0 and t1 == m.DUR) else None
+        if audio:
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video, '-i', audio, '-c', 'copy', '-movflags', '+faststart', out], check=True)
+        else:
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video, '-c', 'copy', '-movflags', '+faststart', out], check=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
+def size_copy(src, dst, max_mb):
+    """a copy of the same picture size that fits under max_mb (two-pass H.264): for messengers and upload limits"""
+    dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', src],
+                               capture_output=True, text=True, check=True).stdout)
+    total = max_mb * 8 * 1024 * 1024 * 0.965 / dur
+    v = int(total - 132_000)
+    log = dst + '.2pass'
+    base = ['ffmpeg', '-v', 'error', '-y', '-i', src, '-c:v', 'libx264', '-preset', 'slow', '-b:v', str(v), '-pix_fmt', 'yuv420p', '-passlogfile', log]
+    subprocess.run(base + ['-pass', '1', '-an', '-f', 'mp4', os.devnull], check=True)
+    subprocess.run(base + ['-pass', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst], check=True)
+    for f in os.listdir(os.path.dirname(os.path.abspath(dst))):
+        if f.startswith(os.path.basename(log)):
+            os.remove(os.path.join(os.path.dirname(os.path.abspath(dst)), f))
+    mb = os.path.getsize(dst) / 1024 / 1024
+    if mb >= max_mb:
+        raise SystemExit(f'{dst} is {mb:.1f} MiB, over the {max_mb} MiB limit')
+    return dst, mb
+
+
+def main():
+    ap = argparse.ArgumentParser(description='check and render a motionkit film')
+    ap.add_argument('film')
+    ap.add_argument('--check', action='store_true', help='run the checks and stop')
+    ap.add_argument('--every', type=float, help='check step in seconds (default: every frame)')
+    ap.add_argument('--sheet', help='write a contact sheet PNG: one frame per shot, or the --frames times')
+    ap.add_argument('--frames', help='times in seconds, comma separated: saved as PNGs, or tiled when --sheet is given')
+    ap.add_argument('--cols', type=int, default=5, help='columns of the contact sheet')
+    ap.add_argument('--tw', type=int, default=480, help='width of one picture on the contact sheet')
+    ap.add_argument('--png', default='out/frame', help='prefix for --frames')
+    ap.add_argument('--out', help='render to this .mp4')
+    ap.add_argument('--scale', type=float, default=1.0, help='0.5 renders at half size (a quick look)')
+    ap.add_argument('--from', dest='t0', type=float, default=0.0)
+    ap.add_argument('--to', dest='t1', type=float)
+    ap.add_argument('--max-mb', type=float, help='also write <out>-small.mp4 under this many MiB')
+    ap.add_argument('--no-check', action='store_true', help='render without the checks (a draft only)')
+    ap.add_argument('--jobs', type=int)
+    a = ap.parse_args()
+    path = os.path.abspath(a.film)
+    m = load(path)
+    times = [float(v) for v in a.frames.split(',')] if a.frames else None
+    if a.sheet:
+        print(sheet(m, a.sheet, a.cols, a.tw, times=times))
+    elif a.frames:
+        os.makedirs(os.path.dirname(os.path.abspath(a.png)), exist_ok=True)
+        for t in times:
+            p = f'{a.png}_{t:07.2f}.png'
+            save_png(frame(t, a.scale), p); print(p)
+    if a.check:
+        sys.exit(1 if run_checks(path, m, a.every, a.jobs) else 0)
+    if a.out:
+        if not a.no_check and run_checks(path, m, a.every, a.jobs, quiet=True):
+            sys.exit('not rendered: fix the findings above (or pass --no-check for a draft)')
+        t = time.time()
+        out = render(path, m, a.out, a.scale, a.t0, a.t1, a.jobs)
+        print(f'{out}  {os.path.getsize(out) / 1024 / 1024:.1f} MiB  rendered in {time.time() - t:.0f}s')
+        if a.max_mb:
+            dst, mb = size_copy(out, out[:-4] + '-small.mp4', a.max_mb)
+            print(f'{dst}  {mb:.1f} MiB')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,408 @@
+"""motionkit core: canvas, colour, easing, type drawn from font outlines, shapes, containers, the safe log.
+
+Every frame is drawn by code with pycairo. Nothing here knows about a brand: colours and fonts come in as arguments.
+Sizes are in pixels of a 1920x1080 canvas (set MK_SIZE=1080x1920 for a vertical film before Python starts).
+A text size is always the CAP HEIGHT in pixels, and y is the baseline.
+"""
+import math, os, random
+from contextlib import contextmanager
+import cairo
+from fontTools.ttLib import TTFont
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+
+W, H = (int(v) for v in os.environ.get('MK_SIZE', '1920x1080').split('x'))
+FPS = 30
+RS = 1.0            # the scale of the render in progress (0.25 for a quick look); the renderer sets it
+KIT = os.path.dirname(os.path.abspath(__file__))
+TAU = 2 * math.pi
+
+
+# ---------- colour: an (r, g, b, a) tuple of floats ----------
+def hexc(h, a=1.0):
+    h = h.lstrip('#')
+    return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255, a)
+
+def alpha(c, a):
+    return (c[0], c[1], c[2], c[3] * a)
+
+def shade(c, k):
+    """k < 0 darker, k > 0 lighter, in the colour's own hue."""
+    if k < 0:
+        return (c[0] * (1 + k), c[1] * (1 + k), c[2] * (1 + k), c[3])
+    return (c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k, c[2] + (1 - c[2]) * k, c[3])
+
+def mixc(c1, c2, k):
+    return tuple(c1[i] + (c2[i] - c1[i]) * k for i in range(4))
+
+WHITE = (1.0, 1.0, 1.0, 1.0)
+BLACK = (0.0, 0.0, 0.0, 1.0)
+
+def src(ctx, c):
+    ctx.set_source_rgba(*c)
+
+
+# ---------- time: easing. Every function takes x in 0..1 and returns 0..1 (some overshoot on purpose) ----------
+def clamp(x, a=0.0, b=1.0):
+    return a if x < a else b if x > b else x
+
+def lin(t, t0, t1):
+    """where t is between t0 and t1, as 0..1"""
+    if t1 == t0:
+        return 1.0 if t >= t1 else 0.0
+    return clamp((t - t0) / (t1 - t0))
+
+def mix(a, b, k):
+    return a + (b - a) * k
+
+def smooth(x):
+    x = clamp(x); return x * x * (3 - 2 * x)
+
+def out_cubic(x):
+    x = clamp(x); return 1 - (1 - x) ** 3
+
+def in_cubic(x):
+    x = clamp(x); return x ** 3
+
+def inout(x):
+    x = clamp(x); return 4 * x ** 3 if x < .5 else 1 - (-2 * x + 2) ** 3 / 2
+
+def out_back(x, s=1.9):
+    """overshoots a little, then settles: the default for things that arrive"""
+    x = clamp(x) - 1; return 1 + x * x * ((s + 1) * x + s)
+
+def out_elastic(x):
+    x = clamp(x)
+    if x in (0.0, 1.0):
+        return x
+    return 2 ** (-10 * x) * math.sin((x * 10 - 0.75) * TAU / 3) + 1
+
+MIN_EASE = 0.25     # seconds. Nothing appears in one frame: every entrance eases over at least this long.
+
+def land(t, hit, dur=0.3, fn=out_back):
+    """0 -> 1, arriving ON `hit` (it starts `dur` earlier). Use it so that a thing lands on a word or a beat."""
+    return fn(lin(t, hit - max(dur, MIN_EASE), hit))
+
+def enter(t, t0, dur=0.3, fn=out_back):
+    """0 -> 1, starting at t0."""
+    return fn(lin(t, t0, t0 + max(dur, MIN_EASE)))
+
+def leave(t, t1, dur=0.25):
+    """1 -> 0, finished at t1."""
+    return 1 - in_cubic(lin(t, t1 - dur, t1))
+
+def spring(t, t0, f=3.2, damp=5.0):
+    """a damped wobble after an impulse at t0: 0 before, swings, settles to 0. Add it to a scale or an angle."""
+    d = t - t0
+    return 0.0 if d < 0 else math.exp(-damp * d) * math.sin(TAU * f * d)
+
+def wob(t, f=1.0, ph=0.0):
+    return math.sin(TAU * f * t + ph)
+
+_P = list(range(256)); random.Random(7).shuffle(_P); _P += _P
+_G = [random.Random(i).uniform(-1, 1) for i in range(256)]
+
+def noise1(x, seed=0):
+    """smooth 1-D noise in about -1..1 (for drift and shake; the same every run)"""
+    x += seed * 31.7
+    i = math.floor(x); f = x - i
+    a = _G[_P[i & 255]] * f
+    b = _G[_P[(i + 1) & 255]] * (f - 1)
+    u = f * f * (3 - 2 * f)
+    return (a + (b - a) * u) * 2.0
+
+def rnd(seed):
+    """a repeatable random.Random: the same film renders the same pixels every time"""
+    return random.Random(seed)
+
+
+# ---------- the safe log: what the safe check measures ----------
+LOG = None          # a list while the film is being measured, else None
+_BLEED = 0
+
+def log_box(ctx, x, y, w, h, tag):
+    """Tell the safe check that something the viewer must see whole occupies this box (in the current transform)."""
+    if LOG is None or _BLEED:
+        return
+    pts = [ctx.user_to_device(px, py) for px, py in ((x, y), (x + w, y), (x, y + h), (x + w, y + h))]
+    LOG.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts), tag))
+
+@contextmanager
+def bleed():
+    """Things drawn inside `with bleed():` may cross the screen edge on purpose (backdrops, confetti, edge texture)."""
+    global _BLEED
+    _BLEED += 1
+    try:
+        yield
+    finally:
+        _BLEED -= 1
+
+
+# ---------- type: glyph outlines read from the TTF, so text is identical on every machine ----------
+FONTS = {
+    'display': os.path.join(KIT, 'fonts/LilitaOne-Regular.ttf'),
+    'text': os.path.join(KIT, 'fonts/DMSans-Bold.ttf'),
+    'text-medium': os.path.join(KIT, 'fonts/DMSans-Medium.ttf'),
+    'mono': os.path.join(KIT, 'fonts/DMMono-Medium.ttf'),
+}
+
+def add_font(name, path):
+    FONTS[name] = path
+    _fonts.pop(name, None)
+
+
+class VFont:
+    def __init__(self, path):
+        self.f = TTFont(path)
+        self.gs = self.f.getGlyphSet()
+        self.cmap = self.f.getBestCmap()
+        self.upm = self.f['head'].unitsPerEm
+        self.cap = getattr(self.f['OS/2'], 'sCapHeight', 0) or int(self.upm * 0.7)
+        self.cache = {}
+
+    def glyph(self, ch):
+        if ch not in self.cache:
+            name = self.cmap.get(ord(ch)) or self.cmap.get(ord('?')) or '.notdef'
+            pen = DecomposingRecordingPen(self.gs)
+            g = self.gs[name]
+            g.draw(pen)
+            self.cache[ch] = (pen.value, g.width)
+        return self.cache[ch]
+
+    def width(self, s, size, track=0.0):
+        k = size / self.cap
+        return sum(self.glyph(c)[1] for c in s) * k + track * size * max(0, len(s) - 1)
+
+
+_fonts = {}
+def font(name):
+    if name not in _fonts:
+        _fonts[name] = VFont(FONTS[name])
+    return _fonts[name]
+
+
+def _glyph_path(ctx, rec, k, ox, oy):
+    P = lambda x, y: (ox + x * k, oy - y * k)
+    for op, args in rec:
+        if op == 'moveTo':
+            ctx.move_to(*P(*args[0]))
+        elif op == 'lineTo':
+            ctx.line_to(*P(*args[0]))
+        elif op == 'curveTo':
+            pts = [P(*a) for a in args]
+            ctx.curve_to(*pts[0], *pts[1], *pts[2])
+        elif op == 'qCurveTo':                 # TrueType quadratic splines -> cubic curves
+            if args[-1] is None:               # a contour with no on-curve point at all: it starts between two controls
+                cs = list(args[:-1])
+                start = ((cs[-1][0] + cs[0][0]) / 2, (cs[-1][1] + cs[0][1]) / 2)
+                ctx.move_to(*P(*start))
+                args = cs + [start]
+            x0, y0 = ctx.get_current_point()
+            pts = list(args)
+            ctrls = pts[:-1]
+            ons = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(ctrls, ctrls[1:])] + [pts[-1]]
+            for c, e in zip(ctrls, ons):
+                cx, cy = P(*c); ex, ey = P(*e)
+                ctx.curve_to(x0 + 2 / 3 * (cx - x0), y0 + 2 / 3 * (cy - y0),
+                             ex + 2 / 3 * (cx - ex), ey + 2 / 3 * (cy - ey), ex, ey)
+                x0, y0 = ex, ey
+            if not ctrls:
+                ctx.line_to(*P(*pts[-1]))
+        elif op in ('closePath', 'endPath'):
+            ctx.close_path()
+
+
+def text_w(s, size, fname='text', track=0.0):
+    return font(fname).width(s, size, track)
+
+def fit_size(s, max_w, size, fname='text', track=0.0):
+    """the size, shrunk if needed so that s is no wider than max_w"""
+    w = text_w(s, size, fname, track)
+    return size if w <= max_w else size * max_w / w
+
+def text_path(ctx, s, x, y, size, fname='text', align='c', track=0.0, per_char=None):
+    """Add the outline of one line to the current path. per_char(i, ch) -> (dx, dy, rotation, scale) animates letters."""
+    f = font(fname)
+    k = size / f.cap
+    w = f.width(s, size, track)
+    x -= w / 2 if align == 'c' else w if align == 'r' else 0
+    cx = x
+    for i, ch in enumerate(s):
+        rec, adv = f.glyph(ch)
+        aw = adv * k
+        if per_char:
+            dx, dy, rot, sc = per_char(i, ch)
+            if sc > 0.001:
+                ctx.save()
+                ctx.translate(cx + aw / 2 + dx, y - size / 2 + dy)
+                ctx.rotate(rot); ctx.scale(sc, sc)
+                _glyph_path(ctx, rec, k, -aw / 2, size / 2)
+                ctx.restore()
+        else:
+            _glyph_path(ctx, rec, k, cx, y)
+        cx += aw + track * size
+    return w
+
+def text(ctx, s, x, y, size, fill, fname='text', align='c', track=0.0, per_char=None, shadow=None, outline=None):
+    """One line of text. shadow=(dx, dy, colour): a hard offset copy. outline=(width, colour): a stroke behind the fill.
+    Logs itself for the safe check. Returns the width."""
+    def path(ox=0.0, oy=0.0):
+        ctx.new_path()
+        return text_path(ctx, s, x + ox, y + oy, size, fname, align, track, per_char)
+    if shadow:
+        path(shadow[0], shadow[1])
+        if outline:
+            ctx.set_line_width(outline[0]); ctx.set_line_join(cairo.LINE_JOIN_ROUND); src(ctx, shadow[2]); ctx.stroke_preserve()
+        src(ctx, shadow[2]); ctx.fill()
+    w = path()
+    if outline:
+        ctx.set_line_width(outline[0]); ctx.set_line_join(cairo.LINE_JOIN_ROUND); src(ctx, outline[1]); ctx.stroke_preserve()
+    if LOG is not None and not _BLEED and s.strip() and fill[3] > 0.2:
+        x0, y0, x1, y1 = ctx.fill_extents()
+        log_box(ctx, x0, y0, x1 - x0, y1 - y0, s)
+    src(ctx, fill); ctx.fill()
+    return w
+
+def wrap(s, max_w, size, fname='text'):
+    """break s into lines no wider than max_w"""
+    lines, cur = [], ''
+    for word in s.split():
+        trial = (cur + ' ' + word).strip()
+        if cur and text_w(trial, size, fname) > max_w:
+            lines.append(cur); cur = word
+        else:
+            cur = trial
+    return lines + [cur] if cur else lines
+
+
+# ---------- containers: text INSIDE something is laid out, never placed by hand ----------
+PAD = 0.6           # padding around text in a container, in cap heights, on every side
+
+def text_box(ctx, s, x, y, w, h, size, fill, fname='text', align='c', pad=PAD, **kw):
+    """One line inside the box x, y, w, h: shrunk until it fits with padding, centred on its cap height. Returns the size used."""
+    tw = text_w(s, 1.0, fname)
+    k = min(size, w / (tw + 2 * pad) if tw > 0 else size, h / (1.0 + 2 * pad))
+    tx = x + w / 2 if align == 'c' else x + pad * k if align == 'l' else x + w - pad * k
+    text(ctx, s, tx, y + h / 2 + k / 2, k, fill, fname, align, **kw)
+    return k
+
+def text_lines(ctx, lines, x, y, w, h, size, fill, fname='text', align='c', pad=PAD, gap=0.75, fills=None, **kw):
+    """Several lines inside the box, as one block centred in it; all shrunk together until the block fits.
+    lines may be a string (it is wrapped). fills: one colour per line, to highlight one. Returns the size used."""
+    if isinstance(lines, str):
+        k = size
+        for _ in range(12):
+            ls = wrap(lines, w - 2 * pad * k, k, fname)
+            if len(ls) * k + (len(ls) - 1) * gap * k + 2 * pad * k <= h or k < 8:
+                break
+            k *= 0.92
+        lines, size = ls, k
+    n = len(lines)
+    widest = max(text_w(l, 1.0, fname) for l in lines) or 1.0
+    k = min(size, w / (widest + 2 * pad), h / (n + (n - 1) * gap + 2 * pad))
+    block = n * k + (n - 1) * gap * k
+    top = y + (h - block) / 2
+    tx = x + w / 2 if align == 'c' else x + pad * k if align == 'l' else x + w - pad * k
+    for i, l in enumerate(lines):
+        text(ctx, l, tx, top + i * (1 + gap) * k + k, k, fills[i] if fills else fill, fname, align, **kw)
+    return k
+
+def pill_size(s, size, fname='text', pad=PAD):
+    """(w, h) of a pill that holds s at this size"""
+    return text_w(s, size, fname) + 2 * (pad + 0.35) * size, size * (1 + 2 * pad)
+
+
+# ---------- shapes: each *_path adds to the current path; the caller fills or strokes ----------
+def rrect(ctx, x, y, w, h, r):
+    r = max(0.0, min(r, w / 2, h / 2))
+    ctx.new_sub_path()
+    ctx.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    ctx.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    ctx.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    ctx.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    ctx.close_path()
+
+def oval(ctx, x, y, rx, ry):
+    ctx.save(); ctx.translate(x, y); ctx.scale(max(rx, 1e-3), max(ry, 1e-3))
+    ctx.new_sub_path(); ctx.arc(0, 0, 1, 0, TAU); ctx.close_path(); ctx.restore()
+
+def poly(ctx, pts):
+    ctx.new_sub_path()
+    for i, (px, py) in enumerate(pts):
+        (ctx.move_to if i == 0 else ctx.line_to)(px, py)
+    ctx.close_path()
+
+def star_path(ctx, x, y, r_out, r_in, n=5, rot=-math.pi / 2):
+    poly(ctx, [(x + (r_out if i % 2 == 0 else r_in) * math.cos(rot + i * math.pi / n),
+                y + (r_out if i % 2 == 0 else r_in) * math.sin(rot + i * math.pi / n)) for i in range(n * 2)])
+
+def heart_path(ctx, x, y, s):
+    ctx.new_sub_path()
+    ctx.move_to(x, y + s * 0.9)
+    ctx.curve_to(x - s * 1.6, y - s * 0.2, x - s * 0.7, y - s * 1.3, x, y - s * 0.45)
+    ctx.curve_to(x + s * 0.7, y - s * 1.3, x + s * 1.6, y - s * 0.2, x, y + s * 0.9)
+    ctx.close_path()
+
+def fill(ctx, col):
+    src(ctx, col); ctx.fill()
+
+def stroke(ctx, col, lw, cap_round=True):
+    ctx.set_line_width(lw)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND if cap_round else cairo.LINE_CAP_BUTT)
+    src(ctx, col); ctx.stroke()
+
+def rect(ctx, x, y, w, h, col, r=0.0):
+    ctx.new_path(); rrect(ctx, x, y, w, h, r); fill(ctx, col)
+
+def circle(ctx, x, y, r, col):
+    ctx.new_path(); ctx.arc(x, y, max(r, 0), 0, TAU); fill(ctx, col)
+
+def line(ctx, pts, col, lw):
+    ctx.new_path()
+    for i, (px, py) in enumerate(pts):
+        (ctx.move_to if i == 0 else ctx.line_to)(px, py)
+    stroke(ctx, col, lw)
+
+def lgrad(x0, y0, x1, y1, stops):
+    g = cairo.LinearGradient(x0, y0, x1, y1)
+    for o, c in stops:
+        g.add_color_stop_rgba(o, *c)
+    return g
+
+def soft_shadow(ctx, x, y, rx, ry, a=0.25):
+    """a contact shadow on the ground: a soft ellipse"""
+    ctx.save(); ctx.translate(x, y); ctx.scale(max(rx, 1e-3), max(ry, 1e-3))
+    g = cairo.RadialGradient(0, 0, 0, 0, 0, 1)
+    g.add_color_stop_rgba(0, 0, 0, 0, a); g.add_color_stop_rgba(1, 0, 0, 0, 0)
+    ctx.set_source(g); ctx.arc(0, 0, 1, 0, TAU); ctx.fill(); ctx.restore()
+
+
+# ---------- transforms and fades ----------
+@contextmanager
+def at(ctx, x, y, scale=1.0, rot=0.0, sx=None, sy=None):
+    """draw inside a local frame: origin at x, y, scaled and rotated about it"""
+    ctx.save()
+    ctx.translate(x, y)
+    if rot:
+        ctx.rotate(rot)
+    ctx.scale(max(sx if sx is not None else scale, 1e-4), max(sy if sy is not None else scale, 1e-4))
+    try:
+        yield
+    finally:
+        ctx.restore()
+
+@contextmanager
+def clip(ctx, path_fn):
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    try:
+        yield
+    finally:
+        ctx.restore()
+
+def group(ctx, fn, a=1.0):
+    """draw fn() as ONE thing with opacity a (fades a whole object, not each of its shapes)"""
+    if a <= 0.004:
+        return
+    if a >= 0.996:
+        fn(); return
+    ctx.push_group(); fn(); ctx.pop_group_to_source(); ctx.paint_with_alpha(a)

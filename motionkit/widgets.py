@@ -1,0 +1,148 @@
+"""Things promos are made of: app windows, chat rows, toasts, stat cards, charts, badges. All drawn in the look,
+all laid out by containers (text is centred, fitted and padded by code), all logged for the safe check.
+
+Each takes a position and a size and an optional 0..1 `k` for how far it has arrived or grown.
+"""
+import math
+from . import core as C
+from . import look
+
+
+def S():
+    return look.S()
+
+
+def commas(n):
+    return f'{int(round(n)):,}'
+
+
+def window(ctx, x, y, w, h, title='', fill='paper', bar='soft', tag='window'):
+    """an app window: a title bar with three dots, and a body. Returns the body box (x, y, w, h)."""
+    s = S()
+    r = s.radius
+    bh = 64
+    look.card(ctx, x, y, w, h, fill, r, tag)
+    with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, r)):
+        C.rect(ctx, x, y, w, bh, s.col(bar))
+    lw = look.line_w(ctx)
+    C.rect(ctx, x, y + bh - lw / 2, w, lw, s.ink)
+    look.ink(ctx, lambda: C.rrect(ctx, x, y, w, h, r))
+    for i, c in enumerate(('primary', 'accent', 'secondary')):
+        look.block(ctx, lambda i=i: ctx.arc(x + 40 + i * 34, y + bh / 2, 10, 0, C.TAU), c, shadow=False, lw=4)
+    if title:
+        C.text_box(ctx, title, x + 150, y, w - 300, bh, 22, s.ink, 'text')
+    return x, y + bh, w, h - bh
+
+
+def chat_row(ctx, x, y, w, name, msg, color='secondary', k=1.0, avatar=None, h=104, faded=False, tag=None):
+    """one message in a channel: avatar, name, text. k: 0..1 arrival (slides up and fades in)."""
+    s = S()
+    def body():
+        with C.at(ctx, 0, (1 - C.out_cubic(k)) * 30):
+            ar = h * 0.36
+            ax, ay = x + ar + 8, y + h / 2
+            if avatar:
+                avatar(ctx, ax, ay, ar)
+            else:
+                look.block(ctx, lambda: ctx.arc(ax, ay, ar, 0, C.TAU), color, shadow=False)
+            tx = x + ar * 2 + 34
+            C.text(ctx, name, tx, y + h * 0.36, h * 0.2, s.col('muted') if faded else s.ink, 'text', 'l')
+            size = C.fit_size(msg, w - (tx - x) - 16, h * 0.24, 'text-medium')
+            C.text(ctx, msg, tx, y + h * 0.36 + h * 0.2 + size + 8, size, s.col('muted') if faded else s.ink, 'text-medium', 'l')
+            C.log_box(ctx, x, y, w, h, tag or name)
+    C.group(ctx, body, min(1.0, k * 2.5))
+
+
+def toast(ctx, msg, cx, cy, size=30, fill='ink', col='paper', icon=None, k=1.0, tag=None):
+    """a notification pill. icon: a colour name for a status dot on the left."""
+    s = S()
+    w, h = C.pill_size(msg, size, 'text')
+    w += h * 0.7 if icon else 0
+    def body():
+        with C.at(ctx, cx, cy - (1 - C.out_back(k)) * 60, scale=0.85 + 0.15 * C.out_back(k)):
+            look.block(ctx, lambda: C.rrect(ctx, -w / 2, -h / 2, w, h, h / 2), fill)
+            C.log_box(ctx, -w / 2, -h / 2, w, h, tag or msg)
+            off = 0
+            if icon:
+                C.circle(ctx, -w / 2 + h * 0.55, 0, h * 0.2, s.col(icon)); off = h * 0.5
+            C.text_box(ctx, msg, -w / 2 + off, -h / 2, w - off, h, size, s.col(col), 'text')
+    C.group(ctx, body, min(1.0, k * 3))
+    return w, h
+
+
+def stat(ctx, x, y, w, h, label, value, fill='paper', value_col='ink', tag=None):
+    """a number card: a small label on top, a big value under it"""
+    s = S()
+    look.card(ctx, x, y, w, h, fill, tag=tag or label)
+    C.text_box(ctx, label.upper(), x, y + h * 0.06, w, h * 0.3, h * 0.11, s.col('muted') if fill == 'paper' else s.ink, 'text')
+    C.text_box(ctx, value, x, y + h * 0.3, w, h * 0.64, h * 0.36, s.col(value_col), 'display')
+
+
+def bars(ctx, x, y, w, h, values, k=1.0, colors=('secondary',), labels=None, vmax=None, gap=0.3, tag='chart'):
+    """a bar chart that grows from the baseline with k (0..1). values: numbers; labels: text under each bar."""
+    s = S()
+    n = len(values)
+    vmax = vmax or max(values) or 1
+    bw = w / (n + (n - 1) * gap)
+    lab_h = 44 if labels else 0
+    base = y + h - lab_h
+    C.log_box(ctx, x, y, w, h, tag)
+    for i, v in enumerate(values):
+        bx = x + i * bw * (1 + gap)
+        bh = max(6.0, (h - lab_h) * v / vmax * C.out_cubic(C.lin(k, i * 0.08, 0.6 + i * 0.08)))
+        look.block(ctx, lambda bx=bx, bh=bh: C.rrect(ctx, bx, base - bh, bw, bh, min(12, bw / 4)), colors[i % len(colors)], shadow_k=0.6)
+        if labels:
+            C.text_box(ctx, labels[i], bx - bw * gap / 2, base + 6, bw * (1 + gap), lab_h - 6, 20, s.ink, 'text')
+    C.rect(ctx, x - 10, base - 3, w + 20, 6, s.ink, 3)
+
+
+def progress(ctx, x, y, w, h, k, fill='secondary', back='paper', tag='progress'):
+    look.card(ctx, x, y, w, h, back, h / 2, tag)
+    if k > 0.01:
+        with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, h / 2)):
+            C.rect(ctx, x, y, w * C.clamp(k), h, S().col(fill))
+        look.ink(ctx, lambda: C.rrect(ctx, x, y, w, h, h / 2))
+
+
+def badge(ctx, cx, cy, r, line1, line2=None, fill='accent', ribbon='primary', rot=0.0, tag='badge'):
+    """a rosette: a scalloped medal with two ribbon tails and a label"""
+    s = S()
+    with C.at(ctx, cx, cy, rot=rot):
+        for side in (-1, 1):
+            look.block(ctx, lambda side=side: C.poly(ctx, [(side * r * 0.15, r * 0.5), (side * r * 0.75, r * 0.5), (side * r * 0.95, r * 1.75),
+                                                           (side * r * 0.55, r * 1.45), (side * r * 0.25, r * 1.8)]), ribbon)
+        def scallop():
+            n = 14
+            for i in range(n):
+                a = i * C.TAU / n
+                ctx.new_sub_path(); ctx.arc(r * 0.86 * math.cos(a), r * 0.86 * math.sin(a), r * 0.24, 0, C.TAU)
+            ctx.new_sub_path(); ctx.arc(0, 0, r * 0.9, 0, C.TAU)
+        look.block(ctx, scallop, fill, outline=False)
+        look.block(ctx, lambda: ctx.arc(0, 0, r * 0.74, 0, C.TAU), 'paper', shadow=False)
+        C.log_box(ctx, -r * 1.1, -r * 1.1, r * 2.2, r * 2.9, tag)
+        if line2:
+            C.text_box(ctx, line1, -r * 0.62, -r * 0.42, r * 1.24, r * 0.42, r * 0.2, s.col('muted'), 'text')
+            C.text_box(ctx, line2, -r * 0.66, -r * 0.08, r * 1.32, r * 0.52, r * 0.34, s.ink, 'display')
+        else:
+            C.text_box(ctx, line1, -r * 0.66, -r * 0.3, r * 1.32, r * 0.6, r * 0.36, s.ink, 'display')
+
+
+def cursor(ctx, x, y, s=1.0, click=0.0):
+    """a pointer arrow. click 0..1 squeezes it and draws a ring."""
+    if click > 0.02:
+        look.ink(ctx, lambda: ctx.arc(x, y, 18 + 30 * click, 0, C.TAU), lw=5, col=C.alpha(S().ink, 1 - click))
+    with C.at(ctx, x, y, scale=s * (1 - 0.12 * math.sin(math.pi * C.clamp(click)))):
+        look.block(ctx, lambda: C.poly(ctx, [(0, 0), (0, 62), (17, 47), (29, 74), (41, 68), (29, 42), (50, 40)]), 'paper', lw=5)
+
+
+def stars(ctx, cx, cy, r, n=5, k=5.0, fill='accent', gap=0.35):
+    """a row of n stars, the first k of them filled (k may be fractional: the next one is growing)"""
+    total = n * 2 * r + (n - 1) * r * gap
+    for i in range(n):
+        x = cx - total / 2 + r + i * (2 * r + r * gap)
+        a = C.clamp(k - i)
+        if a > 0.01:
+            sc = C.out_back(a)
+            with C.at(ctx, x, cy, scale=sc, rot=(1 - a) * -0.6):
+                look.block(ctx, lambda: C.star_path(ctx, 0, 0, r, r * 0.5), fill, shadow_k=0.6)
+    C.log_box(ctx, cx - total / 2, cy - r, total, 2 * r, 'stars')

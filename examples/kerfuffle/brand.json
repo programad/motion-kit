@@ -1,0 +1,26 @@
+{
+  "name": "Kerfuffle",
+  "colors": {
+    "bg": "#FFF3DC",
+    "ink": "#1B1E3C",
+    "paper": "#FFFFFF",
+    "primary": "#FF5A4E",
+    "secondary": "#17B8A6",
+    "accent": "#FFC531",
+    "soft": "#B9A5FF",
+    "muted": "#8D8AA6",
+    "ice": "#BFE9FF",
+    "sky": "#5BB8FF",
+    "straw": "#E7C790",
+    "twig": "#B98A4B",
+    "dust": "#D9C4A0"
+  },
+  "outline": 6,
+  "shadow": [
+    8,
+    8
+  ],
+  "radius": 28,
+  "grain": 0.012,
+  "pattern": "dots"
+}

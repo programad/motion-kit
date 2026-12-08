@@ -1,0 +1,25 @@
+{
+  "name": "One User",
+  "colors": {
+    "bg": "#17122B",
+    "ink": "#0E0A1A",
+    "paper": "#F7F0E0",
+    "primary": "#FF4F9A",
+    "secondary": "#3DDCFF",
+    "accent": "#E9FF45",
+    "soft": "#8F6BFF",
+    "muted": "#8C84A8",
+    "night": "#2A2148",
+    "desk": "#3B2F63"
+  },
+  "fonts": {
+    "display": "fonts/ArchivoBlack-Regular.ttf",
+    "hand": "fonts/PermanentMarker-Regular.ttf"
+  },
+  "outline": 0,
+  "shadow": [10, 10],
+  "shadow_color": "primary",
+  "radius": 14,
+  "grain": 0.01,
+  "pattern": "grid"
+}

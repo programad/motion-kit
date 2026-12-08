@@ -1,0 +1,40 @@
+# The rules
+
+Each one came from watching a render and not liking something. Rules marked **check** stop the render when
+broken; the others are for whoever writes the film (you, or Claude).
+
+## Motion
+- **Frame 1 is the hook**: a full picture, already moving across the screen. No fade from black. **check**
+- **Nothing pops** in or out in one frame. Ease over at least 0.25 s (`core.MIN_EASE`).
+- **A thing lands ON its word or beat**, so it starts moving before it (`core.land`).
+- **Sway, never bounce.** People move side to side, slowly. Nobody bobs on the beat. Props never dance.
+- **No looped motion.** A move happens once; the world drifts.
+- **The world carries the beat**: the backdrop, a glow, the camera. Not a character's height (`Track.pulse`).
+- **The camera shakes sideways** and settles. It never jumps on every beat.
+
+## Timing
+- **Sound first.** Words and beats are measured, then the picture is placed on them.
+- **Every cut is on a beat**, within 0.05 s, or listed in `OFFBEAT` with a reason. **check**
+- **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
+
+## Layout and type
+- **Everything stays inside the safe area** (4 % margin) on every frame, unless it is in flight or drawn under
+  `bleed()`. **check**
+- **Text lives in containers** that shrink it to fit (`text_box`, `text_lines`, `lyrics.Block`). Nobody types a
+  font size and hopes.
+- **Read it at phone size.** If a label is not readable on the contact sheet, it is too small.
+- **One brand file.** Films use colour names (`'primary'`), never hex codes.
+- **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
+  same way (`lyrics.check`). **check**
+
+## Characters
+- **A character is a function** with a menu of named expressions. A shot never draws an eye.
+- **One size per character**, written down, the same in every shot.
+- **Original designs only.** Nothing that looks like someone else's mascot or logo.
+
+## Process
+- **Look before you render**: the cast sheet, then a strip of frames per shot, then the whole contact sheet.
+- **One change at a time**, and compare before and after with the same frames.
+- **Every remark becomes a rule here or a check in code.** A fix that lives only in one film comes back.
+- **The agent cannot hear or watch.** It says what it could not check, and a person watches every final render.
+- **Deliver two files**: the 1080p master and a copy small enough to send (`--max-mb`).
