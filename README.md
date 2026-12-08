@@ -431,7 +431,7 @@ SHOTS = [(0.0, cut, hello), (cut, DUR, next_shot)]
 
 ## Licences
 
-The code is under the MIT licence ([LICENSE](LICENSE)). Fonts: Lilita One, DM Sans, DM Mono, Archivo Black,
+The code is under the MIT licence ([LICENSE](LICENSE)); [NOTICE.md](NOTICE.md) lists what it does not cover. Fonts: Lilita One, DM Sans, DM Mono, Archivo Black,
 Bangers, Space Grotesk and Unbounded are under the SIL Open Font License; Permanent Marker is under the Apache
 License 2.0. Each licence file sits beside its font. The audio under `examples/` is demo material so that the
 examples render; it is not licensed for reuse.
