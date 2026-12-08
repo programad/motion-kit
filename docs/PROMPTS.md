@@ -81,6 +81,9 @@ named expressions and one fixed size. Original designs only: nothing that resemb
 Draw one review sheet with every character, every expression and every prop. I review the sheet before any film.
 ```
 
+The three examples' sheets, for what to expect: [Kerfuffle](img/kerfuffle-cast.jpg), [One User](img/one-user-cast.jpg),
+[Goat on My Car](img/goat-cast.jpg).
+
 ### 6. Sound first
 
 For a voice-over (see [AUDIO.md](AUDIO.md) for the three ways to generate it):

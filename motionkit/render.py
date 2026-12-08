@@ -136,6 +136,19 @@ def check_hook(m):
     return bad
 
 
+def check_cues(m):
+    """every sound cue is (seconds, kind, optional gain in dB), with a kind sfx.py can make"""
+    from . import sfx
+    out = []
+    for c in getattr(m, 'CUES', None) or []:
+        ok = len(c) in (2, 3) and isinstance(c[0], (int, float)) and c[1] in sfx.KINDS and (len(c) == 2 or isinstance(c[2], (int, float)))
+        if not ok:
+            out.append(f'  {c!r}: a cue is (seconds, kind, optional dB); kinds: {", ".join(sorted(sfx.KINDS))}')
+        elif not 0 <= c[0] <= m.DUR:
+            out.append(f'  {c!r}: outside the film (0 to {m.DUR} s)')
+    return out
+
+
 def _faults(log, cam_still, safe):
     mx, my = C.W * safe, C.H * safe
     out = []
@@ -208,10 +221,10 @@ def _safe_part(args):
 
 
 def run_checks(path, m, every=None, jobs=None, quiet=False):
-    """all four checks; returns the number of findings"""
+    """all the checks (hook, cuts, sound cues, every frame drawn and inside the screen); returns the number of findings"""
     n = 0
-    hook, cuts = check_hook(m), check_cuts(m)
-    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts)):
+    hook, cuts, cues = check_hook(m), check_cuts(m), check_cues(m)
+    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues)):
         if lines:
             n += len(lines); print(name); print('\n'.join(lines))
     times = np.arange(0, m.DUR, every or 1.0 / C.FPS)
@@ -329,6 +342,8 @@ def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = tempfile.mkdtemp(prefix='mk_', dir=os.path.dirname(out))
     try:
+        # the sound first: it takes seconds, and a bad cue should stop the render before the frames are drawn
+        audio = audio_mix(m, os.path.join(tmp, 'audio.m4a'), tmp) if (t0 == 0 and t1 == m.DUR) else None
         tasks = [(path, int(a), int(b), scale, os.path.join(tmp, f'c{i:03d}.mp4')) for i, (a, b) in enumerate(zip(edges, edges[1:]))]
         with mp.get_context('fork').Pool(jobs) as pool:
             parts = pool.map(_chunk, tasks)
@@ -336,7 +351,6 @@ def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
             f.write(''.join(f"file '{p}'\n" for p in parts))
         video = os.path.join(tmp, 'video.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', os.path.join(tmp, 'list.txt'), '-c', 'copy', video], check=True)
-        audio = audio_mix(m, os.path.join(tmp, 'audio.m4a'), tmp) if (t0 == 0 and t1 == m.DUR) else None
         if audio:
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video, '-i', audio, '-c', 'copy', '-movflags', '+faststart', out], check=True)
         else:

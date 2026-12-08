@@ -16,6 +16,8 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
 - **Every cut is on a beat**, within 0.05 s, or listed in `OFFBEAT` with a reason. **check**
 - **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
+- **A sound cue is `(seconds, kind, dB)`** with a kind `sfx.py` can make, and the sound is mixed before any frame
+  is drawn, so a bad cue never costs a render. **check**
 
 ## Layout and type
 - **Everything stays inside the safe area** (4 % margin) on every frame, unless it is in flight or drawn under
@@ -23,7 +25,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Text lives in containers** that shrink it to fit (`text_box`, `text_lines`, `lyrics.Block`). Nobody types a
   font size and hopes.
 - **Read it at phone size.** If a label is not readable on the contact sheet, it is too small.
-- **One brand file.** Films use colour names (`'primary'`), never hex codes.
+- **One brand file.** A film uses colour names (`'primary'`, `BRAND.sky`), never hex codes: every colour of its
+  type, cards and scenes is named in `brand.json`. A drawing of a thing (a goat in `cast.py`) may keep that thing's
+  own colours as defaults.
 - **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
   same way (`lyrics.check`). **check**
 
