@@ -63,6 +63,9 @@ takes about three minutes on four cores; a song video about ten.
 3. [Build your own generator from scratch](#build-your-own-generator-from-scratch): ten prompts, in any visual
    style.
 
+To make one video in many versions (one per customer, person or event), see
+[One template, many versions](#one-template-many-versions).
+
 Every prompt below is a block with a copy button: copy it, replace the `<...>`, paste it into Claude Code. Each
 route starts with a **base prompt that needs no voice or music service**. If you have one of the services above,
 paste its **add-on** under the base prompt, in the same message.
@@ -73,10 +76,10 @@ How it works: [how the picture follows the music](#how-the-picture-follows-the-m
 ## The guided skill
 
 `make-video` is a Claude Code skill that runs the whole workflow with you. It asks what kind of video you are
-making (promo, explainer, music video), the subject, the audience and the tone, offers styles from
-[styles/](styles/README.md) with their previews, checks which voice and music services you have before offering
-them, writes the script or lyrics with you, then storyboards, builds, checks and renders. Every choice comes with
-options and a recommendation. Your answers are kept in the film's `brief.md`, so you can stop and resume.
+making (promo, explainer, music video, or a template made in many versions), the subject, the audience and the
+tone, offers styles from [styles/](styles/README.md) with their previews, checks which voice and music services
+you have before offering them, writes the script or lyrics with you, then storyboards, builds, checks and
+renders. Every choice comes with options and a recommendation. Your answers are kept in the film's `brief.md`, so you can stop and resume.
 
 **In a clone of this repo**: open Claude Code in the folder and type `/make-video`.
 
@@ -128,6 +131,58 @@ Remarks: 1) <...> 2) <...> 3) <...>
 Fix each one in the film, AND put what it teaches into the kit: a rule in docs/RULES.md or a check that stops the
 render, and any drawing or motion worth reusing into cast.py or motionkit/ with a one-line description. Show me
 before and after frames for each fix, and list what the kit gained.
+```
+
+## One template, many versions
+
+The same video for many people or customers, each with its own name, numbers, colour and logo, from a
+spreadsheet. The film is written once; `template.json` beside it lists the values that change, each with a
+default and a limit; one row of data is one version.
+
+![Three versions of the thank-you template](docs/img/thank-you-versions.jpg)
+
+Three versions of [examples/thank-you](examples/thank-you/), a 15 s thank-you from a made-up community platform
+to its customers, one row each of `customers.csv`:
+
+```bash
+python -m motionkit.batch examples/thank-you/film.py examples/thank-you/customers.csv --sheet out/versions.png
+python -m motionkit.batch examples/thank-you/film.py examples/thank-you/customers.csv --out out/thank-you --max-mb 28
+```
+
+The batch first checks every row against the template (a name longer than its limit, a number out of range, a
+colour that is not a colour, a missing logo file, two rows with the same file name), then runs every version
+through the kit's checks, and renders only when all of them pass: a bad row costs a second, not a batch. Each
+version is a file named from the row (`out/thank-you/night-owl-chess-club.mp4`). Here one took about 30 s on
+four cores.
+
+Field kinds: `text` (with the most letters it may have), `int` (a range), `color` (can set a brand colour, so the
+whole film takes it), `image` (a PNG, such as a logo), `audio` (a sound file, with the longest it may last) and
+`choice` (one of a list). The film reads them as `V.first_name`, `V.members` (`motionkit/template.py`).
+
+The idea is the one behind Remotion's dataset renders (props per row, one file per row) and After Effects'
+data-driven templates (fields bound to a spreadsheet). What the kit adds: limits on every field, and checks on
+every version before any render.
+
+**Make a template.** The base prompt, with no voice or music service:
+
+```text
+Read CLAUDE.md and docs/RULES.md, and look at examples/thank-you (its film.py, template.json, customers.csv and
+extremes.csv). Make a template: a <15 second thank-you | 30 second offer | welcome video | ...> about <subject>,
+made once for each <customer | person | event> in <my file data.csv | a list you write with me>.
+The values that change: <name, company, a number, their colour, their logo ...>. The look: <...>.
+The sound: <the kit's sound effects | my music file <path>, which I have the rights to>.
+Show me the fields with their limits, then a contact sheet of the longest and shortest values, then one sheet
+with every version. Render the batch only when every version passes the checks.
+```
+
+**Add-on: a spoken line per version.** Paste it under the base prompt, in the same message. It needs a voice
+service (see [What you need](#what-you-need)), and it costs one voice clip per row.
+
+```text
+Each version also says one line in its own words: "<Thank you, {first_name}!>". Make one clip per row with
+<the ElevenLabs connector | the ElevenLabs API, key in $ELEVENLABS_API_KEY | fal.ai, key in $FAL_KEY>, in one
+<warm | bright | ...> voice, save them as voice/<file name>.mp3, put each path in a voice column of the data, and
+give the template an audio field with the longest the line may last.
 ```
 
 ## Build your own generator from scratch
@@ -397,12 +452,13 @@ folder in the registry the same way.
 
 | Path | What it is |
 |---|---|
-| `motionkit/` | the engine: drawing, type, brand tokens, camera, moving lyrics, timing, beats, checks, renderer, catalog |
+| `motionkit/` | the engine: drawing, type, brand tokens, camera, moving lyrics, timing, beats, checks, renderer, catalog, templates and batches |
 | [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
 | [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
 | `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |
 | `examples/one-user/` | a 3 minute song video with moving lyrics |
 | `examples/goat-on-my-car/` | a 2 min 20 s song video led by pictures: an acting goat, a street, a sky from dawn to night |
+| `examples/thank-you/` | a 15 s template made in three versions, one per row of `customers.csv`; `extremes.csv` tests its limits |
 | `examples/blank/` | the smallest film that renders. Copy it to start yours |
 | `styles/` | every look the kit can make, ready or as a recipe |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |

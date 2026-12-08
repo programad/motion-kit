@@ -24,6 +24,18 @@ DEFAULTS = {
 }
 
 
+def luminance(c):
+    """how bright a colour looks, 0 (black) to 1 (white), as WCAG measures it"""
+    f = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+
+
+def contrast(a, b):
+    """the WCAG contrast ratio of two colours, 1 to 21 (4.5 and more reads well as text)"""
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
 class Style:
     """a loaded brand: every colour as an attribute (S.primary), outline, shadow, radius, grain, pattern"""
     def __init__(self, d, base='.'):
@@ -44,6 +56,10 @@ class Style:
     def col(self, c):
         """a colour by name, or pass a tuple through"""
         return self.colors[c] if isinstance(c, str) else c
+
+    def on(self, c):
+        """the name of the text colour that reads best on c: 'ink' or 'paper' (for colours that come from data)"""
+        return 'ink' if contrast(self.col(c), self.ink) >= contrast(self.col(c), self.paper) else 'paper'
 
 
 CURRENT = Style(DEFAULTS)

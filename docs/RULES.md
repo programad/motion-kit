@@ -39,6 +39,18 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **One size per character**, written down, the same in every shot.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
+## Templates (one film, many versions)
+- **Every value that changes is a field** in `template.json`, with a default and a limit (letters, a range, a file
+  kind, a length in seconds). The film reads it from `template.load()`. A row past a limit stops the batch before
+  anything is rendered. **check**
+- **Every version passes the film's checks before any version is rendered**, and two rows never share a file
+  name. **check** (`python -m motionkit.batch`)
+- **Test the extremes first**: a row with the longest and the shortest value of every field, the darkest and the
+  lightest colour, on a contact sheet, before the real data.
+- **Text on a colour from the data stays readable**: it takes ink or paper by contrast (`S.on(name)`), and a logo
+  on that colour sits on a paper tile.
+- **Sizes that follow a count are capped**: one bar, one row or one name looks as good as many.
+
 ## Process
 - **Reuse before you draw.** Search the kit first: `python -m motionkit.catalog <words>`.
 - **Harvest after every film.** What another film could use (a character, a prop, a layout, a motion, an effect)

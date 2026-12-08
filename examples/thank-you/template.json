@@ -1,0 +1,58 @@
+{
+  "name": "Thank you, community",
+  "about": "15 s: a made-up community platform thanks one of its customer communities for a milestone.",
+  "file_name": "community",
+  "fields": {
+    "first_name": {
+      "type": "text",
+      "max": 14,
+      "default": "Sam",
+      "about": "the person thanked at the end"
+    },
+    "community": {
+      "type": "text",
+      "max": 28,
+      "default": "Night Owl Chess Club",
+      "about": "the customer's community"
+    },
+    "members": {
+      "type": "int",
+      "min": 2,
+      "max": 9999999,
+      "default": 1200,
+      "about": "the milestone, counted up"
+    },
+    "months": {
+      "type": "int",
+      "min": 1,
+      "max": 120,
+      "default": 12,
+      "about": "how long it took"
+    },
+    "top_channel": {
+      "type": "text",
+      "max": 18,
+      "default": "#general",
+      "about": "their busiest channel"
+    },
+    "color": {
+      "type": "color",
+      "brand": "customer",
+      "default": "#17B8A6",
+      "about": "their brand colour"
+    },
+    "logo": {
+      "type": "image",
+      "optional": true,
+      "default": "",
+      "about": "a PNG; empty draws their initials"
+    },
+    "voice": {
+      "type": "audio",
+      "optional": true,
+      "default": "",
+      "max_s": 2.5,
+      "about": "a spoken \"Thank you, <name>!\" (a voice add-on makes one per row); empty: no voice"
+    }
+  }
+}

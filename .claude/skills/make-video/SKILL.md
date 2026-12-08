@@ -42,7 +42,11 @@ song or lyrics: music video).
 | Promo or ad | 30 to 60 s | voice-over with a music bed, or on-screen text |
 | Explainer | 1 to 2 min | voice-over |
 | Music video | the song, 2 to 3 min | a song, lyrics as moving type |
+| A template, made in many versions | 10 to 30 s | music or sound effects; a spoken line per version is an add-on |
 | Something else | ask | ask |
+
+If they want the same video for many people, customers or events (each with its own name, numbers, colour or
+logo), it is a template: follow "When it is a template" below alongside the steps.
 
 Then the length (offer the typical one first), and the format: landscape 1920x1080 (recommended: every example
 is laid out for it) or vertical 1080x1920 for phones (the film is laid out for it from its first shot, and every
@@ -149,6 +153,33 @@ Ask for remarks, numbered. For each: fix it in the film, and turn it into a rule
 in code. When they approve the film, harvest it: move every drawing, motion and effect another film could use
 into the kit with a one-line description (`python -m motionkit.catalog --missing` lists nothing), check the
 contact sheet is unchanged, update the style's folder, and list what the kit gained.
+
+## When it is a template
+
+One film, many versions: `examples/thank-you/` is the model (its `film.py`, `template.json`, `customers.csv`,
+`extremes.csv`), and `motionkit/template.py` documents the format.
+
+1. **Fields** (with step 2): list with them every value that changes from version to version, and where the
+   data lives (a CSV export of a spreadsheet, or a JSON list; you can write it with them). Write
+   `films/<slug>/template.json`: a kind, a default and a limit for each field. The limits come from the layout:
+   the longest text must still fit, the smallest and largest number must still look right.
+2. **Film** (with step 9): read the values with `V = template.load()` and `template.apply_brand(V)` right after
+   the brand is loaded. Text on a colour that comes from the data takes `S.on('<colour name>')` (ink or paper,
+   whichever reads), a logo on that colour sits on a paper tile, and anything sized by a count is capped so one
+   looks as good as many. With no data the film renders its defaults, like any film.
+3. **Extremes** (before their data): write `extremes.csv` with the longest and shortest value of every field,
+   the darkest and the lightest colour, and no logo. Run
+   `python -m motionkit.batch films/<slug>/film.py films/<slug>/extremes.csv --sheet out/extremes.png --frames ...`
+   and look at every picture; fix the film until both rows look right.
+4. **Their data**: `python -m motionkit.batch films/<slug>/film.py <data> --sheet out/versions.png --frames ...`.
+   A row that breaks a limit stops the batch with the row and the field; tell them which rows to fix, or ask
+   whether to raise a limit (and then test the new extreme). Show the sheet.
+5. **Render** (step 10): tell them the time first (rows times the time of one version), then
+   `python -m motionkit.batch films/<slug>/film.py <data> --out out/<slug> --max-mb 28`. Each version is
+   named from the template's `file_name` field.
+6. **A spoken line per version** (only with a voice service, step 4): one clip per row in one voice, saved as
+   `films/<slug>/voice/<file name>.mp3`, its path in a `voice` column, and an `audio` field with `max_s`. Say
+   that it costs one clip per row before you make them.
 
 ## Never
 

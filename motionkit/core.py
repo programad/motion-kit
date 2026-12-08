@@ -406,6 +406,22 @@ def soft_shadow(ctx, x, y, rx, ry, a=0.25):
     ctx.set_source(g); ctx.arc(0, 0, 1, 0, TAU); ctx.fill(); ctx.restore()
 
 
+_images = {}
+def image(ctx, path, x, y, w, h, fit='contain', tag='image'):
+    """a PNG file drawn into the box x, y, w, h. fit 'contain': all of it, centred; 'cover': fills the box, cropped"""
+    if path not in _images:
+        _images[path] = cairo.ImageSurface.create_from_png(path)
+    img = _images[path]
+    iw, ih = img.get_width(), img.get_height()
+    k = (min if fit == 'contain' else max)(w / iw, h / ih)
+    ctx.save()
+    ctx.rectangle(x, y, w, h); ctx.clip()
+    ctx.translate(x + (w - iw * k) / 2, y + (h - ih * k) / 2); ctx.scale(k, k)
+    ctx.set_source_surface(img, 0, 0); ctx.get_source().set_filter(cairo.FILTER_BEST)
+    ctx.paint(); ctx.restore()
+    log_box(ctx, x, y, w, h, tag)
+
+
 # ---------- transforms and fades ----------
 @contextmanager
 def at(ctx, x, y, scale=1.0, rot=0.0, sx=None, sy=None):

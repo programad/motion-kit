@@ -25,6 +25,8 @@ This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you 
   are drawn), `post()` with `motionkit/fx.py` (the finish over the frame). A new look adds to these; films keep
   calling `look.*`.
 - New characters and props go into the film's `cast.py`, with a line on the review sheet. Original designs only.
+- A video made in many versions is a template: its fields in `template.json`, its versions rendered only with
+  `python -m motionkit.batch`, after a contact sheet of the extremes (`docs/RULES.md`, Templates).
 
 ## The guided skill and the styles
 - `.claude/skills/make-video/SKILL.md` is the guided path (`/make-video` here, `/motionkit:make-video` as a
