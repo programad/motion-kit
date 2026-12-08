@@ -16,6 +16,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
 - **Every cut is on a beat**, within 0.05 s, or listed in `OFFBEAT` with a reason. **check**
 - **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
+- **Beats come from the waveform**, never from a BPM grid, and the map is checked by its fit, not by ear: its
+  beats fit the song better than the same beats half a beat later (`motionkit.beats` warns otherwise).
+- **Scene changes sit on bar lines** (`T.bar_near`); cuts inside a scene sit on beats.
 - **A sound cue is `(seconds, kind, dB)`** with a kind `sfx.py` can make, and the sound is mixed before any frame
   is drawn, so a bad cue never costs a render. **check**
 
@@ -37,8 +40,13 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
 ## Process
+- **Reuse before you draw.** Search the kit first: `python -m motionkit.catalog <words>`.
+- **Harvest after every film.** What another film could use (a character, a prop, a layout, a motion, an effect)
+  moves out of the film into the cast file or `motionkit/`, with a one-line description. `python -m motionkit.catalog
+  --missing` lists what has none: a drawing without a description is one the next session will not find.
 - **Look before you render**: the cast sheet, then a strip of frames per shot, then the whole contact sheet.
 - **One change at a time**, and compare before and after with the same frames.
-- **Every remark becomes a rule here or a check in code.** A fix that lives only in one film comes back.
+- **Every remark becomes a rule here or a check in code**, in the same change as the fix. A fix that lives only in
+  one film comes back.
 - **The agent cannot hear or watch.** It says what it could not check, and a person watches every final render.
 - **Deliver two files**: the 1080p master and a copy small enough to send (`--max-mb`).

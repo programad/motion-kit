@@ -143,6 +143,7 @@ def rr(x, y, w, h, r):
 
 
 def ell(x, y, rx, ry=None, rot=0.0):
+    """path: an ellipse (ry defaults to rx: a circle), turned by rot"""
     ry = rx if ry is None else ry
     def f(ctx):
         ctx.new_path(); ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(max(rx, 1e-6), max(ry, 1e-6))
@@ -174,6 +175,7 @@ class clipped:
 
 
 def paint(ctx, path, col):
+    """fill a path with a colour or a gradient"""
     path(ctx)
     if isinstance(col, cairo.Pattern):
         ctx.set_source(col)

@@ -9,10 +9,12 @@ from . import look
 
 
 def S():
+    """the current brand"""
     return look.S()
 
 
 def commas(n):
+    """12345 as '12,345'"""
     return f'{int(round(n)):,}'
 
 
@@ -97,6 +99,7 @@ def bars(ctx, x, y, w, h, values, k=1.0, colors=('secondary',), labels=None, vma
 
 
 def progress(ctx, x, y, w, h, k, fill='secondary', back='paper', tag='progress'):
+    """a progress bar, k = 0..1 full"""
     look.card(ctx, x, y, w, h, back, h / 2, tag)
     if k > 0.01:
         with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, h / 2)):

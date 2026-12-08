@@ -19,10 +19,12 @@ TAU = 2 * math.pi
 
 # ---------- colour: an (r, g, b, a) tuple of floats ----------
 def hexc(h, a=1.0):
+    """'#RRGGBB' as a colour tuple (r, g, b, a)"""
     h = h.lstrip('#')
     return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255, a)
 
 def alpha(c, a):
+    """the colour, more transparent (a multiplies its alpha)"""
     return (c[0], c[1], c[2], c[3] * a)
 
 def shade(c, k):
@@ -32,17 +34,20 @@ def shade(c, k):
     return (c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k, c[2] + (1 - c[2]) * k, c[3])
 
 def mixc(c1, c2, k):
+    """the colour between c1 and c2 (k = 0..1)"""
     return tuple(c1[i] + (c2[i] - c1[i]) * k for i in range(4))
 
 WHITE = (1.0, 1.0, 1.0, 1.0)
 BLACK = (0.0, 0.0, 0.0, 1.0)
 
 def src(ctx, c):
+    """set the colour to draw with"""
     ctx.set_source_rgba(*c)
 
 
 # ---------- time: easing. Every function takes x in 0..1 and returns 0..1 (some overshoot on purpose) ----------
 def clamp(x, a=0.0, b=1.0):
+    """x kept between a and b"""
     return a if x < a else b if x > b else x
 
 def lin(t, t0, t1):
@@ -52,18 +57,23 @@ def lin(t, t0, t1):
     return clamp((t - t0) / (t1 - t0))
 
 def mix(a, b, k):
+    """the number between a and b (k = 0..1)"""
     return a + (b - a) * k
 
 def smooth(x):
+    """easing: gentle in and out"""
     x = clamp(x); return x * x * (3 - 2 * x)
 
 def out_cubic(x):
+    """easing: fast start, soft stop"""
     x = clamp(x); return 1 - (1 - x) ** 3
 
 def in_cubic(x):
+    """easing: soft start, fast end (for things that leave)"""
     x = clamp(x); return x ** 3
 
 def inout(x):
+    """easing: firm in and out (for a move between two rests)"""
     x = clamp(x); return 4 * x ** 3 if x < .5 else 1 - (-2 * x + 2) ** 3 / 2
 
 def out_back(x, s=1.9):
@@ -71,6 +81,7 @@ def out_back(x, s=1.9):
     x = clamp(x) - 1; return 1 + x * x * ((s + 1) * x + s)
 
 def out_elastic(x):
+    """easing: springs past the end and rings. Use it rarely"""
     x = clamp(x)
     if x in (0.0, 1.0):
         return x
@@ -96,6 +107,7 @@ def spring(t, t0, f=3.2, damp=5.0):
     return 0.0 if d < 0 else math.exp(-damp * d) * math.sin(TAU * f * d)
 
 def wob(t, f=1.0, ph=0.0):
+    """a sine wave of f cycles a second, -1..1: slow drift and sway"""
     return math.sin(TAU * f * t + ph)
 
 _P = list(range(256)); random.Random(7).shuffle(_P); _P += _P
@@ -146,11 +158,13 @@ FONTS = {
 }
 
 def add_font(name, path):
+    """register a .ttf under a role name ('display', 'text', or one of your own)"""
     FONTS[name] = path
     _fonts.pop(name, None)
 
 
 class VFont:
+    """a font read from its .ttf: glyph outlines and widths, the same on every machine"""
     def __init__(self, path):
         self.f = TTFont(path)
         self.gs = self.f.getGlyphSet()
@@ -160,6 +174,7 @@ class VFont:
         self.cache = {}
 
     def glyph(self, ch):
+        """(outline, advance width) of one character"""
         if ch not in self.cache:
             name = self.cmap.get(ord(ch)) or self.cmap.get(ord('?')) or '.notdef'
             pen = DecomposingRecordingPen(self.gs)
@@ -169,12 +184,14 @@ class VFont:
         return self.cache[ch]
 
     def width(self, s, size, track=0.0):
+        """the width of a string at a cap height"""
         k = size / self.cap
         return sum(self.glyph(c)[1] for c in s) * k + track * size * max(0, len(s) - 1)
 
 
 _fonts = {}
 def font(name):
+    """the VFont of a role name"""
     if name not in _fonts:
         _fonts[name] = VFont(FONTS[name])
     return _fonts[name]
@@ -212,6 +229,7 @@ def _glyph_path(ctx, rec, k, ox, oy):
 
 
 def text_w(s, size, fname='text', track=0.0):
+    """the width of a string at this size"""
     return font(fname).width(s, size, track)
 
 def fit_size(s, max_w, size, fname='text', track=0.0):
@@ -313,6 +331,7 @@ def pill_size(s, size, fname='text', pad=PAD):
 
 # ---------- shapes: each *_path adds to the current path; the caller fills or strokes ----------
 def rrect(ctx, x, y, w, h, r):
+    """path: a rounded rectangle"""
     r = max(0.0, min(r, w / 2, h / 2))
     ctx.new_sub_path()
     ctx.arc(x + w - r, y + r, r, -math.pi / 2, 0)
@@ -322,20 +341,24 @@ def rrect(ctx, x, y, w, h, r):
     ctx.close_path()
 
 def oval(ctx, x, y, rx, ry):
+    """path: an ellipse"""
     ctx.save(); ctx.translate(x, y); ctx.scale(max(rx, 1e-3), max(ry, 1e-3))
     ctx.new_sub_path(); ctx.arc(0, 0, 1, 0, TAU); ctx.close_path(); ctx.restore()
 
 def poly(ctx, pts):
+    """path: a closed polygon through pts"""
     ctx.new_sub_path()
     for i, (px, py) in enumerate(pts):
         (ctx.move_to if i == 0 else ctx.line_to)(px, py)
     ctx.close_path()
 
 def star_path(ctx, x, y, r_out, r_in, n=5, rot=-math.pi / 2):
+    """path: a star with n points"""
     poly(ctx, [(x + (r_out if i % 2 == 0 else r_in) * math.cos(rot + i * math.pi / n),
                 y + (r_out if i % 2 == 0 else r_in) * math.sin(rot + i * math.pi / n)) for i in range(n * 2)])
 
 def heart_path(ctx, x, y, s):
+    """path: a heart"""
     ctx.new_sub_path()
     ctx.move_to(x, y + s * 0.9)
     ctx.curve_to(x - s * 1.6, y - s * 0.2, x - s * 0.7, y - s * 1.3, x, y - s * 0.45)
@@ -343,27 +366,33 @@ def heart_path(ctx, x, y, s):
     ctx.close_path()
 
 def fill(ctx, col):
+    """fill the current path with a colour"""
     src(ctx, col); ctx.fill()
 
 def stroke(ctx, col, lw, cap_round=True):
+    """stroke the current path with round joins"""
     ctx.set_line_width(lw)
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
     ctx.set_line_cap(cairo.LINE_CAP_ROUND if cap_round else cairo.LINE_CAP_BUTT)
     src(ctx, col); ctx.stroke()
 
 def rect(ctx, x, y, w, h, col, r=0.0):
+    """a filled rectangle (r rounds its corners)"""
     ctx.new_path(); rrect(ctx, x, y, w, h, r); fill(ctx, col)
 
 def circle(ctx, x, y, r, col):
+    """a filled circle"""
     ctx.new_path(); ctx.arc(x, y, max(r, 0), 0, TAU); fill(ctx, col)
 
 def line(ctx, pts, col, lw):
+    """a stroked line through pts"""
     ctx.new_path()
     for i, (px, py) in enumerate(pts):
         (ctx.move_to if i == 0 else ctx.line_to)(px, py)
     stroke(ctx, col, lw)
 
 def lgrad(x0, y0, x1, y1, stops):
+    """a linear gradient from (offset, colour) stops, for ctx.set_source"""
     g = cairo.LinearGradient(x0, y0, x1, y1)
     for o, c in stops:
         g.add_color_stop_rgba(o, *c)
@@ -393,6 +422,7 @@ def at(ctx, x, y, scale=1.0, rot=0.0, sx=None, sy=None):
 
 @contextmanager
 def clip(ctx, path_fn):
+    """draw only inside a shape: `with clip(ctx, path_fn): ...`"""
     ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
     try:
         yield

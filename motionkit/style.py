@@ -25,6 +25,7 @@ DEFAULTS = {
 
 
 class Style:
+    """a loaded brand: every colour as an attribute (S.primary), outline, shadow, radius, grain, pattern"""
     def __init__(self, d, base='.'):
         self.raw = d
         self.name = d['name']

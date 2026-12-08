@@ -59,12 +59,42 @@ lyrics**: aligners miss repeated lines and long held notes.
 
 **A music bed** for a voice-over: any instrumental. Trim it in the film (`skip`) so that it ends with the film.
 
-**Beats** for either:
+**Beats** for either, found in the waveform:
 
+```bash
+python -m motionkit.beats song.mp3 timing                           # writes timing/beats.json
+python -m motionkit.beats song.mp3 timing --bpm 128                 # if your music tool tells you the tempo
+python -m motionkit.beats song.mp3 timing --downbeat 2              # if the bars start one beat late
+python -m motionkit.beats song.mp3 --score timing/beats.json        # check any beat map against the song
 ```
-python -m motionkit.beats song.mp3 timing            # writes timing/beats.json
-python -m motionkit.beats song.mp3 timing --bpm 128  # if you know the tempo
-```
+
+How it finds them, with numpy and ffmpeg only:
+
+1. **Onsets.** The song is decoded to mono and cut into 12 ms steps. For each step it adds up how much louder
+   every frequency got than in the step before: peaks are drum hits and note starts.
+2. **Tempo.** That onset curve repeats at the beat. Its autocorrelation (the curve compared with itself, shifted)
+   peaks at the beat spacing. It searches 70 to 190 bpm, preferring tempos near 120 when a half or a double also
+   fits, or within 4 % of `--bpm`.
+3. **Beats.** Dynamic programming picks the chain of onsets that is strongest overall while staying close to that
+   spacing (after D. Ellis, 2007). Each beat sits on a real hit, so the map follows a tempo that breathes.
+4. **Bars.** Every fourth beat. Of the four ways to start counting, it takes the one whose beats carry the most
+   bass (the kick on the one). `--downbeat` overrides it.
+5. **Fit.** It prints how much stronger the onsets are at its beats than on average (1 is chance), and the same
+   for the beats moved half a beat later. The first must be higher; if not, the map is on the off-beats and it
+   says so.
+
+What the examples measure:
+
+| Song | Tempo | Fit of the map | Same beats half a beat later | Plain tempo grid from the first beat |
+|---|---|---|---|---|
+| Goat on My Car | 128 bpm | 3.07 | 1.69 | 0.57, and 0.28 s off at the end |
+| One User | 179 bpm | 2.81 | 1.38 | 1.03, and 0.98 s off at the end |
+| Kerfuffle music bed | 111 bpm | 3.67 | 2.69 | 1.62, and 0.18 s off at the end |
+
+That last column is why the BPM alone is not used: a tempo rounded to a whole number, laid from the first beat,
+drifts further from the music with every bar, and a cut must sit within 0.05 s of a beat. For a passage with no
+steady pulse (a free intro, a spoken bridge), cut on words instead and list those cuts in `OFFBEAT` with the
+reason.
 
 ## In the film
 
@@ -76,7 +106,8 @@ CUES = [(T.at('badge'), 'ding'), (T.at('Gary'), 'thud')]     # small synthesized
 ```
 
 The renderer mixes everything and normalises to -14 LUFS. Look a word up with the shot's start when the word
-is said more than once: `T.at('one user', after=cut[17])`.
+is said more than once: `T.at('one user', after=cut[17])`. A voice-over film cuts on the beats of its music bed:
+`Track.load('timing/promo', beats_from='timing/bed', beats_offset=-5.6)` when the bed starts 5.6 s into its file.
 
 ## Before you publish
 

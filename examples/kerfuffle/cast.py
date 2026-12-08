@@ -78,6 +78,7 @@ def member(ctx, x, y, r, color='secondary', expr='neutral', t=0.0, seed=0, kind=
 
 
 def gary(ctx, x, y, r, expr='joy', t=0.0, **kw):
+    """the member the ad is about, in the accent colour. Same expressions as member"""
     member(ctx, x, y, r, 'accent', expr, t, seed=7, kind='gary', **kw)
 
 

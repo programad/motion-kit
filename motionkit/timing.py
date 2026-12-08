@@ -24,6 +24,7 @@ def _norm(s):
 
 
 class Word:
+    """one spoken or sung word: text, t0, t1, line"""
     def __init__(self, text, t0, t1, line):
         self.text, self.t0, self.t1, self.line = text, t0, t1, line
         self.key = _norm(text)
@@ -33,6 +34,7 @@ class Word:
 
 
 class Line:
+    """one line of words: t0, t1, text"""
     def __init__(self, i, words):
         self.i, self.words = i, words
         self.t0, self.t1 = words[0].t0, words[-1].t1
@@ -40,6 +42,7 @@ class Line:
 
 
 class Track:
+    """the words and the beats of a film's sound. A film asks it for every time"""
     def __init__(self, lines=None, beats=None, bars=None, bpm=None, offset=0.0):
         self.lines, self.words = [], []
         for i, ln in enumerate(lines or []):
@@ -89,12 +92,15 @@ class Track:
         return self.find(phrase, nth, after)[0].t0
 
     def end(self, phrase, nth=1, after=0.0):
+        """the second the phrase ends"""
         return self.find(phrase, nth, after)[-1].t1
 
     def line(self, i):
+        """line number i (0 is the first)"""
         return self.lines[i]
 
     def between(self, t0, t1):
+        """the words that start between t0 and t1"""
         return [w for w in self.words if t0 <= w.t0 < t1]
 
     # ----- beats -----
@@ -109,6 +115,7 @@ class Track:
         return min(c, key=lambda b: abs(b - t))
 
     def bar_near(self, t, before=False):
+        """the bar line nearest to t (before=True: the last one at or before t): put scene changes there"""
         if not self.bars:
             return self.beat_near(t, before)
         i = bisect.bisect_right(self.bars, t + 1e-6)

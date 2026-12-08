@@ -135,6 +135,7 @@ def agent(ctx, x, y, r, t=0.0, col='soft', seed=0):
 
 # ---------- props ----------
 def tape(ctx, x, y, w=150, rot=-0.12, col='accent'):
+    """a strip of sticky tape, to hold a note or a photo"""
     with C.at(ctx, x, y, rot=rot):
         C.rect(ctx, -w / 2, -22, w, 44, C.alpha(S.col(col), 0.82), 3)
 
@@ -151,6 +152,7 @@ def cup(ctx, x, y, s=1.0, t=0.0, steam=True):
 
 
 def heart(ctx, x, y, s, col='primary', rot=0.0):
+    """a flat heart"""
     with C.at(ctx, x, y, rot=rot):
         flat(ctx, lambda: C.heart_path(ctx, 0, 0, s), col)
 
@@ -181,6 +183,7 @@ def post(ctx, x, y, w, h, who='founder', handle='@founder', text=None, likes='0'
 
 
 def course(ctx, x, y, w, h, title, price='$499'):
+    """a card for an online course with its price"""
     look.card(ctx, x, y, w, h, 'paper', tag=None)
     flat(ctx, lambda: C.rrect(ctx, x, y, w, h * 0.3, S.radius), 'soft')
     C.rect(ctx, x, y + h * 0.2, w, h * 0.12, S.col('soft'))

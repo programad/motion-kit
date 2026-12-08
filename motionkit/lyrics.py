@@ -19,12 +19,14 @@ ENTRANCES = ('pop', 'slam', 'drop', 'left', 'right', 'rise', 'grow')
 
 
 def clean(s, upper=True):
+    """a sung word as lettering: quotes and end punctuation off, upper case"""
     s = re.sub(r'^[\s"“(\[]+|[\s"”)\],.;:]+$', '', s.replace('’', "'"))
     s = re.sub(r'[",;:]+$', '', s)
     return s.upper() if upper else s
 
 
 class Block:
+    """a line of sung or spoken words as moving type in a box: every word arrives on its own time"""
     def __init__(self, words, box, rows=None, enter='pop', fname='display', fill='paper', accent=(), accent_fill='accent',
                  size=150, gap=0.34, t1=None, hold=0.5, align='c', tilt=0.0, upper=True, style='title', fade=0.25):
         self.words = list(words)
@@ -97,6 +99,7 @@ class Block:
         return self.enter if isinstance(self.enter, str) else self.enter[i % len(self.enter)]
 
     def draw(self, ctx, t):
+        """draw the block at second t (inside the shot)"""
         if t < self.t0 - 0.3 or t > self.t1:
             return
         out = C.leave(t, self.t1, self.fade)

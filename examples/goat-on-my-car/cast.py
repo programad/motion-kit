@@ -130,6 +130,7 @@ def mouth_xy(x, y, s, look=1, nod=0.0, tilt=0.0):
 
 
 def eye_xy(x, y, s, look=1, nod=0.0, tilt=0.0):
+    """where the goat's eye is on screen, for a thing that must meet it"""
     return head_xy(40, -46, x, y, s, look, nod, tilt)
 
 

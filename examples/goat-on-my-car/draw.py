@@ -12,15 +12,18 @@ from motionkit.look import burst            # sunburst rays: burst(ctx, x, y, r0
 
 # ---------- shapes that take their colour ----------
 def fill_rrect(ctx, x, y, w, h, r, col):
+    """a filled rounded rectangle"""
     ctx.new_path(); rrect(ctx, x, y, w, h, r); src(ctx, col); ctx.fill()
 
 
 def ellipse(ctx, x, y, rx, ry, col, rot=0.0):
+    """a filled ellipse, turned by rot"""
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(max(rx, 1e-3), max(ry, 1e-3))
     ctx.new_path(); ctx.arc(0, 0, 1, 0, 2 * math.pi); ctx.restore(); src(ctx, col); ctx.fill()
 
 
 def star(ctx, x, y, r_out, r_in, col, n=5, rot=-math.pi / 2):
+    """a filled star with n points"""
     ctx.new_path(); star_path(ctx, x, y, r_out, r_in, n, rot); src(ctx, col); ctx.fill()
 
 
@@ -30,6 +33,7 @@ def sparkle(ctx, x, y, r, col, rot=0.0):
 
 
 def rgrad(x, y, r, stops):
+    """a radial gradient from (offset, colour) stops, for ctx.set_source"""
     g = cairo.RadialGradient(x, y, 0, x, y, r)
     for o, c in stops:
         g.add_color_stop_rgba(o, *c)
@@ -66,6 +70,7 @@ def drop(ctx, x, y, w, h, r, a=0.22, off=14):
 
 
 def card(ctx, x, y, w, h, col, r=26, shadow=True):
+    """a rounded panel with a soft drop shadow. It logs itself for the safe check"""
     if shadow:
         drop(ctx, x, y, w, h, r, 0.2, 10)
     log_box(ctx, x, y, w, h, 'card')
@@ -123,6 +128,7 @@ def checkbox(ctx, x, y, s, k, col=TICK, off=UNTICKED):
 
 
 def progress(ctx, x, y, w, h, k, col=BAR, bg=UNTICKED):
+    """a progress bar, k = 0..1 full"""
     fill_rrect(ctx, x, y, w, h, h / 2, bg)
     if k > 0:
         fill_rrect(ctx, x, y, max(h, w * clamp(k)), h, h / 2, col)
@@ -130,10 +136,12 @@ def progress(ctx, x, y, w, h, k, col=BAR, bg=UNTICKED):
 
 # ---------- backgrounds that move ----------
 def grad_bg(ctx, c0, c1, ang=0.0):
+    """backdrop: a two-colour gradient over the whole frame"""
     ctx.set_source(lgrad(W / 2 - math.sin(ang) * W / 2, 0, W / 2 + math.sin(ang) * W / 2, H, [(0, c0), (1, c1)])); ctx.paint()
 
 
 def dots_bg(ctx, t, col, spacing=48, r=6, drift=(30, -18), pulse=0.0):
+    """backdrop: a field of dots that drifts"""
     ox, oy = (t * drift[0]) % spacing, (t * drift[1]) % spacing
     for j in range(-1, int(H / spacing) + 2):
         for i in range(-1, int(W / spacing) + 2):
@@ -143,6 +151,7 @@ def dots_bg(ctx, t, col, spacing=48, r=6, drift=(30, -18), pulse=0.0):
 
 
 def stripes_bg(ctx, t, col, width=70, ang=-0.5, speed=60):
+    """backdrop: diagonal stripes that slide"""
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(ang)
     off = (t * speed) % (width * 2)
     for i in range(-30, 30):
@@ -151,6 +160,7 @@ def stripes_bg(ctx, t, col, width=70, ang=-0.5, speed=60):
 
 
 def sparkles(ctx, t, seed, n, col, area=(0, 0, W, H), size=22):
+    """glints that twinkle in an area, each in its own rhythm"""
     rng = random.Random(seed)
     for i in range(n):
         x = area[0] + rng.random() * area[2]; y = area[1] + rng.random() * area[3]
@@ -189,6 +199,7 @@ def confetti(ctx, t, t0, n, seed, x0, y0, spread, power, cols, life=3.2):
 
 
 def rings(ctx, t, t0, x, y, col, n=3, speed=900, width=14, life=0.8):
+    """rings that spread from a point after t0 and fade: the mark of an impact"""
     d = t - t0
     if d < 0 or d > life + 0.3:
         return
@@ -250,10 +261,12 @@ _STEADY = []
 
 
 def steady(fn):
+    """queue a drawing for the steady layer: it is drawn over the shot and does not shake with it"""
     _STEADY.append(fn)
 
 
 def draw_steady(ctx):
+    """draw the queue and empty it (the film's overlay calls it once a frame)"""
     for f in _STEADY:
         f(ctx)
     _STEADY.clear()

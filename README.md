@@ -4,46 +4,305 @@ Promo videos, ads, explainers and music videos that are **drawn entirely in code
 Claude writes Python that draws every frame, ffmpeg encodes it. No video-generation models and no timeline
 editor: a render costs nothing, comes out the same every time, and the text is always sharp.
 
-There are two ways to use this repo.
+Three example films, three looks, one engine. One frame per shot:
 
-1. **Build your own generator from scratch, in any visual style.** Follow the ten prompts in
-   [docs/PROMPTS.md](docs/PROMPTS.md). This is the point of the repo: the prompts and their order.
-2. **Start from the sample kit.** Clone, restyle one JSON file, write your film.
-
-## What is inside
-
-| Path | What it is |
-|---|---|
-| [docs/PROMPTS.md](docs/PROMPTS.md) | the sequence of prompts that gets Claude to build a generator like this one |
-| [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
-| [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
-| `motionkit/` | the sample engine: drawing, type, brand tokens, camera, moving lyrics, timing, checks, renderer |
-| `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |
-| `examples/one-user/` | a 3 minute song video with moving lyrics, in a completely different look |
-| `examples/goat-on-my-car/` | a 2 min 20 s song video led by pictures: an acting goat, a street, a sky from dawn to night |
-| `examples/blank/` | the smallest film that renders. Copy it to start yours |
-| `CLAUDE.md` | the standing rules Claude follows when it works in this repo |
-
-All three run on the same engine. What differs is `brand.json`, the cast, and how each film chooses to draw:
-the first two use the kit's outlined look (`look.py`), the third brings shaded shapes and lettering of its own.
-
-**Kerfuffle** (promo ad): every shot, one frame each
+**Kerfuffle**, a promo ad: outlined stickers, hard shadows
 
 ![Kerfuffle contact sheet](docs/img/kerfuffle.jpg)
 
-**One User** (song video): every shot, one frame each
+**One User**, a song video: no outlines, coloured offset shadows, moving lyrics
 
 ![One User contact sheet](docs/img/one-user.jpg)
 
-**There's a Goat on My Car** (song video): every shot, one frame each
+**There's a Goat on My Car**, a song video: shaded forms that look lit, a sky from dawn to night
 
 ![Goat on My Car contact sheet](docs/img/goat-on-my-car.jpg)
+
+There are two ways to use this repo. Every prompt below is a block with a copy button: copy it, replace the
+`<...>`, paste it into Claude Code (an Opus or Fable class model).
+
+- [Make a video with this kit](#make-a-video-with-this-kit): clone, one prompt.
+- [Build your own generator from scratch](#build-your-own-generator-from-scratch): ten prompts, in any visual style.
+
+How it works: [how the picture follows the music](#how-the-picture-follows-the-music),
+[the kit gets better with every video](#the-kit-gets-better-with-every-video), [any visual style](#any-visual-style).
+
+## Make a video with this kit
+
+```text
+Read CLAUDE.md, docs/RULES.md and docs/AUDIO.md, and run `python -m motionkit.catalog` to see what the kit can
+already draw. Then make a <30 second promo | 2 minute explainer | song video> about <subject> for <audience>.
+The look: <describe it, or name one of the example looks>. The sound: <script for a voice-over | the song file and
+its lyrics>.
+Work in this order and show me each step: the sound and its timings, 3 style frames if the look is new, the cast
+sheet, the storyboard as a table, then the film shot by shot. Render only when every check passes.
+```
+
+After you watch the render:
+
+```text
+Remarks: 1) <...> 2) <...> 3) <...>
+Fix each one in the film, AND put what it teaches into the kit: a rule in docs/RULES.md or a check that stops the
+render, and any drawing or motion worth reusing into cast.py or motionkit/ with a one-line description. Show me
+before and after frames for each fix, and list what the kit gained.
+```
+
+## Build your own generator from scratch
+
+Give these to Claude Code **one at a time**, in an empty repo. After each one, look at what it made, say what is
+wrong in plain words, and move on only when it is right. You need Python 3.10+, ffmpeg, and an idea of the look
+(a few reference images help a lot). The order matters: **rules, look, engine, checks, cast, sound, storyboard,
+shots, review.** Skipping ahead to "make me a video" is what produces a video you throw away.
+
+**1. Ground rules**
+
+```text
+We are building a tool that draws motion-graphics videos entirely in code: Python draws every frame with
+pycairo, ffmpeg encodes. No video-generation models, no stock footage.
+
+Create CLAUDE.md with these standing rules:
+- You cannot watch a video or hear audio. You review by rendering still frames and contact sheets and looking
+  at them, and by checks in code. Say plainly what you could not check.
+- Every remark I make about a video becomes a written rule in docs/RULES.md or a check that stops the render.
+  Never fix a remark only in the one film.
+- The kit grows with every film. Before drawing anything, search what the kit already has. After every film,
+  move what could be reused (characters, props, layouts, motions, effects) out of the film into the kit, each
+  with a one-line description, so the next film is faster and repeats none of the old mistakes.
+- One brand file holds every colour, font and line weight. A film never contains a hex code.
+- Nothing appears or disappears in a single frame. No looped motion. Frame 1 is already moving.
+- API keys come from environment variables. Never print, log or commit one.
+```
+
+**2. The look, before any engine**
+
+```text
+The videos are for <who and what>. The look: <for example "80s synthwave: neon on near-black, chrome lettering,
+a grid floor, glow and scanlines" | "flat vector, no outlines, geometric shapes" | "vintage print: paper texture,
+three inks, halftone" | "futuristic interface: thin lines, mono type, HUD frames" | "soft 3D, like clay or
+plastic, lit from the top left">. Brand colours: <hex codes, or "propose a palette">. Fonts: <names, or "pick two
+open-licence fonts and download them into the repo with their licence files">.
+
+Draw 3 different style frames (1920x1080 PNG) of the same scene: a title, a character, a card with text.
+Show me all three side by side. I will pick one.
+```
+
+```text
+I pick frame <n>. Change <...>. Now lock the look in three layers:
+- brand.json: colours by role (bg, ink, paper, primary, secondary, accent), fonts, line weight, corner radius,
+  texture amount.
+- a look module: ONE function that draws any shape in this manner (fill, outline, shading, light, shadow), and
+  card, pill, title, bubble and backdrop built on it. Films call these and never draw a bare fill.
+- a finish: the effects laid over every whole frame (grain, glow, scanlines, halftone, vignette, whatever the
+  look needs).
+Redraw the style frame using only these three, and show me.
+```
+
+**3. The engine**
+
+```text
+Write the engine as a small package:
+- core: easing (with a minimum ease time), text drawn from the font's own outlines so it looks the same on every
+  machine, containers that fit text into a box, basic shapes.
+- the film contract: a film is one Python file with DUR, SHOTS = [(start, end, draw_function)], and optional
+  AUDIO, CAM (camera), post (frame effects).
+- the renderer: frames go to ffmpeg in parallel chunks, audio is mixed and loudness-normalised, output is
+  1920x1080 at 30 fps, with an optional second copy under a size limit.
+- contact sheets: one frame per shot, or a strip of the times I give.
+- a catalog command that lists every reusable function with its one-line description, and searches it.
+Prove it with a 6 second test film and show me its contact sheet.
+```
+
+**4. The checks**
+
+```text
+Add checks that run before every render and stop it when one fails:
+- safe area: all text, and everything that logs its box, stays inside the screen with a margin on every frame.
+  Things in flight and deliberate bleeds are exempt.
+- cuts: every cut is within 0.05 s of a beat, unless the film lists it with a reason.
+- hook: frame 1 is a full picture, and at least a third of the screen changes in the first half second.
+- dry pass: every frame draws without an error; a failure names the second it happened.
+Show me each check failing on purpose, then passing.
+```
+
+**5. Cast and props**
+
+```text
+Design the cast: <mascot, characters, product screens, props>. Each character is one function with a menu of
+named expressions and one fixed size. Original designs only: nothing that resembles an existing mascot or logo.
+Draw one review sheet with every character, every expression and every prop. I review the sheet before any film.
+```
+
+What to expect: the examples' sheets for [Kerfuffle](docs/img/kerfuffle-cast.jpg),
+[One User](docs/img/one-user-cast.jpg) and [Goat on My Car](docs/img/goat-cast.jpg).
+
+**6. Sound first** ([docs/AUDIO.md](docs/AUDIO.md) has the three ways to make a voice and a song)
+
+For a voice-over:
+
+```text
+Here is the script: <...>. Generate the narration with <the ElevenLabs connector | the ElevenLabs API | fal.ai>.
+Save the audio, and the time of every word as timing/words.json. Pick or generate a music bed and find its
+beats into timing/beats.json. Add a helper so a film asks "when is this word said" and never types a second.
+```
+
+For a song:
+
+```text
+The song is <file>, the lyrics are <...>. Get the time of every sung word (the music tool's alignment, or
+Whisper) into timing/words.json and check it against the lyrics line by line. Tell me which lines you are unsure
+of.
+Find the beats in the waveform, not from the BPM alone: an onset curve (how much new sound arrives every few
+milliseconds), the tempo from its autocorrelation, then beat tracking that follows the strongest onsets at that
+tempo. Bar lines are every fourth beat, starting on the one with the most bass. Write timing/beats.json, and print
+a fit score (onset strength at the beats against the average) for the map and for the same map moved half a beat,
+so we know it is on the beat without listening.
+```
+
+**7. The storyboard, as a table**
+
+```text
+Write the storyboard as a table, no code yet. One row per shot: start and end (on beats, scene changes on bar
+lines), the words heard, what is on screen, what moves, what lands on which word. Rules: shot 1 is the hook; one
+idea per shot; a joke lands on its word; no shot repeats the layout of the shot before it.
+```
+
+For a song, add:
+
+```text
+Lyrics are moving type, not karaoke: every line is a block placed in the free part of its own shot, every word
+lands on its syllable, and a check stops the film if two lines in a row sit in the same place.
+```
+
+**8. Build it shot by shot**
+
+```text
+Build shot 1 only. Search the catalog first and reuse what exists. Render a strip of 6 frames across the shot and
+look at them yourself before you show me. Fix what you see: overlaps, text too small for a phone, empty areas,
+anything cut off by the edge, a word that lands on the wrong moment. Then the next shot. After the last one run
+every check and show me the contact sheet of the whole film.
+```
+
+**9. The review loop.** Watch the render at normal speed, on your phone. Then:
+
+```text
+Remarks: 1) <...> 2) <...> 3) <...>
+For each remark: fix it in this film AND turn it into a rule in docs/RULES.md or a check in code, so it cannot
+come back in the next film. Then show me before and after frames for each fix.
+```
+
+```text
+The film is approved. Harvest it: move every drawing, layout, motion and effect that another film could use out
+of the film into the cast file or the kit, each with a one-line description, and keep the film rendering the
+same (compare the contact sheet before and after). List what the kit gained.
+```
+
+**10. The next film, or a new look**
+
+```text
+New film on the same kit: <brief>. Read docs/RULES.md and search the catalog before you plan. Reuse the cast,
+props and motions. What is missing goes into the kit, not into the film.
+```
+
+```text
+Same kit, new look: <describe it>. Write a new brand.json, a new drawing manner in the look module and a new
+finish; add what is missing to the kit. Keep the films' calls the same, so any film can switch look by loading
+another brand file. Show me the same contact sheet before and after.
+```
+
+**When it looks wrong, say it like this**
+
+| You see | Say |
+|---|---|
+| it feels like slides | "Something must move in every shot from its first frame, and every cut is on a beat." |
+| it feels like karaoke | "No fixed lyric plate. Each line gets its own place and its own entrance." |
+| things blink in | "Nothing pops in one frame. Ease everything over at least a quarter of a second." |
+| characters bob up and down | "Sway side to side, slowly. Never bounce on the beat. Props never dance." |
+| sizes drift between shots | "Give every character one size in a chart and check it on the contact sheet." |
+| text is cut off or tiny | "Text lives in containers that fit it, and the safe-area check runs on every frame." |
+| the same mistake again | "Make it a check that stops the render." |
+
+## How the picture follows the music
+
+Claude cannot hear, so it measures. Before the first shot is drawn, two files exist:
+
+- **Words** (`timing/words.json`): when each word is said or sung, from the voice tool's timestamps
+  (ElevenLabs), the song tool's lyric alignment (Suno), or Whisper.
+- **Beats** (`timing/beats.json`): found in the waveform by `python -m motionkit.beats song.mp3 timing`. It
+  measures how much new sound arrives every 12 ms (drum hits, note starts), finds the tempo at which that curve
+  repeats best, then follows the strongest hits that stay evenly spaced at that tempo. Every fourth beat, starting
+  on the one with the most bass, is a bar line.
+
+The BPM alone is not enough: it says how fast, not where. Laid as a plain grid from the first beat, the examples'
+tempos drift up to a second off by the end of a song, and a cut must sit within 0.05 s. So the tool tracks every
+beat, and prints a fit score (how much stronger the sound is at its beats than on average; 1 is chance, the
+examples score 2.8 to 3.7). It warns when the same beats half a beat later fit better, which means the map is on
+the off-beats. A BPM from your music tool still helps as a hint: `--bpm 128`.
+
+Then a film asks the timings and never types a second:
+
+```python
+cut = T.beat_near(T.at('and now'))     # the beat nearest to these words: a cut
+scene = T.bar_near(t)                  # the nearest bar line: a change of scene
+k = C.land(t, T.at('Gary'))            # 0 -> 1, starting early so the thing ARRIVES on the word
+glow = T.pulse(t)                      # 1 on every beat, fading: for the world, never a character
+```
+
+and the cut check stops the render when a cut is more than 0.05 s from a beat. Details: [docs/AUDIO.md](docs/AUDIO.md).
+
+## The kit gets better with every video
+
+The first film takes the longest. Every review after it leaves something in the kit, so the next film starts
+further along and repeats fewer mistakes:
+
+| From the review | Goes into | So that |
+|---|---|---|
+| a remark ("the title pops in") | a rule in `docs/RULES.md`, or a check in `motionkit/render.py` | it cannot come back |
+| a drawing worth keeping (a character, a prop, a chart) | the cast file or `motionkit/`, with a one-line description | the next film reuses it |
+| a motion or a formula that worked (an entrance, a shake, an easing) | `core.py`, `camera.py` or `fx.py` | it becomes one call |
+| a look | `brand.json`, the look module, the finish | every film can wear it |
+
+Before drawing anything, Claude searches what exists: `python -m motionkit.catalog star` lists every function
+with "star" in its name or description, in the kit and in the examples' own files. `--missing` lists the ones with no
+description yet, because an undocumented drawing is one the next session will not find.
+
+Two examples from this repo. A mistyped sound cue once failed a render at the very end, after six minutes of
+frames; now the sound is mixed first and a cue check stops a bad cue in seconds. The goat film needed its picture
+tilted in space; `fx.tilt` and `fx.shift` were written for it, and every film has them now.
+
+## Any visual style
+
+The style is code, not a setting, so a look can be anything you can describe. It lives in layers:
+
+| Layer | Where | Decides |
+|---|---|---|
+| tokens | `brand.json` | colours, fonts, line weight, corner radius, shadow offset, grain |
+| drawing manner | `motionkit/look.py`, or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
+| finish | the film's `post()`, built from `motionkit/fx.py` | what lies over the whole frame: grain, vignette, flashes, colour split, tilt |
+| motion | `core.py` easing, `camera.py` | how things arrive, overshoot, settle; how the camera pushes and shakes |
+| cast | the film's `cast.py` | who and what appears |
+
+The three examples share the engine and differ in tokens, manner, finish and cast. A few more looks, and what
+each one needs:
+
+- **80s synthwave**: neon on near-black, a perspective grid floor, chrome lettering with a gradient, glow and
+  scanlines in the finish.
+- **Futuristic interface**: thin lines and few fills, a mono font, HUD brackets, numbers that count up, a short
+  glitch on cuts.
+- **Vintage print**: paper texture, three or four inks, halftone shading, colour plates a little out of register,
+  a slight film weave.
+- **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
+- **3D look**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
+  example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,
+  pair it with a 3D tool.
+
+Glow, scanlines, halftone and a grid floor are not in the kit yet. Ask for them with prompt 10 ("same kit, new
+look") and they join the kit for every later film.
 
 ## Quick start
 
 You need Python 3.10 or newer, ffmpeg, and the cairo library.
 
-```
+```bash
 # macOS:          brew install cairo pkg-config ffmpeg
 # Debian/Ubuntu:  sudo apt install libcairo2-dev pkg-config python3-dev ffmpeg
 pip install -r requirements.txt
@@ -56,7 +315,20 @@ python -m motionkit.render examples/kerfuffle/promo.py --out out/promo.mp4 --max
 The last line runs the checks, renders the 1920x1080 master, and writes a second copy under 28 MB. The promo
 takes about three minutes on four cores; a song video about ten.
 
-## A film is one file
+## What is inside
+
+| Path | What it is |
+|---|---|
+| `motionkit/` | the engine: drawing, type, brand tokens, camera, moving lyrics, timing, beats, checks, renderer, catalog |
+| [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
+| [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
+| `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |
+| `examples/one-user/` | a 3 minute song video with moving lyrics |
+| `examples/goat-on-my-car/` | a 2 min 20 s song video led by pictures: an acting goat, a street, a sky from dawn to night |
+| `examples/blank/` | the smallest film that renders. Copy it to start yours |
+| `CLAUDE.md` | the standing rules Claude follows when it works in this repo |
+
+A film is one Python file:
 
 ```python
 from motionkit import core as C, look, style
@@ -77,30 +349,8 @@ cut = T.beat_near(T.at('and now'))                              # cuts sit on be
 SHOTS = [(0.0, cut, hello), (cut, DUR, next_shot)]
 ```
 
-## Make it yours
-
-1. Copy `examples/blank/` to a new folder.
-2. Edit `brand.json`: your colours, fonts (`.ttf` files beside it), outline, shadow, corner radius, texture.
-3. Ask Claude for your cast and props in a `cast.py` with a review sheet (prompt 5).
-4. Make the sound first and get its timings ([docs/AUDIO.md](docs/AUDIO.md)).
-5. Storyboard as a table, then build shot by shot with contact sheets (prompts 7 to 9).
-
-For a different drawing manner (no outlines, soft shadows, gradients, a wobbly hand-drawn line), rewrite
-`motionkit/look.py`. Everything else draws through it.
-
-## Working with Claude
-
-Open the repo in Claude Code with an Opus or Fable class model. `CLAUDE.md` gives it the rules. Three things make
-the difference:
-
-- **Claude cannot watch or listen.** It reviews by rendering stills and contact sheets and by running the checks.
-  You watch the final render, at normal speed, on a phone.
-- **Every remark becomes a rule or a check.** Say what you did not like; ask for it to be made impossible next
-  time, not just fixed this time.
-- **Sound first.** The voice or the song exists before the first shot is drawn.
-
 ## Licences
 
 Fonts: Lilita One, DM Sans, DM Mono, Archivo Black, Bangers, Space Grotesk and Unbounded are under the SIL Open
-Font License; Permanent Marker is under the Apache License 2.0. Each licence file sits beside its font. The audio under `examples/` is demo
-material so that the examples render.
+Font License; Permanent Marker is under the Apache License 2.0. Each licence file sits beside its font. The audio
+under `examples/` is demo material so that the examples render.

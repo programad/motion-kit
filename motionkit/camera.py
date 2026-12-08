@@ -15,20 +15,24 @@ from . import core as C
 
 
 class Camera:
+    """one view for the whole film: eased keys, punches and shakes"""
     def __init__(self):
         self.keys = []          # (t, zoom, x, y, ease)
         self.punches = []       # (t, amount, dur)
         self.shakes = []        # (t, amount, dur)
 
     def key(self, t, zoom=1.0, x=None, y=None, ease=C.inout):
+        """be at this zoom, looking at (x, y), at second t. The camera eases there from the key before"""
         self.keys.append((t, zoom, C.W / 2 if x is None else x, C.H / 2 if y is None else y, ease))
         self.keys.sort(key=lambda k: k[0])
         return self
 
     def punch(self, t, amount=0.05, dur=0.45):
+        """a quick push-in that lands on t and settles"""
         self.punches.append((t, amount, dur)); return self
 
     def shake(self, t, amount=1.0, dur=0.45):
+        """a sideways shake that starts at t and dies away"""
         self.shakes.append((t, amount, dur)); return self
 
     def cut(self, t, zoom=1.0, x=None, y=None):
@@ -70,6 +74,7 @@ class Camera:
         return dx, dy, roll
 
     def apply(self, ctx, t):
+        """put the view on the drawing context (the renderer calls it)"""
         z, x, y = self.view(t)
         dx, dy, roll = self.jitter(t)
         ctx.translate(C.W / 2 + dx, C.H / 2 + dy)

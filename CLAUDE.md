@@ -13,9 +13,17 @@ This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you 
   Look at every picture you render before you report. Say plainly what you could not check.
 - Render only when the checks pass: `python -m motionkit.render film.py --out out/film.mp4 --max-mb 28`.
   Never pass `--no-check` for a final render, and never loosen a check to get a render through.
-- Sound first: words and beats in `timing/` before any shot. Place events with `T.at('words')`, cut on
-  `T.beat_near(t)`. A word that is said more than once needs `after=`.
+- Sound first: words and beats in `timing/` before any shot. Beats come from `python -m motionkit.beats`; read
+  its fit line, and never cut on a plain BPM grid. Place events with `T.at('words')`, cut on `T.beat_near(t)`,
+  change scenes on `T.bar_near(t)`. A word that is said more than once needs `after=`.
 - Every remark from the owner becomes a rule in `docs/RULES.md` or a check in code, in the same change as the fix.
+- The kit grows with every film. Before you draw anything, search it: `python -m motionkit.catalog <words>`.
+  After a film is approved, move what another film could use out of the film into `cast.py` or `motionkit/`,
+  each with a one-line docstring (`python -m motionkit.catalog --missing` must list nothing), and check that the
+  film's contact sheet is unchanged.
+- The look is the whole style, not only colours and fonts: `brand.json` (tokens), the look module (how shapes
+  are drawn), `post()` with `motionkit/fx.py` (the finish over the frame). A new look adds to these; films keep
+  calling `look.*`.
 - New characters and props go into the film's `cast.py`, with a line on the review sheet. Original designs only.
 
 ## Never

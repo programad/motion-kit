@@ -123,6 +123,7 @@ class Line:
         return out
 
     def draw(self, ctx, t):
+        """draw the line at second t (inside the shot)"""
         for b, ws in self.blocks:
             a_out = 1.0
             if b['out'] is not None:

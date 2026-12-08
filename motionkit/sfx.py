@@ -30,19 +30,23 @@ def _lowpass(x, k):
 
 
 def pop(seed=0):
+    """sound: a short round pop (a thing appears)"""
     n = int(SR * 0.12); t = np.arange(n) / SR
     f = 520 * np.exp(-18 * t) + 180
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.002, 30) * 0.8
 
 def tick(seed=0):
+    """sound: a tiny click (a key, a counter step)"""
     n = int(SR * 0.04); t = np.arange(n) / SR
     return np.sin(2 * np.pi * 1900 * t) * _env(n, 0.001, 90) * 0.5
 
 def ding(seed=0):
+    """sound: a small bell (good news, a notification)"""
     n = int(SR * 0.9); t = np.arange(n) / SR
     return (np.sin(2 * np.pi * 1318.5 * t) + 0.5 * np.sin(2 * np.pi * 1975.5 * t) + 0.25 * np.sin(2 * np.pi * 2637 * t)) * _env(n, 0.002, 5) * 0.4
 
 def thud(seed=0):
+    """sound: a low hit (a thing lands hard)"""
     n = int(SR * 0.35); t = np.arange(n) / SR
     f = 150 * np.exp(-14 * t) + 42
     body = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.002, 11)
@@ -50,22 +54,26 @@ def thud(seed=0):
     return (body + click) * 0.9
 
 def whoosh(seed=0):
+    """sound: a breath of noise (a thing flies past)"""
     n = int(SR * 0.45); t = np.arange(n) / SR
     x = _lowpass(_noise(n, seed + 5), 0.12)
     shape = np.sin(np.pi * np.clip(t / 0.45, 0, 1)) ** 2
     return x * shape * 1.6
 
 def riser(seed=0):
+    """sound: one second of rising tone (before a reveal)"""
     n = int(SR * 1.0); t = np.arange(n) / SR
     f = 220 * 2 ** (t * 2.2)
     return (np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.4 + _lowpass(_noise(n, seed + 7), 0.3) * 0.35) * (t / 1.0) ** 2
 
 def blip(seed=0):
+    """sound: two quick notes (a message, a confirm)"""
     n = int(SR * 0.16); t = np.arange(n) / SR
     f = np.where(t < 0.07, 880, 1320)
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.003, 14) * 0.45
 
 def sad(seed=0):
+    """sound: a falling, wobbling note (a small failure)"""
     n = int(SR * 0.7); t = np.arange(n) / SR
     f = 392 * 2 ** (-t * 0.9)
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * (1 + 0.3 * np.sin(2 * np.pi * 6 * t)) * _env(n, 0.01, 3.5) * 0.4

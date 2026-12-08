@@ -11,6 +11,7 @@ from . import style
 
 
 def S():
+    """the current brand"""
     return style.CURRENT
 
 
