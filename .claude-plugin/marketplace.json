@@ -1,0 +1,14 @@
+{
+  "name": "motion-graphics-starter",
+  "description": "Make motion-graphics videos drawn in code, guided step by step.",
+  "owner": {
+    "name": "motion-graphics-starter"
+  },
+  "plugins": [
+    {
+      "name": "motionkit",
+      "source": "./.claude",
+      "description": "A guided skill that takes you from an idea to a rendered video: kind, subject, style, voice and music, storyboard, render."
+    }
+  ]
+}

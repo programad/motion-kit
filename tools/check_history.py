@@ -1,0 +1,70 @@
+"""The repository's history stays clean: no personal name or email, and one branch.
+
+    python3 tools/check_history.py           # the whole history, the branches, and the identity of the next commit
+    python3 tools/check_history.py --next    # only the identity of the next commit (the pre-commit hook runs this)
+
+Every author and committer must use a no-reply address (noreply@anthropic.com, or a GitHub
+<id>+<name>@users.noreply.github.com address), so that nobody's personal email is published with the code.
+Work happens on main only: any other branch, here or on the remote, is reported. Exit code 1 when anything is off.
+"""
+import subprocess, sys
+
+ALLOWED = ('noreply@anthropic.com', '@users.noreply.github.com')
+
+
+def git(*args):
+    """the output of a git command, or '' when it fails"""
+    r = subprocess.run(['git', *args], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ''
+
+
+def ok(email):
+    """True for a no-reply address"""
+    email = email.strip().lower()
+    return email == ALLOWED[0] or email.endswith(ALLOWED[1])
+
+
+def next_identity():
+    """problems with the identity the next commit would get"""
+    bad = []
+    for var in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'):
+        ident = git('var', var)
+        email = ident[ident.find('<') + 1:ident.find('>')] if '<' in ident else ''
+        if not ok(email):
+            bad.append(f'  the next commit would carry {var.split("_")[1].lower()} <{email or "none"}>: '
+                       f'run  git config user.name Claude && git config user.email noreply@anthropic.com')
+    return bad
+
+
+def history():
+    """problems in the commits of every branch, local and remote"""
+    bad = []
+    for line in git('log', '--all', '--format=%h%x09%ae%x09%ce').splitlines():
+        h, a, c = line.split('\t')
+        for role, email in (('author', a), ('committer', c)):
+            if not ok(email):
+                bad.append(f'  commit {h}: {role} has a personal address')
+    return bad
+
+
+def branches():
+    """branches other than main"""
+    names = [b.strip().lstrip('* ') for b in git('branch', '-a', '--format=%(refname:short)').splitlines()]
+    extra = [b for b in names if b not in ('main', 'origin/main', 'origin/HEAD', 'origin')]
+    return [f'  branch {b}: work happens on main only' for b in extra]
+
+
+def main():
+    """run the checks and print what is off"""
+    bad = next_identity()
+    if '--next' not in sys.argv:
+        bad += history() + branches()
+    if bad:
+        print('HISTORY CHECK\n' + '\n'.join(bad))
+        return 1
+    print('history check: clean' if '--next' not in sys.argv else 'identity check: clean')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

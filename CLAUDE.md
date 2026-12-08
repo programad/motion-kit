@@ -26,6 +26,21 @@ This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you 
   calling `look.*`.
 - New characters and props go into the film's `cast.py`, with a line on the review sheet. Original designs only.
 
+## The guided skill and the styles
+- `.claude/skills/make-video/SKILL.md` is the guided path (`/make-video` here, `/motionkit:make-video` as a
+  plugin). Keep it in step with the README and with the kit's commands: a change to one is checked in the other.
+- Every look is a folder in `styles/` (`python -m motionkit.styles`). A new look gets a folder; a recipe becomes
+  `status: ready` when its first film is approved.
+
+## Git
+- Work on `main` only. Never create or push another branch, and never ask anyone to push one.
+- Every commit carries a no-reply identity, never a person's name or email. In a new clone, before the first
+  commit: `git config user.name Claude && git config user.email noreply@anthropic.com && git config core.hooksPath .githooks`
+  (the hook stops a commit with a personal address).
+- Before every push: `python3 tools/check_history.py` must say clean.
+- A file that exists only on someone's computer reaches this clone without a commit from that computer (a shared
+  folder, an upload), and is committed here. If there is no such way, ask first.
+
 ## Docs
 - A reader learns what they need (tools, accounts, keys, cost, licence limits) before the first step that needs
   it. Every prompt in the README works with no voice or music service; a paid or keyed service is an add-on

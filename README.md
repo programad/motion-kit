@@ -56,17 +56,37 @@ python -m motionkit.render examples/kerfuffle/promo.py --out out/promo.mp4 --max
 The last line runs the checks, renders the 1920x1080 master, and writes a second copy under 28 MB. The promo
 takes about three minutes on four cores; a song video about ten.
 
-## Two ways to use it
+## Three ways to use it
+
+1. [The guided skill](#the-guided-skill): Claude asks you what you want, one choice at a time, and makes the video.
+2. [Make a video with this kit](#make-a-video-with-this-kit): one prompt you copy and fill in.
+3. [Build your own generator from scratch](#build-your-own-generator-from-scratch): ten prompts, in any visual
+   style.
 
 Every prompt below is a block with a copy button: copy it, replace the `<...>`, paste it into Claude Code. Each
 route starts with a **base prompt that needs no voice or music service**. If you have one of the services above,
 paste its **add-on** under the base prompt, in the same message.
 
-- [Make a video with this kit](#make-a-video-with-this-kit): clone, one prompt.
-- [Build your own generator from scratch](#build-your-own-generator-from-scratch): ten prompts, in any visual style.
-
 How it works: [how the picture follows the music](#how-the-picture-follows-the-music),
 [the kit gets better with every video](#the-kit-gets-better-with-every-video), [any visual style](#any-visual-style).
+
+## The guided skill
+
+`make-video` is a Claude Code skill that runs the whole workflow with you. It asks what kind of video you are
+making (promo, explainer, music video), the subject, the audience and the tone, offers styles from
+[styles/](styles/README.md) with their previews, checks which voice and music services you have before offering
+them, writes the script or lyrics with you, then storyboards, builds, checks and renders. Every choice comes with
+options and a recommendation. Your answers are kept in the film's `brief.md`, so you can stop and resume.
+
+**In a clone of this repo**: open Claude Code in the folder and type `/make-video`.
+
+**In any folder**: install it once as a plugin, then type `/motionkit:make-video`. If the kit is not in the folder,
+the skill offers to clone it.
+
+```text
+/plugin marketplace add programad/motion-graphics-starter
+/plugin install motionkit@motion-graphics-starter
+```
 
 ## Make a video with this kit
 
@@ -353,22 +373,25 @@ The style is code, not a setting, so a look can be anything you can describe. It
 | motion | `core.py` easing, `camera.py` | how things arrive, overshoot, settle; how the camera pushes and shakes |
 | cast | the film's `cast.py` | who and what appears |
 
-The three examples share the engine and differ in tokens, manner, finish and cast. A few more looks, and what
-each one needs:
+The three examples share the engine and differ in tokens, manner, finish and cast. Each is a ready style in the
+registry, [styles/](styles/README.md) (`python -m motionkit.styles` lists it). The registry also holds recipes:
+looks written down, whose first film builds the drawing manner and the finish and leaves the style ready for the
+next. The recipes so far:
 
 - **80s synthwave**: neon on near-black, a perspective grid floor, chrome lettering with a gradient, glow and
   scanlines in the finish.
-- **Futuristic interface**: thin lines and few fills, a mono font, HUD brackets, numbers that count up, a short
+- **Future interface**: thin lines and few fills, a mono font, HUD brackets, numbers that count up, a short
   glitch on cuts.
 - **Vintage print**: paper texture, three or four inks, halftone shading, colour plates a little out of register,
   a slight film weave.
 - **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
-- **3D look**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
+- **Soft 3D**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
   example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,
   pair it with a 3D tool.
 
-Glow, scanlines, halftone and a grid floor are not in the kit yet. Ask for them with prompt 10 ("same kit, new
-look") and they join the kit for every later film.
+Glow, scanlines, halftone and a grid floor are not in the kit yet. Pick a recipe in the guided skill, or ask with
+prompt 10 ("same kit, new look"), and they join the kit for every later film. A look of your own becomes a new
+folder in the registry the same way.
 
 ## What is inside
 
@@ -381,6 +404,8 @@ look") and they join the kit for every later film.
 | `examples/one-user/` | a 3 minute song video with moving lyrics |
 | `examples/goat-on-my-car/` | a 2 min 20 s song video led by pictures: an acting goat, a street, a sky from dawn to night |
 | `examples/blank/` | the smallest film that renders. Copy it to start yours |
+| `styles/` | every look the kit can make, ready or as a recipe |
+| `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |
 | `CLAUDE.md` | the standing rules Claude follows when it works in this repo |
 
 A film is one Python file:
@@ -406,6 +431,7 @@ SHOTS = [(0.0, cut, hello), (cut, DUR, next_shot)]
 
 ## Licences
 
-Fonts: Lilita One, DM Sans, DM Mono, Archivo Black, Bangers, Space Grotesk and Unbounded are under the SIL Open
-Font License; Permanent Marker is under the Apache License 2.0. Each licence file sits beside its font. The audio
-under `examples/` is demo material so that the examples render.
+The code is under the MIT licence ([LICENSE](LICENSE)). Fonts: Lilita One, DM Sans, DM Mono, Archivo Black,
+Bangers, Space Grotesk and Unbounded are under the SIL Open Font License; Permanent Marker is under the Apache
+License 2.0. Each licence file sits beside its font. The audio under `examples/` is demo material so that the
+examples render; it is not licensed for reuse.

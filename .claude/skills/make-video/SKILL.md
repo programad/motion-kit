@@ -1,0 +1,157 @@
+---
+name: make-video
+description: Make a motion-graphics video drawn in code (a promo, an ad, an explainer or a music video), from the idea to a rendered 1080p file, with the motion-graphics-starter kit. Guides the person through every choice (kind of video, subject, visual style, voice and music) with options and a recommendation, checks for any account or key before the step that needs it, then storyboards, builds, checks and renders. Use when someone wants to make a video with this kit, or asks how to start.
+---
+
+# Make a video
+
+You take a person from an idea to a finished video made with this kit. They may be new to all of it. Lead them
+one decision at a time; do the work between decisions yourself.
+
+**How to ask.** Every choice is 2 to 4 options with one marked "(recommended)" and a one-line reason, plus room
+for their own answer. Use the AskUserQuestion tool when you have it; otherwise number the options in plain text.
+Never ask what you can find out yourself (check the folder, the tools, the keys). Ask open questions only for
+what only they know (the subject, the script, the brand).
+
+**Keep a brief.** From step 2 on, write every decision into `films/<slug>/brief.md` (kind, length, format,
+subject, audience, message, tone, style, sound, words). Read it back at the start of each step, so the work can
+stop and resume in a later session.
+
+**Honesty.** You cannot watch video or hear audio. You review with still frames, contact sheets and the kit's
+checks, and you say what you could not check. A person watches the final render.
+
+## 0. The kit and the tools (no questions unless something is missing)
+
+1. Find the kit: a folder with `motionkit/` and `CLAUDE.md`. If the current folder is not one, ask where to
+   put it, recommending a new folder here, and run
+   `git clone --depth 1 https://github.com/programad/motion-graphics-starter`. Work inside it from then on.
+2. Read `CLAUDE.md` and `docs/RULES.md`. They are the rules of every film.
+3. Check: `python3 --version` (3.10 or newer), `ffmpeg -version`, `python3 -c "import cairo, numpy, fontTools"`.
+   If a Python package is missing, offer `pip install -r requirements.txt` (recommended inside a virtual
+   environment). If ffmpeg or cairo is missing, give the one command for their system (README, Quick start) and
+   wait for them to run it.
+4. Prove it works: `python -m motionkit.render examples/blank/film.py --check`.
+
+## 1. The kind of video
+
+Ask what they are making. Recommend from what they already said (a product: promo; teaching: explainer; a
+song or lyrics: music video).
+
+| Kind | Typical length | Usual sound |
+|---|---|---|
+| Promo or ad | 30 to 60 s | voice-over with a music bed, or on-screen text |
+| Explainer | 1 to 2 min | voice-over |
+| Music video | the song, 2 to 3 min | a song, lyrics as moving type |
+| Something else | ask | ask |
+
+Then the length (offer the typical one first), and the format: landscape 1920x1080 (recommended: every example
+is laid out for it) or vertical 1080x1920 for phones (the film is laid out for it from its first shot, and every
+command runs with `MK_SIZE=1080x1920`).
+
+## 2. Subject, audience, message, tone
+
+Ask in one go, in their words: what it is about, who will watch it, the one thing a viewer should remember,
+and what they should do after (the call to action, if any). Then the tone: funny, warm, serious or hype,
+recommending the one that fits the subject and audience.
+
+Offer 3 concepts in one line each (the hook of the first second, the turn, the ending) and recommend one.
+A funny one lands each joke on its word. Create `films/<slug>/` by copying `examples/blank/`, and start the brief.
+
+## 3. The visual style
+
+Run `python -m motionkit.styles` and offer the styles that fit, 3 or 4 at most:
+
+- a **ready** style: show its preview picture (the `preview` path in its `style.md`) and its example film;
+- a **recipe** style: say plainly that the first film in it builds its drawing manner and finish, so it takes
+  longer, and that the style is ready for every film after;
+- **their own**: they describe it, or give reference pictures or a brand guide.
+
+Recommend by fit with the tone and the subject. Then:
+
+- Ready style: copy its `brand.json` (and the fonts it names) into the film folder. Ask for their brand colours
+  and fonts only if the video is for a brand; put them in `brand.json`, never in the film.
+- Recipe or their own: draw 3 style frames (1920x1080 PNG, the same scene: a title, a character, a card with
+  text), show them side by side, let them pick and adjust. Build the look in its three layers (tokens in
+  `brand.json`, the drawing manner in a look module, the finish in `post()` with `motionkit/fx.py`). Anything
+  new goes into `motionkit/` with a one-line description. When the film is approved, the style folder gets
+  `status: ready`, its brand file, the film as its example and a preview (`styles/README.md`, "Add a style").
+
+## 4. Voice and music
+
+First find out what is available, and never print a key:
+
+```bash
+[ -n "$ELEVENLABS_API_KEY" ] && echo "ElevenLabs key: set" || echo "ElevenLabs key: not set"
+[ -n "$FAL_KEY" ] && echo "fal.ai key: set" || echo "fal.ai key: not set"
+```
+
+and look in your own tool list for an ElevenLabs or a Suno connector. Then offer, each labelled **ready** or
+**needs** what is missing:
+
+| Sound | Needs |
+|---|---|
+| No voice: the story in on-screen text, with the kit's sound effects | nothing |
+| Their own music file | a file they have the rights to |
+| Their own voice | a recording; word timings come from Whisper, free, on their computer |
+| AI voice-over | the ElevenLabs connector, or `ELEVENLABS_API_KEY`, or `FAL_KEY` |
+| AI song | a Suno account (its connector for Claude, or the app) |
+
+Recommend: promo, an AI voice-over if one is ready, else on-screen text; explainer, a voice; music video, a song.
+If they pick something that is not ready, say exactly what to do (`docs/AUDIO.md`, README "What you need"),
+and offer to go on with a ready option meanwhile. If the video is for commercial use, say once that free
+ElevenLabs and Suno plans do not allow it.
+
+## 5. The words
+
+Write them with them, as a draft they edit:
+
+- voice-over: a script of about 2.3 words a second of film, short sentences, a joke landing on its last word;
+- song: lyrics with a chorus that comes back, and the genre, mood and tempo for the music tool;
+- no voice: the on-screen lines, few words each, timed by you.
+
+Show the draft, take their changes, and save it in the brief. Do not generate audio before they approve it.
+
+## 6. Sound and timings
+
+Follow `docs/AUDIO.md`. Make or bring the audio into `films/<slug>/audio/`, and write `timing/words.json` (the
+time of every word) and, for any music, `timing/beats.json` with `python -m motionkit.beats`. Read its fit line:
+if it warns, try `--bpm` or the music tool's own beat map. Check the words against the script or lyrics line by
+line and tell them which lines you are unsure of. With no sound at all, there are no beats: place things by
+reading time, and skip this step.
+
+## 7. Cast and props
+
+Search before drawing: `python -m motionkit.catalog <words>` for each character, prop and screen. Reuse what
+exists; draw what is missing in the film's `cast.py` with a review sheet (original designs only, one size per
+character, a menu of named expressions). Render the sheet, look at it yourself, then show it and take remarks.
+
+## 8. The storyboard
+
+A table, no code: one row per shot, with start and end on beats (scene changes on bar lines), the words heard,
+what is on screen, what moves, what lands on which word. Shot 1 is the hook, already moving. Show it and get a
+yes before building.
+
+## 9. Build
+
+Shot by shot: draw it, render a strip of frames across it
+(`python -m motionkit.render films/<slug>/film.py --sheet out/strip.png --frames ...`), look at the strip
+yourself, fix what you see, then the next shot. Then `--check`, then the whole contact sheet. Show the sheet.
+
+## 10. Render and deliver
+
+`python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
+passes. Give them both files (the master and the small copy), say what you could not check, and ask them to
+watch it at normal speed, on a phone.
+
+## 11. Their remarks, and the kit grows
+
+Ask for remarks, numbered. For each: fix it in the film, and turn it into a rule in `docs/RULES.md` or a check
+in code. When they approve the film, harvest it: move every drawing, motion and effect another film could use
+into the kit with a one-line description (`python -m motionkit.catalog --missing` lists nothing), check the
+contact sheet is unchanged, update the style's folder, and list what the kit gained.
+
+## Never
+
+- Never print, log or commit a key. Keys live in environment variables.
+- Never publish or upload the video. They watch it first and decide.
+- Never use another company's mascot, logo or characters.
