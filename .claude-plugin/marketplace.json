@@ -1,8 +1,8 @@
 {
-  "name": "motion-graphics-starter",
+  "name": "motion-kit",
   "description": "Make motion-graphics videos drawn in code, guided step by step.",
   "owner": {
-    "name": "motion-graphics-starter"
+    "name": "Motion Kit"
   },
   "plugins": [
     {

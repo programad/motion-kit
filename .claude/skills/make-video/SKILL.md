@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Make a motion-graphics video drawn in code (a promo, an ad, an explainer or a music video), from the idea to a rendered 1080p file, with the motion-graphics-starter kit. Guides the person through every choice (kind of video, subject, visual style, voice and music) with options and a recommendation, checks for any account or key before the step that needs it, then storyboards, builds, checks and renders. Use when someone wants to make a video with this kit, or asks how to start.
+description: Make a motion-graphics video drawn in code (a promo, an ad, an explainer or a music video), from the idea to a rendered 1080p file, with Motion Kit. Guides the person through every choice (kind of video, subject, visual style, voice and music) with options and a recommendation, checks for any account or key before the step that needs it, then storyboards, builds, checks and renders. Use when someone wants to make a video with this kit, or asks how to start.
 ---
 
 # Make a video
@@ -24,7 +24,7 @@ checks, and you say what you could not check. A person watches the final render.
 
 1. Find the kit: a folder with `motionkit/` and `CLAUDE.md`. If the current folder is not one, ask where to
    put it, recommending a new folder here, and run
-   `git clone --depth 1 https://github.com/programad/motion-graphics-starter`. Work inside it from then on.
+   `git clone --depth 1 https://github.com/programad/motion-kit`. Work inside it from then on.
 2. Read `CLAUDE.md` and `docs/RULES.md`. They are the rules of every film.
 3. Check: `python3 --version` (3.10 or newer), `ffmpeg -version`, `python3 -c "import cairo, numpy, fontTools"`.
    If a Python package is missing, offer `pip install -r requirements.txt` (recommended inside a virtual

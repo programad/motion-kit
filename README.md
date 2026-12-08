@@ -1,4 +1,4 @@
-# Motion graphics starter
+# Motion Kit
 
 Promo videos, ads, explainers and music videos that are **drawn entirely in code**. You describe the video,
 Claude writes Python that draws every frame, ffmpeg encodes it. No video-generation models and no timeline
@@ -84,8 +84,8 @@ options and a recommendation. Your answers are kept in the film's `brief.md`, so
 the skill offers to clone it.
 
 ```text
-/plugin marketplace add programad/motion-graphics-starter
-/plugin install motionkit@motion-graphics-starter
+/plugin marketplace add programad/motion-kit
+/plugin install motionkit@motion-kit
 ```
 
 ## Make a video with this kit
