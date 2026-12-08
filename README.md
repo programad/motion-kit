@@ -18,8 +18,49 @@ Three example films, three looks, one engine. One frame per shot:
 
 ![Goat on My Car contact sheet](docs/img/goat-on-my-car.jpg)
 
-There are two ways to use this repo. Every prompt below is a block with a copy button: copy it, replace the
-`<...>`, paste it into Claude Code (an Opus or Fable class model).
+## What you need
+
+**For everything:** Claude Code with an Opus or Fable class model, Python 3.10 or newer, ffmpeg and the cairo
+library. That is enough to render the three examples (their audio is in the repo) and to make new films with:
+
+- the kit's own sound effects (synthesized, no samples, no licence),
+- music you already have the rights to: the kit finds its beats in the waveform,
+- your own recorded voice: [Whisper](https://github.com/openai/whisper) runs on your computer, free, and gives
+  the time of every word.
+
+**Only for an AI voice or an AI song**, one of these. Each has an add-on prompt below.
+
+| To make | With | You need |
+|---|---|---|
+| a voice-over | the ElevenLabs connector in Claude | an ElevenLabs account, connected at [claude.com/connectors/elevenlabs](https://claude.com/connectors/elevenlabs) |
+| a voice-over | the ElevenLabs API | an ElevenLabs key in `ELEVENLABS_API_KEY` |
+| a voice-over | fal.ai | a fal.ai key in `FAL_KEY` (pay per use) |
+| a song | Suno, in its app or its connector for Claude | a Suno account |
+
+Free plans of ElevenLabs and Suno are for non-commercial use only, and ElevenLabs asks free users to credit it;
+a paid plan gives commercial rights. Keys live in environment variables, never in a prompt or a committed file.
+Commands for each: [docs/AUDIO.md](docs/AUDIO.md).
+
+## Quick start
+
+```bash
+# macOS:          brew install cairo pkg-config ffmpeg
+# Debian/Ubuntu:  sudo apt install libcairo2-dev pkg-config python3-dev ffmpeg
+pip install -r requirements.txt
+
+python -m motionkit.render examples/kerfuffle/promo.py --sheet out/sheet.png     # look first: one frame per shot
+python -m motionkit.render examples/kerfuffle/promo.py --check                   # the checks alone
+python -m motionkit.render examples/kerfuffle/promo.py --out out/promo.mp4 --max-mb 28
+```
+
+The last line runs the checks, renders the 1920x1080 master, and writes a second copy under 28 MB. The promo
+takes about three minutes on four cores; a song video about ten.
+
+## Two ways to use it
+
+Every prompt below is a block with a copy button: copy it, replace the `<...>`, paste it into Claude Code. Each
+route starts with a **base prompt that needs no voice or music service**. If you have one of the services above,
+paste its **add-on** under the base prompt, in the same message.
 
 - [Make a video with this kit](#make-a-video-with-this-kit): clone, one prompt.
 - [Build your own generator from scratch](#build-your-own-generator-from-scratch): ten prompts, in any visual style.
@@ -29,13 +70,35 @@ How it works: [how the picture follows the music](#how-the-picture-follows-the-m
 
 ## Make a video with this kit
 
+The base prompt:
+
 ```text
 Read CLAUDE.md, docs/RULES.md and docs/AUDIO.md, and run `python -m motionkit.catalog` to see what the kit can
-already draw. Then make a <30 second promo | 2 minute explainer | song video> about <subject> for <audience>.
-The look: <describe it, or name one of the example looks>. The sound: <script for a voice-over | the song file and
-its lyrics>.
+already draw. Then make a <30 second promo | 2 minute explainer | music video> about <subject> for <audience>.
+The look: <describe it, or name one of the example looks>.
+The sound: <"no voice: the story is told in on-screen text, with the kit's sound effects" | "my music file
+<path>, which I have the rights to" | "my own voice recording <path>: get the word timings with Whisper" |
+"see the add-on below">.
 Work in this order and show me each step: the sound and its timings, 3 style frames if the look is new, the cast
 sheet, the storyboard as a table, then the film shot by shot. Render only when every check passes.
+```
+
+**Add-on: an AI voice-over.** Paste it under the base prompt, in the same message.
+
+```text
+Add a voice-over. The script: <...>. Make it with <the ElevenLabs connector | the ElevenLabs API, key in
+$ELEVENLABS_API_KEY | fal.ai, key in $FAL_KEY>, in a <warm | dry | fast | ...> voice, and keep the time of every
+word in timing/words.json. Things land on the words; if the film has music, it sits under the voice and the cuts
+follow its beats.
+```
+
+**Add-on: an AI song.** Paste it under the base prompt, in the same message.
+
+```text
+The film is a song video. The song: <genre, mood, tempo>, about <...>, lyrics <...or "write them with me first">.
+Make it with <the Suno connector | I will make it in the Suno app and give you the file>, on a plan that allows my
+use. Get the time of every sung word from Suno's lyric alignment into timing/words.json and check it against the
+lyrics line by line. The lyrics are moving type, cuts sit on beats, scene changes on bar lines.
 ```
 
 After you watch the render:
@@ -50,8 +113,8 @@ before and after frames for each fix, and list what the kit gained.
 ## Build your own generator from scratch
 
 Give these to Claude Code **one at a time**, in an empty repo. After each one, look at what it made, say what is
-wrong in plain words, and move on only when it is right. You need Python 3.10+, ffmpeg, and an idea of the look
-(a few reference images help a lot). The order matters: **rules, look, engine, checks, cast, sound, storyboard,
+wrong in plain words, and move on only when it is right. You need what [What you need](#what-you-need) lists, and
+an idea of the look (a few reference images help a lot). The order matters: **rules, look, engine, checks, cast, sound, storyboard,
 shots, review.** Skipping ahead to "make me a video" is what produces a video you throw away.
 
 **1. Ground rules**
@@ -135,27 +198,36 @@ Draw one review sheet with every character, every expression and every prop. I r
 What to expect: the examples' sheets for [Kerfuffle](docs/img/kerfuffle-cast.jpg),
 [One User](docs/img/one-user-cast.jpg) and [Goat on My Car](docs/img/goat-cast.jpg).
 
-**6. Sound first** ([docs/AUDIO.md](docs/AUDIO.md) has the three ways to make a voice and a song)
-
-For a voice-over:
+**6. Sound first.** The base prompt:
 
 ```text
-Here is the script: <...>. Generate the narration with <the ElevenLabs connector | the ElevenLabs API | fal.ai>.
-Save the audio, and the time of every word as timing/words.json. Pick or generate a music bed and find its
-beats into timing/beats.json. Add a helper so a film asks "when is this word said" and never types a second.
+Sound comes before pictures. The sound of the first film: <"no voice: on-screen text and sound effects" | "my
+music file <path>" | "my own voice recording <path>" | "see the add-on below">.
+- Sound effects: a small set synthesized in code (pop, tick, whoosh, thud, ding), which a film lists as cues with
+  a time and a volume. No samples.
+- A voice recording: the time of every word with Whisper (word timestamps on) into timing/words.json.
+- Music: find the beats in the waveform, not from the BPM alone: an onset curve (how much new sound arrives every
+  few milliseconds), the tempo from its autocorrelation, then beat tracking that follows the strongest onsets at
+  that tempo. Bar lines are every fourth beat, starting on the one with the most bass. Write timing/beats.json and
+  print a fit score (onset strength at the beats against the average) for the map and for the same map moved
+  half a beat, so we know it is on the beat without listening.
+Add a helper so a film asks "when is this word said" or "where is the nearest beat" and never types a second.
 ```
 
-For a song:
+**Add-on: an AI voice-over.** Paste it under prompt 6, in the same message.
 
 ```text
-The song is <file>, the lyrics are <...>. Get the time of every sung word (the music tool's alignment, or
-Whisper) into timing/words.json and check it against the lyrics line by line. Tell me which lines you are unsure
-of.
-Find the beats in the waveform, not from the BPM alone: an onset curve (how much new sound arrives every few
-milliseconds), the tempo from its autocorrelation, then beat tracking that follows the strongest onsets at that
-tempo. Bar lines are every fourth beat, starting on the one with the most bass. Write timing/beats.json, and print
-a fit score (onset strength at the beats against the average) for the map and for the same map moved half a beat,
-so we know it is on the beat without listening.
+Also support AI narration. Generate it with <the ElevenLabs connector | the ElevenLabs API, key in
+$ELEVENLABS_API_KEY | fal.ai, key in $FAL_KEY>, keep the time of every word, and convert it to the same
+timing/words.json. A key is read from the environment, never written in a file. Test it on this script: <...>.
+```
+
+**Add-on: an AI song.** Paste it under prompt 6, in the same message.
+
+```text
+Also support songs made with Suno (its connector, or a file I download from the app on a plan that allows my
+use). Convert Suno's lyric alignment to the same timing/words.json and check it against the lyrics line by line;
+tell me which lines you are unsure of. Test it on: <song file and lyrics>.
 ```
 
 **7. The storyboard, as a table**
@@ -297,23 +369,6 @@ each one needs:
 
 Glow, scanlines, halftone and a grid floor are not in the kit yet. Ask for them with prompt 10 ("same kit, new
 look") and they join the kit for every later film.
-
-## Quick start
-
-You need Python 3.10 or newer, ffmpeg, and the cairo library.
-
-```bash
-# macOS:          brew install cairo pkg-config ffmpeg
-# Debian/Ubuntu:  sudo apt install libcairo2-dev pkg-config python3-dev ffmpeg
-pip install -r requirements.txt
-
-python -m motionkit.render examples/kerfuffle/promo.py --sheet out/sheet.png     # look first: one frame per shot
-python -m motionkit.render examples/kerfuffle/promo.py --check                   # the checks alone
-python -m motionkit.render examples/kerfuffle/promo.py --out out/promo.mp4 --max-mb 28
-```
-
-The last line runs the checks, renders the 1920x1080 master, and writes a second copy under 28 MB. The promo
-takes about three minutes on four cores; a song video about ten.
 
 ## What is inside
 

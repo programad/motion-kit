@@ -9,9 +9,24 @@ timing/beats.json   {"bpm": 111.4, "beats": [0.41, 0.95, ...], "bars": [0.41, 2.
 
 and a film reads them with `Track.load('timing')`, then asks `T.at('some words')` and `T.beat_near(t)`.
 
-## Narration: three ways
+## With no voice or music service
 
-**1. The ElevenLabs connector in Claude (no API key).** Add it from
+**Your own voice.** Record it, then get the time of every word with Whisper, which runs on your computer:
+
+```bash
+pip install openai-whisper
+whisper voice.mp3 --word_timestamps True --output_format json --output_dir .
+python -m motionkit.timing whisper voice.json timing/words.json
+```
+
+**Music you have the rights to**: find its beats with `python -m motionkit.beats` ([Beats](#beats-found-in-the-waveform), below).
+
+**No voice at all**: tell the story in on-screen text, and mark the hits with the kit's sound effects (`CUES`,
+[In the film](#in-the-film)). They are synthesized, so they need no licence.
+
+## AI narration: three ways, each needs an account or a key
+
+**1. The ElevenLabs connector in Claude (an ElevenLabs account, no API key).** Add it from
 [claude.com/connectors/elevenlabs](https://claude.com/connectors/elevenlabs) and ask:
 
 ```
@@ -46,8 +61,9 @@ timing/words.json: <script>
 
 ## Music
 
-**A song.** Make it in [Suno](https://suno.com) (the app, or its connector for Claude at suno.com/mcp), download
-it on a plan that allows your use, and get the word timings from Suno's lyric alignment:
+**An AI song** (needs a Suno account). Make it in [Suno](https://suno.com) (the app, or its connector for Claude
+at suno.com/mcp), download it on a plan that allows your use, and get the word timings from Suno's lyric
+alignment:
 
 ```
 python -m motionkit.timing suno alignment.json timing/words.json
@@ -57,9 +73,12 @@ For any other song file, transcribe with Whisper (word timestamps on) and run
 `python -m motionkit.timing whisper transcript.json timing/words.json`. Then **read the result against the
 lyrics**: aligners miss repeated lines and long held notes.
 
-**A music bed** for a voice-over: any instrumental. Trim it in the film (`skip`) so that it ends with the film.
+**A music bed** for a voice-over: any instrumental you have the rights to. Trim it in the film (`skip`) so that it
+ends with the film.
 
-**Beats** for either, found in the waveform:
+### Beats, found in the waveform
+
+For any song or music bed:
 
 ```bash
 python -m motionkit.beats song.mp3 timing                           # writes timing/beats.json
@@ -111,6 +130,7 @@ is said more than once: `T.at('one user', after=cut[17])`. A voice-over film cut
 
 ## Before you publish
 
-- Check that your plan allows commercial use of the voice and the music.
+- Check that your plan allows commercial use of the voice and the music. Free plans of ElevenLabs and Suno do not,
+  and ElevenLabs asks free users to credit it; a paid plan gives commercial rights.
 - Keep keys in environment variables. `.env` is git-ignored here; a key pasted into a prompt ends up in logs.
 - The audio files under `examples/` are there so the examples render. Use your own in your videos.

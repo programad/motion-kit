@@ -26,6 +26,12 @@ This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you 
   calling `look.*`.
 - New characters and props go into the film's `cast.py`, with a line on the review sheet. Original designs only.
 
+## Docs
+- A reader learns what they need (tools, accounts, keys, cost, licence limits) before the first step that needs
+  it. Every prompt in the README works with no voice or music service; a paid or keyed service is an add-on
+  block pasted under it.
+- Every prompt is a fenced block, so it has a copy button.
+
 ## Never
 - Never print, log or commit an API key. Keys come from environment variables (`ELEVENLABS_API_KEY`, `FAL_KEY`).
 - Never publish or upload a video. The owner watches every render first.
