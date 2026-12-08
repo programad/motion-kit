@@ -48,6 +48,9 @@ This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you 
   it. Every prompt in the README works with no voice or music service; a paid or keyed service is an add-on
   block pasted under it.
 - Every prompt is a fenced block, so it has a copy button.
+- Every example film plays in the README: a web copy under 10 MB (H.264, `+faststart`), uploaded to GitHub as an
+  attachment of this repo (drag it into any comment box on github.com and do not post), and its bare
+  `https://github.com/user-attachments/assets/...` link on a line of its own. Video files never go into git.
 
 ## Never
 - Never print, log or commit an API key. Keys come from environment variables (`ELEVENLABS_API_KEY`, `FAL_KEY`).

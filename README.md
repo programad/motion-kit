@@ -4,19 +4,37 @@ Promo videos, ads, explainers and music videos that are **drawn entirely in code
 Claude writes Python that draws every frame, ffmpeg encodes it. No video-generation models and no timeline
 editor: a render costs nothing, comes out the same every time, and the text is always sharp.
 
-Three example films, three looks, one engine. One frame per shot:
+Three example films, three looks, one engine. Press play to watch one; open "Every shot" for one frame per shot.
 
-**Kerfuffle**, a promo ad: outlined stickers, hard shadows
+**Kerfuffle**, a promo ad: outlined stickers, hard shadows (54 s)
+
+https://github.com/user-attachments/assets/38b53325-1a92-435d-a811-4cabd7f5309c
+
+<details><summary>Every shot</summary>
 
 ![Kerfuffle contact sheet](docs/img/kerfuffle.jpg)
 
-**One User**, a song video: no outlines, coloured offset shadows, moving lyrics
+</details>
+
+**One User**, a song video: no outlines, coloured offset shadows, moving lyrics (3 min)
+
+https://github.com/user-attachments/assets/133e205a-cb17-4c3b-ad6e-8be15965abf5
+
+<details><summary>Every shot</summary>
 
 ![One User contact sheet](docs/img/one-user.jpg)
 
-**There's a Goat on My Car**, a song video: shaded forms that look lit, a sky from dawn to night
+</details>
+
+**There's a Goat on My Car**, a song video: shaded forms that look lit, a sky from dawn to night (2 min 20 s)
+
+https://github.com/user-attachments/assets/e96e5af9-8dda-466a-9007-722f053447ed
+
+<details><summary>Every shot</summary>
 
 ![Goat on My Car contact sheet](docs/img/goat-on-my-car.jpg)
+
+</details>
 
 ## What you need
 
@@ -142,7 +160,19 @@ default and a limit; one row of data is one version.
 ![Three versions of the thank-you template](docs/img/thank-you-versions.jpg)
 
 Three versions of [examples/thank-you](examples/thank-you/), a 15 s thank-you from a made-up community platform
-to its customers, one row each of `customers.csv`:
+to its customers, one row each of `customers.csv`. The first one:
+
+https://github.com/user-attachments/assets/e20d064a-b862-4516-93a2-65a5fa9dcf92
+
+<details><summary>The other two versions</summary>
+
+https://github.com/user-attachments/assets/935b6319-adff-45e7-8f9d-3c8d097962d2
+
+https://github.com/user-attachments/assets/a505b8d8-743e-4f03-860f-5a9c7b051b45
+
+</details>
+
+Made with:
 
 ```bash
 python -m motionkit.batch examples/thank-you/film.py examples/thank-you/customers.csv --sheet out/versions.png
