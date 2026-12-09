@@ -486,7 +486,7 @@ folder in the registry the same way.
 What separates a film that feels alive from shapes that slide is mostly the same few things, and each is one call.
 [examples/kit-tour](examples/kit-tour/film.py) shows them one shot each:
 
-https://github.com/user-attachments/assets/72fce1b4-022b-4937-9ba2-1e70d29c5098
+https://github.com/user-attachments/assets/8d4f4647-60d0-4482-811b-20108cca353c
 
 | What | Call | What it does |
 |---|---|---|
@@ -500,7 +500,7 @@ https://github.com/user-attachments/assets/72fce1b4-022b-4937-9ba2-1e70d29c5098
 
 [examples/emotion-reel](examples/emotion-reel/film.py) shows all 23 expressions, each named on screen, acted by pairs from the cast:
 
-https://github.com/user-attachments/assets/78a02441-2362-4ff2-b18f-6026a19dd2ee
+https://github.com/user-attachments/assets/9f7b4f32-063a-401d-9c00-e020787517e9
 
 ## Places to set a film in
 
@@ -515,7 +515,7 @@ carries which moment: song sections, kinds of joke, explainer beats.
 `python -m motionkit.scenes` lists them; 8 are ready and 20 more are written down as recipes, built by the first
 film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people:
 
-https://github.com/user-attachments/assets/07cd6e87-c6fa-44f5-b83a-386720bbbdda
+https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f
 
 ## What is inside
 
