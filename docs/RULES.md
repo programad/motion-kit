@@ -43,6 +43,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Flat by default, light lines at most.** Shapes are flat fills, or have a light line (up to 3 px). A heavy ink
   border with a hard shadow is one style's choice (sticker), never the default: a brand above 3 px must say
   `"bold_outline": true`, or `style.load` stops. **check**
+- **A shape with parts is one outline** (owner's review of a song video): a speech bubble's tail, a character's
+  ear or a sign's arrow is drawn in the same path as the body, never as a second sub-path laid over it. Where two
+  sub-paths overlap, the fill rule can punch a hole, and the tail cuts a gap into the body. Draw one closed outline
+  (along the body's edge, out to the tip, back), or two `look.block` calls, the part first and the body over it.
 - **Read it at phone size.** If a label is not readable on the contact sheet, it is too small.
 - **One brand file.** A film uses colour names (`'primary'`, `BRAND.sky`), never hex codes: every colour of its
   type, cards and scenes is named in `brand.json`. A drawing of a thing (a goat in `cast.py`) may keep that thing's
