@@ -291,12 +291,42 @@ def wobble_path(ctx, amp=None, step=10.0, seed=0):
 LOG = None          # a list while the film is being measured, else None
 _BLEED = 0
 
-def log_box(ctx, x, y, w, h, tag):
-    """Tell the safe check that something the viewer must see whole occupies this box (in the current transform)."""
+SPILL = []          # what spilled out of the container it was drawn in (filled while measuring)
+_HOLD = []          # the containers open now: (x0, y0, x1, y1, tag, clipped), device pixels
+
+def _dev_box(ctx, x, y, w, h):
+    pts = [ctx.user_to_device(px, py) for px, py in ((x, y), (x + w, y), (x, y + h), (x + w, y + h))]
+    return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+
+def log_box(ctx, x, y, w, h, tag, words=False):
+    """Tell the safe check that something the viewer must see whole occupies this box (in the current transform).
+    Inside an `inside` container, a box that pokes out of it is also noted for the containment check; inside a
+    `clip`, only words (words=True, set by `text`) are, since a picture cropped by its frame is on purpose."""
     if LOG is None or _BLEED:
         return
-    pts = [ctx.user_to_device(px, py) for px, py in ((x, y), (x + w, y), (x, y + h), (x + w, y + h))]
-    LOG.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts), tag))
+    b = _dev_box(ctx, x, y, w, h)
+    LOG.append(b + (tag,))
+    tol = 2.0 * (RS if RS else 1.0)
+    for cx0, cy0, cx1, cy1, ctag, clipped in _HOLD:
+        if clipped and (not words or b[2] <= cx0 or b[0] >= cx1 or b[3] <= cy0 or b[1] >= cy1):
+            continue                                # a cropped picture, or words wholly hidden by the clip
+        if b[0] < cx0 - tol or b[1] < cy0 - tol or b[2] > cx1 + tol or b[3] > cy1 + tol:
+            SPILL.append(b + (tag, ctag))
+            break
+
+@contextmanager
+def inside(ctx, x, y, w, h, tag='container'):
+    """Everything drawn in this block belongs inside this box (a phone screen, a card, a bubble, a sign): the
+    containment check reports text, or anything that logs itself, that pokes out of it.
+    `with core.inside(ctx, *screen, 'phone screen'): ...`"""
+    if LOG is None or _BLEED:
+        yield
+        return
+    _HOLD.append(_dev_box(ctx, x, y, w, h) + (tag, False))
+    try:
+        yield
+    finally:
+        _HOLD.pop()
 
 @contextmanager
 def bleed():
@@ -439,7 +469,7 @@ def text(ctx, s, x, y, size, fill, fname='text', align='c', track=0.0, per_char=
         ctx.set_line_width(outline[0]); ctx.set_line_join(cairo.LINE_JOIN_ROUND); src(ctx, outline[1]); ctx.stroke_preserve()
     if LOG is not None and not _BLEED and s.strip() and fill[3] > 0.2:
         x0, y0, x1, y1 = ctx.fill_extents()
-        log_box(ctx, x0, y0, x1 - x0, y1 - y0, s)
+        log_box(ctx, x0, y0, x1 - x0, y1 - y0, s, words=True)
     src(ctx, fill); ctx.fill()
     return w
 
@@ -601,11 +631,19 @@ def at(ctx, x, y, scale=1.0, rot=0.0, sx=None, sy=None):
 
 @contextmanager
 def clip(ctx, path_fn):
-    """draw only inside a shape: `with clip(ctx, path_fn): ...`"""
-    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    """draw only inside a shape: `with clip(ctx, path_fn): ...`. It is a container too: text cut by its edge is
+    reported by the containment check (text wholly outside it is hidden, and fine)."""
+    ctx.save(); ctx.new_path(); path_fn()
+    held = LOG is not None and not _BLEED
+    if held:
+        x0, y0, x1, y1 = ctx.path_extents()
+        _HOLD.append(_dev_box(ctx, x0, y0, x1 - x0, y1 - y0) + ('a clipped shape', True))
+    ctx.clip()
     try:
         yield
     finally:
+        if held:
+            _HOLD.pop()
         ctx.restore()
 
 def group(ctx, fn, a=1.0):

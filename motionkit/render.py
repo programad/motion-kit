@@ -97,14 +97,20 @@ def measure(t, scale=0.25):
     rs = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
     ctx = cairo.Context(rs)
     ctx.scale(scale, scale)
-    C.RS, C.LOG = scale, []
+    global SPILL
+    C.RS, C.LOG, C.SPILL, C._HOLD[:] = scale, [], [], []
     try:
         draw(ctx, t)
-        log = C.LOG
+        log, spill = C.LOG, C.SPILL
     finally:
-        C.LOG = None
+        C.LOG, C.SPILL = None, []
+        C._HOLD[:] = []
     rs.finish()
+    SPILL = [(a / scale, b / scale, c / scale, d / scale, tag, ct) for a, b, c, d, tag, ct in spill]
     return [(a / scale, b / scale, c / scale, d / scale, tag) for a, b, c, d, tag in log]
+
+
+SPILL = []      # after measure(t): what poked out of its container in that frame
 
 
 # ---------- checks ----------
@@ -224,7 +230,8 @@ def _by_tag(log):
 
 def check_safe(m, times):
     """At every time: everything that logged itself (all text, and whatever called core.log_box) must be on the
-    screen, and inside the safe area while the camera is at rest. A thing in flight is not a fault: one that is
+    screen, and inside the safe area while the camera is at rest, and inside the container it was drawn in
+    (core.inside, core.clip): text that pokes out of a phone screen, a card or a bubble is a finding. A thing in flight is not a fault: one that is
     more than 12 px from where it is a tenth of a second later (or was a tenth earlier in the same shot), or that
     is already more than half outside. A thing that RESTS across the edge is.
     Returns [(t, tag, why, box)]; a frame that raises is reported as ('error', ...)."""
@@ -238,7 +245,7 @@ def check_safe(m, times):
         except Exception as e:                      # the dry pass: name the frame that cannot be drawn
             bad.append((round(t, 3), 'error', f'{type(e).__name__}: {e}', None)); continue
         still = cam is None or (cam.still(t) and abs(cam.view(t)[0] - 1) < 1e-3)
-        f = _faults(log, still, safe)
+        f = _faults(log, still, safe) + [(x0, y0, x1, y1, tag, f'spills out of {ct}') for x0, y0, x1, y1, tag, ct in SPILL]
         if not f:
             continue
         s0, s1 = shot_at(t)[0], shot_at(t)[1]

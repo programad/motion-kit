@@ -47,6 +47,19 @@ broken; the others are for whoever writes the film (you, or Claude).
   ear or a sign's arrow is drawn in the same path as the body, never as a second sub-path laid over it. Where two
   sub-paths overlap, the fill rule can punch a hole, and the tail cuts a gap into the body. Draw one closed outline
   (along the body's edge, out to the tip, back), or two `look.block` calls, the part first and the body over it.
+- **Text stays inside what holds it** (owner's review: a typed prompt ran out of a phone). Words drawn on a
+  screen, a card, a bubble, a key or a sign are fitted to that thing (`fit_size`, two lines, or fewer messages),
+  and drawn inside `with core.inside(ctx, x, y, w, h, 'phone screen'):`. Text cut by a `core.clip` edge counts
+  too. The safe check reports anything that pokes out. **check**
+- **Everything stands on something, and is held by what wears it** (owner's review: a sign floating over the
+  ground, a mayor's sash around the trousers). Posts, legs, feet and wheels reach the floor's y, read from the same
+  number that draws the floor; a thing on a table touches the table top. A sash, a chain, a crown or a prop in a hand
+  is placed from the rig's joints (`r.screen('shL')`, `'hipR'`, `'headC'`, `'handR'`), never from guessed numbers,
+  and a sash ends at the waist, not at the hip joint (that is below the shirt). Check each shot on a frame at full
+  size, close to every contact.
+- **Nothing sits on top of the words.** A lyric line, a stamp or a label never covers a face, a hand, another
+  label or the thing the line names; move it to an empty part of the picture, or dim the busy part behind it.
+  Same-colour words never sit on a same-colour field (pink words on a pink half vanish).
 - **Read it at phone size.** If a label is not readable on the contact sheet, it is too small.
 - **One brand file.** A film uses colour names (`'primary'`, `BRAND.sky`), never hex codes: every colour of its
   type, cards and scenes is named in `brand.json`. A drawing of a thing (a goat in `cast.py`) may keep that thing's
