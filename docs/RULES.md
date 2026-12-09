@@ -11,6 +11,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **No looped motion.** A move happens once; the world drifts.
 - **The world carries the beat**: the backdrop, a glow, the camera. Not a character's height (`Track.pulse`).
 - **The camera shakes sideways** and settles. It never jumps on every beat.
+- **The world never freezes.** No stretch longer than 1.5 s in which nothing moves across the picture. While a card
+  or a character rests, the world keeps going: dust, glints, clouds, grass, light (`motionkit.amb`, each group on its
+  own speed so they never move together). A hold that is meant (a deadpan beat, the last chord) is listed in the film's
+  `HOLDS` with a reason. **check**
 
 ## Timing
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
@@ -56,6 +60,8 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Harvest after every film.** What another film could use (a character, a prop, a layout, a motion, an effect)
   moves out of the film into the cast file or `motionkit/`, with a one-line description. `python -m motionkit.catalog
   --missing` lists what has none: a drawing without a description is one the next session will not find.
+- **A quick pass before the long one.** The motion check draws and finishes (`post()` included) a small frame every
+  quarter second, so a frame that crashes shows in seconds, not after a long render. **check**
 - **Look before you render**: the cast sheet, then a strip of frames per shot, then the whole contact sheet.
 - **One change at a time**, and compare before and after with the same frames.
 - **Every remark becomes a rule here or a check in code**, in the same change as the fix. A fix that lives only in

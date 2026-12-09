@@ -12,8 +12,9 @@ A film is one Python file that defines:
     CUES     [(t, kind), ...]        (optional) synthesized sound effects (sfx.py)
     OFFBEAT  {t: 'why'}              (optional) cuts that are allowed off the beat
     SAFE     0.04                    (optional) the safe margin as a fraction of the screen
+    HOLDS    [(t0, t1, 'why'), ...]  (optional) stretches that are allowed to stand still longer than 1.5 s
 
-    python -m motionkit.render film.py --check                  # hook, cuts, every frame drawn, nothing off screen
+    python -m motionkit.render film.py --check                  # hook, cuts, dead air, every frame drawn, nothing off screen
     python -m motionkit.render film.py --sheet out/sheet.png    # one frame per shot: look before you render
     python -m motionkit.render film.py --frames 1.0,2.5 --png out/f [--scale 0.5]
     python -m motionkit.render film.py --out out/film.mp4       # the 1080p master (it runs --check first)
@@ -73,8 +74,8 @@ def draw(ctx, t):
         ctx.save(); over(ctx, t); ctx.restore()
 
 
-def frame(t, scale=1.0):
-    """the finished frame at t as a (h, w, 4) uint8 array (BGRA)"""
+def frame(t, scale=1.0, finish=True):
+    """the finished frame at t as a (h, w, 4) uint8 array (BGRA); finish=False leaves out the film's post()"""
     w, h = int(C.W * scale), int(C.H * scale)
     s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
     ctx = cairo.Context(s)
@@ -83,7 +84,7 @@ def frame(t, scale=1.0):
     draw(ctx, t)
     s.flush()
     fr = np.ndarray((h, w, 4), np.uint8, s.get_data()).copy()
-    post = getattr(_film, 'post', None)
+    post = getattr(_film, 'post', None) if finish else None
     return post(fr, t) if post else fr
 
 
@@ -147,6 +148,55 @@ def check_cues(m):
         elif not 0 <= c[0] <= m.DUR:
             out.append(f'  {c!r}: outside the film (0 to {m.DUR} s)')
     return out
+
+
+STILL_MAX = 1.5     # seconds: the longest stretch in which (nearly) nothing on the screen may stand still
+STILL_SHARE = 0.10  # a stretch is "still" while change is seen in less than this share of the screen's cells
+
+
+def _moving(a, b, gh=9, gw=16, thr=10):
+    """the share of a gh x gw grid of cells in which some pixel changed visibly between two small frames: motion
+    spread across the picture counts, one blinking cursor does not"""
+    d = np.abs(a.astype(np.int16) - b.astype(np.int16))[..., :3].max(axis=2)
+    h, w = d.shape[0] // gh * gh, d.shape[1] // gw * gw
+    cells = d[:h, :w].reshape(gh, h // gh, gw, w // gw).max(axis=(1, 3))
+    return float((cells > thr).mean())
+
+
+def check_motion(m, step=0.25, scale=0.25):
+    """Two checks on one quick pass of small frames, every `step` seconds:
+    - the smoke test: every sampled frame is drawn AND finished by post(), so a crash shows before a long render;
+    - dead air: no stretch longer than STILL_MAX where less than STILL_SHARE of the screen moves (the picture before
+      post(), so grain does not count as motion). A hold that is meant (a deadpan beat, the end card) is listed in
+      the film's HOLDS = [(t0, t1, 'why')]."""
+    holds = getattr(m, 'HOLDS', [])
+    bad, prev, run0 = [], None, None
+    times = list(np.arange(0, m.DUR, step)) + [m.DUR - 1e-3]
+
+    def close(t_end):
+        if run0 is not None and t_end - run0 > STILL_MAX + 1e-6:
+            if not any(h0 <= run0 + 1e-3 and t_end <= h1 + 1e-3 for h0, h1, *_ in holds):
+                bad.append(f'  {run0:7.2f}s to {t_end:.2f}s ({t_end - run0:.1f} s): almost nothing moves. Add ambient '
+                           f'motion (motionkit.amb), or list it in HOLDS with a reason')
+
+    for t in times:
+        t = float(t)
+        try:
+            raw = frame(t, scale, finish=False)
+            post = getattr(m, 'post', None)
+            if post:
+                post(raw.copy(), t)
+        except Exception as e:
+            bad.append(f'  {t:7.2f}s  the frame cannot be drawn: {type(e).__name__}: {e}')
+            prev = None; continue
+        if prev is not None:
+            if _moving(prev[1], raw) < STILL_SHARE:
+                run0 = prev[0] if run0 is None else run0
+            else:
+                close(prev[0]); run0 = None
+        prev = (t, raw)
+    close(times[-1])
+    return bad
 
 
 def _faults(log, cam_still, safe):
@@ -223,8 +273,8 @@ def _safe_part(args):
 def run_checks(path, m, every=None, jobs=None, quiet=False):
     """all the checks (hook, cuts, sound cues, every frame drawn and inside the screen); returns the number of findings"""
     n = 0
-    hook, cuts, cues = check_hook(m), check_cuts(m), check_cues(m)
-    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues)):
+    hook, cuts, cues, motion = check_hook(m), check_cuts(m), check_cues(m), check_motion(m)
+    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues), ('MOTION CHECK', motion)):
         if lines:
             n += len(lines); print(name); print('\n'.join(lines))
     times = np.arange(0, m.DUR, every or 1.0 / C.FPS)

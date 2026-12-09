@@ -5,7 +5,7 @@
 """
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-from motionkit import core as C, look, style, faces
+from motionkit import core as C, look, style, faces, amb
 from motionkit.camera import Camera
 
 S = style.load('brand.json')        # every colour and font comes from here
@@ -30,8 +30,9 @@ CAM.punch(1.0)                                                  # the camera pus
 
 
 def face(ctx, t):
-    """shot 2: a card, a face from the expression menu, text that fits its box by itself"""
+    """shot 2: ambient motion behind a card, a face from the expression menu, text that fits its box by itself"""
     look.backdrop(ctx, t, 'soft')
+    amb.pack(ctx, t, 'air', seed=2)                             # the world keeps moving while the card rests
     look.card(ctx, 360, 240, 1200, 600)
     look.block(ctx, lambda: ctx.arc(700, 540, 170, 0, C.TAU), 'accent')
     faces.face(ctx, 700, 540, 170, 'happy' if t < 6 else 'wink', t)
