@@ -26,6 +26,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 
 ## Timing
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
+- **Every word's time is measured, never guessed.** A song's aligner misses spoken lines (an intro, a voice
+  interjection, an outro) and often lumps them into one long first token. Find their real start and end on a
+  spectrogram (`ffmpeg -lavfi "atrim=a:b,showspectrumpic=..."`) or a vocals stem before you place a mouth or a
+  lyric on them. A mouth that moves before the voice is the first thing a viewer notices (owner's review, 9 Dec:
+  the first line's mouth moved and stopped before the voice came in).
 - **Every cut is on a beat**, within 0.05 s, or listed in `OFFBEAT` with a reason. **check**
 - **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
 - **Beats come from the waveform**, never from a BPM grid, and the map is checked by its fit, not by ear: its
