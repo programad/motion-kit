@@ -130,6 +130,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   joint in corners on the strong build), the cap stays centred near the joint and a short sleeve hangs slimmer, so
   no ball stands beside the head (owner's review, 9 Dec: "fine tune the situations for arms up for all the body
   shapes"). Check every build with the arms up at several angles before a sleeve or torso change lands.
+- **A pose never leaves a hand at the body's own depth.** A forearm sorted near depth 0 flips in front of the body
+  and back as the idle sway leans it, so a hand on the hip sits clearly behind it (`contra`, flex -30). Before a
+  pose lands, check that `figure.arm_depths` keeps its sign through a lean of -6 to 6 in the front view (found in a
+  song film, 9 Dec).
   A sleeve, and a bare arm under a short one, is one 3D tube (`figure.tube`): the outline round two circles across
   the bone, so its ends stay flat cuts at every angle, an even oval seen end-on, with no dark opening ring, no ball
   standing out at the joint and no pointed hem corner; its start is the round shoulder ball alone; the bare arm

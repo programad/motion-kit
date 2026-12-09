@@ -2406,7 +2406,9 @@ def pose(**kw):
 # named poses: joint angles only, so the same pose fits every build
 POSES = {
     'stand':   dict(),
-    'contra':  dict(lean=-2, armR=dict(flex=-12, abd=38, elbow=105, twist=85), legR=dict(flex=8, knee=12, ankle=4),
+    # the hand on the hip sits clearly behind it (flex -30): at -12 the forearm's depth was near 0, so the idle sway
+    # (lean) flipped the hand in front of the trousers and back (found in a song film, 9 Dec)
+    'contra':  dict(lean=-2, armR=dict(flex=-30, abd=38, elbow=105, twist=85), legR=dict(flex=8, knee=12, ankle=4),
                     legL=dict(flex=-4, abd=6, knee=0, ankle=4)),
     'wave':    dict(armR=dict(flex=10, abd=100, elbow=80, twist=-75), armL=dict(flex=0, abd=8, elbow=10)),
     'cheer':   dict(lean=-4, armR=dict(flex=170, abd=20, elbow=10), armL=dict(flex=165, abd=25, elbow=14)),
