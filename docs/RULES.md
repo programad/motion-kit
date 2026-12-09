@@ -35,6 +35,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **One brand file.** A film uses colour names (`'primary'`, `BRAND.sky`), never hex codes: every colour of its
   type, cards and scenes is named in `brand.json`. A drawing of a thing (a goat in `cast.py`) may keep that thing's
   own colours as defaults.
+- **A hand-drawn look is one switch**, never a film's own wobble: `"hand"` in `brand.json` (or `with core.hand():`
+  for one part) makes every `look.block`, `look.ink` and line of type wobble a little and boil 8 to 12 times a
+  second, with the colour slipping off its line; `fx.paper` in `post()` lays one sheet of paper under it all. Keep
+  type readable: it gets half the wobble.
 - **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
   same way (`lyrics.check`). **check**
 

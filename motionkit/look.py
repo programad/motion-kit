@@ -29,9 +29,15 @@ def line_w(ctx, lw=None):
 
 def block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
     """THE primitive of the look: a shape with its hard shadow, its fill and its outline.
-    path_fn() adds the shape to the current path (use the *_path functions of core, or ctx calls)."""
+    path_fn() adds the shape to the current path (use the *_path functions of core, or ctx calls).
+    With a hand-drawn brand ("hand" in brand.json) the line wobbles and boils, and the fill slips off its outline."""
     s = S()
     fill = s.col(fill)
+    hand = C.hand_on()
+    if hand:
+        raw = path_fn
+        def path_fn():
+            raw(); C.wobble_path(ctx)
     if shadow and (s.shadow[0] or s.shadow[1]):
         k = _k(ctx)
         f = C.RS * k ** 0.5 * shadow_k          # the shadow always falls the same way on the screen
@@ -41,6 +47,13 @@ def block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
         if outline and s.outline:
             ctx.set_line_width(2 * line_w(ctx, lw)); ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.stroke_preserve()
         ctx.fill(); ctx.restore()
+    if hand and (C.HAND['misreg'][0] or C.HAND['misreg'][1]):
+        # printed out of register: the colour is laid down a little off, then the line is drawn where it belongs
+        mx, my = ctx.device_to_user_distance(C.HAND['misreg'][0] * C.RS, C.HAND['misreg'][1] * C.RS)
+        ctx.save(); ctx.translate(mx, my); ctx.new_path(); path_fn(); C.fill(ctx, fill); ctx.restore()
+        if outline and s.outline:
+            ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, line_w(ctx, lw))
+        return
     if outline and s.outline and fill[3] >= 0.999:
         # the outline goes on first, twice as wide, and the fill covers its inner half: a shape made of several
         # overlapping parts (a bubble and its tail) then gets ONE outline around the whole of it
@@ -56,8 +69,10 @@ def block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
 
 
 def ink(ctx, path_fn, lw=None, col=None):
-    """a detail line in the outline colour (a mouth, a crease, a tail)"""
+    """a detail line in the outline colour (a mouth, a crease, a tail); it wobbles too in a hand-drawn brand"""
     ctx.new_path(); path_fn()
+    if C.hand_on():
+        C.wobble_path(ctx)
     C.stroke(ctx, S().col(col) if col is not None else S().ink, line_w(ctx, lw))
 
 

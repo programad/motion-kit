@@ -100,3 +100,36 @@ def shift(fr, dx, dy):
     px, py = abs(dx), abs(dy)
     big = np.pad(fr, ((py, py), (px, px), (0, 0)), mode='reflect')
     return big[py - dy:py - dy + h, px - dx:px - dx + w]
+
+
+_paper = {}
+
+def paper(fr, amount=0.12, seed=3):
+    """the whole frame printed on one sheet of paper: a still tooth of fibres and blotches that type, fills and
+    lines all share (multiplied in, fixed to the screen, so it does not crawl). amount 0.06 (faint) to 0.2 (rough)."""
+    if amount <= 0:
+        return fr
+    h, w = fr.shape[:2]
+    key = (h, w, seed)
+    if key not in _paper:
+        rng = np.random.default_rng(seed)
+        def field(cell):
+            gh, gw = max(2, h // cell + 2), max(2, w // cell + 2)
+            g = rng.normal(0, 1, (gh, gw)).astype(np.float32)
+            ys, xs = np.linspace(0, gh - 1.001, h), np.linspace(0, gw - 1.001, w)
+            y0, x0 = ys.astype(int), xs.astype(int)
+            fy, fx_ = (ys - y0)[:, None], (xs - x0)[None, :]
+            fy, fx_ = fy * fy * (3 - 2 * fy), fx_ * fx_ * (3 - 2 * fx_)
+            a, b = g[y0][:, x0], g[y0][:, x0 + 1]
+            c, d = g[y0 + 1][:, x0], g[y0 + 1][:, x0 + 1]
+            return (a + (b - a) * fx_) * (1 - fy) + (c + (d - c) * fx_) * fy
+        s = max(1, h / 1080)
+        blot = field(int(220 * s)) * 0.22 + field(int(40 * s)) * 0.18
+        fib = rng.normal(0, 1, (h, w)).astype(np.float32)
+        fib = (fib + np.roll(fib, 1, 1) + np.roll(fib, 2, 1) + np.roll(fib, -1, 1)) / 4      # short horizontal fibres
+        tex = blot + fib * 0.6
+        tex = (tex - tex.mean()) / (tex.std() + 1e-6)
+        _paper[key] = tex[..., None]
+    out = fr.astype(np.float32)
+    out[..., :3] *= 1 + _paper[key] * amount * 0.5 - amount * 0.25
+    return np.clip(out, 0, 255).astype(np.uint8)

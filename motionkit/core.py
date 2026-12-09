@@ -13,6 +13,7 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen
 W, H = (int(v) for v in os.environ.get('MK_SIZE', '1920x1080').split('x'))
 FPS = 30
 RS = 1.0            # the scale of the render in progress (0.25 for a quick look); the renderer sets it
+T = 0.0             # the time of the frame in progress; the renderer sets it (the hand-drawn line boils with it)
 KIT = os.path.dirname(os.path.abspath(__file__))
 TAU = 2 * math.pi
 
@@ -125,6 +126,90 @@ def noise1(x, seed=0):
 def rnd(seed):
     """a repeatable random.Random: the same film renders the same pixels every time"""
     return random.Random(seed)
+
+
+# ---------- the hand-drawn line: every outline wobbles a little and redraws itself a few times a second ----------
+HAND = {'wobble': 0.0, 'boil': 8, 'misreg': (0.0, 0.0), 'text': 0.5}
+"""wobble: px of wander of a line (0 = clean vector, 1.5 = a steady hand, 3 = loose); boil: redraws a second (the
+"boil" of hand animation: 8 to 12, 0 = the line holds still); misreg: px the fill slips from its outline, like a
+print out of register; text: how much of the wobble type gets (type must stay readable). style.load sets it from
+brand.json "hand"."""
+
+
+@contextmanager
+def hand(wobble=1.6, boil=8, misreg=(3.0, 2.0), text=0.5):
+    """draw a part of a film with the hand-drawn line (or `with hand(0):` to draw a part clean in a hand-drawn brand)"""
+    old = dict(HAND)
+    HAND.update(wobble=wobble, boil=boil, misreg=tuple(misreg), text=text)
+    try:
+        yield
+    finally:
+        HAND.clear(); HAND.update(old)
+
+
+def hand_on():
+    """whether the current brand draws with the hand-drawn line"""
+    return HAND['wobble'] > 0
+
+
+def wobble_path(ctx, amp=None, step=10.0, seed=0):
+    """Replace the current path with a hand-drawn copy: flattened, then every point pushed along the line's normal by
+    smooth noise of `amp` screen px. The noise follows the length along the line and where the shape starts in its own
+    frame, so a shape that moves keeps its wobble, and it changes HAND['boil'] times a second, so the line lives."""
+    amp = HAND['wobble'] if amp is None else amp
+    if amp <= 0:
+        return
+    path = ctx.copy_path_flat()
+    ctx.new_path()
+    m = ctx.get_matrix()
+    k = max(1e-4, math.sqrt(abs(m.xx * m.yy - m.xy * m.yx))) / RS     # user units -> screen px (at full size)
+    a, st = amp / k, step / k
+    tick = math.floor(T * HAND['boil']) if HAND['boil'] else 0
+    subs, cur = [], []
+    for kind, pts in path:
+        if kind == cairo.PATH_MOVE_TO:
+            if len(cur) > 1:
+                subs.append((cur, False))
+            cur = [pts]
+        elif kind == cairo.PATH_LINE_TO:
+            cur.append(pts)
+        elif kind == cairo.PATH_CLOSE_PATH:
+            if len(cur) > 1:
+                subs.append((cur, True))
+            cur = [cur[0]] if cur else []
+    if len(cur) > 1:
+        subs.append((cur, False))
+    for pts, closed in subs:
+        if closed and pts[0] != pts[-1]:
+            pts = pts + [pts[0]]
+        dense = [pts[0]]                                       # resample: a point every `step` px along the line
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            d = math.hypot(x1 - x0, y1 - y0)
+            n = max(1, int(d / st))
+            dense += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(1, n + 1)]
+        sd = seed + (round(pts[0][0] / 7) * 31 + round(pts[0][1] / 7) * 17) % 997 + tick * 7.31
+        out, s_len = [], 0.0
+        N = len(dense)
+        tot = sum(math.hypot(dense[j][0] - dense[j - 1][0], dense[j][1] - dense[j - 1][1]) for j in range(1, N)) * k / 70.0 or 1.0
+        for i, (x, y) in enumerate(dense):
+            px, py = dense[i - 1] if (i > 0 or closed) else dense[i]
+            nx_, ny_ = dense[(i + 1) % N] if (i < N - 1 or closed) else dense[i]
+            tx, ty = nx_ - px, ny_ - py
+            tl = math.hypot(tx, ty) or 1.0
+            if i:
+                s_len += math.hypot(x - dense[i - 1][0], y - dense[i - 1][1])
+            u = s_len * k / 70.0
+            if closed:                                         # the noise meets itself where a closed line ends
+                w = s_len * k / 70.0 / tot
+                off = (1 - w) * noise1(u, sd) + w * noise1(u - tot, sd)
+            else:
+                off = noise1(u, sd)
+            out.append((x - ty / tl * a * off, y + tx / tl * a * off))
+        ctx.move_to(*out[0])
+        for q in out[1:]:
+            ctx.line_to(*q)
+        if closed:
+            ctx.close_path()
 
 
 # ---------- the safe log: what the safe check measures ----------
@@ -265,7 +350,10 @@ def text(ctx, s, x, y, size, fill, fname='text', align='c', track=0.0, per_char=
     Logs itself for the safe check. Returns the width."""
     def path(ox=0.0, oy=0.0):
         ctx.new_path()
-        return text_path(ctx, s, x + ox, y + oy, size, fname, align, track, per_char)
+        w = text_path(ctx, s, x + ox, y + oy, size, fname, align, track, per_char)
+        if HAND['wobble'] > 0 and HAND['text'] > 0:
+            wobble_path(ctx, HAND['wobble'] * HAND['text'] * min(1.0, size / 60), step=6.0, seed=hash(s) % 101)
+        return w
     if shadow:
         path(shadow[0], shadow[1])
         if outline:

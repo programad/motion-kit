@@ -91,7 +91,7 @@ def bokeh(ctx, t, n=10, seed=1, col='paper', box=None, r=(30, 90), alpha=0.12, s
             ctx.new_path(); ctx.arc(px, py, rad, 0, C.TAU); ctx.set_source(g); ctx.fill()
 
 
-def clouds(ctx, t, n=4, seed=1, col='paper', y=(120, 380), size=(140, 260), speed=(8, 22), alpha=0.9):
+def clouds(ctx, t, n=4, seed=1, col='paper', y=(120, 380), size=(140, 260), speed=(8, 22), alpha=1.0):
     """puffy clouds sailing slowly sideways across a band of the sky (y = top and bottom of the band)"""
     r = C.rnd(seed * 171 + 5)
     c = C.alpha(_col(col), alpha)

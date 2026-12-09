@@ -63,6 +63,7 @@ def shot_at(t):
 def draw(ctx, t):
     """one frame onto ctx (already scaled): the shot under the camera, then the steady overlay"""
     s = shot_at(t)
+    C.T = t
     ctx.save()
     cam = getattr(_film, 'CAM', None)
     if cam is not None:
