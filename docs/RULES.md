@@ -107,14 +107,16 @@ broken; the others are for whoever writes the film (you, or Claude).
   the shoulder (`TRAP`), never level with a corner (a box with a head on it); the collar sits close around the neck
   (`COLLAR`), with no shirt standing up around it; the arm's cap tops out at the shoulder line (`SHOULDER_TOP`); a
   short sleeve rides up toward the shoulder as the arm lifts. A sleeve is round only over the top of the shoulder and
-  square on the arm (owner's review, 9 Dec: "sleeves are usually square, even on cartoons"): a raised arm's cap is
-  nearly flat (`SLEEVE_TOP`) with the joint closed by a ball under it in the torso, a short sleeve flares a little to
-  a straight hem (`SLEEVE_FLARE`), and a cuff is cut square.
+  square on the arm (owner's review, 9 Dec: "sleeves are usually square, even on cartoons"): the shoulder stays round
+  at every arm angle, and only the end of the sleeve is square (owner's review, 9 Dec: "the shoulders should still be
+  round. The square part should be the end of the sleeve, not the beginning of the shoulder"); a short sleeve flares
+  a little to a straight hem (`SLEEVE_FLARE`), and a cuff is cut square.
   A sleeve, and a bare arm under a short one, is one 3D tube (`figure.tube`): the outline round two circles across
   the bone, so its ends stay flat cuts at every angle, an even oval seen end-on, with no dark opening ring, no ball
-  at the joint and no pointed hem corner; the bare arm starts at the hem, never inside the sleeve where its muscle
-  stood out as crescents (owner's review, 9 Dec: "a circle in or out and a pointy sleeve end"). Check an arm
-  pointing at the camera in a full-size frame crop, not only on the sheet.
+  standing out at the joint and no pointed hem corner; its start is the round shoulder ball alone; the bare arm
+  starts at the hem, never inside the sleeve where its muscle stood out as crescents (owner's review, 9 Dec: "a
+  circle in or out and a pointy sleeve end"). Check an arm pointing at the camera in a full-size frame crop, not
+  only on the sheet.
   Ears are a little larger than a sticker face's (owner's review, 9 Dec). `-arms.png` shows seven arm positions
   from four angles on three builds.
 - **Clothes are chosen from a wardrobe, and a sleeve is one colour.** `outfit=` in a style (or `pop_variant`):

@@ -65,8 +65,8 @@ def mix(c1, c2, k):
 # the top of the upper arm is a flattened dome, not a ball: a full round cap stood up above the shoulder line
 # like a puffed sleeve (review: "sleeves right now they are rounded, but normally sleeves are a square")
 SHOULDER = .8        # the cap at rest: round at the outer corner (review: "a little bit more round instead of square-ish")
-SLEEVE_TOP = .4      # the cap of a raised arm: nearly flat, the torso's shoulder ball closes the joint under it, so a
-                     # sleeve seen end-on is a square tube and not a ball (review, 9 Dec: "sleeves are usually square")
+SLEEVE_TOP = .4      # the cap of a raised bare arm: nearly flat. A sleeve's start is always a round ball over the
+                     # shoulder; only its end is cut square (review, 9 Dec: "the shoulders should still be round")
 SLEEVE_FLARE = 1.2  # a short sleeve's hem width over the upper arm's: it stands a little open, cut straight
 CLEAR = 0.0        # the elbow's centre is kept this many elbow widths outside the torso (negative: inside)
 SHOULDER_TOP = .1  # how far the cap reaches above the shoulder joint, in half widths of the arm
@@ -589,18 +589,6 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.fill()
         cr.restore()
         o = outfit_of(st)
-        # a raised arm's top is nearly flat (SLEEVE_TOP), so the joint is closed here, under the arm, by a ball in
-        # the colour of the sleeve's top: none while the arm hangs (the shirt's own shoulder does it)
-        for nm in ('R', 'L'):
-            down = v_add(rig.hipC, v_scale(J['neckB'], -1))
-            bone = v_add(J['elbow' + nm], v_scale(J['sh' + nm], -1))
-            cosa = sum(p * q for p, q in zip(down, bone)) / max(v_len(down) * v_len(bone), 1e-9)
-            up = smooth((math.degrees(math.acos(clamp(cosa, -1, 1))) - 30) / 45)
-            if up > .01:
-                shp = rig.proj(J['sh' + nm])
-                cr.set_source_rgba(*hexc(pal['skin' if o == 'tank' else 'shirt']))
-                cr.arc(shp[0], shp[1], up * B['wUpper'] * .48 * k, 0, 2 * math.pi)
-                cr.fill()
         if o not in ('tee', 'tank', 'longsleeve'):
             outfit_torso(cr, rig, o, prof, shY, cut, pts, wl, a, shade_col)
         # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
@@ -935,7 +923,9 @@ def tube(cr, rig, a, b, ra, rb, col, cap=False):
     cap=True rounds the start over the shoulder: the outline takes in a ball of radius ra at a, so the top of the
     shoulder is round and the sleeve runs on from it in one shape (no ball standing out at the joint)."""
     d = v_add(b, v_scale(a, -1))
-    pts = ring(rig, a, d, ra) + ring(rig, b, d, rb)
+    # with a cap the ball alone makes the start: the circle across the joint made the outer shoulder a square corner
+    # (owner's review, 9 Dec: "the shoulders should still be round. The square part should be the end of the sleeve")
+    pts = ([] if cap else ring(rig, a, d, ra)) + ring(rig, b, d, rb)
     if cap:
         # the ball sits down the bone, so it rounds the outer corner but reaches only a little above the joint: a
         # ball on the joint itself stood up over the shoulder line like a puffed sleeve
