@@ -3,6 +3,7 @@
 A frame is a uint8 array of shape (H, W, 4) in cairo's BGRA order. Keep effects light: they are the last 5 % of a look.
 """
 import numpy as np
+import cairo
 
 _noise = {}
 
@@ -133,3 +134,103 @@ def paper(fr, amount=0.12, seed=3):
     out = fr.astype(np.float32)
     out[..., :3] *= 1 + _paper[key] * amount * 0.5 - amount * 0.25
     return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def _upscale(small, h, w):
+    """a small (h', w', 4) float array scaled smoothly up to (h, w, 4)"""
+    sh, sw = small.shape[:2]
+    src = cairo.ImageSurface.create_for_data(bytearray(np.clip(small, 0, 255).astype(np.uint8).tobytes()), cairo.FORMAT_ARGB32, sw, sh)
+    dst = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    c = cairo.Context(dst)
+    c.scale(w / sw, h / sh)
+    p = cairo.SurfacePattern(src); p.set_filter(cairo.FILTER_BILINEAR); p.set_extend(cairo.EXTEND_PAD)
+    c.set_source(p); c.paint(); dst.flush()
+    return np.ndarray((h, w, 4), np.uint8, dst.get_data()).astype(np.float32)
+
+
+def _small(fr, f):
+    h, w = fr.shape[:2]
+    hh, ww = h // f, w // f
+    return fr[:hh * f, :ww * f].astype(np.float32).reshape(hh, f, ww, f, 4).mean(axis=(1, 3))
+
+
+def glow(fr, threshold=0.75, strength=0.7, radius=24):
+    """bloom: the brightest parts of the picture bleed soft light around them (neon, screens, sparks, the sun).
+    threshold 0..1 of brightness that starts to glow; radius in px at 1080p. Strong on dark pictures, faint on light."""
+    if strength <= 0:
+        return fr
+    h, w = fr.shape[:2]
+    from .depth import blur_array
+    k = h / 1080
+    f = max(1, int(radius * k / 4))
+    sm = _small(fr, f)
+    lum = sm[..., :3].max(axis=2, keepdims=True) / 255
+    bright = sm * np.clip((lum - threshold) / max(1e-3, 1 - threshold), 0, 1)
+    bl = blur_array(bright, radius * k / f / 2) + blur_array(bright, radius * k / f) * 0.6
+    up = _upscale(bl, h, w)
+    out = fr.astype(np.float32)
+    out[..., :3] = 255 - (255 - out[..., :3]) * (1 - np.clip(up[..., :3] * strength / 255, 0, 1))     # screen blend
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def scanlines(fr, t=0.0, strength=0.12, period=4, roll=0.0):
+    """a screen's horizontal lines: every `period` px (at 1080p) a darker line; roll = px a second they drift down.
+    A look for retro and screen shots (synthwave, a monitor), not for a whole film of type."""
+    h = fr.shape[0]
+    p = max(2.0, period * h / 1080)
+    y = np.arange(h, dtype=np.float32) + roll * t * h / 1080
+    m = 1 - strength * (0.5 + 0.5 * np.cos(2 * np.pi * y / p))
+    out = fr.astype(np.float32)
+    out[..., :3] *= m[:, None, None]
+    return out.astype(np.uint8)
+
+
+def _screen(cov, h, w, cell, angle, dx=0.0, dy=0.0):
+    """a halftone of a coverage map (h, w) 0..1: round dots on a grid of `cell` px turned by `angle` radians"""
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    xs, ys = xs - dx, ys - dy
+    ca, sa = np.cos(angle), np.sin(angle)
+    u, v = (xs * ca + ys * sa) / cell, (-xs * sa + ys * ca) / cell
+    fu, fv = u - np.floor(u) - 0.5, v - np.floor(v) - 0.5
+    d = np.sqrt(fu * fu + fv * fv)                         # 0 at a dot's centre, ~0.707 at the cell's corner
+    r = np.sqrt(np.clip(cov, 0, 1) / np.pi) * 1.27         # the dot radius for its share of ink (full = solid)
+    edge = 1.2 / cell                                       # a soft edge of about one pixel
+    return np.clip((r - d) / edge + 0.5, 0, 1)
+
+
+def halftone(fr, cell=7, angle=0.785, ink=(0.11, 0.11, 0.12), paper=None):
+    """the picture as one ink in dots on paper (newsprint, a comic). cell = dot spacing in px at 1080p"""
+    h, w = fr.shape[:2]
+    c = cell * h / 1080
+    lum = (fr[..., 2] * 0.299 + fr[..., 1] * 0.587 + fr[..., 0] * 0.114).astype(np.float32) / 255
+    dots = _screen(1 - lum, h, w, c, angle)
+    pap = np.array(paper[:3] if paper else (0.96, 0.94, 0.89), np.float32)[::-1] * 255
+    ik = np.array(ink[:3], np.float32)[::-1] * 255
+    out = fr.copy()
+    out[..., :3] = (pap * (1 - dots[..., None]) + ik * dots[..., None]).astype(np.uint8)
+    return out
+
+
+def riso(fr, inks, paper, t=0.0, cell=9, misreg=5.0, kick=0.0, grain_amt=0.04):
+    """the picture printed as a risograph: up to three spot inks (colour tuples, e.g. S.primary) laid as halftones at
+    different angles on paper, each a little off register. Each ink prints where the picture holds that ink's share
+    of colour. kick (0..1) pushes the registration further apart for a moment: ease it in and out on a hit."""
+    h, w = fr.shape[:2]
+    s = h / 1080
+    rgb = fr[..., 2::-1].astype(np.float32) / 255               # BGRA -> RGB
+    inks = [np.array(i[:3], np.float32) for i in inks]
+    P = np.array(paper[:3], np.float32)
+    # how much of each ink a pixel needs: least squares on the "absorbed light" of paper minus picture
+    A = np.stack([P - i for i in inks], axis=1)                  # (3, n)
+    need = np.clip((P - rgb).reshape(-1, 3) @ np.linalg.pinv(A).T, 0, 1).reshape(h, w, len(inks))
+    out = np.broadcast_to(P, (h, w, 3)).copy()
+    angles = (0.26, 1.31, 0.0, 0.785)
+    for j, ink in enumerate(inks):
+        a = angles[j % 4]
+        off = (misreg + 10 * kick) * s * (j - (len(inks) - 1) / 2)
+        dx, dy = off * np.cos(a + 1.0), off * np.sin(a + 1.0)
+        cov = _screen(need[..., j], h, w, cell * s, a, dx, dy)
+        out *= 1 - cov[..., None] * (1 - ink / np.maximum(P, 1e-3))  # inks multiply, like ink on paper
+    res = fr.copy()
+    res[..., :3] = np.clip(out[..., ::-1] * 255, 0, 255).astype(np.uint8)
+    return grain(res, t, grain_amt) if grain_amt else res

@@ -48,6 +48,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   for one part) makes every `look.block`, `look.ink` and line of type wobble a little and boil 8 to 12 times a
   second, with the colour slipping off its line; `fx.paper` in `post()` lays one sheet of paper under it all. Keep
   type readable: it gets half the wobble.
+- **The finish is a style's, not a shot's whim** (`motionkit/fx.py` in `post()`): `glow` for neon, screens and
+  sparks (strong on dark pictures); `scanlines` for a retro screen; `halftone` for newsprint and comics; `riso` for a
+  two- or three-ink print, its registration kicked apart on a hit (ease the kick out, never on every beat); `paper`
+  under a hand-drawn look. Pick the finish with the style and keep it for the whole film.
 - **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
   same way (`lyrics.check`). **check**
 

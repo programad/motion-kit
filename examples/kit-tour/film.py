@@ -14,7 +14,8 @@ from motionkit.camera import Camera
 S = style.load('brand.json')
 CAM = Camera()
 CAM.key(0.0, zoom=1.2).key(3.5, zoom=1.0, ease=C.out_cubic)
-CAM.key(12.0, x=C.W / 2 - 160).key(17.0, x=C.W / 2 + 160, zoom=1.06)        # a slow pan for the depth shot                    # the hook: the whole picture already moving
+CAM.key(12.0, x=C.W / 2 - 160).key(17.0, x=C.W / 2 + 160, zoom=1.06)        # a slow pan for the depth shot
+CAM.cut(17.0)                                                                  # and back to the whole picture                    # the hook: the whole picture already moving
 SHOTS = []
 
 
@@ -108,11 +109,39 @@ def layers(ctx, t):
         depth.blurred(ctx, 10, lambda c: depth.framers(c, t, 'secondary', darker=0.35))
 
 
+@shot(4.0)
+def neon(ctx, t):
+    """the finish: glow and scanlines over a night skyline (post adds them)"""
+    depth.sky(ctx, 'ink', 'ink')
+    amb.twinkles(ctx, t, 20, seed=4, col='paper', box=(0, 0, C.W, 600))
+    depth.skyline(ctx, 900, C.shade(S.ink, 0.12), seed=5, h=(120, 360), windows='accent', t=t)
+    k = C.enter(t, SHOTS[4][0] + 0.3, 0.6)
+    with C.at(ctx, C.W / 2, 430, scale=0.6 + 0.4 * k):
+        C.text(ctx, 'AFTER HOURS', 0, 60, 150, C.alpha(S.primary, k), 'display', outline=(10, C.alpha(S.soft, k)))
+
+
+@shot(4.0)
+def risograph(ctx, t):
+    """the finish: the picture printed as a three-ink risograph; the registration jumps on a hit (post adds it)"""
+    look.backdrop(ctx, t, 'bg', pattern='none')
+    amb.floaters(ctx, t, 10, seed=3)
+    look.block(ctx, lambda: ctx.arc(700, 520, 220, 0, C.TAU), 'primary', outline=False, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, 900, 330, 420, 420, 40), 'secondary', outline=False, shadow=False)
+    look.block(ctx, lambda: C.star_path(ctx, 1250, 640, 200, 90), 'accent', outline=False, shadow=False)
+    C.text(ctx, 'PRINTED', C.W / 2, 950, 120, S.ink, 'display')
+
+
+RISO_HIT = SHOTS[5][0] + 2.0
 DUR = SHOTS[-1][1]
 
 
 def post(fr, t):
-    """paper tooth on the hand-drawn shot only"""
+    """each shot's own finish: paper on the hand-drawn one, glow and scanlines on the neon one, riso on the last"""
     if SHOTS[1][0] <= t < SHOTS[1][1]:
         fr = fx.paper(fr, 0.14)
+    elif SHOTS[4][0] <= t < SHOTS[4][1]:
+        fr = fx.scanlines(fx.glow(fr, 0.55, 0.9), t, 0.1, roll=20)
+    elif SHOTS[5][0] <= t < SHOTS[5][1]:
+        kick = C.spring(t, RISO_HIT, 1.5, 6.0) ** 2 if t >= RISO_HIT else 0.0
+        fr = fx.riso(fr, (S.primary, S.secondary, S.accent), S.bg, t, kick=abs(kick) * 2)
     return fr
