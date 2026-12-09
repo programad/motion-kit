@@ -118,7 +118,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   the shoulder (`TRAP`), never level with a corner (a box with a head on it); the collar sits close around the neck
   (`COLLAR`), with no shirt standing up around it; the arm's cap tops out at the shoulder line (`SHOULDER_TOP`); a
   short sleeve rides up toward the shoulder as the arm lifts. A sleeve is round only over the top of the shoulder and
-  square on the arm (owner's review, 9 Dec: "sleeves are usually square, even on cartoons"): the shoulder stays round
+  square on the arm (owner's review, 9 Dec: "sleeves are usually square, even on cartoons"): the round cap is only the half of the
+  ball toward the shoulder, so on a short sleeve it can never reach past the hem and round it off (owner's review, 9 Dec:
+  "why his sleeves are still rounded?"); the shoulder stays round
   at every arm angle, and only the end of the sleeve is square (owner's review, 9 Dec: "the shoulders should still be
   round. The square part should be the end of the sleeve, not the beginning of the shoulder"); a short sleeve flares
   a little to a straight hem (`SLEEVE_FLARE`), and a cuff is cut square.

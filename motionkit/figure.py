@@ -1190,8 +1190,13 @@ def tube(cr, rig, a, b, ra, rb, col, cap=False):
         # the ball sits down the bone, so it rounds the outer corner but reaches only a little above the joint: a
         # ball on the joint itself stood up over the shoulder line like a puffed sleeve
         pa = rig.proj(v_add(a, v_scale(d, cap_drop(ra, d) / (v_len(d) or 1e-9))))
+        # only the ball's half toward the shoulder: its lower half reached past a short sleeve's hem and rounded it
+        # off like a balloon (owner's review, 9 Dec: "why his sleeves are still rounded?")
+        pb_ = rig.proj(b)
+        dx, dy = pb_[0] - pa[0], pb_[1] - pa[1]
         pts += [(pa[0] + ra * rig.k * math.cos(t), pa[1] + ra * rig.k * math.sin(t))
-                for t in (2 * math.pi * i / 64 for i in range(64))]
+                for t in (2 * math.pi * i / 64 for i in range(64))
+                if math.cos(t) * dx + math.sin(t) * dy <= 0]
     pts = hull(pts)
     if len(pts) < 3:
         return
