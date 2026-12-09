@@ -78,6 +78,16 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Faces act from the menu, all of it tested.** `EXPR` holds 23 expressions (neutral to love: wink, smug, nervous,
   skeptical, disgusted, crying, sleepy and more), drawn on every build in `-faces.png`. A new expression is a new
   `EXPR` entry built with `_face(...)`, and it appears on that sheet before a film uses it.
+- **Shoulders slope, collars hug the neck, sleeves follow the arm.** From the collar the shirt's top runs down to
+  the shoulder (`TRAP`), never level with a corner (a box with a head on it); the collar sits close around the neck
+  (`COLLAR`), with no shirt standing up around it; the arm's cap tops out at the shoulder line (`SHOULDER_TOP`); a
+  short sleeve rides up toward the shoulder as the arm lifts; a long sleeve keeps the shirt's colour to the elbow.
+  Ears are a little larger than a sticker face's (owner's review, 9 Dec). `-arms.png` shows seven arm positions
+  from four angles on three builds.
+- **Hair has volume and moves.** `quiff` lifts hair above the forehead and past the skull's outline (a styled cut),
+  turning with the head. Hanging hair (ponytail, long, bob, locs) swings after the head moves and settles
+  (`swing_at`, a damped spring on the head's speed): with `t=` it comes by itself; a film that turns a head with
+  `turn_yaw` passes `swing=figure.swing_at(lambda u: turn_yaw(u, ...), t)`. `-hair.png` shows it frame by frame.
 - **Hair is chosen, not defaulted to a fringe.** A fringe (bangs) is one option: `fringe=False` opens the forehead
   with a parting (`part=0` middle, `part=35` side). Styles: short, spiky, curly, bob, long, bun, ponytail, mullet,
   locs, afro, buzz, bald; colours from `figure.HAIR` (natural and dyed). A cast mixes them.

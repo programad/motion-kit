@@ -66,9 +66,12 @@ def mix(c1, c2, k):
 # like a puffed sleeve (review: "sleeves right now they are rounded, but normally sleeves are a square")
 SHOULDER = .8        # the cap at rest: round at the outer corner (review: "a little bit more round instead of square-ish")
 CLEAR = 0.0        # the elbow's centre is kept this many elbow widths outside the torso (negative: inside)
-SHOULDER_TOP = .4  # how far the cap reaches above the shoulder joint, in half widths of the arm
+SHOULDER_TOP = .1  # how far the cap reaches above the shoulder joint, in half widths of the arm
 SHOULDER_W = .98   # the shoulder line's half width, as a share of the shoulder joint's
 SHOULDER_U = .2     # where the shoulder line sits between the collar row and the chest row
+COLLAR = (.85, .7, -.075)  # the collar's half breadth and half depth in neck widths (it hugs the neck), its height in hu
+SHOULDER_Y = -.025  # the shirt's shoulder line, hu from the shoulder joints (the collar is well above it)
+TRAP = (.4, .62)    # the slope from the collar to the shoulder: a row this far down, this far out
 
 
 def luma(c):
@@ -96,6 +99,18 @@ def shadow_of(c):
 def turn_yaw(t, t0, a, b, dur=0.45):
     """An eased turn from yaw a to yaw b. Never shorter than 0.3 s (no one-frame flips)."""
     return lerp(a, b, smooth((t - t0) / max(0.3, dur)))
+
+
+def swing_at(angle, t, per=40.0, decay=.28, freq=1.5):
+    """how hanging hair swings at time t after the head's moves: angle(t) is the head's yaw or turn in degrees.
+    The head's speed over the last second, felt through a damped spring: the hair lags, overshoots a little and
+    settles (-1..1, pass it as swing=). per: degrees of quick turn for a full swing."""
+    dt, acc = 1 / 60, 0.0
+    for i in range(1, 73):
+        tau = i * dt
+        v = (angle(t - tau + dt) - angle(t - tau)) / dt
+        acc += v * math.exp(-tau / decay) * math.cos(2 * math.pi * freq * tau) * dt
+    return clamp(acc / per * 2.2, -1, 1)
 
 
 class Log:
@@ -490,7 +505,17 @@ def draw(cr, rig, face=None, debug=False, only=None):
         # pad (round 4). Depth and offset are taken between the collar and chest rows.
         (u0_, W0_, D0_, F0_), (u1_, W1_, D1_, F1_) = prof[0], prof[1]
         su = lerp(u0_, u1_, SHOULDER_U)
-        prof.insert(1, (su, max(B['shW'] * SHOULDER_W, lerp(W0_, W1_, SHOULDER_U)), lerp(D0_, D1_, .5), lerp(F0_, F1_, .5)))
+        sw = max(B['shW'] * SHOULDER_W, lerp(W0_, W1_, SHOULDER_U))
+        # the collar hugs the neck: a wide, deep top row stood out around the neck like a plate, and behind it
+        # in a side view (review, 9 Dec: "too much t-shirt above the collar")
+        W0_, D0_ = min(W0_, B['wNeck'] * COLLAR[0]), min(D0_, B['wNeck'] * COLLAR[1])
+        u0_ = max(u0_, COLLAR[2] / B['torso'])
+        prof[0] = (u0_, W0_, D0_, F0_)
+        su = SHOULDER_Y / B['torso']                    # the shoulder line, below the collar
+        prof.insert(1, (su, sw, lerp(D0_, D1_, .5), lerp(F0_, F1_, .5)))
+        # and from the collar the line slopes down to the shoulder (the trapezius), instead of running out level
+        # and turning a corner: a box with a head on it (review, 9 Dec)
+        prof.insert(1, (lerp(u0_, su, TRAP[0]), lerp(W0_, sw, TRAP[1]), lerp(D0_, D1_, .3), lerp(F0_, F1_, .3)))
         shY = rig.hipC[2] - B['torso']
         # a rounded seat: the profile's last row is closed with a quarter-ellipse in every view (a seat seen from
         # the side, a crotch between the thighs from the front), not a straight hem: a flat bottom read as a skirt
@@ -593,12 +618,15 @@ def draw(cr, rig, face=None, debug=False, only=None):
             sft = max(0.0, dome - SHOULDER_TOP) * w / 2 * rest
             return (sh[0] + dx / n * sft, sh[1] + dy / n * sft, sh[2])
 
-        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start):
+        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start, lift=lift):
             SH, SK, SL = hexc(pal['shirt']), hexc(pal['skin']), sleeve_col(pal)
             if st['sleeve'] == 'short':   # bare upper arm, then a sleeve over its top half (no ball at the elbow)
                 limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SK, sh, ref, True), tone(SK, el, ref)),
                      ends=(dome, True))
-                mid = (sh[0] + (el[0] - sh[0]) * .5, sh[1] + (el[1] - sh[1]) * .5, (sh[2] + el[2]) / 2)
+                # a raised arm pulls the sleeve up toward the shoulder (cloth bunches there): at full length it stood
+                # beside the head as a block (review, 9 Dec: sleeves in every shoulder position)
+                sl = lerp(.5, .3, smooth((lift - 60) / 90))
+                mid = (sh[0] + (el[0] - sh[0]) * sl, sh[1] + (el[1] - sh[1]) * sl, lerp(sh[2], el[2], sl))
                 # a sleeve is cut square: the hem is a straight edge across the arm, a little open around it
                 limb(cr, cap_start(B['wUpper'] * 1.13 * k), mid, B['wUpper'] * 1.13 * k, B['wUpper'] * 1.12 * k, 0, (tone(SH, sh, ref, True), tone(SH, mid, ref)),
                      ends=(dome, False))
@@ -606,7 +634,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 # the upper arm stays the shirt's colour (a shade change at the shoulder showed as a pale band on a
                 # raised arm) and turns to the sleeve's own shade over the elbow: the forearm is the part that
                 # crosses the shirt, and it reads against it
-                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SH, sh, ref, True), tone(SL, el, ref), .5, .78),
+                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SH, sh, ref, True), tone(SL, el, ref), .86, .97),
                      ends=(dome, True))
 
         def lo_fn(cr, sh=sh, el=el, wr=wr, hd=hd, d=d_lo, side=side):
@@ -948,8 +976,10 @@ def _ponytail(cr, rig, hc, alpha):
     bx = math.cos(math.pi + th)
     ax, ay = cx + bx * rx * .78, cy - ry * .42
     L = F.get('tail', 1.8)
+    sw = rig.p.get('swing', 0) * rx * .6
     sway = bx * rx * .55
-    pts = [(ax, ay), (ax + sway * .6, ay + ry * L * .35), (ax + sway * .8, ay + ry * L * .7), (ax + sway * .6, ay + ry * L)]
+    pts = [(ax, ay), (ax + sway * .6 - sw * .3, ay + ry * L * .35), (ax + sway * .8 - sw * .7, ay + ry * L * .7),
+           (ax + sway * .6 - sw, ay + ry * L)]
     cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
     _capsule_path(cr, pts, [rx * .55, rx * .7, rx * .55, rx * .22])
     cr.fill()
@@ -993,8 +1023,9 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
             ln = ry * L * (.8 + .14 * math.sin(i * 2.1))
             col = mix(hair, hexc('#FFFFFF'), .1) if i % 2 else mix(hair, shade_col, .05)
             cr.set_source_rgba(*col[:3], alpha)
-            _capsule_path(cr, [(x0, cy - ry * .4), (x0 + (u - .5) * rx * .2, cy + ln * .45),
-                               (x0 + (u - .5) * rx * .3, cy + ln * .85)], [rx * .3, rx * .28, rx * .22])
+            sw = rig.p.get('swing', 0) * rx * .45
+            _capsule_path(cr, [(x0, cy - ry * .4), (x0 + (u - .5) * rx * .2 - sw * .4, cy + ln * .45),
+                               (x0 + (u - .5) * rx * .3 - sw, cy + ln * .85)], [rx * .3, rx * .28, rx * .22])
             cr.fill()
         return
     if hs == 'mullet':
@@ -1013,8 +1044,9 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
     cr.save()
     cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
     cr.translate(cx - fx0 * rx * .2, cy)
-    smooth_poly(cr, [(-w, -ry * .3), (-w * 1.0, ry * L * .55), (-w * .82, ry * L * .78), (w * .82, ry * L * .78),
-                     (w * 1.0, ry * L * .55), (w, -ry * .3), (0, -ry * 1.05)])
+    sw = -rig.p.get('swing', 0) * rx * .3                            # the ends swing after a head move
+    smooth_poly(cr, [(-w, -ry * .3), (-w * 1.0 + sw * .5, ry * L * .55), (-w * .82 + sw, ry * L * .78),
+                     (w * .82 + sw, ry * L * .78), (w * 1.0 + sw * .5, ry * L * .55), (w, -ry * .3), (0, -ry * 1.05)])
     cr.fill()
     cr.restore()
 
@@ -1115,14 +1147,14 @@ def draw_head(cr, rig, hc, face):
         cr.set_source_rgba(*skin)
         cr.save()
         cr.translate(ex, ey)
-        cr.scale(rx * .19 * sc, ry * .21)
+        cr.scale(rx * .22 * sc, ry * .245)
         cr.arc(0, 0, 1, 0, 2 * math.pi)
         cr.restore()
         cr.fill()
         cr.set_source_rgba(*skin_dk)
         cr.save()
         cr.translate(ex + x * rx * .03, ey + ry * .02)
-        cr.scale(rx * .09 * sc, ry * .11)
+        cr.scale(rx * .105 * sc, ry * .13)
         cr.arc(0, 0, 1, 0, 2 * math.pi)
         cr.restore()
         cr.fill()
@@ -1207,6 +1239,21 @@ def draw_head(cr, rig, hc, face):
         hair_front_path(0)
         cr.fill()
         cr.reset_clip()
+        if F.get('quiff', 0) > 0:
+            # a styled cut: hair lifted above the forehead and past the skull's outline (a quiff, a pompadour),
+            # placed on the head by its angle, so it turns with the head; it bounces a little after a head move
+            q = F['quiff']
+            qa = F.get('quiffAz', F.get('part', 25) * -.6)
+            qx, qd = az(qa)
+            lift = 1 + .06 * rig.p.get('swing', 0)
+            cr.set_source_rgba(*hair)
+            cr.save()
+            cr.translate(cx + qx * rx * .55 - fx0 * rx * .1, cy - ry * (.86 + .14 * q * lift))
+            cr.rotate(-qx * .35)
+            cr.scale(rx * (.55 + .12 * q), ry * (.22 + .18 * q))
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
         if not has_fringe(F) and F.get('parting', hs not in NATURAL):
             # the parting: a thin line from the hairline back over the crown, turning with the head
             px_, pd_ = az(F.get('part', 25))
@@ -2013,7 +2060,7 @@ CAST = {
 CAST.update({
     'pop-max': pop_variant('Max', 'very strong: broad shoulders, big arms, a narrow waist', body=1.12, height=1.1,
                            shoulders=1.4, arms=1.5, legs=1.05, chest=1.25, waist_k=.95, hips=1.0,
-                           face=dict(hair='short', hairline=.4, part=0, clumps=6, clumpD=.03, eyeR=.105, blush=False,
+                           face=dict(hair='short', hairline=.4, part=0, clumps=6, clumpD=.03, eyeR=.105, blush=False, quiff=.4,
                                      jaw=.95),
                            palette=dict(skin='#B9754F', hair='#1E1715', shirt='#2B3159', trousers='#3B3B45',
                                         shoe='#E2493B', brow='#1E1715'), sleeve='short'),
@@ -2035,7 +2082,7 @@ CAST.update({
 })
 CAST.update({
     'pop-kenji': pop_variant('Kenji', 'slim, a side part, no fringe', body=.92, height=1.03, shoulders=1.02,
-                             face=dict(hair='short', fringe=False, hairline=.6, part=35, eyeR=.12, eyeShape='monolid', browArch=.15, cheek=1.07, noseSize=.85, noseP=.6, jaw=.92,
+                             face=dict(hair='short', fringe=False, hairline=.6, part=35, eyeR=.12, eyeShape='monolid', quiff=.7, browArch=.15, cheek=1.07, noseSize=.85, noseP=.6, jaw=.92,
                                        blush=False, volume=1.06),
                              palette=dict(skin='#EBC29C', hair=HAIR['black'], shirt='#3E5C9A', trousers='#2B2B33',
                                           shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), sleeve='long'),
@@ -2053,7 +2100,7 @@ CAST.update({
                                           shoe='#2B1D1A', brow=HAIR['black']), sleeve='long'),
     'pop-arjun': pop_variant('Arjun', 'broad, a short beard, a side part', body=1.16, belly=.08, height=1.04,
                              shoulders=1.08,
-                             face=dict(hair='short', fringe=False, hairline=.58, part=-35, beard=True, eyeR=.115, eyeShape='hooded', browArch=.5, browW=.08,
+                             face=dict(hair='short', fringe=False, hairline=.58, part=-35, beard=True, quiff=.45, eyeR=.115, eyeShape='hooded', browArch=.5, browW=.08,
                                        bridge=.8, noseP=1.4, blush=False, sideburn=.3),
                              palette=dict(skin='#A86E48', hair=HAIR['espresso'], shirt='#17B8A6', trousers='#3B3B45',
                                           shoe='#8A5A3C', brow=HAIR['espresso']), sleeve='short'),
@@ -2070,7 +2117,7 @@ CAST.update({
                                          shoe='#2B1D1A', brow=HAIR['black']), sleeve='short'),
     'pop-jake': pop_variant('Jake', 'lanky, a ginger mullet', body=.8, height=1.06, shoulders=.98, arms=.9, legs=.9,
                             hips=1.0,
-                            face=dict(hair='mullet', hairline=.34, part=20, clumps=5, eyeR=.115, eyeShape='hooded', blush=True, freckles=True,
+                            face=dict(hair='mullet', hairline=.34, part=20, clumps=5, quiff=.5, eyeR=.115, eyeShape='hooded', blush=True, freckles=True,
                                       noseSize=1.05, noseP=1.3, browArch=.8),
                             palette=dict(skin='#F3CDB0', hair=HAIR['ginger'], shirt='#3E6FD8', trousers='#5A4632',
                                          shoe='#E2493B', brow='#A24E25'), sleeve='short'),
@@ -2127,7 +2174,8 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
              turn_yaw(t, t0, a, b) over at least 0.3 s
     expr     a name from EXPR, or a dict from expr_at([(t, name), ...], t) for an eased change
     palette  colour overrides {'shirt': S.primary, ...}: brand colours as tuples, or '#hex' in a cast file
-    joints   overrides on top of the pose: lean=10, armR=dict(flex=40), nod=-10, turn=20 ...
+    joints   overrides on top of the pose: lean=10, armR=dict(flex=40), nod=-10, turn=20 ...; swing=-1..1 swings
+             hanging hair (a ponytail, long hair, locs) the other way after a head move (with t= it comes by itself)
     t, seed  pass the time to keep the person alive while posed: the head turns and nods a little, the body leans
              and the arms drift, on slow noise (never a bounce, never a loop); a different seed for each person
     rim      'auto' reads the picture behind the person and, where the skin or the hair would sink into it (a dark
@@ -2147,6 +2195,10 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
         n = lambda f, i: _noise(t * f + seed * 7.1, i)
         p['turn'] = p.get('turn', 0) + 7 * n(0.25, 1)
         p['nod'] = p.get('nod', 0) + 3 * n(0.3, 2)
+        # hair follows the head a moment late and settles (swing_at); a film that turns a head with turn_yaw passes
+        # swing=figure.swing_at(lambda u: turn_yaw(u, ...), t) itself
+        if 'swing' not in joints:
+            p['swing'] = swing_at(lambda tt: 7 * _noise(tt * .25 + seed * 7.1, 1), t, per=6)
         p['lean'] = p.get('lean', 0) + 1.5 * n(0.2, 3)
         for side, i in (('armR', 4), ('armL', 5)):
             if p.get('reach' + side[-1]) is None:
@@ -2466,6 +2518,58 @@ def pairs_sheet(path, pairs=PAIRS, yaws=(90, 55, 20)):
     s.write_to_png(path)
 
 
+ARM_POSES = [('down', {}), ('out', dict(flex=0, abd=90, elbow=5)), ('up', dict(flex=170, abd=15, elbow=5)),
+             ('forward', dict(flex=90, abd=5, elbow=5)), ('back', dict(flex=-45, abd=10, elbow=10)),
+             ('hands on hips', dict(flex=10, abd=45, elbow=110, twist=60)), ('across', dict(flex=60, abd=0, elbow=70, twist=-40))]
+
+
+def arms_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(90, 45, 10, -60)):
+    """the shoulder review sheet: arms down, out, up, forward, back, on the hips and across the body, from four
+    angles, on a long-sleeved, a short-sleeved and a full-figured build (neck to shoulder line, the cap, sleeves)"""
+    cw, ch = 200, 270
+    rows = [(n, y) for n in names for y in yaws]
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, cw * len(ARM_POSES), 22 + ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    for i, (n, y) in enumerate(rows):
+        H = 470 * height_of(n) / height_of('pop')
+        for j, (nm, arm) in enumerate(ARM_POSES):
+            x0, y0 = j * cw, 22 + i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            kw = dict(armR=dict(arm), armL=dict(arm)) if arm else {}
+            person(c, x0 + cw / 2, y0 + 25 + H, H, n, 'stand', yaw=y, **kw)
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.move_to(4, 22 + i * ch + 14); c.show_text(f'{n} {y}')
+    for j, (nm, _) in enumerate(ARM_POSES):
+        c.set_source_rgb(.1, .1, .12); c.move_to(j * cw + 6, 15); c.show_text(nm)
+    s.write_to_png(path)
+
+
+def hair_sheet(path, names=('pop-mei', 'pop-priya', 'pop-kofi', 'pop-kenji'), frames=12, dur=1.2):
+    """hair in motion: each person turns the head (turn_yaw) and settles, a frame every dur/frames seconds; the
+    ponytail, long hair and locs swing after the head and come back to rest (swing from the head's last move)"""
+    cw, ch = 150, 190
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 110 + cw * frames, ch * len(names))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    for i, n in enumerate(names):
+        B = STYLES[n]['build']
+        H = 520 * height_of(n) / height_of('pop')
+        top = (height_of(n) - B['headRy']) / height_of(n) * H
+        for j in range(frames):
+            t = j * dur / frames
+            yaw = turn_yaw(t, .1, 40, 140, .45)
+            sw = swing_at(lambda tt: turn_yaw(tt, .1, 40, 140, .45), t)
+            x0, y0 = 110 + j * cw, i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            person(c, x0 + cw / 2, y0 + ch * .42 + top, H, n, 'stand', yaw=yaw, expr='happy', swing=sw)
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.move_to(6, i * ch + ch / 2); c.show_text(n)
+    s.write_to_png(path)
+
+
 def face_sheet(path, names=None, exprs=None, yaw=90):
     """the expression review sheet: every expression in EXPR (columns) on every build (rows), heads close up."""
     names = names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']
@@ -2537,6 +2641,8 @@ if __name__ == '__main__':
     q = feature_report()
     v = speech_sheet(stem + '-mouths.png')
     pairs_sheet(stem + '-pairs.png')
+    arms_sheet(stem + '-arms.png')
+    hair_sheet(stem + '-hair.png')
     o = scene_sheet(stem + '-scenes.png')
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
