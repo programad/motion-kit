@@ -484,7 +484,9 @@ folder in the registry the same way.
 ## Alive, not animated
 
 What separates a film that feels alive from shapes that slide is mostly the same few things, and each is one call.
-[examples/kit-tour](examples/kit-tour/film.py) shows them one shot each (video to come after review):
+[examples/kit-tour](examples/kit-tour/film.py) shows them one shot each:
+
+https://github.com/user-attachments/assets/b6bb974b-30da-4109-b718-37b8879b5d96
 
 | What | Call | What it does |
 |---|---|---|
@@ -506,8 +508,9 @@ carries which moment: song sections, kinds of joke, explainer beats.
 ![Eight ready scenes, each at dial 0 and dial 1](docs/img/scenes.jpg)
 
 `python -m motionkit.scenes` lists them; 8 are ready and 20 more are written down as recipes, built by the first
-film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people
-(video to come after review).
+film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people:
+
+https://github.com/user-attachments/assets/6940c8fb-1ceb-4017-9cab-165a8d19a646
 
 ## What is inside
 
