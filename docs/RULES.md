@@ -36,6 +36,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   `bleed()`. **check**
 - **Text lives in containers** that shrink it to fit (`text_box`, `text_lines`, `lyrics.Block`). Nobody types a
   font size and hopes.
+- **Depth is layers, not detail** (`motionkit.depth`): far (p 0.2, hazed toward the sky and blurred), mid (p 0.5,
+  two or three haze steps), the subject (p 1, the only crisp plane at full contrast), near framing that crosses a
+  screen edge (p 1.4, darker and blurred). Under a moving camera each layer slides at its own speed. Shapes stay
+  flat; only whole layers are blurred, inside the box they cover when possible (a blur is paid on every frame).
 - **Read it at phone size.** If a label is not readable on the contact sheet, it is too small.
 - **One brand file.** A film uses colour names (`'primary'`, `BRAND.sky`), never hex codes: every colour of its
   type, cards and scenes is named in `brand.json`. A drawing of a thing (a goat in `cast.py`) may keep that thing's

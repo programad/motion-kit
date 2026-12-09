@@ -66,6 +66,7 @@ def draw(ctx, t):
     C.T = t
     ctx.save()
     cam = getattr(_film, 'CAM', None)
+    C.CAMERA = cam
     if cam is not None:
         cam.apply(ctx, t)
     s[2](ctx, t)

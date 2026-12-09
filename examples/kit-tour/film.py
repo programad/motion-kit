@@ -8,12 +8,13 @@ look right.
 """
 import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-from motionkit import core as C, look, style, faces, amb, fx
+from motionkit import core as C, look, style, faces, amb, fx, depth
 from motionkit.camera import Camera
 
 S = style.load('brand.json')
 CAM = Camera()
-CAM.key(0.0, zoom=1.2).key(3.5, zoom=1.0, ease=C.out_cubic)                    # the hook: the whole picture already moving
+CAM.key(0.0, zoom=1.2).key(3.5, zoom=1.0, ease=C.out_cubic)
+CAM.key(12.0, x=C.W / 2 - 160).key(17.0, x=C.W / 2 + 160, zoom=1.06)        # a slow pan for the depth shot                    # the hook: the whole picture already moving
 SHOTS = []
 
 
@@ -88,6 +89,23 @@ def acting(ctx, t):
             look.block(ctx, lambda: ctx.arc(0, 0, 50, 0, C.TAU), 'secondary')
     C.motion_blur(ctx, puck, t)
     C.text_box(ctx, 'WIND-UP · SQUASH · FOLLOW-THROUGH · BLUR', 160, 900, 1600, 120, 46, S.ink, 'display')
+
+
+@shot(5.0)
+def layers(ctx, t):
+    """four depth layers under a slow camera move: far hills hazed and blurred, a mid skyline, the crisp subject,
+    near leaves that cross the frame edge, darker and out of focus"""
+    depth.sky(ctx, 'soft', 'bg', pool=(960, 520))
+    with depth.layer(ctx, 0.2):
+        depth.blurred(ctx, 3, lambda c: depth.hills(c, 600, 80, depth.haze('secondary', 'bg', 0.6), seed=1), box=(0, 380, C.W, 700))
+    with depth.layer(ctx, 0.5):
+        depth.skyline(ctx, 840, depth.haze('primary', 'bg', 0.55), seed=3, h=(60, 190), windows='accent', t=t)
+        depth.hills(ctx, 900, 40, depth.haze('secondary', 'bg', 0.3), seed=2)
+    amb.specks(ctx, t, 18, seed=6, col='paper')
+    look.block(ctx, lambda: ctx.arc(960, 690, 150, 0, C.TAU), 'accent')
+    faces.face(ctx, 960, 690, 150, 'happy', t)
+    with depth.layer(ctx, 1.4):
+        depth.blurred(ctx, 10, lambda c: depth.framers(c, t, 'secondary', darker=0.35))
 
 
 DUR = SHOTS[-1][1]

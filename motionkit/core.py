@@ -14,6 +14,7 @@ W, H = (int(v) for v in os.environ.get('MK_SIZE', '1920x1080').split('x'))
 FPS = 30
 RS = 1.0            # the scale of the render in progress (0.25 for a quick look); the renderer sets it
 T = 0.0             # the time of the frame in progress; the renderer sets it (the hand-drawn line boils with it)
+CAMERA = None       # the film's camera, if it has one; the renderer sets it (depth layers read it for parallax)
 KIT = os.path.dirname(os.path.abspath(__file__))
 TAU = 2 * math.pi
 

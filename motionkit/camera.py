@@ -73,10 +73,15 @@ class Camera:
                 roll += C.noise1(t * 13, 3) * 0.012 * k
         return dx, dy, roll
 
-    def apply(self, ctx, t):
-        """put the view on the drawing context (the renderer calls it)"""
+    def apply(self, ctx, t, p=1.0):
+        """put the view on the drawing context (the renderer calls it). p is the depth of a layer: 1 the subject's
+        plane, 0.2 far away (it moves a fifth as much), 1.4 near (it moves more). depth.layer uses it."""
         z, x, y = self.view(t)
         dx, dy, roll = self.jitter(t)
+        if p != 1.0:
+            z = max(0.05, 1 + (z - 1) * p)
+            x, y = C.W / 2 + (x - C.W / 2) * p, C.H / 2 + (y - C.H / 2) * p
+            dx, dy, roll = dx * p, dy * p, roll * p
         ctx.translate(C.W / 2 + dx, C.H / 2 + dy)
         ctx.rotate(roll)
         ctx.scale(z, z)
