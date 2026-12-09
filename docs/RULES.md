@@ -85,7 +85,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Shoulders slope, collars hug the neck, sleeves follow the arm.** From the collar the shirt's top runs down to
   the shoulder (`TRAP`), never level with a corner (a box with a head on it); the collar sits close around the neck
   (`COLLAR`), with no shirt standing up around it; the arm's cap tops out at the shoulder line (`SHOULDER_TOP`); a
-  short sleeve rides up toward the shoulder as the arm lifts.
+  short sleeve rides up toward the shoulder as the arm lifts. A sleeve is round only over the top of the shoulder and
+  square on the arm (owner's review, 9 Dec: "sleeves are usually square, even on cartoons"): a raised arm's cap is
+  nearly flat (`SLEEVE_TOP`) with the joint closed by a ball under it in the torso, a short sleeve flares a little to
+  a straight hem (`SLEEVE_FLARE`), and a cuff is cut square.
   Ears are a little larger than a sticker face's (owner's review, 9 Dec). `-arms.png` shows seven arm positions
   from four angles on three builds.
 - **Clothes are chosen from a wardrobe, and a sleeve is one colour.** `outfit=` in a style (or `pop_variant`):
@@ -103,6 +106,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   turning with the head. Hanging hair (ponytail, long, bob, locs) swings after the head moves and settles
   (`swing_at`, a damped spring on the head's speed): with `t=` it comes by itself; a film that turns a head with
   `turn_yaw` passes `swing=figure.swing_at(lambda u: turn_yaw(u, ...), t)`. `-hair.png` shows it frame by frame.
+- **Hair grows from the head, in designed shapes, never loose ellipses** (owner's review, 9 Dec: "they're just
+  ellipses, and some of them doesn't even look attached to the head"). A piece behind the head starts inside the
+  skull's outline and is drawn behind it (a bun, a ponytail's root, locs from the crown); a piece in front is a
+  drawn shape: a quiff is a swept lock from the hairline to the crown, a ponytail a tapered S-shaped lock with a tie
+  band, locs tapered ropes with twist bands, curly hair and an afro one scalloped outline with curl marks, a bun a
+  wound knot, long hair ending in soft locks. Lines on hair use `hair_mark` (lighter on dark hair). `-hair.png`
+  turns every hairstyle from the side, past the front, to the back.
 - **Hair is chosen, not defaulted to a fringe.** A fringe (bangs) is one option: `fringe=False` opens the forehead
   with a parting (`part=0` middle, `part=35` side). Styles: short, spiky, curly, bob, long, bun, ponytail, mullet,
   locs, afro, buzz, bald; colours from `figure.HAIR` (natural and dyed). A cast mixes them.

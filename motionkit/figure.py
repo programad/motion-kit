@@ -65,6 +65,9 @@ def mix(c1, c2, k):
 # the top of the upper arm is a flattened dome, not a ball: a full round cap stood up above the shoulder line
 # like a puffed sleeve (review: "sleeves right now they are rounded, but normally sleeves are a square")
 SHOULDER = .8        # the cap at rest: round at the outer corner (review: "a little bit more round instead of square-ish")
+SLEEVE_TOP = .4      # the cap of a raised arm: nearly flat, the torso's shoulder ball closes the joint under it, so a
+                     # sleeve seen end-on is a square tube and not a ball (review, 9 Dec: "sleeves are usually square")
+SLEEVE_FLARE = 1.24  # a short sleeve's hem width over the upper arm's: it stands a little open, cut straight
 CLEAR = 0.0        # the elbow's centre is kept this many elbow widths outside the torso (negative: inside)
 SHOULDER_TOP = .1  # how far the cap reaches above the shoulder joint, in half widths of the arm
 SHOULDER_W = .98   # the shoulder line's half width, as a share of the shoulder joint's
@@ -586,6 +589,18 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.fill()
         cr.restore()
         o = outfit_of(st)
+        # a raised arm's top is nearly flat (SLEEVE_TOP), so the joint is closed here, under the arm, by a ball in
+        # the colour of the sleeve's top: none while the arm hangs (the shirt's own shoulder does it)
+        for nm in ('R', 'L'):
+            down = v_add(rig.hipC, v_scale(J['neckB'], -1))
+            bone = v_add(J['elbow' + nm], v_scale(J['sh' + nm], -1))
+            cosa = sum(p * q for p, q in zip(down, bone)) / max(v_len(down) * v_len(bone), 1e-9)
+            up = smooth((math.degrees(math.acos(clamp(cosa, -1, 1))) - 30) / 45)
+            if up > .01:
+                shp = rig.proj(J['sh' + nm])
+                cr.set_source_rgba(*hexc(pal['skin' if o == 'tank' else 'shirt']))
+                cr.arc(shp[0], shp[1], up * B['wUpper'] * .48 * k, 0, 2 * math.pi)
+                cr.fill()
         if o not in ('tee', 'tank', 'longsleeve'):
             outfit_torso(cr, rig, o, prof, shY, cut, pts, wl, a, shade_col)
         # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
@@ -639,7 +654,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         cosa = sum(a * b for a, b in zip(down, bone)) / max(v_len(down) * v_len(bone), 1e-9)
         lift = math.degrees(math.acos(clamp(cosa, -1, 1)))
         rest = 1 - smooth((lift - 30) / 45)
-        dome = lerp(1.0, SHOULDER, rest)
+        dome = lerp(SLEEVE_TOP, SHOULDER, rest)
 
         def cap_start(w, sh=sh, el=el, dome=dome, rest=rest):
             """The arm's start moved down the bone, so a rounder cap still reaches only SHOULDER_TOP half widths
@@ -664,7 +679,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 sl = lerp(.5, .3, smooth((lift - 60) / 90))
                 mid = (sh[0] + (el[0] - sh[0]) * sl, sh[1] + (el[1] - sh[1]) * sl, lerp(sh[2], el[2], sl))
                 # a sleeve is cut square: the hem is a straight edge across the arm, a little open around it
-                limb(cr, cap_start(B['wUpper'] * 1.13 * k), mid, B['wUpper'] * 1.13 * k, B['wUpper'] * 1.12 * k, 0, (tone(SH, sh, ref, True), tone(SH, mid, ref)),
+                limb(cr, cap_start(B['wUpper'] * 1.13 * k), mid, B['wUpper'] * 1.13 * k, B['wUpper'] * SLEEVE_FLARE * k, 0, (tone(SH, sh, ref, True), tone(SH, mid, ref)),
                      ends=(dome, False))
 
         def lo_fn(cr, sh=sh, el=el, wr=wr, hd=hd, d=d_lo, side=side):
@@ -844,18 +859,20 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                 strip(top, top + .07, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * 1.6))), rib_col(SH), m=12)
     cr.restore()
     if o == 'hoodie':
-        # the hood's roll round the back of the neck, past the torso's outline
-        nb = rig.proj(rig.J['neckB'])
+        # the hood's roll round the back of the neck, past the torso's outline: a thick collar that rises behind
+        # the neck, its top edge dipping in the middle where the hood folds, its ends running down into the chest
         W0, D0, F0 = row(top)
-        hw = B['wNeck'] * 1.45, B['wNeck'] * 1.0
+        hw = B['wNeck'] * 1.5, B['wNeck'] * 1.05
         half = math.sqrt((hw[0] * math.sin(th)) ** 2 + (hw[1] * math.cos(th)) ** 2) * k
         q = rig.proj(lean_rot((F0 - D0 * .35, 0, lerp(shY, rig.hipC[2], top)), rig.hipC, rig.lean))
+        x0, y0, hh = q[0], q[1] + .03 * k, .13 * k
         cr.set_source_rgba(*mix(SH, shade_col, .1))
-        cr.save()
-        cr.translate(q[0], q[1] - .015 * k)
-        cr.scale(half, .085 * k)
-        cr.arc(0, 0, 1, 0, 2 * math.pi)
-        cr.restore()
+        cr.move_to(x0 - half, y0 + hh * .5)
+        cr.curve_to(x0 - half * 1.05, y0 - hh * .6, x0 - half * .55, y0 - hh * 1.05, x0 - half * .2, y0 - hh * .85)
+        cr.curve_to(x0 - half * .05, y0 - hh * .75, x0 + half * .05, y0 - hh * .75, x0 + half * .2, y0 - hh * .85)
+        cr.curve_to(x0 + half * .55, y0 - hh * 1.05, x0 + half * 1.05, y0 - hh * .6, x0 + half, y0 + hh * .5)
+        cr.curve_to(x0 + half * .6, y0 + hh * .2, x0 - half * .6, y0 + hh * .2, x0 - half, y0 + hh * .5)
+        cr.close_path()
         cr.fill()
         # two drawstrings from the neck, on the chest when it faces us
         if math.sin(th) > .25:
@@ -1120,27 +1137,76 @@ def back_hair_turned(rig):
     return smooth((-math.sin(th) - .05) / .45)
 
 
+def hair_mark(hair, shade_col):
+    """the colour of a line drawn on hair (a curl, a strand, a wrap): a shade darker on light hair, a little lighter
+    on dark hair, where a darker line vanished"""
+    return mix(hair, (1, 1, 1, 1), .13) if luma(hair) < .15 else mix(hair, shade_col, .28)
+
+
+def _lock_path(cr, centre, widths, tips=1, spread=.5):
+    """a tapered lock of hair along a centre line: smooth sides that narrow to a point, or to `tips` points side by
+    side (a ponytail's end splits into strands). widths are full widths at each centre point."""
+    n = len(centre)
+    left, right = [], []
+    for i in range(n):
+        a, b = centre[max(0, i - 1)], centre[min(n - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1
+        nx, ny = -dy / ln, dx / ln
+        w = widths[i] / 2
+        left.append((centre[i][0] + nx * w, centre[i][1] + ny * w))
+        right.append((centre[i][0] - nx * w, centre[i][1] - ny * w))
+    end = centre[-1]
+    a = centre[-2]
+    dx, dy = end[0] - a[0], end[1] - a[1]
+    ln = math.hypot(dx, dy) or 1
+    ux, uy, nx, ny = dx / ln, dy / ln, -dy / ln, dx / ln
+    w = widths[-2] / 2 * spread
+    tip_pts = []
+    for j in range(tips):
+        o = (j - (tips - 1) / 2) / max(1, tips - 1) * 2 * w if tips > 1 else 0.0
+        back = abs(o) / max(w, 1e-9) * ln * .35
+        tip_pts.append((end[0] + nx * o - ux * back, end[1] + ny * o - uy * back))
+        if j < tips - 1:
+            o2 = o + w / max(1, tips - 1)
+            tip_pts.append((end[0] + nx * o2 - ux * ln * .45, end[1] + ny * o2 - uy * ln * .45))
+    pts = left + list(reversed(tip_pts)) + list(reversed(right))
+    smooth_poly(cr, pts)
+
+
 def _ponytail(cr, rig, hc, alpha):
-    """a ponytail tied at the back of the crown, hanging down behind and swinging to the side the back of the head
-    faces (over the head once the back is turned to us)"""
+    """a ponytail tied at the back of the crown: the tie sits into the back of the head and the tail falls from it
+    as one tapered lock with an S-curve, splitting into strands at its end; it hangs to the side the back of the
+    head faces and swings after the head (over the head once the back is turned to us)"""
     B, pal, k, F = rig.st['build'], rig.st['palette'], rig.k, rig.st['face']
     th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
     rx, ry = B['headRx'] * k, B['headRy'] * k
     cx, cy = hc[0], hc[1]
     hair, shade_col = hexc(pal['hair']), hexc(pal.get('shade', '#1D2033'))
     bx = math.cos(math.pi + th)
-    ax, ay = cx + bx * rx * .78, cy - ry * .42
+    ax, ay = cx + bx * rx * .7, cy - ry * .45
     L = F.get('tail', 1.8)
     sw = rig.p.get('swing', 0) * rx * .6
     sway = bx * rx * .55
-    pts = [(ax, ay), (ax + sway * .6 - sw * .3, ay + ry * L * .35), (ax + sway * .8 - sw * .7, ay + ry * L * .7),
-           (ax + sway * .6 - sw, ay + ry * L)]
-    cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
-    _capsule_path(cr, pts, [rx * .55, rx * .7, rx * .55, rx * .22])
+    pts = [(ax, ay), (ax + sway * .45 - sw * .15, ay + ry * L * .22), (ax + sway * .8 - sw * .4, ay + ry * L * .48),
+           (ax + sway * .75 - sw * .75, ay + ry * L * .75), (ax + sway * .5 - sw, ay + ry * L)]
+    body = mix(hair, shade_col, .1)
+    cr.set_source_rgba(*body[:3], alpha)
+    _lock_path(cr, pts, [rx * .4, rx * .62, rx * .62, rx * .44, rx * .1], tips=1)
     cr.fill()
-    cr.set_source_rgba(*hexc(pal.get('tie', pal['shirt']))[:3], alpha)
-    cr.arc(ax, ay + ry * .05, rx * .13, 0, 2 * math.pi)
-    cr.fill()
+    # two flow lines down the tail, a shade darker
+    cr.set_source_rgba(*hair_mark(hair, shade_col)[:3], alpha * .9)
+    cr.set_line_width(max(1.0, rx * .035))
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    for off in (-.12, .1):
+        cr.move_to(pts[0][0] + rx * off, pts[0][1] + ry * .12)
+        cr.curve_to(pts[1][0] + rx * off * 1.4, pts[1][1], pts[2][0] + rx * off * 1.3, pts[2][1],
+                    pts[3][0] + rx * off * .8, pts[3][1])
+        cr.stroke()
+    # the tie: a band across the root of the tail, not a dot
+    tie = hexc(pal.get('tie', pal['shirt']))
+    cr.set_source_rgba(*tie[:3], alpha)
+    limb(cr, (ax, ay - ry * .02), (ax + sway * .06, ay + ry * .09), rx * .44, rx * .42, 0, tie, n=2, ends=(.35, .35))
 
 
 def draw_hair_back(cr, rig, hc, alpha=1.0):
@@ -1161,27 +1227,44 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
         _ponytail(cr, rig, hc, alpha)
         return
     if hs == 'locs':
-        # locs: a mass at the back and rope strands over it from the crown to below the shoulders
+        # locs: ropes that grow from the scalp. Each starts on the crown inside the head's outline (behind the head,
+        # so it grows from it), runs out over the skull's side and falls to below the shoulders, tapering a little,
+        # with a darker band every so often (the twist). A dark mass behind fills the gaps between them.
         L = F.get('tail', 1.9)
-        w = rx * (1.1 + .1 * abs(math.sin(th)))
+        w = rx * (1.02 + .1 * abs(math.sin(th)))
+        ox = cx - fx0 * rx * .15
         cr.save()
-        cr.set_source_rgba(*mix(hair, shade_col, .2)[:3], alpha)
-        cr.translate(cx - fx0 * rx * .2, cy)
-        smooth_poly(cr, [(-w * .95, -ry * .3), (-w * .95, ry * L * .6), (0, ry * L * .7), (w * .95, ry * L * .6),
-                         (w * .95, -ry * .3), (0, -ry * 1.0)])
+        cr.set_source_rgba(*mix(hair, shade_col, .25)[:3], alpha)
+        cr.translate(ox, cy)
+        smooth_poly(cr, [(-w * .9, -ry * .4), (-w * .92, ry * L * .55), (0, ry * L * .62), (w * .92, ry * L * .55),
+                         (w * .9, -ry * .4), (0, -ry * .9)])
         cr.fill()
         cr.restore()
         n = 11
+        sw = rig.p.get('swing', 0) * rx * .45
+        band = hair_mark(hair, shade_col)
         for i in range(n):
             u = i / (n - 1)
-            x0 = cx - fx0 * rx * .2 + (-w + 2 * w * u)
-            ln = ry * L * (.8 + .14 * math.sin(i * 2.1))
-            col = mix(hair, hexc('#FFFFFF'), .1) if i % 2 else mix(hair, shade_col, .05)
+            sd = 2 * u - 1
+            x0, y0 = ox + sd * rx * .55, cy - ry * (.62 + .28 * (1 - sd * sd))
+            ln = ry * L * (.78 + .12 * math.sin(i * 2.1))
+            out = sd * w * 1.0
+            c = [(x0, y0), (ox + out * .95, cy - ry * .1), (ox + out * 1.02 - sw * .3, cy + ln * .4),
+                 (ox + out * 1.0 + sd * rx * .08 - sw * .7, cy + ln * .75), (ox + out * .98 + sd * rx * .12 - sw, cy + ln)]
+            col = mix(hair, (1, 1, 1, 1), .07) if i % 2 else hair
             cr.set_source_rgba(*col[:3], alpha)
-            sw = rig.p.get('swing', 0) * rx * .45
-            _capsule_path(cr, [(x0, cy - ry * .4), (x0 + (u - .5) * rx * .2 - sw * .4, cy + ln * .45),
-                               (x0 + (u - .5) * rx * .3 - sw, cy + ln * .85)], [rx * .3, rx * .28, rx * .22])
+            _capsule_path(cr, c, [rx * .2, rx * .26, rx * .25, rx * .23, rx * .2])
             cr.fill()
+            cr.set_source_rgba(*band[:3], alpha * .8)
+            cr.set_line_width(max(1.0, rx * .03))
+            for t_ in (.35, .55, .75, .92):        # the twist bands across the rope
+                j = min(int(t_ * 4), 3)
+                f_ = t_ * 4 - j
+                p0, p1 = c[j], c[j + 1]
+                mx_, my_ = lerp(p0[0], p1[0], f_), lerp(p0[1], p1[1], f_)
+                cr.move_to(mx_ - rx * .1, my_ - rx * .03)
+                cr.line_to(mx_ + rx * .1, my_ + rx * .03)
+                cr.stroke()
         return
     if hs == 'mullet':
         # short on top, long at the back: a narrow fall from the nape to the shoulders, seen beside the neck
@@ -1200,8 +1283,16 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
     cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
     cr.translate(cx - fx0 * rx * .2, cy)
     sw = -rig.p.get('swing', 0) * rx * .3                            # the ends swing after a head move
-    smooth_poly(cr, [(-w, -ry * .3), (-w * 1.0 + sw * .5, ry * L * .55), (-w * .82 + sw, ry * L * .78),
-                     (w * .82 + sw, ry * L * .78), (w * 1.0 + sw * .5, ry * L * .55), (w, -ry * .3), (0, -ry * 1.05)])
+    if hs == 'bob':      # a blunt cut: a straight hem
+        hem = [(-w * .82 + sw, ry * L * .78), (w * .82 + sw, ry * L * .78)]
+    else:                # long hair ends in locks: a few soft points along the hem, the middle ones longest
+        hem = []
+        for i in range(9):
+            u = i / 8
+            x = -w * .86 + 2 * w * .86 * u + sw
+            hem.append((x, ry * L * (.8 + (.07 if i % 2 == 0 else -.02) - .06 * abs(u - .5))))
+    smooth_poly(cr, [(-w, -ry * .3), (-w * 1.0 + sw * .5, ry * L * .55)] + hem +
+                [(w * 1.0 + sw * .5, ry * L * .55), (w, -ry * .3), (0, -ry * 1.05)])
     cr.fill()
     cr.restore()
 
@@ -1232,6 +1323,37 @@ def face_ink(pal, key='ink'):
     return out
 
 
+def _bun(cr, az, cx, cy, rx, ry, hair, shade_col, alpha):
+    """a bun on the back of the crown: a wound knot that sits into the head (its base overlaps the skull, so it
+    grows from it), a shade darker than the hair, with two wraps of hair drawn round it so it reads as hair wound
+    up and not as a ball stuck on"""
+    bx, bd = az(180)
+    x, y, r = cx + bx * rx * .66, cy - ry * .8, rx * .38
+    body = mix(hair, shade_col, .24)
+    cr.set_source_rgba(*body[:3], alpha)
+    # a knot a little wider than tall, flattened where it meets the head (toward the head's centre)
+    ang = math.atan2(cy - ry * .2 - y, cx - x)
+    cr.save()
+    cr.translate(x, y)
+    cr.rotate(ang)
+    pts = []
+    for i in range(12):
+        ph = 2 * math.pi * i / 12
+        rr = r * (1 - .2 * max(0.0, math.cos(ph)) ** 3)
+        pts.append((math.cos(ph) * rr * 1.05, math.sin(ph) * rr))
+    smooth_poly(cr, pts)
+    cr.fill()
+    # the wraps: two curved bands of a darker shade round the knot
+    cr.set_source_rgba(*hair_mark(body, shade_col)[:3], alpha)
+    cr.set_line_width(r * .13)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.arc(-r * .1, 0, r * .62, math.radians(110), math.radians(250))
+    cr.stroke()
+    cr.arc(-r * .2, r * .05, r * .3, math.radians(-80), math.radians(80))
+    cr.stroke()
+    cr.restore()
+
+
 def draw_head(cr, rig, hc, face):
     """A head built for flat vector: hair with volume past the skull, a clumped fringe that casts a soft shadow
     on the forehead, features clustered low on the face (a big forehead reads young and friendly), a soft
@@ -1259,36 +1381,36 @@ def draw_head(cr, rig, hc, face):
     if hs == 'buzz':                   # a buzz cut: the hair is the skin with a shadow of colour, tight to the skull
         hair = mix(hair, skin, .4)
         vol = F.get('volume', .98)
-    # 1. hair volume behind the head: a cranium-sized mass past the skull at the top and the back
+    # 1. hair volume behind the head: a cranium-sized mass past the skull at the top and the back. Curly hair and an
+    # afro are the same mass with a scalloped edge (one outline, its lobes turning with the head), never a ring of
+    # separate circles (review, 9 Dec: "they're just ellipses ... some don't even look attached")
+    vcx, vcy = cx - fx0 * rx * .14, cy - ry * .2
+    vrx, vry = rx * vol, ry * .92 * (vol * .5 + .5)
+
+    def mass_path(n=0, amp=0.0, top_only=False):
+        steps = 144
+        for i in range(steps + 1):
+            phi = 2 * math.pi * i / steps
+            r = 1.0
+            if n:
+                lobe = abs(math.sin(n * phi / 2 + th * n * .35)) ** .55
+                w = smooth((-math.sin(phi) + .3) / .5) if top_only else 1.0
+                r += amp * (lobe - .55) * w
+            x, y = vcx + math.cos(phi) * vrx * r, vcy + math.sin(phi) * vry * r
+            cr.line_to(x, y) if i else cr.move_to(x, y)
+        cr.close_path()
+
     if hs not in ('bald', 'buzz'):
         cr.set_source_rgba(*mix(hair, shade_col, .1))
-        cr.save()
-        cr.translate(cx - fx0 * rx * .14, cy - ry * .2)
-        cr.scale(rx * vol, ry * .92 * (vol * .5 + .5))
-        cr.arc(0, 0, 1, 0, 2 * math.pi)
-        cr.restore()
+        if hs == 'afro':
+            mass_path(18, .1)
+        elif hs == 'curly':
+            mass_path(13, .16, top_only=True)
+        else:
+            mass_path()
         cr.fill()
         if hs == 'bun':
-            cr.set_source_rgba(*hair)
-            bx, _ = az(180)
-            cr.arc(cx + bx * rx * .8, cy - ry * .78, rx * .4, 0, 2 * math.pi)
-            cr.fill()
-        if hs == 'afro':                              # a round crown of soft bumps all along the outline
-            cr.set_source_rgba(*mix(hair, shade_col, .1))
-            for i in range(15):
-                a = math.radians(-200 + i * 220 / 14)
-                cr.arc(cx - fx0 * rx * .14 + math.cos(a) * rx * vol * .95, cy - ry * .2 + math.sin(a) * ry * .92 * (vol * .5 + .5) * .95,
-                       rx * .2, 0, 2 * math.pi)
-                cr.fill()
-        if hs == 'curly':                             # small round curls along the crown, none at the sides
-            cr.set_source_rgba(*mix(hair, shade_col, .1))
-            for i in range(9):
-                a = -120 + i * 30
-                x, d = az(a)
-                r = rx * .3
-                lift = math.cos(math.radians(a) * .62)
-                cr.arc(cx + x * rx * .92 - fx0 * rx * .12, cy - ry * (.35 + .55 * lift), r, 0, 2 * math.pi)
-                cr.fill()
+            _bun(cr, az, cx, cy, rx, ry, hair, shade_col, 1.0)
 
     # 2. ears: an inner tone; behind the head on the far side
     def ear(a_deg, over):
@@ -1401,14 +1523,36 @@ def draw_head(cr, rig, hc, face):
             qa = F.get('quiffAz', F.get('part', 25) * -.6)
             qx, qd = az(qa)
             lift = 1 + .06 * rig.p.get('swing', 0)
+            # a swept lock, not a cap: it rises from the hairline at the front, rolls over toward the face and
+            # tapers back over the crown into the hair (its base sits inside the head's outline, so it grows from
+            # it). Seen from the front it is a rounded tuft; from the side the sweep shows.
+            fx_, fy_ = cx + qx * rx * .7 - fx0 * rx * .05, cy - ry * .72        # the front root, at the hairline
+            bx_, _ = az(qa + 180)
+            kx_, ky_ = vcx + bx_ * rx * .55, cy - ry * .78                    # the back root, on the crown
+            h = ry * (.2 + .26 * q) * lift                                   # how far it stands above the skull
+            dx = fx_ - kx_
+            ov = rx * .14 * (q + .3) * (1 if dx >= 0 else -1) * min(1.0, abs(dx) / (rx * .5))
+            px_, py_ = fx_ - dx * .25 + ov, cy - ry * .94 - h                 # the crest, rolled toward the face
+            hw = rx * (.32 + .1 * q) * (1 - .45 * min(1.0, abs(dx) / (rx * .9)))  # its half width seen face-on
             cr.set_source_rgba(*hair)
-            cr.save()
-            cr.translate(cx + qx * rx * .55 - fx0 * rx * .1, cy - ry * (.86 + .14 * q * lift))
-            cr.rotate(-qx * .35)
-            cr.scale(rx * (.55 + .12 * q), ry * (.22 + .18 * q))
-            cr.arc(0, 0, 1, 0, 2 * math.pi)
-            cr.restore()
+            cr.move_to(fx_ - hw, fy_ + ry * .08)
+            cr.curve_to(fx_ - hw * 1.1, fy_ - h * .6, px_ - hw * .9, py_ - h * .1, px_, py_)
+            cr.curve_to(px_ + hw * .9, py_ - h * .1, fx_ + hw * 1.1, fy_ - h * .6, fx_ + hw, fy_ + ry * .08)
+            cr.close_path()
             cr.fill()
+            # the sweep back to the crown: a tapered lock from the crest into the hair
+            cr.move_to(px_, py_)
+            cr.curve_to(px_ - dx * .35, py_ - h * .05, kx_ + dx * .15, ky_ - h * .45, kx_, ky_ + ry * .05)
+            cr.line_to(fx_, fy_ + ry * .05)
+            cr.close_path()
+            cr.fill()
+            # one flow line along it, a shade darker, so it reads as combed hair
+            cr.set_source_rgba(*hair_mark(hair, shade_col)[:3], .9)
+            cr.set_line_width(max(1.0, rx * .03))
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(fx_ + (px_ - fx_) * .3, fy_ - h * .25)
+            cr.curve_to(px_ - dx * .1, py_ + h * .35, kx_ + dx * .3, ky_ - h * .25, kx_ + dx * .1, ky_ - h * .05)
+            cr.stroke()
         if not has_fringe(F) and F.get('parting', hs not in NATURAL):
             # the parting: a thin line from the hairline back over the crown, turning with the head
             px_, pd_ = az(F.get('part', 25))
@@ -1421,14 +1565,43 @@ def draw_head(cr, rig, hc, face):
                 cr.curve_to(cx + px_ * rx * .9, y0 - ry * .12, cx + px_ * rx * .75 - fx0 * rx * .08, cy - ry * .8,
                             cx + px_ * rx * .6 - fx0 * rx * .12, cy - ry * .9)
                 cr.stroke()
+        if hs in ('afro', 'curly'):
+            # the texture: small curls (C shapes, a shade darker) over the hair, each placed on the head by its
+            # angle and height, so they turn with it; none below the hairline
+            cr.save()
+            mass_path(18, .1) if hs == 'afro' else mass_path(13, .16, top_only=True)
+            cr.clip()
+            # a shade darker on light hair, a little lighter on dark hair (a darker mark vanished in black hair)
+            cr.set_source_rgba(*hair_mark(hair, shade_col))
+            cr.set_line_width(max(1.0, rx * (.035 if hs == 'afro' else .05)))
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            rr = rx * (.075 if hs == 'afro' else .12)
+            for el in ((10, 32, 55) if hs == 'afro' else (32, 62)):
+                n_ = 12 if hs == 'afro' and el < 50 else 8
+                for i in range(n_):
+                    a = -165 + i * 360 / n_ + (180 / n_ if el in (32, 62) else 0)
+                    x, d = az(a)
+                    ce, se = math.cos(math.radians(el)), math.sin(math.radians(el))
+                    if d * ce + se * .35 < .08:
+                        continue
+                    px_, py_ = vcx + x * vrx * .86 * ce, vcy - vry * .86 * se + ry * .05
+                    if py_ > cy + ry * (_hairline(F, a, 0) - .1) and d > 0:
+                        continue
+                    rot = (i * 2.3 + el) % 6.28
+                    cr.new_sub_path()
+                    cr.arc(px_, py_, rr, rot, rot + 3.6)
+                    cr.stroke()
+            cr.restore()
         if F.get('shine', hs != 'buzz'):                  # one flat highlight band on the hair
-            hx = cx - fx0 * rx * .25 + rx * .25
+            # a crescent that follows the curve of the skull (light from the top left), not a loose oval
             cr.set_source_rgba(*mix(hair, hexc('#FFFFFF'), .16))
             cr.save()
-            cr.translate(hx, cy - ry * .78)
-            cr.rotate(-.35)
-            cr.scale(rx * .26, ry * .07)
-            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.translate(vcx, vcy)
+            cr.scale(vrx, vry)
+            a0, a1 = math.radians(-118), math.radians(-72)
+            cr.arc(0, 0, .86, a0, a1)
+            cr.arc_negative(math.cos((a0 + a1) / 2) * .03, math.sin((a0 + a1) / 2) * .03, .73, a1 - .06, a0 + .06)
+            cr.close_path()
             cr.restore()
             cr.fill()
         if hs == 'bun':
@@ -1437,10 +1610,7 @@ def draw_head(cr, rig, hc, face):
             bx, bd = az(180)
             over = smooth(bd / .45)
             if over > .005:
-                # a shade darker than the hair under it: in one flat colour it vanished into the hair
-                cr.set_source_rgba(*mix(hair, shade_col, .16)[:3], over)
-                cr.arc(cx + bx * rx * .8, cy - ry * .78, rx * .4, 0, 2 * math.pi)
-                cr.fill()
+                _bun(cr, az, cx, cy, rx, ry, hair, shade_col, over)
         if hs == 'ponytail':
             bx, bd = az(180)
             over = smooth(bd / .45)
@@ -2781,10 +2951,15 @@ def arms_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(90, 45, 10,
     s.write_to_png(path)
 
 
-def hair_sheet(path, names=('pop-mei', 'pop-priya', 'pop-kofi', 'pop-kenji'), frames=12, dur=1.2):
-    """hair in motion: each person turns the head (turn_yaw) and settles, a frame every dur/frames seconds; the
-    ponytail, long hair and locs swing after the head and come back to rest (swing from the head's last move)"""
-    cw, ch = 150, 190
+HAIR_ROWS = ('pop-tom', 'pop', 'pop-kenji', 'pop-jake', 'pop-rui', 'pop-zola', 'pop-lena', 'pop-priya', 'pop-nana',
+             'pop-mei', 'pop-kofi', 'pop-dre')
+
+
+def hair_sheet(path, names=HAIR_ROWS, frames=14, dur=1.6):
+    """hair in motion, one row per hairstyle: each head turns from the side, past the front and the other side to
+    the back (turn_yaw over 0.9 s) and settles, a frame every dur/frames seconds. Every piece must grow from the
+    head at every angle (behind it when it is behind), and hanging hair swings after the head and comes to rest."""
+    cw, ch = 130, 180
     s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 110 + cw * frames, ch * len(names))
     c = cairo.Context(s)
     c.set_source_rgb(.95, .94, .9); c.paint()
@@ -2795,13 +2970,14 @@ def hair_sheet(path, names=('pop-mei', 'pop-priya', 'pop-kofi', 'pop-kenji'), fr
         top = (height_of(n) - B['headRy']) / height_of(n) * H
         for j in range(frames):
             t = j * dur / frames
-            yaw = turn_yaw(t, .1, 40, 140, .45)
-            sw = swing_at(lambda tt: turn_yaw(tt, .1, 40, 140, .45), t)
+            yaw = turn_yaw(t, .1, 0, 270, .9)
+            sw = swing_at(lambda tt: turn_yaw(tt, .1, 0, 270, .9), t)
             x0, y0 = 110 + j * cw, i * ch
             c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
             person(c, x0 + cw / 2, y0 + ch * .42 + top, H, n, 'stand', yaw=yaw, expr='happy', swing=sw)
             c.restore()
-        c.set_source_rgb(.1, .1, .12); c.move_to(6, i * ch + ch / 2); c.show_text(n)
+        c.set_source_rgb(.1, .1, .12); c.move_to(6, i * ch + ch / 2); c.show_text(STYLES[n]['face']['hair'])
+        c.move_to(6, i * ch + ch / 2 + 16); c.show_text(n)
     s.write_to_png(path)
 
 
