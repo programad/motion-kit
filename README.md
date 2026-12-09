@@ -289,6 +289,8 @@ Add checks that run before every render and stop it when one fails:
 - cuts: every cut is within 0.05 s of a beat, unless the film lists it with a reason.
 - hook: frame 1 is a full picture, and at least a third of the screen changes in the first half second.
 - dry pass: every frame draws without an error; a failure names the second it happened.
+- motion: a small frame every quarter second, finished by post(), so a crash shows in seconds; and no stretch over
+  1.5 s where nothing moves across the picture, unless the film lists it as a hold with a reason.
 Show me each check failing on purpose, then passing.
 ```
 
@@ -452,10 +454,10 @@ The style is code, not a setting, so a look can be anything you can describe. It
 
 | Layer | Where | Decides |
 |---|---|---|
-| tokens | `brand.json` | colours, fonts, line weight, corner radius, shadow offset, grain |
+| tokens | `brand.json` | colours, fonts, line weight, corner radius, shadow offset, grain, the hand-drawn line (`"hand"`) |
 | drawing manner | `motionkit/look.py`, or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
-| finish | the film's `post()`, built from `motionkit/fx.py` | what lies over the whole frame: grain, vignette, flashes, colour split, tilt |
-| motion | `core.py` easing, `camera.py` | how things arrive, overshoot, settle; how the camera pushes and shakes |
+| finish | the film's `post()`, built from `motionkit/fx.py` | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
+| motion | `core.py` easing and acting, `camera.py`, `amb.py`, `depth.py` | how things arrive, wind up, squash, swing after and blur; how the camera pushes and shakes; the world that keeps moving; layers that slide at their own depth |
 | cast | the film's `cast.py` | who and what appears |
 
 The three examples share the engine and differ in tokens, manner, finish and cast. Each is a ready style in the
@@ -474,15 +476,29 @@ next. The recipes so far:
   example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,
   pair it with a 3D tool.
 
-Glow, scanlines, halftone and a grid floor are not in the kit yet. Pick a recipe in the guided skill, or ask with
+Glow, scanlines, halftone, a risograph print and paper are in `fx.py` now; a grid floor is not in the kit yet. Pick a recipe in the guided skill, or ask with
 prompt 10 ("same kit, new look"), and they join the kit for every later film. A look of your own becomes a new
 folder in the registry the same way.
+
+## Alive, not animated
+
+What separates a film that feels alive from shapes that slide is mostly the same few things, and each is one call.
+[examples/kit-tour](examples/kit-tour/film.py) shows them one shot each (video to come after review):
+
+| What | Call | What it does |
+|---|---|---|
+| a world that keeps moving | `amb.pack(ctx, t, 'air')`, `amb.specks`, `amb.grass`, `amb.clouds` ... | dust, glints, clouds, grass, light, each on its own clock; the motion check fails a frozen stretch |
+| a hand-drawn line | `"hand"` in `brand.json`, or `with core.hand():` | every outline wobbles and boils 8 to 12 times a second; the colour slips off its line; `fx.paper` under it |
+| acting | `core.anticipate`, `squash`, `follow`, `stagger`, `motion_blur` | a wind-up before the move, a soft landing that keeps its volume, loose parts that swing after, a blur on fast things |
+| depth | `with depth.layer(ctx, 0.2):`, `depth.blurred`, `depth.haze` | far, mid, subject and near layers slide at their own speed under the camera, hazed and out of focus |
+| a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
+| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast, eased faces, a walk with planted feet |
 
 ## What is inside
 
 | Path | What it is |
 |---|---|
-| `motionkit/` | the engine: drawing, type, brand tokens, camera, moving lyrics, timing, beats, checks, renderer, catalog, templates and batches |
+| `motionkit/` | the engine: drawing, type, brand tokens, camera, acting, ambient motion, depth, people, moving lyrics, timing, beats, checks, renderer, catalog, templates and batches |
 | [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
 | [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
 | `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |
@@ -490,6 +506,7 @@ folder in the registry the same way.
 | `examples/goat-on-my-car/` | a 2 min 20 s song video led by pictures: an acting goat, a street, a sky from dawn to night |
 | `examples/thank-you/` | a 15 s template made in three versions, one per row of `customers.csv`; `extremes.csv` tests its limits |
 | `examples/blank/` | the smallest film that renders. Copy it to start yours |
+| `examples/kit-tour/` | a 31 s review film, one shot per technique: ambient motion, the hand-drawn line, acting, depth, glow, risograph, people |
 | `styles/` | every look the kit can make, ready or as a recipe |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |
 | `CLAUDE.md` | the standing rules Claude follows when it works in this repo |

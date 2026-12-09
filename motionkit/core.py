@@ -130,7 +130,7 @@ def squash(t, hits, amount=0.22, f=2.6, damp=7.0):
     return 1 / sy, sy
 
 
-def stretch(vx, vy, k=0.00012, cap=0.25):
+def speed_stretch(vx, vy, k=0.00012, cap=0.25):
     """(angle, along, across): stretch a fast thing along its motion (vx, vy in px a second), keeping its area.
     Draw it rotated by angle, scaled (along, across), then rotated back."""
     sp = math.hypot(vx, vy)

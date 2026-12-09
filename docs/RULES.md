@@ -14,7 +14,7 @@ broken; the others are for whoever writes the film (you, or Claude).
   body flattens on impact and keeps its volume (`squash`, 0.1 to 0.2 on characters); loose parts swing after the
   body stops (`follow`: antennas, tails, hair, signs); parts of a group start one after another (`stagger`); a thing
   faster than about 1500 px a second is drawn blurred along its path (`motion_blur`) or stretched along it
-  (`stretch`). Squash is an impact, never a rhythm: it does not repeat on the beat.
+  (`speed_stretch`). Squash is an impact, never a rhythm: it does not repeat on the beat.
 - **The camera shakes sideways** and settles. It never jumps on every beat.
 - **The world never freezes.** No stretch longer than 1.5 s in which nothing moves across the picture. While a card
   or a character rests, the world keeps going: dust, glints, clouds, grass, light (`motionkit.amb`, each group on its
@@ -84,6 +84,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   --missing` lists what has none: a drawing without a description is one the next session will not find.
 - **A quick pass before the long one.** The motion check draws and finishes (`post()` included) a small frame every
   quarter second, so a frame that crashes shows in seconds, not after a long render. **check**
+- **A new name in the kit can hide a film's own.** Films and their helper files often `from motionkit.core import *`;
+  a new function there with a film's name (a `stretch` did) replaces the film's version. Before adding a name to
+  `core`, search the examples for it (`grep -rnw <name> examples/`), and run every example's `--check`.
 - **Look before you render**: the cast sheet, then a strip of frames per shot, then the whole contact sheet.
 - **One change at a time**, and compare before and after with the same frames.
 - **Every remark becomes a rule here or a check in code**, in the same change as the fix. A fix that lives only in

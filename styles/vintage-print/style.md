@@ -9,8 +9,8 @@ weave.
 
 - **Tokens**: off-white paper `bg`, a dark brown or navy ink, a red and a mustard. Fonts, for example Abril
   Fatface or Alfa Slab One for display and Courier Prime for text. `outline: 3`, `shadow: [0, 0]`.
-- **Manner to build**: flat ink shapes, halftone shading (dots that grow with the shadow), a rough edge on
-  shapes.
-- **Finish to build**: paper texture, misregistration (each ink plate shifted a pixel or two), film weave
-  (the whole frame drifts by a pixel), dust.
+- **Manner**: flat ink shapes with a rough edge: the hand-drawn line (`"hand"` in `brand.json`, low wobble and no
+  boil) gives the edge and the misregistration.
+- **Finish**: `fx.paper`, `fx.halftone` or `fx.riso` (three inks off register) are in the kit. Still to build:
+  film weave (the whole frame drifts by a pixel) and dust.
 - **Motion**: stepped, like stop motion: hold each pose two frames.

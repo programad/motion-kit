@@ -126,7 +126,8 @@ reading time, and skip this step.
 ## 7. Cast and props
 
 Search before drawing: `python -m motionkit.catalog <words>` for each character, prop and screen. Reuse what
-exists; draw what is missing in the film's `cast.py` with a review sheet (original designs only, one size per
+exists; people are drawn with `motionkit.figure.person` (builds, poses, a walk, eased faces), never by hand.
+Draw what is missing in the film's `cast.py` with a review sheet (original designs only, one size per
 character, a menu of named expressions). Render the sheet, look at it yourself, then show it and take remarks.
 
 ## 8. The storyboard
@@ -137,9 +138,12 @@ yes before building.
 
 ## 9. Build
 
-Shot by shot: draw it, render a strip of frames across it
+Shot by shot: draw it, with the world moving behind whatever rests (`motionkit.amb`), depth layers where there is
+a place (`motionkit.depth`), and the acting calls for every big move (`core.anticipate`, `squash`, `follow`,
+`motion_blur`); `examples/kit-tour` shows each. Render a strip of frames across it
 (`python -m motionkit.render films/<slug>/film.py --sheet out/strip.png --frames ...`), look at the strip
-yourself, fix what you see, then the next shot. Then `--check`, then the whole contact sheet. Show the sheet.
+yourself, fix what you see, then the next shot. Then `--check` (it also fails a stretch over 1.5 s where nothing
+moves; a hold that is meant goes in `HOLDS` with a reason), then the whole contact sheet. Show the sheet.
 
 ## 10. Render and deliver
 

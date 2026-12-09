@@ -11,5 +11,6 @@ Neon on near-black, a sunset striped with horizontal cuts, a grid floor running 
   `outline: 0`, `shadow: [0, 0]`.
 - **Manner to build**: neon strokes (a bright core line over a wide soft line of the same colour), chrome type
   (a vertical gradient with a hard horizon line), a perspective grid floor that scrolls toward the camera.
-- **Finish to build**: glow (blur the bright parts and add them back), scanlines, a little colour split.
+- **Finish**: `fx.glow` and `fx.scanlines` are in the kit (the tour's neon shot), with `fx.rgb_split` for a little
+  colour split. Still to build: the neon stroke manner, chrome type and the grid floor.
 - **Motion**: slow, smooth (`inout`); the grid and the sun carry the beat, not the type.
