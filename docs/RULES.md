@@ -150,7 +150,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   the shoulder) on any outfit: it runs from the right shoulder, over it and down the back, across the chest to the
   left hip, in the torso's layer so the arms pass in front, and ends in a rosette with a short gold fringe (owner's
   review, 9 Dec: "fix the mayor ribbons definitively ... That might become a motion kit option ... Maybe we also
-  need suits"). Never draw a sash in a film: a flat bar stopped mid-chest and poked past the shoulder.
+  need suits"). It lies on the top of the shoulder, so its top is painted again over the arm on that side and a
+  raised arm never covers it; the rosette, two striped tails and the fringe hang past the body's outline, because a
+  sash is not the clothes (owner's review, 9 Dec: "The ribbon is going below his shoulder pivot ... We need to pass
+  in front of the arm"; "the ribbon needs to trespass a little bit his body shape"). Never draw a sash in a film: a
+  flat bar stopped mid-chest and poked past the shoulder.
   A long sleeve is the top's own colour from the shoulder to the cuff (owner's review, 9 Dec: "why long sleeves
   have two colors?"): a forearm crossing the body reads by its contact shadow all round, never by a second colour.
   Every piece on the torso sits on its surface, so it turns with the body. `-outfits.png` shows every outfit from

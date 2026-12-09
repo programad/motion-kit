@@ -723,6 +723,12 @@ def draw(cr, rig, face=None, debug=False, only=None):
         lo_fn.dir = (wr[0] - el[0], wr[1] - el[1])
         bias = 0.02          # arms over the torso when equally deep (front view)
         parts.append((d_up + bias, 4, up_fn))
+        if st.get('sash') and nm == ((st['sash'].get('side', SASH['side']) if isinstance(st['sash'], dict) else SASH['side'])):
+            def sash_fn(cr):     # the sash's top again, over the arm on its shoulder (drawn once the torso set it up)
+                f = getattr(rig, 'sash_shoulder', None)
+                if f:
+                    f(cr)
+            parts.append((d_up + bias, 4.5, sash_fn))
         parts.append((d_lo + bias + 1e-3, 5, lo_fn))
 
     parts.sort(key=lambda t: (t[0], t[1]))
@@ -899,6 +905,15 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
     if st.get('sash'):
         draw_sash(cr, rig, st, strip, surf, top, cut)
     cr.restore()
+    if st.get('sash'):
+        draw_sash(cr, rig, st, strip, surf, top, cut, 'finish')
+        def shoulder(c):     # inside the torso's outline: it covers the arm's root, never stands above the shoulder
+            c.save()
+            smooth_poly(c, outline)
+            c.clip()
+            draw_sash(c, rig, st, strip, surf, top, cut, 'shoulder')
+            c.restore()
+        rig.sash_shoulder = shoulder
     if o == 'hoodie':
         # the hood's roll round the back of the neck, past the torso's outline: a thick collar that rises behind
         # the neck, its top edge dipping in the middle where the hood folds, its ends running down into the chest
@@ -928,11 +943,15 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                     cr.stroke()
 
 
-def draw_sash(cr, rig, st, strip, surf, top, cut):
-    """A sash of office (SASH) on the torso's surface, inside its outline and under the arms: from beside the neck over
-    one shoulder (its back half seen from behind) across the chest to the other hip, in stripes, ending in a rosette
-    and a short gold fringe. It turns with the body and hides behind it (owner's review, 9 Dec: "fix the mayor
-    ribbons definitively ... That might become a motion kit option")."""
+def draw_sash(cr, rig, st, strip, surf, top, cut, part='band'):
+    """A sash of office (SASH): from the top of one shoulder across the chest to the other hip, in stripes, its back
+    half seen from behind, ending at the hip in a rosette with two short tails and a gold fringe. part='band' paints
+    the band on the torso's surface, inside its outline, under the arms; part='shoulder' paints its top again over
+    the arm on that side (a sash lies on the shoulder, so a raised arm never covers it, owner's review, 9 Dec: "The
+    ribbon is going below his shoulder pivot ... We need to pass in front of the arm"); part='finish' paints the
+    rosette, tails and fringe outside the outline (the sash is not the clothes: it hangs past the body, "the ribbon
+    needs to trespass a little bit his body shape").
+    """
     o = dict(SASH)
     if isinstance(st.get('sash'), dict):
         o.update(st['sash'])
@@ -942,45 +961,64 @@ def draw_sash(cr, rig, st, strip, surf, top, cut):
     sg = -1 if o['side'] == 'L' else 1                   # the shoulder it hangs from (phi < 0 is the body's left)
     w = o['width']
     end = cut + .14                                      # the hip
-    a0, a1 = sg * 1.15, -sg * 1.2                        # beside the neck to the far hip, round the front
+    a0, a1 = sg * 1.3, -sg * 1.42                        # the top of the shoulder to the far hip's edge
     n = len(cols)
-    for face in (0.0, math.pi):                          # the front, and the back down from the shoulder
-        b0 = a0 if face == 0 else sg * (math.pi - 1.15)
-        b1 = a1 if face == 0 else -sg * (math.pi - 1.2)
-        if face:                                         # round the back the long way, through the spine
-            b1 = b1 - 2 * math.pi if sg < 0 else b1 + 2 * math.pi
-        for i, c in enumerate(cols):
-            lo, hi = -w + 2 * w * i / n, -w + 2 * w * (i + 1) / n
-            strip(top, end, lambda t, lo=lo, hi=hi, b0=b0, b1=b1: tuple(sorted((lerp(b0, b1, t) + lo, lerp(b0, b1, t) + hi))),
-                  c, n=24, m=4)
-    # the finish at the hip: a gold fringe below the band, then a rosette over the band's end
+    if part in ('band', 'shoulder'):
+        t1 = 1.0 if part == 'band' else .35
+        faces = (0.0, math.pi) if part == 'band' else (0.0,)
+        for face in faces:                               # the front, and the back down from the shoulder
+            b0 = a0 if face == 0 else sg * (math.pi - 1.3)
+            b1 = a1 if face == 0 else -sg * (math.pi - 1.42)
+            if face:                                     # round the back the long way, through the spine
+                b1 = b1 - 2 * math.pi if sg < 0 else b1 + 2 * math.pi
+            for i, c in enumerate(cols):
+                lo, hi = -w + 2 * w * i / n, -w + 2 * w * (i + 1) / n
+                strip(top, lerp(top, end, t1),
+                      lambda t, lo=lo, hi=hi, b0=b0, b1=b1: tuple(sorted((lerp(b0, b1, t * t1) + lo, lerp(b0, b1, t * t1) + hi))),
+                      c, n=max(4, int(24 * t1)), m=4)
+        return
+    # the finish at the hip, past the outline: two tails hanging from the knot, a gold fringe, the rosette on top
     (p, v) = surf(end - .03, a1)
-    if v > 0:
-        x0, y0 = p[0], p[1]
-        r = w * 1.9 * k
-        cr.set_source_rgba(*mix(gold, (0, 0, 0, 1), .15))
-        cr.set_line_width(.022 * k)
-        cr.set_line_cap(cairo.LINE_CAP_ROUND)
-        for j in range(7):                               # the fringe: short gold threads hanging straight down
-            xx = x0 + (j - 3) * r * .26
-            cr.move_to(xx, y0 + r * .4)
-            cr.line_to(xx, y0 + r * 1.55)
-            cr.stroke()
-        cr.set_source_rgba(*gold)                        # the rosette: a ruffled gold ring, the stripes, a boss
-        cr.move_to(x0 + r, y0)
-        for j in range(1, 73):
-            t = 2 * math.pi * j / 72
-            rr = r * (1 + .09 * math.cos(t * 12))
-            cr.line_to(x0 + rr * math.cos(t), y0 + rr * math.sin(t))
-        cr.close_path()
-        cr.fill()
+    if v <= 0:
+        return
+    x0, y0 = p[0], p[1]
+    r = w * 1.9 * k
+    out = 1 if (surf(end - .03, a1 + .3 * (-sg))[0][0] > x0) else -1
+    for dx, ln in ((-.35, 2.1), (.45, 1.7)):             # the tails: striped, cut in a V, leaning out a little
+        tx, tw = x0 + (dx + .35 * out) * r, r * .62
         for i, c in enumerate(cols):
+            xa, xb = tx - tw / 2 + tw * i / n, tx - tw / 2 + tw * (i + 1) / n
+            cut_ = r * .28 * (1 - abs((i + .5) / n - .5) * 2)
             cr.set_source_rgba(*c)
-            cr.arc(x0, y0, r * (.78 - .44 * i / max(n, 1)), 0, 2 * math.pi)
+            cr.move_to(xa, y0)
+            cr.line_to(xb, y0)
+            cr.line_to(xb + out * r * .08, y0 + r * ln - cut_)
+            cr.line_to(xa + out * r * .08, y0 + r * ln - cut_)
+            cr.close_path()
             cr.fill()
-        cr.set_source_rgba(*gold)
-        cr.arc(x0, y0, r * .26, 0, 2 * math.pi)
+    cr.set_source_rgba(*mix(gold, (0, 0, 0, 1), .15))
+    cr.set_line_width(.022 * k)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    for j in range(7):                                   # the fringe: short gold threads under the rosette
+        xx = x0 + (j - 3) * r * .2
+        cr.move_to(xx, y0 + r * .5)
+        cr.line_to(xx, y0 + r * 1.35)
+        cr.stroke()
+    cr.set_source_rgba(*gold)                            # the rosette: a ruffled gold ring, the stripes, a boss
+    cr.move_to(x0 + r, y0)
+    for j in range(1, 73):
+        t = 2 * math.pi * j / 72
+        rr = r * (1 + .09 * math.cos(t * 12))
+        cr.line_to(x0 + rr * math.cos(t), y0 + rr * math.sin(t))
+    cr.close_path()
+    cr.fill()
+    for i, c in enumerate(cols):
+        cr.set_source_rgba(*c)
+        cr.arc(x0, y0, r * (.78 - .44 * i / max(n, 1)), 0, 2 * math.pi)
         cr.fill()
+    cr.set_source_rgba(*gold)
+    cr.arc(x0, y0, r * .26, 0, 2 * math.pi)
+    cr.fill()
 
 
 def cap_drop(ra, d=None):
