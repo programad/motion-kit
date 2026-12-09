@@ -13,6 +13,7 @@ from motionkit.camera import Camera
 
 S = style.load('brand.json')
 CAM = Camera()
+CAM.key(0.0, zoom=1.2).key(3.5, zoom=1.0, ease=C.out_cubic)                    # the hook: the whole picture already moving
 SHOTS = []
 
 
@@ -50,11 +51,50 @@ def hand_drawn(ctx, t):
         look.title(ctx, 'DRAWN BY HAND', C.W / 2, 860, 110, 'primary')
 
 
+@shot(4.0)
+def acting(ctx, t):
+    """a blob winds up, leaps, lands soft (squash), and its antenna swings after it (follow-through); a puck whips
+    across with motion blur"""
+    t0 = SHOTS[2][0]
+    lt = t - t0
+    look.backdrop(ctx, t, 'soft')
+    amb.specks(ctx, t, 20, seed=8, col='paper')
+    look.block(ctx, lambda: ctx.rectangle(-100, 820, C.W + 200, 400), 'accent', shadow=False)
+
+    def pos(u):
+        k = C.anticipate(u, 0.4, 1.2, back=0.08)
+        x = C.mix(560, 1360, C.clamp(k, -1, 2))
+        hop = math.sin(math.pi * C.clamp(k)) * 260 if 0 < k < 1 else 0.0
+        return x, 820 - hop
+    x, y = pos(lt)
+    land = 0.4 + 1.2 * 0.62
+    crouch = max(0.0, -C.anticipate(lt, 0.4, 1.2, back=0.08)) * 2.2
+    sx, sy = C.squash(lt, [land], 0.24)
+    sx, sy = sx * (1 + crouch * 0.6), sy * (1 - crouch * 0.6)
+    lean = C.follow(lambda u: pos(u)[0], lt) - x
+    with C.at(ctx, x, y, sx=sx, sy=sy):
+        ant = -lean * 0.004
+        ctx.save(); ctx.translate(0, -230); ctx.rotate(ant)
+        look.ink(ctx, lambda: (ctx.move_to(0, 0), ctx.line_to(0, -90)), lw=7)
+        look.block(ctx, lambda: ctx.arc(0, -100, 20, 0, C.TAU), 'accent')
+        ctx.restore()
+        look.block(ctx, lambda: (ctx.save(), ctx.translate(0, -115), ctx.scale(1.0, 1.0), ctx.arc(0, 0, 120, 0, C.TAU), ctx.restore()), 'primary')
+        faces.face(ctx, 0, -125, 95, 'joy' if lt > land else 'thinking', t)
+
+    def puck(u):
+        k = C.smooth(C.lin(u - t0, 2.6, 3.1))
+        px = C.mix(-200, C.W + 200, k)
+        with C.at(ctx, px, 330):
+            look.block(ctx, lambda: ctx.arc(0, 0, 50, 0, C.TAU), 'secondary')
+    C.motion_blur(ctx, puck, t)
+    C.text_box(ctx, 'WIND-UP · SQUASH · FOLLOW-THROUGH · BLUR', 160, 900, 1600, 120, 46, S.ink, 'display')
+
+
 DUR = SHOTS[-1][1]
 
 
 def post(fr, t):
     """paper tooth on the hand-drawn shot only"""
-    if t >= SHOTS[1][0]:
+    if SHOTS[1][0] <= t < SHOTS[1][1]:
         fr = fx.paper(fr, 0.14)
     return fr

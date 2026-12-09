@@ -111,6 +111,80 @@ def wob(t, f=1.0, ph=0.0):
     """a sine wave of f cycles a second, -1..1: slow drift and sway"""
     return math.sin(TAU * f * t + ph)
 
+# ---------- acting: the principles that make a move read as alive (anticipation, squash, follow-through, smear) ----------
+def anticipate(t, t0, dur=0.6, back=0.12, wind=0.35):
+    """0 -> 1 like `enter`, but it first winds up the other way (to -back) in the first `wind` share of `dur`, then
+    goes, overshoots a little and settles: a crouch before a jump, a pull back before a throw."""
+    x = lin(t, t0, t0 + max(dur, MIN_EASE))
+    if x <= wind:
+        return -back * smooth(x / wind)
+    return -back + (1 + back) * out_back((x - wind) / (1 - wind), 1.4)
+
+
+def squash(t, hits, amount=0.22, f=2.6, damp=7.0):
+    """(sx, sy) with sx * sy = 1: a body that flattens on each impact in `hits` (seconds) and wobbles back to round.
+    The volume stays the same, so it reads as soft and heavy, never as a scale pop. Use 0.1 to 0.2 on characters."""
+    v = sum(spring(t, h, f, damp) for h in hits if h <= t)
+    sy = max(0.4, 1 - amount * v)
+    return 1 / sy, sy
+
+
+def stretch(vx, vy, k=0.00012, cap=0.25):
+    """(angle, along, across): stretch a fast thing along its motion (vx, vy in px a second), keeping its area.
+    Draw it rotated by angle, scaled (along, across), then rotated back."""
+    sp = math.hypot(vx, vy)
+    e = min(cap, sp * k)
+    return math.atan2(vy, vx), 1 + e, 1 / (1 + e)
+
+
+def velocity(fn, t, dt=1 / 120):
+    """the speed of a moving point fn(t) -> (x, y), in px a second, as (vx, vy)"""
+    (x0, y0), (x1, y1) = fn(t - dt), fn(t + dt)
+    return (x1 - x0) / (2 * dt), (y1 - y0) / (2 * dt)
+
+
+def follow(fn, t, f=1.8, damp=0.35, window=2.5, step=1 / 240):
+    """follow-through: a value that chases fn(t) on a spring (an antenna, a tail, a scarf, hair, a hanging sign). It
+    lags behind when fn moves, swings past when fn stops, and settles. f = swings a second, damp = 0..1 (0.2 springy,
+    0.7 heavy). A pure function of t: the spring is simulated from `window` seconds before t, starting at rest."""
+    w = TAU * f
+    t0 = t - window
+    x, v = fn(t0), 0.0
+    n = max(1, int(window / step))
+    h = window / n
+    for i in range(n):
+        target = fn(t0 + i * h)
+        a = w * w * (target - x) - 2 * damp * w * v
+        v += a * h
+        x += v * h
+    return x
+
+
+def stagger(t, i, gap=0.06):
+    """the time as part i of a group sees it: each part starts `gap` seconds after the one before (overlap)"""
+    return t - i * gap
+
+
+def motion_blur(ctx, draw, t, shutter=0.5, samples=10):
+    """Draw `draw(t)` blurred along its own motion: the average of `samples` moments across `shutter` of a frame
+    (0.5 = a film camera's half-frame shutter). Use it on things faster than about 1500 px a second; slow ones only
+    get softer. Only the current moment is measured by the safe check."""
+    dt = shutter / FPS / max(1, samples - 1)
+    ctx.push_group()
+    for k in range(samples):
+        ti = t - (samples - 1 - k) * dt
+        ctx.push_group()
+        if k < samples - 1:
+            with bleed():
+                draw(ti)
+        else:
+            draw(ti)
+        ctx.pop_group_to_source()
+        ctx.paint_with_alpha(1.0 / (k + 1))
+    ctx.pop_group_to_source()
+    ctx.paint()
+
+
 _P = list(range(256)); random.Random(7).shuffle(_P); _P += _P
 _G = [random.Random(i).uniform(-1, 1) for i in range(256)]
 

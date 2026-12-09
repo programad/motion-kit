@@ -10,6 +10,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Sway, never bounce.** People move side to side, slowly. Nobody bobs on the beat. Props never dance.
 - **No looped motion.** A move happens once; the world drifts.
 - **The world carries the beat**: the backdrop, a glow, the camera. Not a character's height (`Track.pulse`).
+- **Acting comes from the principles, not from detail** (`core`): a big move winds up first (`anticipate`); a soft
+  body flattens on impact and keeps its volume (`squash`, 0.1 to 0.2 on characters); loose parts swing after the
+  body stops (`follow`: antennas, tails, hair, signs); parts of a group start one after another (`stagger`); a thing
+  faster than about 1500 px a second is drawn blurred along its path (`motion_blur`) or stretched along it
+  (`stretch`). Squash is an impact, never a rhythm: it does not repeat on the beat.
 - **The camera shakes sideways** and settles. It never jumps on every beat.
 - **The world never freezes.** No stretch longer than 1.5 s in which nothing moves across the picture. While a card
   or a character rests, the world keeps going: dust, glints, clouds, grass, light (`motionkit.amb`, each group on its
