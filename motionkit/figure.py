@@ -589,6 +589,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.fill()
         cr.restore()
         o = outfit_of(st)
+        shoulder_fill(cr, rig, o, pal, prof, shY)
         if o not in ('tee', 'tank', 'longsleeve'):
             outfit_torso(cr, rig, o, prof, shY, cut, pts, wl, a, shade_col)
         # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
@@ -892,6 +893,48 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                     cr.stroke()
 
 
+def cap_drop(ra):
+    """how far down the bone the shoulder's round cap is centred: a hanging arm's cap tops out level with the shirt's
+    shoulder line, never above it (owner's review, 9 Dec: "the shoulder rounded part is passing the shoulder")"""
+    return max(ra * .85, ra + SHOULDER_Y)
+
+
+def shoulder_fill(cr, rig, o, pal, prof, shY):
+    """The web that joins each arm to the torso, in the torso's layer: the outline round the shoulder line's end, a
+    point on the torso's side an arm's width under it, the round cap and a circle across the arm a little down the
+    bone. It fills the armpit of a raised arm and runs the shoulder line straight onto the cap, so the arm never
+    looks pinned on and the cap never stands above the line (owner's review, 9 Dec: "the shoulders look detached
+    from the torso, specially on armpits when arms are raised" and "the top also needs a filler shape")."""
+    B, J, k = rig.st['build'], rig.J, rig.k
+    su, sw, _, sf = prof[2]                          # the shoulder line's row (collar, trapezius, shoulder line)
+    hipZ = rig.hipC[2]
+    col = hexc(pal['skin' if o == 'tank' else 'shirt'])
+    for side, nm in ((1, 'R'), (-1, 'L')):
+        S3, E3 = J['sh' + nm], J['elbow' + nm]
+        d = v_add(E3, v_scale(S3, -1))
+        n = v_len(d) or 1e-9
+        ra = B['wUpper'] * .5
+        line = lean_rot((sf, side * sw, lerp(shY, hipZ, su)), rig.hipC, rig.lean)
+        pit = lean_rot((sf, side * sw * .92, shY + B['wUpper'] * .6), rig.hipC, rig.lean)
+        pit2 = lean_rot((sf, side * sw * .8, shY + B['wUpper'] * 1.0), rig.hipC, rig.lean)
+        ball = rig.proj(v_add(S3, v_scale(d, cap_drop(ra) / n)))
+        pts = [rig.proj(line)[:2], rig.proj(pit)[:2], rig.proj(pit2)[:2]]
+        pts += [(ball[0] + ra * .97 * k * math.cos(t), ball[1] + ra * .97 * k * math.sin(t))
+                for t in (2 * math.pi * i / 48 for i in range(48))]
+        pts += ring(rig, v_add(S3, v_scale(d, min(.3 * n, ra * 2.2) / n)), d, ra * .95, 32)
+        if o == 'tank':                              # a bare arm: only the armpit, the strap keeps its own edge
+            pts = pts[1:]
+        pts = hull(pts)
+        if len(pts) < 3:
+            continue
+        cr.set_source_rgba(*col)
+        cr.move_to(*pts[0])
+        for q in pts[1:]:
+            cr.line_to(*q)
+        cr.close_path()
+        cr.fill()
+
+
 def facing(rig, a, b):
     """how much the bone from a to b points at the camera: 1 straight at it, 0 across, -1 away"""
     d = v_add(b, v_scale(a, -1))
@@ -929,7 +972,7 @@ def tube(cr, rig, a, b, ra, rb, col, cap=False):
     if cap:
         # the ball sits down the bone, so it rounds the outer corner but reaches only a little above the joint: a
         # ball on the joint itself stood up over the shoulder line like a puffed sleeve
-        pa = rig.proj(v_add(a, v_scale(d, ra * .85 / (v_len(d) or 1e-9))))
+        pa = rig.proj(v_add(a, v_scale(d, cap_drop(ra) / (v_len(d) or 1e-9))))
         pts += [(pa[0] + ra * rig.k * math.cos(t), pa[1] + ra * rig.k * math.sin(t))
                 for t in (2 * math.pi * i / 64 for i in range(64))]
     pts = hull(pts)

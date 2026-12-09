@@ -111,6 +111,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   at every arm angle, and only the end of the sleeve is square (owner's review, 9 Dec: "the shoulders should still be
   round. The square part should be the end of the sleeve, not the beginning of the shoulder"); a short sleeve flares
   a little to a straight hem (`SLEEVE_FLARE`), and a cuff is cut square.
+  The arm is joined to the torso by a web in the torso's colour (`figure.shoulder_fill`): it fills the armpit of a
+  raised arm and runs the shoulder line straight onto the round cap, and a hanging arm's cap tops out level with the
+  shoulder line, never above it (`figure.cap_drop`) (owner's review, 9 Dec: "the shoulders look detached from the
+  torso, specially on armpits when arms are raised"; "the shoulder rounded part is passing the shoulder").
   A sleeve, and a bare arm under a short one, is one 3D tube (`figure.tube`): the outline round two circles across
   the bone, so its ends stay flat cuts at every angle, an even oval seen end-on, with no dark opening ring, no ball
   standing out at the joint and no pointed hem corner; its start is the round shoulder ball alone; the bare arm
