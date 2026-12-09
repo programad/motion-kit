@@ -8,14 +8,14 @@ look right.
 """
 import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-from motionkit import core as C, look, style, faces, amb, fx, depth
+from motionkit import core as C, look, style, faces, amb, fx, depth, figure as F
 from motionkit.camera import Camera
 
 S = style.load('brand.json')
 CAM = Camera()
-CAM.key(0.0, zoom=1.2).key(3.5, zoom=1.0, ease=C.out_cubic)
-CAM.key(12.0, x=C.W / 2 - 160).key(17.0, x=C.W / 2 + 160, zoom=1.06)        # a slow pan for the depth shot
-CAM.cut(17.0)                                                                  # and back to the whole picture                    # the hook: the whole picture already moving
+CAM.key(0.0, zoom=1.2).key(3.5, zoom=1.0, ease=C.out_cubic)                      # the hook: the whole picture already moving
+CAM.cut(12.0, x=C.W / 2 - 160).key(17.0, x=C.W / 2 + 160, zoom=1.06)        # a slow pan for the depth shot
+CAM.cut(17.0)                                                                  # and back to the whole picture
 SHOTS = []
 
 
@@ -130,6 +130,37 @@ def risograph(ctx, t):
     look.block(ctx, lambda: C.rrect(ctx, 900, 330 - dx * 0.5, 420, 420, 40), 'secondary', outline=False, shadow=False)
     look.block(ctx, lambda: C.star_path(ctx, 1250, 640, 200, 90, rot=-math.pi / 2 + 0.25 * t), 'accent', outline=False, shadow=False)
     C.text(ctx, 'PRINTED', C.W / 2, 950, 120, S.ink, 'display')
+
+
+@shot(6.0)
+def people(ctx, t):
+    """the posable figure: one walks in with planted feet, turns to the camera and waves; the others stand, each
+    with a gesture and an expression that ease in. Heights come from the builds, so the cast compares truly."""
+    t0 = SHOTS[6][0]
+    lt = t - t0
+    look.backdrop(ctx, t, 'bg', pattern='none')
+    amb.pack(ctx, t, 'air', seed=4)
+    look.block(ctx, lambda: ctx.rectangle(-100, 900, C.W + 200, 400), 'soft', shadow=False, outline=False)
+    tall = F.height_of('pop-sam')
+    px = 520 / tall                                          # px per head unit, the same for everybody
+    for i, (who, x, gest, face) in enumerate((('pop-bruno', 300, 'shrug', 'smug'), ('pop-nana', 560, 'cheer', 'happy'),
+                                              ('pop-iris', 1420, 'contra', 'surprised'), ('pop-leo', 1640, 'cheer', 'laugh'))):
+        u = C.smooth(C.lin(lt, 1.0 + i * 0.35, 1.8 + i * 0.35))
+        st = F.STYLES[who]
+        p = F.blend(F.named('stand', st), F.named(gest, st), u)
+        F.person(ctx, x, 900, F.height_of(who) * px, who, p, yaw=90,
+                 expr=F.expr_at([(0, 'neutral'), (1.0 + i * 0.35, face)], lt), t=t, seed=i)
+    walk_end = 3.2
+    st = F.STYLES['pop-sam']
+    d = min(lt, walk_end) * (960 + 150) / px / walk_end    # head units walked: from off the left edge to the middle
+    x = -150 + d * px
+    yaw = F.turn_yaw(lt, walk_end, 0, 90, 0.5)
+    stand = F.named('stand', st)
+    p = F.walk(st, d) if lt < walk_end else stand
+    if lt >= walk_end:
+        p = F.blend(F.blend(F.walk(st, d), stand, C.smooth(C.lin(lt, walk_end, walk_end + 0.4))), F.named('wave', st),
+                    C.smooth(C.lin(lt, walk_end + 0.5, walk_end + 1.1)))
+    F.person(ctx, x, 900, tall * px, 'pop-sam', p, yaw=yaw, expr=F.expr_at([(0, 'neutral'), (walk_end + 0.4, 'happy')], lt), t=t, seed=9)
 
 
 RISO_HIT = SHOTS[5][0] + 2.0

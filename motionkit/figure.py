@@ -1,0 +1,1645 @@
+"""Figure: a posable person drawn in code. One skeleton with human joint limits, any build, flat vector, no outlines.
+
+For a film, call `person(...)` (at the end of this file); the rest is the rig it stands on.
+
+Three layers kept apart (that is what makes the kit adaptable):
+  skeleton  joints, bones and joint limits: anatomical, the same for every style (LIMITS)
+  build     bone lengths and widths in head units: one preset per style (styles.py)
+  skin      part shapes, face design and palette: one preset per style (styles.py)
+
+The body is posed in 3D body coordinates (f forward, s toward the character's right, y down, ground y = 0) and
+projected with one yaw, so the face, chest and feet always turn together, and limbs are layered by depth: far arm,
+far leg, torso and head, near leg, near arm come out of the sort by themselves.
+The anatomy rules came from reviews that found "totally wrong anatomy" in earlier rigs:
+fixed bone lengths, reach clamped at 0.995 of the straight limb, elbows fold the forearm to the front, knees bend
+forward only, the shoulder kept in a human range, a turn takes at least 0.3 s, the far side darkens smoothly.
+"""
+import copy
+import math
+import cairo
+
+# ---------------------------------------------------------------- joint limits (degrees), the same for every style
+# shoulder flex: 0 = arm down, + forward/up; abduction: 0 = at the side, + out to the side
+# elbow: 0 = straight, + folds the forearm forward (never backward); hip flex: + thigh forward; knee: + shin folds
+# back (the knee points forward); ankle: + toes up; spine lean: + forward; head nod: + down; head turn: + to its right
+LIMITS = {
+    'shoulder': (-60, 180), 'abduct': (0, 170), 'elbow': (0, 150),
+    'hip': (-30, 125), 'hipAbduct': (0, 45), 'knee': (0, 145), 'ankle': (-45, 40), 'twist': (-90, 100),
+    'lean': (-20, 95), 'nod': (-35, 40), 'turn': (-70, 70),
+}
+REACH_K = 0.995           # a limb never straightens all the way (no hyperextension, no stretch)
+
+
+def clamp(x, a=0.0, b=1.0):
+    """x kept between a and b"""
+    return a if x < a else b if x > b else x
+
+
+def smooth(x):
+    """easing: gentle in and out (0..1)"""
+    x = clamp(x)
+    return x * x * (3 - 2 * x)
+
+
+def lerp(a, b, k):
+    """the number between a and b (k = 0..1)"""
+    return a + (b - a) * k
+
+
+def rad(d):
+    """degrees to radians"""
+    return d * math.pi / 180
+
+
+def hexc(h, a=1.0):
+    """'#RRGGBB' as a colour tuple"""
+    h = h.lstrip('#')
+    return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255, a)
+
+
+def mix(c1, c2, k):
+    """the colour between c1 and c2"""
+    return tuple(lerp(a, b, k) for a, b in zip(c1, c2))
+
+
+# the top of the upper arm is a flattened dome, not a ball: a full round cap stood up above the shoulder line
+# like a puffed sleeve (review: "sleeves right now they are rounded, but normally sleeves are a square")
+SHOULDER = .8        # the cap at rest: round at the outer corner (review: "a little bit more round instead of square-ish")
+CLEAR = 0.0        # the elbow's centre is kept this many elbow widths outside the torso (negative: inside)
+SHOULDER_TOP = .4  # how far the cap reaches above the shoulder joint, in half widths of the arm
+SHOULDER_W = .98   # the shoulder line's half width, as a share of the shoulder joint's
+SHOULDER_U = .2     # where the shoulder line sits between the collar row and the chest row
+
+
+def luma(c):
+    """how bright a colour is, 0..1"""
+    return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+
+
+def sleeve_col(pal):
+    """A sleeve one step off its shirt (review: arms must read when they cross the body). A palette
+    may set 'sleeve'; otherwise a light shirt gets a darker sleeve and a dark shirt a lighter one."""
+    if 'sleeve' in pal:
+        return hexc(pal['sleeve'])
+    c = hexc(pal['shirt'])
+    if luma(c) < .2:
+        return mix(c, (1, 1, 1, 1), .16)
+    return mix(c, shadow_of(c), .4)
+
+
+def shadow_of(c):
+    """A colour's own shadow: darker, and a little warmer in the light tones, the way a painter shades. Mixing
+    toward one navy turned a yellow shirt olive and a lilac one grey (round 4)."""
+    return (c[0] * .5, c[1] * .42, c[2] * .52, c[3])
+
+
+def turn_yaw(t, t0, a, b, dur=0.45):
+    """An eased turn from yaw a to yaw b. Never shorter than 0.3 s (no one-frame flips)."""
+    return lerp(a, b, smooth((t - t0) / max(0.3, dur)))
+
+
+class Log:
+    """Every pose records what it had to clamp, so a scene can be checked, not only looked at."""
+    def __init__(self):
+        self.clamped = []   # (joint, asked, given)
+        self.gaps = []      # (limb, px) a target the limb could not reach
+
+    def lim(self, name, v, key=None):
+        """the angle held inside its joint limit; a clamp is recorded"""
+        lo, hi = LIMITS[key or name]
+        c = clamp(v, lo, hi)
+        if abs(c - v) > 1e-6:
+            self.clamped.append((name, round(v, 1), round(c, 1)))
+        return c
+
+
+# ---------------------------------------------------------------- 3D helpers (f, s, y)
+def v_add(a, b):
+    """3D vector sum"""
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def v_scale(a, k):
+    """3D vector times a number"""
+    return (a[0] * k, a[1] * k, a[2] * k)
+
+
+def v_len(a):
+    """3D vector length"""
+    return math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
+
+
+def limb_dir(flex, abd, side):
+    """Unit direction of a limb bone: flex in the sagittal plane from straight down, then abduction outward."""
+    a, b = rad(flex), rad(abd)
+    return (math.sin(a) * math.cos(b), side * math.sin(b), math.cos(a) * math.cos(b))
+
+
+def cross(a, b):
+    """3D cross product"""
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def forearm_dir(flex, abd, elbow, twist, side):
+    """The forearm folds forward from the upper arm; a twist (the upper arm rolling inward, + toward the body)
+    turns that fold toward the midline: hands on hips, arms crossed, a hand on the chest."""
+    u = limb_dir(flex, abd, side)
+    # the front of the upper arm (where the elbow folds to), carried by the same two rotations as the bone:
+    # abduction about the forward axis leaves it forward, flex about the side axis tilts it. It is always
+    # perpendicular to the bone and never flips. (The old version re-derived it from flex + 90 at the same
+    # abduction, which turned it backward once the arm went past the horizontal: the wave's inverted elbow.)
+    a = rad(flex)
+    n0 = (math.cos(a), 0.0, -math.sin(a))
+    c = cross(u, n0)
+    t = rad(twist)
+    n = tuple(n0[i] * math.cos(t) - side * c[i] * math.sin(t) for i in range(3))
+    e = rad(elbow)
+    return tuple(u[i] * math.cos(e) + n[i] * math.sin(e) for i in range(3))
+
+
+def lean_rot(p, pivot, lean):
+    """Rotate a body point about the hip centre by the spine lean (sagittal plane): + bends forward."""
+    a = rad(lean)
+    df, dy = p[0] - pivot[0], p[2] - pivot[2]
+    return (pivot[0] + df * math.cos(a) - dy * math.sin(a), p[1], pivot[2] + df * math.sin(a) + dy * math.cos(a))
+
+
+def ik2(hip, target, l1, l2, fold, log=None, name=''):
+    """Two-bone IK in the sagittal plane (f, y). fold = +1: the middle joint points forward (a knee);
+    fold = -1: it points back (an elbow, so the forearm folds to the front). Returns (flex1, bend), degrees.
+    The reach is clamped short of straight; the miss is logged as a gap."""
+    df, dy = target[0] - hip[0], target[2] - hip[2]
+    d0 = math.hypot(df, dy)
+    d = clamp(d0, abs(l1 - l2) + 1e-3, (l1 + l2) * REACH_K)
+    if log is not None and d0 - d > 1e-3:
+        log.gaps.append((name, d0 - d))
+    phi = math.degrees(math.atan2(df, dy))                       # chord angle from straight down, + forward
+    al = math.degrees(math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)))
+    inner = math.degrees(math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1)))
+    return phi + fold * al, 180 - inner
+
+
+# ---------------------------------------------------------------- the pose
+def default_pose():
+    """the rest pose: arms and legs relaxed, facing the camera"""
+    arm = dict(flex=4, abd=6, elbow=12)
+    leg = dict(flex=0, abd=3, knee=2, ankle=0)
+    return dict(x=0.0, y=0.0, yaw=0.0, lean=0.0, drop=0.0, nod=0.0, turn=0.0, tilt=0.0,
+                armR=dict(arm), armL=dict(arm), legR=dict(leg), legL=dict(leg),
+                footR=None, footL=None, reachR=None, reachL=None, face='neutral')
+
+
+class Rig:
+    """Solve a pose for one style. All lengths in head units (1 hu = one head height); scale = px per hu."""
+
+    def __init__(self, style, pose, scale, log=None):
+        self.st, self.p, self.k = style, pose, scale
+        self.log = log or Log()
+        self.solve()
+
+    # -- projection ---------------------------------------------------------------------------
+    def proj(self, q):
+        """a body point (f, s, y) to the screen (x, y, depth) under the yaw"""
+        th = rad(self.p['yaw'])
+        x = q[0] * math.cos(th) - q[1] * math.sin(th)
+        depth = q[0] * math.sin(th) + q[1] * math.cos(th)
+        return (self.p['x'] + x * self.k, self.p['y'] + q[2] * self.k, depth)
+
+    # -- solve -----------------------------------------------------------------------------------
+    def solve(self):
+        """place every joint from the pose, inside the joint limits"""
+        B, p, L = self.st['build'], self.p, self.log
+        legLen = B['thigh'] + B['shin']
+        hipY = -(B['ankle'] + legLen) + p['drop']
+        self.hipC = (0.0, 0.0, hipY)
+        lean = L.lim('lean', p['lean'])
+        self.lean = lean
+        J = {}
+        for side, nm in ((1, 'R'), (-1, 'L')):
+            leg = p['leg' + nm]
+            H = (0.0, side * B['hipW'], hipY)
+            J['hip' + nm] = H
+            foot = p['foot' + nm]
+            if foot is not None:            # a planted or placed foot: (f, y) of the ankle, foot pitch
+                af, ay, pitch = foot
+                flex, knee = ik2(H, (af, 0, ay), B['thigh'], B['shin'], +1, L, 'leg' + nm)
+                ankle = pitch - (flex - knee)
+            else:
+                flex, knee, ankle = leg['flex'], leg['knee'], leg['ankle']
+            flex = L.lim('hip' + nm, flex, 'hip')
+            knee = L.lim('knee' + nm, knee, 'knee')
+            abd = L.lim('hipAbd' + nm, leg['abd'], 'hipAbduct')
+            K = v_add(H, v_scale(limb_dir(flex, abd, side), B['thigh']))
+            A = v_add(K, v_scale(limb_dir(flex - knee, abd, side), B['shin']))
+            pitch = (flex - knee) + L.lim('ankle' + nm, ankle, 'ankle')    # foot angle: 0 flat, + toes up
+            J['knee' + nm], J['ankle' + nm] = K, A
+            J['pitch' + nm] = pitch
+            pa = rad(pitch)
+            fwd = (math.cos(pa), 0.0, -math.sin(pa))
+            down = (math.sin(pa), 0.0, math.cos(pa))
+            J['heel' + nm] = v_add(A, v_add(v_scale(fwd, -B['heel']), v_scale(down, B['ankle'])))
+            J['toe' + nm] = v_add(A, v_add(v_scale(fwd, B['foot'] - B['heel']), v_scale(down, B['ankle'])))
+            J['angles' + 'leg' + nm] = (flex, knee, pitch - (flex - knee))
+        # upper body, leaning about the hip centre
+        shY = hipY - B['torso']
+        neckB = (0.0, 0.0, shY - B['neckBase'])
+        J['neckB'] = lean_rot(neckB, self.hipC, lean)
+        headC0 = (B['headFwd'], 0.0, neckB[2] - B['neck'] - B['headRy'] * 0.85)
+        J['neckT'] = lean_rot((B['headFwd'] * .5, 0, neckB[2] - B['neck']), self.hipC, lean)
+        J['headC'] = lean_rot(headC0, self.hipC, lean)
+        for side, nm in ((1, 'R'), (-1, 'L')):
+            arm = p['arm' + nm]
+            S = lean_rot((0.0, side * B['shW'], shY), self.hipC, lean)
+            J['sh' + nm] = S
+            reach = p['reach' + nm]
+            if reach is not None:            # IK: a target in body coordinates (f, y)
+                flex, elbow = ik2(S, (reach[0], 0, reach[1]), B['upper'], B['fore'], -1, L, 'arm' + nm)
+                abd = arm['abd']
+            else:
+                flex, abd, elbow = arm['flex'] + lean, arm['abd'], arm['elbow']   # arm angles are relative to the trunk
+            flex = L.lim('shoulder' + nm, flex - lean, 'shoulder') + lean
+            abd = L.lim('abduct' + nm, abd, 'abduct')
+            elbow = L.lim('elbow' + nm, elbow, 'elbow')
+            twist = L.lim('twist' + nm, arm.get('twist', 0), 'twist')
+            # an arm cannot pass through the body: if the elbow would sit inside the torso at its height, the arm
+            # opens out just far enough to rest against the side. A hanging arm ran inside a wide torso's outline,
+            # so it had to be drawn over the body or under it (found in review, the back view)
+            abd = max(abd, self.clear_abd(S, flex, abd, side, lean))
+            E = v_add(S, v_scale(limb_dir(flex, abd, side), B['upper']))
+            fd = forearm_dir(flex, abd, elbow, twist, side)
+            W = v_add(E, v_scale(fd, B['fore']))
+            hd = forearm_dir(flex, abd, elbow + 8, twist, side)
+            Hd = v_add(W, v_scale(hd, B['hand'] * .55))
+            J['elbow' + nm], J['wrist' + nm], J['hand' + nm] = E, W, Hd
+            J['angles' + 'arm' + nm] = (flex - lean, abd, elbow)
+        self.J = J
+
+    def clear_abd(self, S, flex, abd, side, lean):
+        """The least abduction (from abd up, at most 40 degrees more) that keeps the elbow outside the torso's
+        cross-section at the elbow's height, with the elbow's own half width as the gap. Unchanged when the
+        elbow is clear already (an arm in front, behind, or raised)."""
+        st, B = self.st, self.st['build']
+        shY = self.hipC[2] - B['torso']
+        prof = st['torso']
+        gap = B['wElbow'] * CLEAR
+
+        def inside(a):
+            E = v_add(S, v_scale(limb_dir(flex, a, side), B['upper']))
+            x, y, z = lean_rot(E, self.hipC, -lean)             # back into the trunk's own frame
+            u = (z - shY) / max(self.hipC[2] - shY, 1e-6)
+            if u < prof[0][0] or u > prof[-1][0]:
+                return False
+            for (u0, W0, D0, F0), (u1, W1, D1, F1) in zip(prof, prof[1:]):
+                if u0 <= u <= u1:
+                    t = (u - u0) / max(u1 - u0, 1e-9)
+                    W, D, F = lerp(W0, W1, t), lerp(D0, D1, t), lerp(F0, F1, t)
+                    return ((x - F) / (D + gap)) ** 2 + (y / (W + gap)) ** 2 < 1
+            return False
+        a = abd
+        while inside(a) and a < abd + 40:
+            a += 1
+        return a
+
+    # -- checks ------------------------------------------------------------------------------------
+    def bone_lengths(self):
+        """the length of every limb bone, to check that no bone stretches"""
+        J, out = self.J, {}
+        for nm in 'RL':
+            out['thigh' + nm] = v_len(v_add(J['knee' + nm], v_scale(J['hip' + nm], -1)))
+            out['shin' + nm] = v_len(v_add(J['ankle' + nm], v_scale(J['knee' + nm], -1)))
+            out['upper' + nm] = v_len(v_add(J['elbow' + nm], v_scale(J['sh' + nm], -1)))
+            out['fore' + nm] = v_len(v_add(J['wrist' + nm], v_scale(J['elbow' + nm], -1)))
+        return out
+
+    def screen(self, name):
+        """a joint on the screen (x, y): put a prop in a hand with screen("handR")"""
+        return self.proj(self.J[name])[:2]
+
+
+# ---------------------------------------------------------------- drawing
+def _capsule_path(cr, pts, widths, ends=(True, True)):
+    """A tapered limb: an outline through the bone points, offset by the width profile, with round ends.
+    ends=(start, end): False cuts that end square, across the bone (a sleeve hem, a cuff, a trouser hem); a
+    number between 0 and 1 flattens the round end to that depth (a shoulder: square-ish, not a ball)."""
+    n = len(pts)
+    left, right = [], []
+    for i in range(n):
+        a = pts[max(0, i - 1)]
+        b = pts[min(n - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1
+        nx, ny = -dy / ln, dx / ln
+        w = widths[i] / 2
+        left.append((pts[i][0] + nx * w, pts[i][1] + ny * w))
+        right.append((pts[i][0] - nx * w, pts[i][1] - ny * w))
+    cr.move_to(*left[0])
+    for q in left[1:]:
+        cr.line_to(*q)
+    for q in reversed(right):
+        cr.line_to(*q)
+    cr.close_path()
+    cr.fill()
+    for i, rnd in zip((0, n - 1), ends):
+        f = 1.0 if rnd is True else float(rnd)      # 1: a round end; 0: square; between: a flattened dome
+        if f <= 0:
+            continue
+        j = 1 if i == 0 else n - 2
+        ang = math.atan2(pts[i][1] - pts[j][1], pts[i][0] - pts[j][0])
+        cr.save()
+        cr.translate(*pts[i])
+        cr.rotate(ang)
+        cr.scale(max(f, 1e-3), 1.0)
+        cr.arc(0, 0, widths[i] / 2, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+
+
+def limb(cr, a, b, w0, w1, belly, col, n=10, ends=(True, True)):
+    """A designed limb segment between two projected joints: taper plus a belly (muscle) toward the top."""
+    pts, ws = [], []
+    for i in range(n + 1):
+        u = i / n
+        pts.append((lerp(a[0], b[0], u), lerp(a[1], b[1], u)))
+        ws.append(lerp(w0, w1, u) + belly * math.sin(math.pi * clamp(u * 1.25)))
+    if isinstance(col[0], tuple):   # (a, b[, hold[, reach]]): b's tone is reached at reach and kept to b       # (colour at a, colour at b[, hold]): a smooth blend along the bone, so a joint has no
+        g = cairo.LinearGradient(a[0], a[1], b[0], b[1])     # seam; hold keeps a's tone over the top of the limb
+        g.add_color_stop_rgba(0, *col[0])
+        if len(col) >= 3:
+            g.add_color_stop_rgba(col[2], *col[0])
+        if len(col) == 4:
+            g.add_color_stop_rgba(col[3], *col[1])
+        g.add_color_stop_rgba(1, *col[1])
+        cr.set_source(g)
+    else:
+        cr.set_source_rgba(*col)
+    _capsule_path(cr, pts, ws, ends)
+
+
+def smooth_poly(cr, pts):
+    """A closed Catmull-Rom outline through the points (soft body shapes, still crisp flat fills)."""
+    n = len(pts)
+    cr.move_to(*pts[0])
+    for i in range(n):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        seg = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        t1 = ((p2[0] - p0[0]) / 6, (p2[1] - p0[1]) / 6)
+        t2 = ((p3[0] - p1[0]) / 6, (p3[1] - p1[1]) / 6)
+        # a handle never reaches past a third of its own segment: where outline points bunch up (a shoe's heel,
+        # a hull corner) the plain spline overshoots and leaves a small notch
+        f1 = min(1.0, seg / 3 / (math.hypot(*t1) or 1e-9))
+        f2 = min(1.0, seg / 3 / (math.hypot(*t2) or 1e-9))
+        c1 = (p1[0] + t1[0] * f1, p1[1] + t1[1] * f1)
+        c2 = (p2[0] - t2[0] * f2, p2[1] - t2[1] * f2)
+        cr.curve_to(c1[0], c1[1], c2[0], c2[1], p2[0], p2[1])
+    cr.close_path()
+
+
+def arm_depths(rig, nm):
+    """The sort depths of an arm's upper part and forearm (0 is the body's own depth). An upper arm that hangs
+    beside the body (its depth near 0) is neither in front of it nor behind it, so it takes its forearm's side:
+    the arm is one layer. Sorted on its own, from behind, the hanging arm's sleeve lay over the shirt while its
+    forearm went under the trousers (found in review). Blended, not switched, so a turn cannot pop."""
+    P = lambda n: rig.proj(rig.J[n + nm])
+    sh, el, wr = P('sh'), P('elbow'), P('wrist')
+    d_up, d_lo = (sh[2] + el[2]) / 2, (el[2] + wr[2]) / 2
+    side = .3 * rig.st['build']['shW']
+    return lerp(d_lo, d_up, smooth(abs(d_up) / side)), d_lo
+
+
+def draw(cr, rig, face=None, debug=False, only=None):
+    """Draw one figure. Parts are sorted by depth; the far side is darkened smoothly (no swap pops at the front view).
+    only: a set of part orders to draw alone (1 legs, 1.9 hanging hair, 2 torso, 3 neck and head, 4 upper arms,
+    5 forearms and hands; (4, 'R') for one arm's part), for the layer checks."""
+    st, B, J, k = rig.st, rig.st['build'], rig.J, rig.k
+    S = st['skin_set']
+    pal = st['palette']
+    th = rad(rig.p['yaw'])
+    shade_col = hexc(pal.get('shade', '#1D2033'))
+
+    def P(name):
+        return rig.proj(J[name])
+
+    def far(col, depth, ref):
+        kf = smooth(-depth / max(ref, 1e-6)) * S['farShade']
+        return mix(col, shadow_of(col), kf)
+
+    # Shading is set per joint, not per part, and a limb blends from one joint's tone to the next. Shoulders
+    # and hips are where a limb joins the body: they take the body's own tone, so a sleeve or a trouser leg
+    # meets the shirt or the seat with no seam, and the elbow and knee have none either.
+    def tone(col, pt, ref, attach=False):
+        return col if attach else far(col, pt[2], ref)
+
+    parts = []   # (depth, order, fn)
+    # the seat's half width at its widest low row, seen from this yaw, less the hip joint's offset: twice that
+    # is the width a trouser leg needs at the top to meet the seat's side
+    W0, D0 = st['torso'][-1][1], st['torso'][-1][2]
+    seat_half = math.sqrt((W0 * math.sin(th)) ** 2 + (D0 * math.cos(th)) ** 2)
+    hip_off = abs(B['hipW'] * math.sin(th))
+    seat_w = max(B['wThigh'], 2 * (seat_half - hip_off) * .98)
+
+    # legs: thigh+shin in trousers, shoe
+    for nm, side in (('R', 1), ('L', -1)):
+        hip, kn, an = P('hip' + nm), P('knee' + nm), P('ankle' + nm)
+        heel, toe = P('heel' + nm), P('toe' + nm)
+        d = (hip[2] + kn[2] + an[2]) / 3
+
+        def leg_fn(cr, hip=hip, kn=kn, an=an, heel=heel, toe=toe, d=d, nm=nm):
+            ref = B['hipW']
+            T = hexc(pal['trousers'])
+            sk = hexc(pal['skin'])
+            hem = (kn[0] + (an[0] - kn[0]) * .9, kn[1] + (an[1] - kn[1]) * .9, an[2])
+            # the shoe first, the hem over it: the ankle cap stays inside the hem (no bump above the shoe)
+            shoe = lambda: shoe_draw(cr, rig, nm, tone(hexc(pal['shoe']), an, ref),
+                                     tone(hexc(pal.get('sole', '#FFFFFF')), an, ref))
+            if st.get('legwear', 'trousers') == 'shorts':
+                # bare legs, the shoe over the bare ankle, then the shorts from the seat to above the knee, cut
+                # straight and only a little wider than the thigh (a flare read as a skirt)
+                # the bare thigh starts just inside the hem: under the shorts it would only peek out as slivers
+                u0 = .6
+                th0 = tuple(hip[i] + (kn[i] - hip[i]) * u0 for i in range(3))
+                limb(cr, th0, kn, lerp(B['wThigh'], B['wKnee'], u0) * k, B['wKnee'] * k, S['belly'] * .5 * k,
+                     (tone(sk, th0, ref), tone(sk, kn, ref)))
+                limb(cr, kn, an, B['wKnee'] * k, B['wAnkle'] * k, S['belly'] * .7 * k, (tone(sk, kn, ref), tone(sk, an, ref)))
+                shoe()
+                end = (hip[0] + (kn[0] - hip[0]) * .7, hip[1] + (kn[1] - hip[1]) * .7, kn[2])
+                limb(cr, hip, end, max(B['wThigh'] * 1.06, seat_w) * k, lerp(B['wThigh'], B['wKnee'], .7) * 1.1 * k, S['belly'] * k,
+                     (tone(T, hip, ref, True), tone(T, end, ref), .5),
+                     ends=(True, False))
+            else:
+                shoe()
+                cr.set_source_rgba(*tone(hexc(pal['shoe']), an, ref))
+                cr.arc(an[0], an[1], B['wAnkle'] * k * .45, 0, 2 * math.pi)
+                cr.fill()
+                # the trouser leg starts as wide as the seat above it, so the hip runs straight into the leg (a
+                # narrower thigh left a step under the seat: a nappy, not trousers)
+                limb(cr, hip, kn, seat_w * k, B['wKnee'] * k, S['belly'] * k, (tone(T, hip, ref, True), tone(T, kn, ref), .45))
+                # the hem stops a little above the ankle, so the shoe shows below it in every view
+                # cut square, like a real trouser hem
+                limb(cr, kn, hem, B['wKnee'] * k, B['wAnkle'] * 1.12 * k, S['belly'] * .7 * k, (tone(T, kn, ref), tone(T, hem, ref)),
+                     ends=(True, False))
+        parts.append((d, 1, leg_fn))
+
+    # pelvis (shorts/trousers top) and torso: one shape from a width/depth profile per style
+    def torso_fn(cr):
+        hipC = rig.proj(lean_rot(rig.hipC, rig.hipC, rig.lean))
+        prof = list(st['torso'])
+        # a shirt has a shoulder line: from the collar it runs out level to the shoulder joint, so the top of the
+        # sleeve sits flush with it. Without this row the arm's top stood above a sloping torso like a shoulder
+        # pad (round 4). Depth and offset are taken between the collar and chest rows.
+        (u0_, W0_, D0_, F0_), (u1_, W1_, D1_, F1_) = prof[0], prof[1]
+        su = lerp(u0_, u1_, SHOULDER_U)
+        prof.insert(1, (su, max(B['shW'] * SHOULDER_W, lerp(W0_, W1_, SHOULDER_U)), lerp(D0_, D1_, .5), lerp(F0_, F1_, .5)))
+        shY = rig.hipC[2] - B['torso']
+        # a rounded seat: the profile's last row is closed with a quarter-ellipse in every view (a seat seen from
+        # the side, a crotch between the thighs from the front), not a straight hem: a flat bottom read as a skirt
+        u0, W0, D0, F0 = prof[-1]
+        cap = st.get('seat', .55) * min(W0, D0) / B['torso']
+        for deg in (18, 36, 54, 70, 82, 90):
+            ph = rad(deg)
+            prof.append((u0 + cap * math.sin(ph), max(W0 * math.cos(ph), .02), max(D0 * math.cos(ph), .02), F0))
+        left, right = [], []
+        for (u, W, D, F) in prof:
+            y = lerp(shY, rig.hipC[2], u)
+            half = math.sqrt((W * math.sin(th)) ** 2 + (D * math.cos(th)) ** 2)
+            c = lean_rot((F, 0, y), rig.hipC, rig.lean)
+            cx, cy, _ = rig.proj(c)
+            # the lean tilts the cross-section line with the spine
+            a = rad(rig.lean) * math.cos(th)
+            ux, uy = math.cos(a), math.sin(a)
+            left.append((cx - ux * half * k, cy - uy * half * k))
+            right.append((cx + ux * half * k, cy + uy * half * k))
+        pts = left + list(reversed(right))
+        # trousers: the lower band
+        n = len(prof)
+        cut = st['waist']
+        # each region is painted once (shirt above the waist, trousers below), each clipped to the outline:
+        # painting the shirt everywhere and the trousers over it left a shirt-coloured hairline on the seat edge
+        wy = lerp(shY, rig.hipC[2], cut)
+        wl = rig.proj(lean_rot((0, 0, wy), rig.hipC, rig.lean))
+        a = rad(rig.lean) * math.cos(th)
+        for col, y0 in ((pal['shirt'], -1000), (pal['trousers'], 0)):
+            cr.save()
+            smooth_poly(cr, pts)
+            cr.clip()
+            cr.translate(wl[0], wl[1])
+            cr.rotate(a)
+            cr.rectangle(-1000, y0, 2000, 1000)
+            cr.set_source_rgba(*hexc(col))
+            cr.fill()
+            cr.restore()
+        cr.save()
+        smooth_poly(cr, pts)
+        cr.clip()
+        cr.translate(wl[0], wl[1])
+        cr.rotate(a)
+        if S.get('belt'):
+            cr.set_source_rgba(*hexc(pal['belt']))
+            cr.rectangle(-1000, -0.06 * k, 2000, 0.12 * k)
+            cr.fill()
+        cr.restore()
+        # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
+        # blend of shirt and skin (half-way, that drew a pale ring around the collar in a three-quarter view)
+        fr = smooth((math.sin(th) - .3) / .5)
+        if fr > 0 and S.get('neckline', True):
+            nb = rig.proj(J['neckB'])
+            hw, dp = .2 * k * (.55 + .45 * fr), .3 * k * fr
+            cr.set_source_rgba(*mix(hexc(pal['skin']), shade_col, .12))
+            cr.move_to(nb[0] - hw, nb[1] + .02 * k)
+            cr.curve_to(nb[0] - hw * .6, nb[1] + dp, nb[0] + hw * .6, nb[1] + dp, nb[0] + hw, nb[1] + .02 * k)
+            cr.close_path()
+            cr.fill()
+    parts.append((0.0, 2, torso_fn))
+
+    # hanging hair: behind the neck and the back, so under the torso (and over the far arm, which is further
+    # back). Order 1.9 puts it after the legs at the same depth and before the torso.
+    def hair_back_fn(cr):
+        draw_hair_back(cr, rig, P('headC'))
+    parts.append((0.0, 1.9, hair_back_fn))
+
+    # head: neck, hanging hair again when the back is turned to us (over the shirt and the neck), head, ears,
+    # face, front hair
+    def head_fn(cr):
+        nb, nt, hc = P('neckB'), P('neckT'), P('headC')
+        skin = hexc(pal['skin'])
+        limb(cr, nb, nt, B['wNeck'] * k, B['wNeck'] * k * .92, 0, mix(skin, shade_col, .12))
+        draw_hair_back(cr, rig, hc, back_hair_turned(rig))
+        draw_head(cr, rig, hc, face)
+    parts.append((0.0, 3, head_fn))
+
+    # arms: upper (sleeve), forearm, mitten hand. Upper and lower parts sort separately.
+    for nm, side in (('R', 1), ('L', -1)):
+        sh, el, wr, hd = P('sh' + nm), P('elbow' + nm), P('wrist' + nm), P('hand' + nm)
+        d_up, d_lo = arm_depths(rig, nm)
+        ref = B['shW']
+
+        # the shoulder dome: flat while the arm hangs by the body (a shirt's shoulder line), rounding out as the
+        # arm lifts away from it (bent over or arms up, a flat top left a notch with the neck showing through)
+        down = v_add(rig.hipC, v_scale(J['neckB'], -1))
+        bone = v_add(J['elbow' + nm], v_scale(J['sh' + nm], -1))
+        cosa = sum(a * b for a, b in zip(down, bone)) / max(v_len(down) * v_len(bone), 1e-9)
+        lift = math.degrees(math.acos(clamp(cosa, -1, 1)))
+        rest = 1 - smooth((lift - 30) / 45)
+        dome = lerp(1.0, SHOULDER, rest)
+
+        def cap_start(w, sh=sh, el=el, dome=dome, rest=rest):
+            """The arm's start moved down the bone, so a rounder cap still reaches only SHOULDER_TOP half widths
+            above the joint: the outer corner rounds off without standing up above the shoulder line (a taller
+            cap read as a puffed sleeve, round 4). None of it once the arm lifts, where the full round cap is
+            what closes the shoulder."""
+            dx, dy = el[0] - sh[0], el[1] - sh[1]
+            n = math.hypot(dx, dy) or 1.0
+            sft = max(0.0, dome - SHOULDER_TOP) * w / 2 * rest
+            return (sh[0] + dx / n * sft, sh[1] + dy / n * sft, sh[2])
+
+        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start):
+            SH, SK, SL = hexc(pal['shirt']), hexc(pal['skin']), sleeve_col(pal)
+            if st['sleeve'] == 'short':   # bare upper arm, then a sleeve over its top half (no ball at the elbow)
+                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SK, sh, ref, True), tone(SK, el, ref)),
+                     ends=(dome, True))
+                mid = (sh[0] + (el[0] - sh[0]) * .5, sh[1] + (el[1] - sh[1]) * .5, (sh[2] + el[2]) / 2)
+                # a sleeve is cut square: the hem is a straight edge across the arm, a little open around it
+                limb(cr, cap_start(B['wUpper'] * 1.13 * k), mid, B['wUpper'] * 1.13 * k, B['wUpper'] * 1.12 * k, 0, (tone(SH, sh, ref, True), tone(SH, mid, ref)),
+                     ends=(dome, False))
+            else:
+                # the upper arm stays the shirt's colour (a shade change at the shoulder showed as a pale band on a
+                # raised arm) and turns to the sleeve's own shade over the elbow: the forearm is the part that
+                # crosses the shirt, and it reads against it
+                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SH, sh, ref, True), tone(SL, el, ref), .5, .78),
+                     ends=(dome, True))
+
+        def lo_fn(cr, sh=sh, el=el, wr=wr, hd=hd, d=d_lo, side=side):
+            if st['sleeve'] == 'short':
+                C = hexc(pal['skin'])
+                limb(cr, el, wr, B['wElbow'] * k, B['wWrist'] * k, S['belly'] * .5 * k, (tone(C, el, ref), tone(C, wr, ref)))
+            else:
+                # the hand comes out of a square cuff a little wider than the wrist
+                # the cuff runs a little over the base of the hand: cut square at the wrist itself, a raised arm
+                # showed a gap between cuff and mitten (Sam's star jump, round 4)
+                C = sleeve_col(pal)
+                cuff = tuple(wr[i] + (hd[i] - wr[i]) * .3 for i in range(3))
+                limb(cr, el, cuff, B['wElbow'] * k, B['wWrist'] * 1.18 * k, S['belly'] * .5 * k, (tone(C, el, ref), tone(C, wr, ref)),
+                     ends=(True, False))
+            draw_hand(cr, wr, hd, B['hand'] * k, tone(hexc(pal['skin']), wr, ref), side, th, S)
+        up_fn.arm = lo_fn.arm = nm
+        lo_fn.dir = (wr[0] - el[0], wr[1] - el[1])
+        bias = 0.02          # arms over the torso when equally deep (front view)
+        parts.append((d_up + bias, 4, up_fn))
+        parts.append((d_lo + bias + 1e-3, 5, lo_fn))
+
+    parts.sort(key=lambda t: (t[0], t[1]))
+    # Flat fills with no outlines: a part over a part of its own colour (a sleeve over the shirt, a hand on the
+    # face, a thigh over the trousers) would vanish. So each part first casts a soft flat shadow, offset down
+    # and away from a light at the top left, that falls only on the figure already painted, never on the
+    # background: it is a shadow on the body, not a border.
+    cast = S.get('cast', .26)
+    off = (.035 * k, .06 * k)
+
+    def cast_shadow(fn):
+        # A shadow shows only where the offset moves it out from under its caster. A forearm lying along the
+        # offset shows a 1-2 px dark edge, which reads as a seam, not a shadow: it fades out there (smoothly,
+        # so it never pops in a turn) and is full where it falls as a band beside the arm.
+        dx, dy = fn.dir
+        n = math.hypot(dx, dy) or 1.0
+        across = abs(off[0] * dy - off[1] * dx) / n / math.hypot(*off)
+        amt = cast * smooth((across - .5) / .4)
+        if amt <= .005:
+            return
+        G = cr.get_group_target()
+        cr.push_group()
+        cr.translate(*off)
+        fn(cr)
+        shape = cr.pop_group()
+        cr.push_group()
+        cr.set_source_rgba(*shade_col[:3], amt)
+        cr.mask(shape)
+        shadow = cr.pop_group()
+        cr.save()
+        cr.set_source(shadow)
+        cr.identity_matrix()
+        cr.mask_surface(G, 0, 0)
+        cr.restore()
+
+    # Only a forearm with its hand casts: it is the part that crosses the body (a hand on the face, an arm over
+    # the shirt). Its shadow is laid down just before its own upper arm is painted, so the arm never shades
+    # itself (that drew a dark crescent at the elbow). A sleeve, a trouser leg, the torso or the head casting
+    # would draw a dark line where it joins the body: a seam.
+    # The shadow goes down before whichever part of the arm is painted first: with the hand behind the back,
+    # seen from behind, the forearm sorts under its upper arm, and a shadow laid with the upper arm then fell
+    # on the forearm itself and darkened it (round 5, the layer check).
+    lower = {fn.arm: fn for _, order, fn in parts if order == 5}
+    shadowed = set()
+    cr.push_group()
+    for _, order, fn in parts:
+        arm = getattr(fn, 'arm', None)
+        if cast and order in (4, 5) and arm in lower and arm not in shadowed:
+            shadowed.add(arm)
+            if only is None or (4, arm) in only or 4 in only:
+                cast_shadow(lower[arm])
+        if only is not None and order not in only and (order, arm) not in only:
+            continue
+        fn(cr)
+    cr.pop_group_to_source()
+    cr.paint()
+
+    if debug:
+        draw_skeleton(cr, rig)
+
+
+def hull(pts):
+    """the convex hull of 2D points"""
+    pts = sorted(set(pts))
+    if len(pts) < 3:
+        return pts
+
+    def half(seq):
+        h = []
+        for q in seq:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (q[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (q[0] - h[-2][0]) <= 0:
+                h.pop()
+            h.append(q)
+        return h
+    lo, up = half(pts), half(reversed(pts))
+    return lo[:-1] + up[:-1]
+
+
+def shoe_draw(cr, rig, nm, upper, sole):
+    """A sneaker: the whole block in the sole colour, then the upper over all but a band at the bottom."""
+    cr.set_source_rgba(*sole)
+    shoe_shape(cr, rig, nm)
+    cr.set_source_rgba(*upper)
+    shoe_shape(cr, rig, nm, lo=.3)
+
+
+def shoe_shape(cr, rig, nm, lo=0.0):
+    """The shoe is a rounded 3D block (heel to toe, its width, its height) projected with the body's yaw,
+    so it reads as a long shoe in profile and as a wide toe cap from the front."""
+    B, J = rig.st['build'], rig.J
+    pitch = rad(J['pitch' + nm])
+    fwd = (math.cos(pitch), 0.0, -math.sin(pitch))
+    up = (-math.sin(pitch), 0.0, -math.cos(pitch))
+    heel = J['heel' + nm]
+    side = 1 if nm == 'R' else -1
+    Lf, Wd, Ht = B['foot'], B['shoeW'], B['shoeH']
+    pts = []
+    for i in range(9):                       # a rounded sole outline: narrow heel, wide ball, round toe
+        u = i / 8
+        w = Wd / 2 * (.72 + .28 * math.sin(math.pi * min(1, u * 1.25)))
+        for sg in (-1, 1):
+            for h in (Ht * lo * (1 - .45 * u), Ht * (1 - .45 * u)):
+                q = v_add(v_add(heel, v_scale(fwd, u * Lf)), v_add((0, sg * w + side * 0.0, 0), v_scale(up, h)))
+                pts.append(rig.proj(q)[:2])
+    hp = hull([(round(x, 2), round(y, 2)) for x, y in pts])
+    smooth_poly(cr, hp)
+    cr.fill()
+
+
+def draw_hand(cr, wr, hd, size, col, side, th, S):
+    """A mitten: palm along the forearm, a thumb on the front edge. No fingers (they read as noise at phone size)."""
+    a = math.atan2(hd[1] - wr[1], hd[0] - wr[0])
+    cr.save()
+    cr.translate(hd[0], hd[1])
+    cr.rotate(a)
+    cr.set_source_rgba(*col)
+    cr.save()
+    cr.scale(size * .5, size * .34 * S.get('handW', 1))
+    cr.arc(0, 0, 1, 0, 2 * math.pi)
+    cr.restore()
+    cr.fill()
+    # thumb toward the front of the body (screen side depends on the facing)
+    fs = 1 if math.cos(th) >= 0 else -1
+    cr.save()
+    cr.translate(-size * .12, -fs * size * .26)
+    cr.rotate(-fs * .6)
+    cr.scale(size * .2, size * .1)
+    cr.arc(0, 0, 1, 0, 2 * math.pi)
+    cr.restore()
+    cr.fill()
+    cr.restore()
+
+
+def draw_skeleton(cr, rig):
+    """the bones and joints as lines and dots, for debugging a pose"""
+    cr.set_line_width(3)
+    for nm, colr in (('R', hexc('FF8A00')), ('L', hexc('22B8E6'))):
+        cr.set_source_rgba(*colr)
+        for a, b in (('hip', 'knee'), ('knee', 'ankle'), ('heel', 'toe'), ('sh', 'elbow'), ('elbow', 'wrist')):
+            p, q = rig.screen(a + nm), rig.screen(b + nm)
+            cr.move_to(*p)
+            cr.line_to(*q)
+            cr.stroke()
+        for j in ('hip', 'knee', 'ankle', 'sh', 'elbow', 'wrist'):
+            p = rig.screen(j + nm)
+            cr.arc(p[0], p[1], 5, 0, 2 * math.pi)
+            cr.fill()
+    cr.set_source_rgba(1, 1, 1, 1)
+    for a, b in (('neckB', 'neckT'),):
+        p, q = rig.screen(a), rig.screen(b)
+        cr.move_to(*p)
+        cr.line_to(*q)
+        cr.stroke()
+
+
+# ---------------------------------------------------------------- the face kit
+# An expression is a vector of numbers, so changing it is an ease, never a swap (nothing pops in one frame).
+#   eye: 1 open, 0 closed line, -1 happy arc · lid: upper-lid droop 0..1 · pupil: size · lookX/lookY: gaze
+#   brow: raise -1..1 · browTilt: + angry (inner ends down), - worried (inner ends up)
+#   smile: -1 frown .. 1 smile · open: 0 shut .. 1 wide · width · teeth: 0..1 · blush 0..1
+EXPR = {
+    'neutral':   dict(eye=1, lid=.1, pupil=1, lookX=0, lookY=0, brow=0, browTilt=0, smile=.1, open=0, width=1, teeth=0, blush=0),
+    'deadpan':   dict(eye=1, lid=.55, pupil=.9, lookX=0, lookY=0, brow=-.25, browTilt=0, smile=0, open=0, width=.8, teeth=0, blush=0),
+    'happy':     dict(eye=1, lid=0, pupil=1.05, lookX=0, lookY=0, brow=.3, browTilt=-.1, smile=1, open=.25, width=1.15, teeth=.6, blush=.6),
+    'laugh':     dict(eye=-1, lid=0, pupil=1, lookX=0, lookY=0, brow=.45, browTilt=-.2, smile=1, open=.8, width=1.2, teeth=.6, blush=.8),
+    'surprised': dict(eye=1, lid=0, pupil=.75, lookX=0, lookY=0, brow=1, browTilt=-.2, smile=0, open=.85, width=.55, teeth=0, blush=0),
+    'worried':   dict(eye=1, lid=.15, pupil=1, lookX=.3, lookY=0, brow=.35, browTilt=-1, smile=-.55, open=.15, width=.8, teeth=0, blush=0),
+    'angry':     dict(eye=1, lid=.35, pupil=.9, lookX=0, lookY=0, brow=-.5, browTilt=1, smile=-.7, open=.3, width=1, teeth=.9, blush=.3),
+    'smug':      dict(eye=1, lid=.5, pupil=1, lookX=.35, lookY=0, brow=.15, browTilt=.35, smile=.75, open=0, width=.9, teeth=0, blush=.2),
+    'sad':       dict(eye=1, lid=.35, pupil=1.05, lookX=0, lookY=.3, brow=.1, browTilt=-.8, smile=-.9, open=0, width=.8, teeth=0, blush=0),
+}
+
+
+def expr_at(keys, t, ease=0.35):
+    """keys: [(time, name)]. Each change eases over `ease` seconds (>= 0.3 s)."""
+    ease = max(0.3, ease)
+    cur = dict(EXPR[keys[0][1]])
+    for (t0, nm) in keys[1:]:
+        if t <= t0:
+            break
+        u = smooth((t - t0) / ease)
+        tgt = EXPR[nm]
+        cur = {kk: lerp(cur[kk], tgt[kk], u) for kk in cur}
+    return cur
+
+
+def _hairline(F, a, back_drop):
+    """The hairline at head azimuth a (degrees, 0 = the face's centre), as a fraction of ry (+ down).
+    Front: the style's line, with clumps and a swoop away from the parting. Sides: down to the temple and in
+    front of the ear. Back: down to the nape."""
+    hs = F['hair']
+    line = F.get('hairline', .3)
+    part = F.get('part', 25)
+    aa = abs(a)
+    if hs == 'bun':                                   # slicked back: a clean, high line, no clumps
+        front = -line
+        clump = 0.0
+    else:
+        front = -line + .1 * smooth((part - a) / 70) * F.get('swoop', 1.0) * (1 - smooth((aa - 70) / 30))   # the side away from the part hangs lower
+        n = F.get('clumps', 4)
+        clump = F.get('clumpD', .07) * abs(math.sin(math.radians(a - part) * n * .5)) * (1 - smooth((aa - 70) / 30))
+    if hs == 'bob':                                   # blunt bangs
+        clump *= .35
+    # temples: the line rises a little, then drops in front of the ear
+    temple = .12 * smooth((aa - 40) / 25) - (.12 + F.get('sideburn', .22)) * smooth((aa - 72) / 20)
+    # long hair and a bob cover the back of the head down past the jaw: stopping at the nape, they showed a bare
+    # skin crescent from behind, like a face with no features (round 5)
+    if hs in ('bob', 'long'):
+        back_drop += .9
+    back = (.55 + back_drop) * smooth((aa - 100) / 40)
+    return front + clump - temple + back
+
+
+def back_hair_turned(rig):
+    """How far the back of the head is turned to the camera: 0 while the face or a profile shows, 1 from behind.
+    It eases over a stretch of the turn, so hanging hair moves over the body by a fade, never in one frame."""
+    th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
+    return smooth((-math.sin(th) - .05) / .45)
+
+
+def draw_hair_back(cr, rig, hc, alpha=1.0):
+    """Hair that hangs below the head (a bob, long hair). It hangs behind the neck, the shoulders and the back,
+    so it is its own layer under the torso; painted with the head it lay over the shirt like a bib (found in review,
+    7 Dec 2026). From behind it lies over the back: draw() lays it again over the torso, faded in by the turn."""
+    st, B, pal, k = rig.st, rig.st['build'], rig.st['palette'], rig.k
+    F = st['face']
+    hs = F['hair']
+    if hs not in ('bob', 'long') or alpha <= .005:
+        return
+    th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    cx, cy = hc[0], hc[1]
+    fx0 = math.cos(th)
+    hair, shade_col = hexc(pal['hair']), hexc(pal.get('shade', '#1D2033'))
+    L = 1.2 if hs == 'bob' else 2.0
+    w = rx * (1.06 + .12 * abs(math.sin(th)))
+    cr.save()
+    cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
+    cr.translate(cx - fx0 * rx * .2, cy)
+    smooth_poly(cr, [(-w, -ry * .3), (-w * 1.0, ry * L * .55), (-w * .82, ry * L * .78), (w * .82, ry * L * .78),
+                     (w * 1.0, ry * L * .55), (w, -ry * .3), (0, -ry * 1.05)])
+    cr.fill()
+    cr.restore()
+
+
+def draw_head(cr, rig, hc, face):
+    """A head built for flat vector: hair with volume past the skull, a clumped fringe that casts a soft shadow
+    on the forehead, features clustered low on the face (a big forehead reads young and friendly), a soft
+    nose, ears with an inner tone. Features slide around the head with the yaw."""
+    st, B, pal, k = rig.st, rig.st['build'], rig.st['palette'], rig.k
+    F = st['face']
+    yaw = rig.p['yaw'] + rig.p.get('turn', 0)
+    th = rad(yaw)
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    cx, cy = hc[0], hc[1]
+    skin, hair = hexc(pal['skin']), hexc(pal['hair'])
+    shade_col = hexc(pal.get('shade', '#1D2033'))
+    face = face or EXPR['neutral']
+    nod = rig.p.get('nod', 0)
+    fy = nod / 90 * .45        # a nod slides the features down the head (a cheap look-down)
+    skin_dk = mix(skin, shade_col, .14)
+
+    def az(a_deg):
+        a = rad(a_deg) + th
+        return math.cos(a), math.sin(a)
+
+    fx0, fd0 = az(0)
+    hs = F['hair']
+    vol = F.get('volume', 1.1)
+    # 1. hair volume behind the head: a cranium-sized mass past the skull at the top and the back
+    if hs != 'bald':
+        cr.set_source_rgba(*mix(hair, shade_col, .1))
+        cr.save()
+        cr.translate(cx - fx0 * rx * .14, cy - ry * .2)
+        cr.scale(rx * vol, ry * .92 * (vol * .5 + .5))
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+        if hs == 'bun':
+            cr.set_source_rgba(*hair)
+            bx, _ = az(180)
+            cr.arc(cx + bx * rx * .8, cy - ry * .78, rx * .4, 0, 2 * math.pi)
+            cr.fill()
+        if hs == 'curly':                             # small round curls along the crown, none at the sides
+            cr.set_source_rgba(*mix(hair, shade_col, .1))
+            for i in range(9):
+                a = -120 + i * 30
+                x, d = az(a)
+                r = rx * .3
+                lift = math.cos(math.radians(a) * .62)
+                cr.arc(cx + x * rx * .92 - fx0 * rx * .12, cy - ry * (.35 + .55 * lift), r, 0, 2 * math.pi)
+                cr.fill()
+
+    # 2. ears: an inner tone; behind the head on the far side
+    def ear(a_deg, over):
+        x, d = az(a_deg)
+        if (d > 0) != over or d < -.35:
+            return
+        if hs in ('bob', 'long'):          # hanging hair covers the ears (from behind they stuck out over it)
+            return
+        sc = .4 + .6 * abs(d)
+        ex, ey = cx + x * rx * .95, cy + ry * (.14 + fy * .5)
+        cr.set_source_rgba(*skin)
+        cr.save()
+        cr.translate(ex, ey)
+        cr.scale(rx * .19 * sc, ry * .21)
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+        cr.set_source_rgba(*skin_dk)
+        cr.save()
+        cr.translate(ex + x * rx * .03, ey + ry * .02)
+        cr.scale(rx * .09 * sc, ry * .11)
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+    for a in (95, -95):
+        ear(a, False)
+
+    # 3. the head: a round cranium, full cheeks, a soft chin that turns with the face
+    jaw = F.get('jaw', 0.85)
+
+    def head_path():
+        cr.save()
+        cr.translate(cx, cy)
+        smooth_poly(cr, [(0, -ry), (rx * .93, -ry * .62), (rx, -ry * .05), (rx * (.55 + .42 * jaw) + fx0 * rx * .05, ry * .5),
+                         (rx * .5 * jaw + fx0 * rx * .14, ry * .88), (fx0 * rx * .2, ry),
+                         (-rx * .5 * jaw + fx0 * rx * .14, ry * .88), (-rx * (.55 + .42 * jaw) + fx0 * rx * .05, ry * .5),
+                         (-rx, -ry * .05), (-rx * .93, -ry * .62)])
+        cr.restore()
+    cr.set_source_rgba(*skin)
+    head_path()
+    cr.fill()
+    for a in (95, -95):
+        ear(a, True)
+
+    # 4. the fringe, with its soft shadow on the forehead (both clipped to the head and the hair volume)
+    def hair_front_path(dy=0.0):
+        pts = []
+        for i in range(73):
+            a = -180 + i * 5
+            x, d = az(a)
+            if d < -.02:
+                continue
+            pts.append((cx + x * rx * 1.04, cy + ry * (_hairline(F, a, 0) + dy)))
+        pts.sort()
+        if len(pts) < 2:
+            return False
+        top = cy - ry * 2
+        cr.move_to(pts[0][0] - rx * .3, top)
+        cr.line_to(pts[0][0] - rx * .3, pts[0][1])
+        for p in pts:
+            cr.line_to(*p)
+        cr.line_to(pts[-1][0] + rx * .3, pts[-1][1])
+        cr.line_to(pts[-1][0] + rx * .3, top)
+        cr.close_path()
+        return True
+    if hs != 'bald':
+        cr.save()
+        head_path()
+        cr.clip()
+        cr.set_source_rgba(*mix(skin, shade_col, .09))      # the fringe's shadow on the skin: faint, not a rim
+        if hair_front_path(.045):
+            cr.fill()
+        cr.set_source_rgba(*hair)
+        if hair_front_path(0):
+            cr.fill()
+        cr.restore()
+        # the head's soft edge under the hair: hair laid over a skin shape, clipped to that same shape, left a
+        # pale ring round the back of the head (Iris from behind, round 5). A thin hair line along the outline,
+        # only where the hair is, closes it.
+        cr.save()
+        if hair_front_path(0):
+            cr.clip()
+            head_path()
+            cr.set_line_width(max(1.5, rx * .025))
+            cr.set_source_rgba(*hair)
+            cr.stroke()
+        cr.new_path()
+        cr.restore()
+        # the fringe's edge past the head outline at the top (volume)
+        cr.save()
+        cr.translate(cx - fx0 * rx * .14, cy - ry * .2)
+        cr.scale(rx * vol, ry * .92 * (vol * .5 + .5))
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.clip()
+        cr.set_source_rgba(*hair)
+        hair_front_path(0)
+        cr.fill()
+        cr.reset_clip()
+        if F.get('shine', True):                          # one flat highlight band on the hair
+            hx = cx - fx0 * rx * .25 + rx * .25
+            cr.set_source_rgba(*mix(hair, hexc('#FFFFFF'), .16))
+            cr.save()
+            cr.translate(hx, cy - ry * .78)
+            cr.rotate(-.35)
+            cr.scale(rx * .26, ry * .07)
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
+        if hs == 'bun':
+            # the bun sits on the back of the crown: behind the head while the face shows, over it as the back
+            # of the head turns to us (from behind it was hidden by the head, round 5). It fades over, no pop.
+            bx, bd = az(180)
+            over = smooth(bd / .45)
+            if over > .005:
+                # a shade darker than the hair under it: in one flat colour it vanished into the hair
+                cr.set_source_rgba(*mix(hair, shade_col, .16)[:3], over)
+                cr.arc(cx + bx * rx * .8, cy - ry * .78, rx * .4, 0, 2 * math.pi)
+                cr.fill()
+        if hs == 'spiky':
+            cr.set_source_rgba(*hair)
+            cr.save()
+            cr.translate(cx - fx0 * rx * .2, cy)
+            for i in range(-2, 3):
+                x0 = i * rx * .32
+                cr.move_to(x0 - rx * .22, -ry * .78)
+                cr.curve_to(x0 - rx * .1, -ry * 1.0, x0 - fx0 * rx * .14, -ry * 1.2 + abs(i) * ry * .07,
+                            x0 - fx0 * rx * .16, -ry * 1.22 + abs(i) * ry * .07)
+                cr.curve_to(x0 + rx * .02, -ry * 1.05, x0 + rx * .14, -ry * .95, x0 + rx * .22, -ry * .78)
+                cr.close_path()
+                cr.fill()
+            cr.restore()
+
+    ink = hexc(pal['ink'])
+    if fd0 < -.2:          # seen from behind: no face
+        return
+    # 5. nose: soft, a shade darker; in profile a bump past the cheek line
+    ntype = F['nose']
+    ny = cy + ry * (F.get('noseY', .28) + fy)
+    if ntype != 'none':
+        prof = abs(fx0)
+        base_x = cx + fx0 * rx * .97
+        cr.set_source_rgba(*skin_dk)
+        if ntype in ('soft', 'button'):
+            r = rx * (.11 if ntype == 'soft' else .13)
+            cr.save()
+            cr.translate(base_x + fx0 * r * .4 * prof, ny)
+            cr.scale(r * (1.15 - .3 * prof), r * .8)
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
+            if prof > .3:                              # profile: the nose joins the cheek line
+                cr.set_source_rgba(*skin)
+                sgn = 1 if fx0 >= 0 else -1
+                cr.move_to(base_x - sgn * rx * .1, ny - ry * .16)
+                cr.curve_to(base_x + sgn * r * 1.4, ny - ry * .06, base_x + sgn * r * 1.5, ny + r * .5, base_x - sgn * rx * .05, ny + r * .6)
+                cr.close_path()
+                cr.fill()
+        elif ntype == 'hook':
+            sgn = 1 if fx0 >= 0 else -1
+            ln = rx * (.1 + .16 * prof)
+            cr.move_to(base_x - sgn * rx * .05, ny - ry * .2)
+            cr.curve_to(base_x + sgn * ln, ny - ry * .05, base_x + sgn * ln, ny + ry * .08, base_x - sgn * rx * .06, ny + ry * .08)
+            cr.close_path()
+            cr.fill()
+        elif ntype == 'dot':
+            cr.arc(base_x - fx0 * rx * .08, ny, rx * .065, 0, 2 * math.pi)
+            cr.fill()
+
+    cr.save()              # every feature stays inside the head's outline (no mouth or brow past a profile)
+    head_path()
+    cr.clip()
+    if F.get('beard'):     # a full beard: the jaw in the hair colour, a skin patch round the mouth
+        my = cy + ry * (F['mouthY'] + fy)
+        cr.set_source_rgba(*hair)
+        cr.save()
+        cr.translate(cx + fx0 * rx * .32, my + ry * .22)
+        cr.scale(rx * (.62 + .4 * clamp(fd0)), ry * .5)
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+        if fd0 > -.15:
+            cr.set_source_rgba(*skin)
+            cr.save()
+            cr.translate(cx + fx0 * rx * .76, my + ry * .01)
+            cr.scale(rx * (.13 + .12 * clamp(fd0)), ry * .085)
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
+    rims = []
+    # 6. eyes, brows, cheeks
+    for a in (F['eyeAz'], -F['eyeAz']):
+        x, d = az(a)
+        vis = smooth((d + .05) / .25)
+        if vis <= 0:
+            continue
+        fore = .45 + .55 * clamp(d)
+        ex = cx + x * rx * .97 + face['lookX'] * rx * .05
+        ey = cy + ry * (F['eyeY'] + fy) + face['lookY'] * ry * .03
+        draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, hexc(pal.get('white', '#FFFFFF')), skin)
+        if F.get('glasses'):
+            rims.append((ex, ey, rx * F['eyeR'] * 1.75 * (.35 + .65 * fore), ry * F['eyeR'] * 1.55, vis, x))
+        if F['brows']:
+            bw = rx * F['eyeR'] * 2.2 * fore
+            by = ey - ry * (F['eyeR'] * 1.4 + .1 + .1 * face['brow'])
+            tilt = face['browTilt'] * ry * .08
+            x0, x1 = ex - bw / 2, ex + bw / 2
+            y_in, y_out = by + tilt, by - tilt * .4
+            if abs(x0 - (cx + fx0 * rx)) < abs(x1 - (cx + fx0 * rx)):
+                ya, yb = y_in, y_out
+            else:
+                ya, yb = y_out, y_in
+            col = hexc(pal.get('brow', pal['hair']))
+            cr.set_source_rgba(*col[:3], vis)
+            cr.set_line_width(F['browW'] * ry)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(x0, ya)
+            cr.curve_to(x0 + bw * .3, (ya + yb) / 2 - ry * .035, x1 - bw * .3, (ya + yb) / 2 - ry * .035, x1, yb)
+            cr.stroke()
+        if F.get('blush'):
+            amt = .32 + .5 * face['blush']
+            cr.set_source_rgba(*hexc(pal['blush'])[:3], .5 * amt * vis)
+            cr.save()
+            cr.translate(ex + x * rx * .08, ey + ry * (F['eyeR'] + .16))
+            cr.scale(rx * .15 * fore, ry * .085)
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
+
+    if rims:               # glasses: round rims over the eyes, a bridge when both show, an arm toward the ear
+        cr.set_line_width(ry * .045)
+        for (ex, ey, gw, gh, vis, x) in rims:
+            cr.set_source_rgba(*ink[:3], vis)
+            cr.save()
+            cr.translate(ex, ey)
+            cr.scale(gw, gh)
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.stroke()
+        if len(rims) == 2:
+            (a, b) = sorted(rims, key=lambda r: r[0])
+            cr.set_source_rgba(*ink[:3], min(a[4], b[4]))
+            cr.move_to(a[0] + a[2], a[1] - a[3] * .2)
+            cr.curve_to(a[0] + a[2] + (b[0] - b[2] - a[0] - a[2]) * .3, a[1] - a[3] * .5,
+                        b[0] - b[2] - (b[0] - b[2] - a[0] - a[2]) * .3, b[1] - b[3] * .5, b[0] - b[2], b[1] - b[3] * .2)
+            cr.stroke()
+        if abs(fx0) > .35:
+            (ex, ey, gw, gh, vis, x) = max(rims, key=lambda r: r[4])
+            sgn = 1 if fx0 >= 0 else -1
+            cr.set_source_rgba(*ink[:3], vis)
+            cr.move_to(ex - sgn * gw, ey - gh * .3)
+            cr.line_to(cx - fx0 * rx * .05, ey - gh * .45)
+            cr.stroke()
+
+    # 7. mouth
+    if fd0 > -.15:
+        vis = smooth((fd0 + .15) / .3)
+        fore = .4 + .6 * clamp(fd0)
+        draw_mouth(cr, cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy), F, face, rx, ry, fore, vis, ink, skin,
+                   hexc(pal.get('white', '#FFFFFF')))
+    cr.restore()
+
+
+def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin):
+    """one eye of the face kit, from the expression values"""
+    r = F['eyeR'] * ry
+    e = face['eye']
+    cr.save()
+    cr.translate(ex, ey)
+    if e < 0:            # happy arc
+        w = r * 1.1 * fore
+        cr.set_source_rgba(*ink[:3], vis * clamp(-e * 1.5))
+        cr.set_line_width(F['lineW'] * ry)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.move_to(-w, r * .25)
+        cr.curve_to(-w * .5, -r * .7, w * .5, -r * .7, w, r * .25)
+        cr.stroke()
+        cr.restore()
+        return
+    openness = e * (1 - face['lid'] * .75)
+    if F['eye'] == 'white':
+        h = r * openness
+        cr.save()
+        cr.scale(r * .85 * fore, max(h, .02 * r))
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.set_source_rgba(*white[:3], vis)
+        cr.fill_preserve()
+        cr.save()
+        cr.clip()
+        pr = r * .52 * face['pupil']
+        cr.set_source_rgba(*ink[:3], vis)
+        cr.arc(face['lookX'] * r * .35 * fore, face['lookY'] * r * .3 + r * .08, pr, 0, 2 * math.pi)
+        cr.fill()
+        cr.set_source_rgba(1, 1, 1, vis)
+        cr.arc(face['lookX'] * r * .35 * fore + pr * .35, r * .08 - pr * .35, pr * .3, 0, 2 * math.pi)
+        cr.fill()
+        # upper lid in skin colour
+        if face['lid'] > .02:
+            cr.set_source_rgba(*skin[:3], 1)
+            cr.rectangle(-r * 2, -r * 2, r * 4, r * 2 * (1 - (1 - face['lid']) * .9) + r * 0.02)
+            cr.fill()
+        cr.restore()
+    else:                # 'dot', 'bean' or 'oval': a dark shape with a highlight
+        tall = {'dot': 1.0, 'bean': 1.45, 'oval': 1.35}[F['eye']]
+        h = r * tall * max(openness, 0)
+        cr.set_source_rgba(*ink[:3], vis)
+        if h < r * .18:  # closed: a line
+            cr.set_line_width(F['lineW'] * ry)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(-r * .6 * fore, 0)
+            cr.line_to(r * .6 * fore, 0)
+            cr.stroke()
+        else:
+            cr.save()
+            cr.scale(r * .62 * fore * face['pupil'], h * .62 * face['pupil'])
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
+            cr.set_source_rgba(1, 1, 1, vis * .95)
+            cr.arc(r * .2 * fore + face['lookX'] * r * .12, -h * .22, r * .16, 0, 2 * math.pi)
+            cr.fill()
+            if face['lid'] > .02:   # a flat lid line cuts the top
+                cr.set_source_rgba(*skin[:3], 1)
+                cr.rectangle(-r, -h, r * 2, h * face['lid'] * 1.1)
+                cr.fill()
+    cr.restore()
+
+
+def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
+    """the mouth of the face kit (open mouths are a D, never a V)"""
+    w = rx * F['mouthW'] * face['width'] * fore
+    sm = face['smile'] * ry * .12
+    op = face['open'] * ry * .3
+    cr.save()
+    cr.translate(mx, my)
+    if op < ry * .02:
+        cr.set_source_rgba(*ink[:3], vis)
+        cr.set_line_width(F['lineW'] * ry)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.move_to(-w / 2, -sm * .6)
+        cr.curve_to(-w / 4, sm * .7, w / 4, sm * .7, w / 2, -sm * .6)
+        cr.stroke()
+    else:
+        # upper edge follows the smile; the lower edge drops with the opening (a D when smiling, an O when not)
+        # a D: an almost flat upper lip, a round lower edge (a smile lifts the corners, never a V)
+        top_c = sm * .15
+        cr.move_to(-w / 2, -sm * .45)
+        cr.curve_to(-w / 4, top_c, w / 4, top_c, w / 2, -sm * .45)
+        low = op + max(sm, 0) * .8
+        cr.curve_to(w * .52, low * 1.3, -w * .52, low * 1.3, -w / 2, -sm * .45)
+        cr.close_path()
+        cr.set_source_rgba(*hexc(F.get('mouthCol', '#5A1A24'))[:3], vis)
+        cr.fill_preserve()
+        cr.save()
+        cr.clip()
+        if face['teeth'] > .05:
+            cr.set_source_rgba(*white[:3], vis * clamp(face['teeth'] * 2))
+            cr.rectangle(-w, -ry, w * 2, ry + top_c + low * .28 * face['teeth'])
+            cr.fill()
+        cr.set_source_rgba(*hexc(F.get('tongue', '#E0667A'))[:3], vis)
+        cr.save()
+        cr.translate(0, low * .95)
+        cr.scale(w * .3, max(op * .45, 1))
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+        cr.restore()
+    cr.restore()
+
+
+
+# ================================================================ poses and the walk
+
+
+def pose(**kw):
+    """a pose dict: the rest pose with the given joints changed"""
+    p = default_pose()
+    for key, val in kw.items():
+        if isinstance(val, dict) and isinstance(p.get(key), dict):
+            p[key] = {**p[key], **val}
+        else:
+            p[key] = val
+    return p
+
+
+# named poses: joint angles only, so the same pose fits every build
+POSES = {
+    'stand':   dict(),
+    'contra':  dict(lean=-2, armR=dict(flex=-12, abd=38, elbow=105, twist=85), legR=dict(flex=8, knee=12, ankle=4),
+                    legL=dict(flex=-4, abd=6, knee=0, ankle=4)),
+    'wave':    dict(armR=dict(flex=10, abd=100, elbow=80, twist=-75), armL=dict(flex=0, abd=8, elbow=10)),
+    'cheer':   dict(lean=-4, armR=dict(flex=170, abd=20, elbow=10), armL=dict(flex=165, abd=25, elbow=14)),
+    'crouch':  dict(lean=34, drop=None, armR=dict(flex=55, abd=10, elbow=40), armL=dict(flex=35, abd=12, elbow=55)),
+    'sit':     dict(lean=4, drop=None, legR=dict(flex=90, knee=90, ankle=0), legL=dict(flex=88, knee=86, ankle=2),
+                    armR=dict(flex=14, abd=10, elbow=52, twist=15), armL=dict(flex=12, abd=10, elbow=55, twist=15)),
+    'shrug':   dict(armR=dict(flex=12, abd=30, elbow=88, twist=-38), armL=dict(flex=12, abd=30, elbow=88, twist=-38)),
+    'point':   dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20)),
+}
+
+
+def named(name, style, **kw):
+    """A named pose fitted to a build: seat and crouch heights come from the leg lengths."""
+    d = copy.deepcopy(POSES[name])
+    B = style['build']
+    if name == 'sit':
+        # the thigh is level: the hip drops by the thigh's length (seat = knee height)
+        d['drop'] = B['thigh'] * .98
+        d['legR'] = {**d['legR']}
+    if name == 'crouch':
+        # the hip drops to 55 % of the leg; the feet stay flat on the ground and the knees are solved (IK)
+        # (the joint-limit check refused deeper versions: they need more ankle bend than an ankle has)
+        d['drop'] = .36 * (B['thigh'] + B['shin'])
+        d['footR'] = (.78 * B['foot'], -B['ankle'], 0.0)
+        d['footL'] = (.6 * B['foot'], -B['ankle'], 0.0)
+    p = pose(**d)
+    if p['drop'] is None:
+        p['drop'] = 0.0
+    for key, val in kw.items():
+        p[key] = val
+    return p
+
+
+# ------------------------------------------------------------------------------------------- the walk
+STEP = .38     # step length, as a fraction of the leg
+DROP = .015    # the hip sits this much lower than a straight leg (no vertical bob at all)
+
+def _ankle(B, fa, pitch, piv):
+    """Ankle position (f, y) for a foot whose flat-foot ankle is at fa, pitched, resting on its heel or toe."""
+    pa = rad(pitch)
+    fwd = (math.cos(pa), -math.sin(pa))
+    down = (math.sin(pa), math.cos(pa))
+    if piv == 'toe':
+        toe_f = fa + B['foot'] - B['heel']
+        return (toe_f - fwd[0] * (B['foot'] - B['heel']) - down[0] * B['ankle'],
+                -fwd[1] * (B['foot'] - B['heel']) - down[1] * B['ankle'])
+    heel_f = fa - B['heel']
+    return (heel_f + fwd[0] * B['heel'] - down[0] * B['ankle'], fwd[1] * B['heel'] - down[1] * B['ankle'])
+
+
+def walk(style, dist, yaw=0.0, t=0.0):
+    """Distance-driven walk (dist in hu). Feet are planted: the stance foot's contact point does not move in the
+    world. Heel strike rolls on the heel, push-off on the toe. No vertical bob (rhythmic vertical bouncing
+    looks terrible); the hip height is constant, the sway is the arms and a small lean."""
+    B = style['build']
+    legLen = B['thigh'] + B['shin']
+    L = STEP * legLen                     # step length
+    drop = DROP * legLen                  # a constant hip height (no bob), knees nearly straight mid-stance
+    c0 = dist / (2 * L)
+    p = pose(lean=4, drop=drop, yaw=yaw)
+    p['_contact'] = {}
+    for nm, off in (('R', 0.0), ('L', .5)):
+        c = (c0 + off) % 1.0
+        if c < .5:                        # stance: the flat ankle moves back at the body's speed
+            fa = L / 2 - 2 * L * c
+            if c < .07:                   # heel strike: rolls about the heel from toes-up to flat
+                pitch, piv = lerp(14, 0, smooth(c / .07)), 'heel'
+            elif c > .34:                 # push-off: the heel rises, pivoting on the toe
+                pitch, piv = lerp(0, -32, smooth((c - .34) / .16)), 'toe'
+            else:
+                pitch, piv = 0.0, 'flat'
+            lift = 0.0
+        else:                             # swing: forward with an ease, a lift, the toe up for the strike
+            u = (c - .5) / .5
+            fa = -L / 2 + L * smooth(u)
+            pitch, piv = lerp(-32, 14, smooth(clamp(u * 1.3))), 'swing'
+            lift = .09 * legLen * math.sin(math.pi * u) ** 1.2
+        if piv == 'swing':                # from where push-off left the ankle to where the heel strikes
+            a0 = _ankle(B, -L / 2, -32, 'toe')
+            a1 = _ankle(B, L / 2, 14, 'heel')
+            uu = smooth(u)
+            af, ay = lerp(a0[0], a1[0], uu), lerp(a0[1], a1[1], uu) - lift
+        else:
+            af, ay = _ankle(B, fa, pitch, piv)
+        heel_f = fa - B['heel']
+        toe_f = fa + B['foot'] - B['heel']
+        p['foot' + nm] = (af, ay, pitch)
+        p['_contact'][nm] = (piv, heel_f if piv in ('heel', 'flat') else toe_f)
+        # arms swing opposite the legs, about the shoulder (an arc), elbows bend more going forward
+        sw = math.cos(2 * math.pi * c)    # +1 when this leg is at the front of its stance
+        p['arm' + ('L' if nm == 'R' else 'R')] = dict(flex=18 * sw, abd=7, elbow=18 + 14 * max(0, sw))
+    return p
+
+
+# ================================================================ builds: bone lengths, torso, face, palette
+
+INK = '#1D2033'
+
+
+def torso(*rows):
+    """(u, half breadth, half depth, forward offset): u 0 = shoulder line, 1 = hip joints, in hu."""
+    return list(rows)
+
+
+STYLES = {
+    # a big round head, short limbs, a soft body
+    'pop': dict(
+        name='Pop', note='about 5.5 heads, round, soft',
+        build=dict(ankle=.18, shin=1.2, thigh=1.24, hipW=.32, torso=1.58, neckBase=.06, neck=.12,
+                   headRy=.5, headRx=.47, headFwd=.04, shW=.58, upper=.95, fore=.86, hand=.52,
+                   heel=.17, foot=.8, shoeH=.26, shoeW=.38,
+                   wThigh=.62, wKnee=.44, wAnkle=.32, wUpper=.4, wElbow=.33, wWrist=.26, wNeck=.28),
+        torso=torso((-.07, .34, .28, 0), (.06, .68, .4, .02), (.34, .68, .45, .08), (.62, .64, .44, .04),
+                    (.88, .72, .46, -.02), (1.06, .68, .43, -.04)),
+        waist=.6, sleeve='short',
+        skin_set=dict(farShade=.22, belly=.035, belt=False, handW=1.05),
+        face=dict(eye='oval', eyeAz=25, eyeY=.13, eyeR=.125, brows=True, browW=.06, nose='soft', noseY=.3,
+                  mouthY=.46, mouthW=.3, hair='bob', blush=True, lineW=.045, jaw=.86, hairline=.22, part=30,
+                  clumps=3, clumpD=.06, sideburn=.35),
+        palette=dict(skin='#E9A77F', hair='#3B2230', shirt='#138A86', trousers='#2B3159', shoe='#E2493B',
+                     belt='#E8B44A', ink=INK, white='#FFFFFF', blush='#E2493B', shade='#1D2033'),
+    ),
+    # realistic proportions (7.5 heads), drawn flat
+    'classic': dict(
+        name='Classic', note='7.5 heads, realistic',
+        build=dict(ankle=.22, shin=1.72, thigh=1.85, hipW=.34, torso=2.35, neckBase=.1, neck=.3,
+                   headRy=.5, headRx=.4, headFwd=.05, shW=.76, upper=1.38, fore=1.2, hand=.62,
+                   heel=.22, foot=1.0, shoeH=.26, shoeW=.4,
+                   wThigh=.62, wKnee=.4, wAnkle=.28, wUpper=.42, wElbow=.32, wWrist=.24, wNeck=.3),
+        torso=torso((-.05, .44, .3, 0), (.04, .92, .42, .03), (.3, .82, .48, .1), (.6, .66, .42, .02),
+                    (.86, .7, .45, -.03), (1.05, .66, .44, -.05)),
+        waist=.62, sleeve='long',
+        skin_set=dict(farShade=.24, belly=.04, belt=True, handW=1.0),
+        face=dict(eye='oval', eyeAz=27, eyeY=.08, eyeR=.085, brows=True, browW=.06, nose='hook', noseY=.27,
+                  mouthY=.47, mouthW=.3, hair='short', blush=False, lineW=.045, jaw=.8, hairline=.4, part=-30,
+                  clumps=5, clumpD=.05, volume=1.06),
+        palette=dict(skin='#C9875A', hair='#2A1A2E', shirt='#3A6FD8', trousers='#22306E', shoe='#1D2033',
+                     belt='#16204A', ink=INK, white='#FFFFFF', blush='#E2493B', shade='#141A3A'),
+    ),
+    # big head, stubby limbs: reads at phone size from far away
+    'chunky': dict(
+        name='Chunky', note='about 3.6 heads, stubby',
+        build=dict(ankle=.16, shin=.66, thigh=.7, hipW=.25, torso=1.05, neckBase=.04, neck=.06,
+                   headRy=.5, headRx=.5, headFwd=.03, shW=.45, upper=.6, fore=.55, hand=.42,
+                   heel=.14, foot=.6, shoeH=.22, shoeW=.32,
+                   wThigh=.45, wKnee=.35, wAnkle=.27, wUpper=.3, wElbow=.27, wWrist=.23, wNeck=.22),
+        torso=torso((-.05, .3, .3, 0), (.07, .55, .4, .02), (.4, .6, .47, .06), (.7, .58, .47, .02),
+                    (1.06, .52, .42, -.02)),
+        waist=.66, sleeve='long',
+        skin_set=dict(farShade=.22, belly=.02, belt=False, handW=1.15),
+        face=dict(eye='bean', eyeAz=26, eyeY=.14, eyeR=.11, brows=True, browW=.065, nose='soft', noseY=.3,
+                  mouthY=.45, mouthW=.28, hair='spiky', blush=True, lineW=.05, jaw=.92, hairline=.38, part=0,
+                  clumps=6, clumpD=.08),
+        palette=dict(skin='#F2C29A', hair='#E8B44A', shirt='#E2493B', trousers='#3B4A7A', shoe='#1D2033',
+                     belt='#1D2033', ink=INK, white='#FFFFFF', blush='#E2493B', shade='#1D2033'),
+    ),
+    # long and elegant, a small head, angular: an editorial look
+    'graphic': dict(
+        name='Graphic', note='about 8.3 heads, long, angular',
+        build=dict(ankle=.24, shin=2.05, thigh=2.1, hipW=.33, torso=2.55, neckBase=.1, neck=.38,
+                   headRy=.5, headRx=.36, headFwd=.06, shW=.8, upper=1.55, fore=1.38, hand=.62,
+                   heel=.2, foot=1.0, shoeH=.22, shoeW=.34,
+                   wThigh=.56, wKnee=.33, wAnkle=.21, wUpper=.35, wElbow=.25, wWrist=.19, wNeck=.25),
+        torso=torso((-.05, .4, .28, 0), (.03, .9, .4, .02), (.3, .76, .44, .08), (.62, .54, .38, 0),
+                    (.86, .68, .42, -.03), (1.04, .62, .4, -.04)),
+        waist=.58, sleeve='long',
+        skin_set=dict(farShade=.26, belly=.025, belt=False, handW=.9),
+        face=dict(eye='oval', eyeAz=27, eyeY=.1, eyeR=.08, brows=True, browW=.05, nose='hook', noseY=.3,
+                  mouthY=.5, mouthW=.26, hair='bun', blush=False, lineW=.04, jaw=.7, hairline=.4, volume=1.05),
+        palette=dict(skin='#8D5A3B', hair='#1D2033', shirt='#E8B44A', trousers='#1D2033', shoe='#E2493B',
+                     belt='#1D2033', ink=INK, white='#FFFFFF', blush='#E2493B', shade='#1D2033'),
+    ),
+    # chubby and cute: about 3 heads, a pear-shaped body, short thick limbs, features low on a big round head
+    'cute': dict(
+        name='Cute', note='about 3 heads, chubby',
+        build=dict(ankle=.14, shin=.52, thigh=.5, hipW=.28, torso=.98, neckBase=.02, neck=.02,
+                   headRy=.5, headRx=.53, headFwd=.02, shW=.44, upper=.52, fore=.46, hand=.4,
+                   heel=.14, foot=.6, shoeH=.26, shoeW=.42,
+                   wThigh=.5, wKnee=.4, wAnkle=.32, wUpper=.32, wElbow=.28, wWrist=.26, wNeck=.3),
+        torso=torso((-.05, .32, .3, 0), (.08, .52, .42, .03), (.42, .7, .56, .12), (.76, .76, .6, .1),
+                    (1.0, .7, .54, .02), (1.1, .62, .48, -.02)),
+        waist=.78, sleeve='short', seat=.6,
+        skin_set=dict(farShade=.2, belly=.02, belt=False, handW=1.2),
+        face=dict(eye='oval', eyeAz=24, eyeY=.18, eyeR=.15, brows=True, browW=.07, nose='soft', noseY=.33,
+                  mouthY=.47, mouthW=.26, hair='curly', blush=True, lineW=.05, jaw=.96, hairline=.34, part=20,
+                  clumps=4, clumpD=.1, volume=1.12, sideburn=.3),
+        palette=dict(skin='#F4BE96', hair='#6B3E2E', shirt='#F2A93B', trousers='#3E5C9A', shoe='#E2493B',
+                     belt='#1D2033', ink=INK, white='#FFFFFF', blush='#EF6F5E', shade='#2A2540', brow='#4A2A20'),
+    ),
+}
+ORDER = ['pop', 'classic', 'chunky', 'graphic', 'cute']
+
+
+def heads_tall(style):
+    """how many heads tall a build stands"""
+    B = style['build']
+    top = B['ankle'] + B['shin'] + B['thigh'] + B['torso'] + B['neckBase'] + B['neck'] + B['headRy'] * .85 + B['headRy']
+    return top / (2 * B['headRy'])
+
+
+# ------------------------------------------------------------------------------------------ the Pop cast
+# One design language, many people. A variant changes the body (width, belly), the height, the head size, the
+# hair, the skin, the face extras and the outfit; the skeleton, the joint limits and the drawing rules are Pop's.
+# Every member uses the same size unit, so their heights compare truly in a shot (HEIGHTS below).
+
+_LIMB_W = ('wThigh', 'wKnee', 'wAnkle', 'wUpper', 'wElbow', 'wWrist', 'wNeck')
+_BONES = ('ankle', 'shin', 'thigh', 'torso', 'neckBase', 'neck', 'upper', 'fore', 'heel', 'foot')
+
+
+def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None, palette=None, **extra):
+    """a new person on the Pop design: body width, belly, height, head size, face, palette, outfit"""
+    st = copy.deepcopy(STYLES['pop'])
+    st['name'], st['note'] = name, note
+    B = st['build']
+    for key in _BONES:
+        B[key] *= height
+    B['hand'] *= (height + 1) / 2
+    hs = height * .5 + .5                                          # widths follow height halfway (a kid is stout)
+    for key in _LIMB_W:
+        B[key] *= body * hs
+    B['hipW'] *= (1 + body) / 2 * hs
+    B['shW'] *= (.7 + .3 * body) * hs
+    B['headRy'] *= head
+    B['headRx'] *= head
+    rows = []
+    for (u, W, D, F) in st['torso']:
+        bulge = belly * max(0.0, 1 - abs(u - .62) / .5)           # a belly in front, centred low on the torso
+        rows.append((u, (W * body + bulge * .4) * hs, (D * body + bulge) * hs, (F + bulge * .7) * hs))
+    st['torso'] = rows
+    st['face'].update(face or {})
+    st['palette'].update(palette or {})
+    st.update(extra)
+    return st
+
+
+CAST = {
+    'pop': STYLES['pop'],
+    'pop-bruno': pop_variant('Bruno', 'big and round, beard', body=1.35, belly=.22, height=1.07,
+                             face=dict(hair='short', hairline=.36, beard=True, eye='oval', eyeR=.115, part=-25,
+                                       clumps=5, clumpD=.05, sideburn=.3, blush=False),
+                             palette=dict(skin='#C98B62', hair='#2B1D1A', shirt='#E2493B', trousers='#2E3A5C',
+                                          shoe='#8A5A3C', brow='#2B1D1A'), sleeve='short'),
+    'pop-nana': pop_variant('Nana', 'short, round, glasses', body=1.18, belly=.1, height=.88,
+                            face=dict(hair='bun', hairline=.42, glasses=True, eyeR=.11, blush=True, volume=1.06),
+                            palette=dict(skin='#F0C4A4', hair='#C9C4D3', shirt='#9C7BC0', trousers='#4A3F66',
+                                         shoe='#E8B44A', brow='#9E98AD'), sleeve='long'),
+    'pop-leo': pop_variant('Leo', 'a kid', body=1.05, height=.62, head=1.0,
+                           face=dict(hair='curly', hairline=.3, eyeR=.14, eyeY=.16, clumpD=.09, volume=1.12),
+                           palette=dict(skin='#DDA47A', hair='#3A2418', shirt='#E8B44A', trousers='#138A86',
+                                        shoe='#E2493B', brow='#3A2418'), legwear='shorts'),
+    'pop-sam': pop_variant('Sam', 'tall and slim', body=.86, height=1.12,
+                           face=dict(hair='short', hairline=.34, part=30, clumps=4, eyeR=.11, blush=False),
+                           palette=dict(skin='#7A4B33', hair='#14141F', shirt='#E8B44A', trousers='#22306E',
+                                        shoe='#FFFFFF', sole='#E2493B', brow='#14141F'), sleeve='long'),
+    'pop-iris': pop_variant('Iris', 'long hair, full figure', body=1.14, belly=.06, height=.98,
+                            face=dict(hair='long', hairline=.26, part=-30, clumps=3, eyeR=.125),
+                            palette=dict(skin='#E9B48C', hair='#8E3B2E', shirt='#2B3159', trousers='#E2493B',
+                                         shoe='#F3EBDD', sole='#1D2033', brow='#6B2B20'), sleeve='short'),
+}
+CAST_ORDER = ['pop-bruno', 'pop-sam', 'pop', 'pop-iris', 'pop-nana', 'pop-leo']
+for _k, _v in CAST.items():
+    STYLES.setdefault(_k, _v)
+
+
+def stature(style):
+    """Standing height in the shared size unit (hu of the base Pop head), from the build."""
+    B = style['build']
+    return B['ankle'] + B['shin'] + B['thigh'] + B['torso'] + B['neckBase'] + B['neck'] + B['headRy'] * 1.85
+
+
+HEIGHTS = {k: round(stature(CAST[k]) / max(stature(CAST[c]) for c in CAST_ORDER), 3) for k in CAST_ORDER}
+
+
+# ================================================================ the film's entry point
+def _noise(x, i):
+    """smooth noise in about -1..1 (the kit's own, so a figure is the same on every run)"""
+    from .core import noise1
+    return noise1(x, i)
+
+
+def height_of(build):
+    """standing height of a build or cast member in head units (pass the name, e.g. 'pop' or 'pop-sam')"""
+    return stature(STYLES[build] if isinstance(build, str) else build)
+
+
+def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
+           **joints):
+    """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
+
+    build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
+             'pop-nana', 'pop-leo'); a dict from pop_variant(...) for a person of your own
+    pose     a name from POSES ('stand', 'contra', 'wave', 'cheer', 'crouch', 'sit', 'shrug', 'point') or a pose dict
+             (pose(...), walk(...), blend(...))
+    yaw      90 faces the camera, 0 is a side view facing right, 180 facing left, -90 from behind; turn with
+             turn_yaw(t, t0, a, b) over at least 0.3 s
+    expr     a name from EXPR, or a dict from expr_at([(t, name), ...], t) for an eased change
+    palette  colour overrides {'shirt': S.primary, ...}: brand colours as tuples, or '#hex' in a cast file
+    joints   overrides on top of the pose: lean=10, armR=dict(flex=40), nod=-10, turn=20 ...
+    t, seed  pass the time to keep the person alive while posed: the head turns and nods a little, the body leans
+             and the arms drift, on slow noise (never a bounce, never a loop); a different seed for each person
+    Returns the solved Rig (r.screen('handR') gives a joint on the screen, to put a prop in a hand).
+    Every joint is held inside human limits; pass log=figure.Log() to see what a pose asked for past them."""
+    st = STYLES[build] if isinstance(build, str) else build
+    if palette:
+        st = copy.deepcopy(st)
+        for kk, v in palette.items():
+            st['palette'][kk] = v if isinstance(v, str) else '#%02X%02X%02X' % tuple(int(round(c * 255)) for c in v[:3])
+    p = named(pose, st) if isinstance(pose, str) else copy.deepcopy(pose)
+    for kk, v in joints.items():
+        p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
+    if t is not None:
+        n = lambda f, i: _noise(t * f + seed * 7.1, i)
+        p['turn'] = p.get('turn', 0) + 7 * n(0.25, 1)
+        p['nod'] = p.get('nod', 0) + 3 * n(0.3, 2)
+        p['lean'] = p.get('lean', 0) + 1.5 * n(0.2, 3)
+        for side, i in (('armR', 4), ('armL', 5)):
+            if p.get('reach' + side[-1]) is None:
+                p[side] = {**p[side], 'flex': p[side].get('flex', 0) + 3 * n(0.22, i), 'elbow': p[side].get('elbow', 0) + 4 * n(0.27, i + 2)}
+    p['x'], p['y'], p['yaw'] = x, y, yaw
+    k = height / stature(st)
+    r = Rig(st, p, k, log)
+    face = EXPR[expr] if isinstance(expr, str) else expr
+    draw(ctx, r, face)
+    return r
+
+
+def blend(a, b, u):
+    """a pose between pose a and pose b (u = 0..1): ease u for a gesture that arrives, never jump between poses"""
+    out = dict(a)
+    for key, v in b.items():
+        if isinstance(v, dict) and isinstance(a.get(key), dict):
+            out[key] = {kk: lerp(a[key].get(kk, 0.0), vv, u) for kk, vv in v.items()}
+            for kk in a[key]:
+                out[key].setdefault(kk, a[key][kk])
+        elif isinstance(v, (int, float)) and isinstance(a.get(key), (int, float)):
+            out[key] = lerp(a[key], v, u)
+    return out

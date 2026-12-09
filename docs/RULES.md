@@ -58,6 +58,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 ## Characters
 - **A character is a function** with a menu of named expressions. A shot never draws an eye.
 - **One size per character**, written down, the same in every shot.
+- **People are drawn by the figure rig** (`motionkit.figure.person`), never by hand: one skeleton with human joint
+  limits (elbows and knees bend one way only), feet planted on the ground while walking (`walk`, no vertical bob),
+  gestures eased in with `blend`, turns over at least 0.3 s (`turn_yaw`), expressions eased (`expr_at`). The whole
+  cast shares one size unit: px per head unit is set once per shot from the tallest (`height_of`). Pass `t=` so a
+  posed person stays alive (the head turns, the body leans) without bouncing.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
 ## Templates (one film, many versions)
