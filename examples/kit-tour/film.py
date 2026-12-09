@@ -177,3 +177,5 @@ def post(fr, t):
         kick = C.spring(t, RISO_HIT, 1.5, 6.0) ** 2 if t >= RISO_HIT else 0.0
         fr = fx.riso(fr, (S.primary, S.secondary, S.accent), S.bg, t, kick=abs(kick) * 2)
     return fr
+
+BED = dict(mood='bright')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

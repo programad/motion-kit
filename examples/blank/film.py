@@ -40,3 +40,5 @@ def face(ctx, t):
 
 
 SHOTS = [(0.0, 4.0, hello), (4.0, DUR, face)]
+
+BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

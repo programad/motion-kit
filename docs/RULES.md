@@ -145,3 +145,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   one film comes back.
 - **The agent cannot hear or watch.** It says what it could not check, and a person watches every final render.
 - **Deliver two files**: the 1080p master and a copy small enough to send (`--max-mb`).
+
+## Music beds
+
+- **Every demo has a quiet music bed.** A demo or example film with no song of its own sets `BED` (owner's review:
+  "a low, cozy background music, very light, very low, just to give some feeling"). The bed is synthesized in code
+  (`motionkit/music.py`: soft keys, a pad, a round bass, a sparse tune, brushed hats, a soft room), so it is MIT like
+  the kit and needs no service or credits. With nothing else on the track it is mixed to `BED_LUFS` (-24), far under
+  a song's -14; under a voice or a song it sits `gain` dB below them. Moods: cozy, warm, bright, dreamy.
+

@@ -96,12 +96,14 @@ and look in your own tool list for an ElevenLabs or a Suno connector. Then offer
 | Sound | Needs |
 |---|---|
 | No voice: the story in on-screen text, with the kit's sound effects | nothing |
+| A quiet music bed made by the kit (`BED = dict(mood='cozy')`: cozy, warm, bright, dreamy), alone or under a voice | nothing |
 | Their own music file | a file they have the rights to |
 | Their own voice | a recording; word timings come from Whisper, free, on their computer |
 | AI voice-over | the ElevenLabs connector, or `ELEVENLABS_API_KEY`, or `FAL_KEY` |
 | AI song | a Suno account (its connector for Claude, or the app) |
 
 Recommend: promo, an AI voice-over if one is ready, else on-screen text; explainer, a voice; music video, a song.
+A film with no song gets the kit's music bed, so no demo is silent.
 If they pick something that is not ready, say exactly what to do (`docs/AUDIO.md`, README "What you need"),
 and offer to go on with a ready option meanwhile. If the video is for commercial use, say once that free
 ElevenLabs and Suno plans do not allow it.

@@ -74,3 +74,5 @@ for i, (pair, exprs, bg) in enumerate(PLAN):
     t0, done = t0 + BEAT * len(exprs), done + len(exprs)
 
 DUR = SHOTS[-1][1]
+
+BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

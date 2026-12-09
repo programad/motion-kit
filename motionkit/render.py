@@ -10,6 +10,7 @@ A film is one Python file that defines:
     post     fn(frame, t) -> frame   (optional) numpy effects on the finished frame (fx.grain ...)
     AUDIO    'song.mp3' or [{'file': ..., 'gain': dB, 'start': s, 'skip': s, 'fade_in': s, 'fade_out': s}, ...]
     CUES     [(t, kind), ...]        (optional) synthesized sound effects (sfx.py)
+    BED      True or dict(mood=, key=, bpm=, seed=, gain=)  (optional) a quiet music bed made in code (music.py)
     OFFBEAT  {t: 'why'}              (optional) cuts that are allowed off the beat
     SAFE     0.04                    (optional) the safe margin as a fraction of the screen
     HOLDS    [(t0, t1, 'why'), ...]  (optional) stretches that are allowed to stand still longer than 1.5 s
@@ -353,9 +354,17 @@ def _chunk(args):
 
 
 def audio_mix(m, out_path, tmp):
-    """mix the film's AUDIO entries and its sound-effect CUES to one file at -14 LUFS; returns None for a silent film"""
+    """mix the film's AUDIO entries, its music BED and its sound-effect CUES to one file at -14 LUFS (a film with only
+    a bed: music.BED_LUFS, quiet); returns None for a silent film"""
     spec = getattr(m, 'AUDIO', None)
     entries = [] if not spec else [{'file': spec}] if isinstance(spec, str) else list(spec)
+    bed = getattr(m, 'BED', None)
+    only_bed = bool(bed) and not entries
+    if bed:
+        from . import music
+        o = dict(bed) if isinstance(bed, dict) else {}
+        gain = o.pop('gain', -20)
+        entries.append({'file': music.bed(m.DUR, os.path.join(tmp, 'bed.wav'), **o), 'gain': 0 if only_bed else gain})
     cues = getattr(m, 'CUES', None)
     if cues:
         from . import sfx
@@ -378,7 +387,12 @@ def audio_mix(m, out_path, tmp):
             f += f",afade=t=out:st={m.DUR - e['fade_out']}:d={e['fade_out']}"
         parts.append(f + f'[a{i}]')
     mix = ''.join(f'[a{i}]' for i in range(len(entries))) + f'amix=inputs={len(entries)}:normalize=0:duration=longest,'
-    mix += f'atrim=0:{m.DUR},afade=t=out:st={m.DUR - 0.4}:d=0.4,loudnorm=I=-14:TP=-1.5:LRA=11,apad=whole_dur={m.DUR}[out]'
+    if only_bed:
+        from . import music
+        lufs = music.BED_LUFS                 # a demo with only the bed (and maybe cues): quiet, under the picture
+    else:
+        lufs = -14
+    mix += f'atrim=0:{m.DUR},afade=t=out:st={m.DUR - 0.4}:d=0.4,loudnorm=I={lufs}:TP=-1.5:LRA=11,apad=whole_dur={m.DUR}[out]'
     cmd += ['-filter_complex', ';'.join(parts) + ';' + mix, '-map', '[out]', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', out_path]
     subprocess.run(cmd, check=True)
     return out_path

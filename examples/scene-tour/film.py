@@ -122,3 +122,5 @@ def call(ctx, t):
 
 scenes.frame(CAM, call.t0, CALL, 'wide')
 DUR = SHOTS[-1][1]
+
+BED = dict(mood='warm')             # a quiet music bed made in code: every demo has one (docs/RULES.md)
