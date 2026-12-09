@@ -64,6 +64,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   table, the saucer drawn in front of the cup). Draw what is behind first: the saucer, then the handle, then the
   cup. A mug is `widgets.mug(ctx, x, y, h)` with y the table top it stands on; a table seen from the front gets a
   top surface the mug's foot sits inside, not on its far edge line.
+  What goes INTO something (a message into a bin, a coin into a jar) falls into its mouth and on behind its front
+  wall: draw the opening, then the falling things, then the front wall and rim over them (owner's review: messages
+  fell in front of a bin instead of into it).
 - **Nothing sits on top of the words.** A lyric line, a stamp or a label never covers a face, a hand, another
   label or the thing the line names; move it to an empty part of the picture, or dim the busy part behind it.
   Same-colour words never sit on a same-colour field (pink words on a pink half vanish).
