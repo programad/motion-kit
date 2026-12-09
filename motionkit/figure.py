@@ -680,7 +680,8 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 # beside the head as a block (review, 9 Dec: sleeves in every shoulder position)
                 M3 = tuple(S3[i] + (E3[i] - S3[i]) * sl for i in range(3))
                 mid = rig.proj(M3)
-                tube(cr, rig, S3, M3, B['wUpper'] * .55, B['wUpper'] * SLEEVE_FLARE * .5, (tone(SH, sh, ref, True), tone(SH, mid, ref)), cap=True)
+                up_ = raised(v_add(E3, v_scale(S3, -1)))   # a raised sleeve hangs slack round the arm: slimmer, less flare
+                tube(cr, rig, S3, M3, B['wUpper'] * lerp(.55, .5, up_), B['wUpper'] * lerp(SLEEVE_FLARE, 1.04, up_) * .5, (tone(SH, sh, ref, True), tone(SH, mid, ref)), cap=True)
                 if facing(rig, S3, E3) > .35:
                     # the arm comes out of the opening toward the camera: the part past the hem goes over it
                     U = SK if o == 'tee' else under_col(pal)
@@ -893,10 +894,21 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                     cr.stroke()
 
 
-def cap_drop(ra):
+def cap_drop(ra, d=None):
     """how far down the bone the shoulder's round cap is centred: a hanging arm's cap tops out level with the shirt's
     shoulder line, never above it (owner's review, 9 Dec: "the shoulder rounded part is passing the shoulder")"""
-    return max(ra * .85, ra + SHOULDER_Y)
+    hang = max(ra * .85, ra + SHOULDER_Y)
+    if d is None:
+        return hang
+    # a raised arm keeps the cap's centre near the joint: centred up the bone, the ball stood beside the head like a
+    # shoulder pad (owner's review, 9 Dec: "they look weird in some body shapes" with the arms up)
+    return lerp(hang, ra * .25, raised(d))
+
+
+def raised(d):
+    """0 while the bone hangs or reaches out level, 1 once it points up"""
+    cosa = d[2] / (v_len(d) or 1e-9)
+    return smooth((math.degrees(math.acos(clamp(cosa, -1, 1))) - 80) / 60)
 
 
 def shoulder_fill(cr, rig, o, pal, prof, shY):
@@ -917,8 +929,13 @@ def shoulder_fill(cr, rig, o, pal, prof, shY):
         line = lean_rot((sf, side * sw, lerp(shY, hipZ, su)), rig.hipC, rig.lean)
         pit = lean_rot((sf, side * sw * .92, shY + B['wUpper'] * .6), rig.hipC, rig.lean)
         pit2 = lean_rot((sf, side * sw * .8, shY + B['wUpper'] * 1.0), rig.hipC, rig.lean)
-        ball = rig.proj(v_add(S3, v_scale(d, cap_drop(ra) / n)))
+        ball = rig.proj(v_add(S3, v_scale(d, cap_drop(ra, d) / n)))
         pts = [rig.proj(line)[:2], rig.proj(pit)[:2], rig.proj(pit2)[:2]]
+        # the torso's own side down to an arm's width under the shoulder, and the trapezius above it: a broad chest
+        # (the strong build) stood out past the joint in corners, with gaps between them and a raised arm
+        for (u, W, D, F) in prof[1:]:
+            if (u - su) * B['torso'] <= B['wUpper'] * 1.2:
+                pts.append(rig.proj(lean_rot((F, side * W * .97, lerp(shY, hipZ, u)), rig.hipC, rig.lean))[:2])
         pts += [(ball[0] + ra * .97 * k * math.cos(t), ball[1] + ra * .97 * k * math.sin(t))
                 for t in (2 * math.pi * i / 48 for i in range(48))]
         pts += ring(rig, v_add(S3, v_scale(d, min(.3 * n, ra * 2.2) / n)), d, ra * .95, 32)
@@ -972,7 +989,7 @@ def tube(cr, rig, a, b, ra, rb, col, cap=False):
     if cap:
         # the ball sits down the bone, so it rounds the outer corner but reaches only a little above the joint: a
         # ball on the joint itself stood up over the shoulder line like a puffed sleeve
-        pa = rig.proj(v_add(a, v_scale(d, cap_drop(ra) / (v_len(d) or 1e-9))))
+        pa = rig.proj(v_add(a, v_scale(d, cap_drop(ra, d) / (v_len(d) or 1e-9))))
         pts += [(pa[0] + ra * rig.k * math.cos(t), pa[1] + ra * rig.k * math.sin(t))
                 for t in (2 * math.pi * i / 64 for i in range(64))]
     pts = hull(pts)
