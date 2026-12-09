@@ -67,7 +67,7 @@ def mix(c1, c2, k):
 SHOULDER = .8        # the cap at rest: round at the outer corner (review: "a little bit more round instead of square-ish")
 SLEEVE_TOP = .4      # the cap of a raised arm: nearly flat, the torso's shoulder ball closes the joint under it, so a
                      # sleeve seen end-on is a square tube and not a ball (review, 9 Dec: "sleeves are usually square")
-SLEEVE_FLARE = 1.24  # a short sleeve's hem width over the upper arm's: it stands a little open, cut straight
+SLEEVE_FLARE = 1.2  # a short sleeve's hem width over the upper arm's: it stands a little open, cut straight
 CLEAR = 0.0        # the elbow's centre is kept this many elbow widths outside the torso (negative: inside)
 SHOULDER_TOP = .1  # how far the cap reaches above the shoulder joint, in half widths of the arm
 SHOULDER_W = .98   # the shoulder line's half width, as a share of the shoulder joint's
@@ -666,40 +666,57 @@ def draw(cr, rig, face=None, debug=False, only=None):
             sft = max(0.0, dome - SHOULDER_TOP) * w / 2 * rest
             return (sh[0] + dx / n * sft, sh[1] + dy / n * sft, sh[2])
 
-        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start, lift=lift):
+        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start, lift=lift, nm=nm):
             o = outfit_of(st)
             SH, SK = hexc(pal['shirt']), hexc(pal['skin'])
-            # the arm in one colour from the shoulder to the cuff: bare, the long sleeve under a tee, or the top's own
-            A = SK if o in ('tee', 'tank') else under_col(pal) if o == 'layered' else SH
-            limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(A, sh, ref, True), tone(A, el, ref)),
-                 ends=(dome, True))
-            if o in ('tee', 'layered'):   # a short sleeve over its top half (no ball at the elbow)
+            S3, E3 = J['sh' + nm], J['elbow' + nm]
+            sl = lerp(.5, .3, smooth((lift - 60) / 90))
+            if o == 'tank':              # a bare upper arm: a limb with a muscle and a rounded top
+                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k,
+                     (tone(SK, sh, ref, True), tone(SK, el, ref)), ends=(dome, True))
+            elif o == 'tee':             # under a short sleeve the bare arm starts at the hem, cut flat: a muscle or
+                # a round top drawn from the shoulder stood out of the sleeve as crescents (review, 9 Dec)
+                M3 = tuple(S3[i] + (E3[i] - S3[i]) * sl for i in range(3))
+                mid = rig.proj(M3)
+                tube(cr, rig, M3, E3, lerp(B['wUpper'], B['wElbow'], sl) * .5, B['wElbow'] * .5,
+                     (tone(SK, mid, ref), tone(SK, el, ref)))
+            else:                        # a long sleeve: one cloth tube to the elbow, the elbow a round joint
+                A = under_col(pal) if o == 'layered' else SH
+                tube(cr, rig, S3, E3, B['wUpper'] * .5, B['wElbow'] * .5, (tone(A, sh, ref, True), tone(A, el, ref)), cap=True)
+                cr.set_source_rgba(*tone(A, el, ref))
+                cr.arc(el[0], el[1], B['wElbow'] * .5 * k, 0, 2 * math.pi)
+                cr.fill()
+            if o in ('tee', 'layered'):   # a short sleeve over its top half: a tube cut flat at both ends
                 # a raised arm pulls the sleeve up toward the shoulder (cloth bunches there): at full length it stood
                 # beside the head as a block (review, 9 Dec: sleeves in every shoulder position)
-                sl = lerp(.5, .3, smooth((lift - 60) / 90))
-                mid = (sh[0] + (el[0] - sh[0]) * sl, sh[1] + (el[1] - sh[1]) * sl, lerp(sh[2], el[2], sl))
-                # a sleeve is cut square: the hem is a straight edge across the arm, a little open around it
-                limb(cr, cap_start(B['wUpper'] * 1.13 * k), mid, B['wUpper'] * 1.13 * k, B['wUpper'] * SLEEVE_FLARE * k, 0, (tone(SH, sh, ref, True), tone(SH, mid, ref)),
-                     ends=(dome, False))
+                M3 = tuple(S3[i] + (E3[i] - S3[i]) * sl for i in range(3))
+                mid = rig.proj(M3)
+                tube(cr, rig, S3, M3, B['wUpper'] * .55, B['wUpper'] * SLEEVE_FLARE * .5, (tone(SH, sh, ref, True), tone(SH, mid, ref)), cap=True)
+                if facing(rig, S3, E3) > .35:
+                    # the arm comes out of the opening toward the camera: the part past the hem goes over it
+                    U = SK if o == 'tee' else under_col(pal)
+                    tube(cr, rig, M3, E3, lerp(B['wUpper'], B['wElbow'], sl) * .5, B['wElbow'] * .5,
+                         (tone(U, mid, ref), tone(U, el, ref)))
 
-        def lo_fn(cr, sh=sh, el=el, wr=wr, hd=hd, d=d_lo, side=side):
+        def lo_fn(cr, sh=sh, el=el, wr=wr, hd=hd, d=d_lo, side=side, nm=nm):
             o = outfit_of(st)
             if o in ('tee', 'tank'):
                 C = hexc(pal['skin'])
                 limb(cr, el, wr, B['wElbow'] * k, B['wWrist'] * k, S['belly'] * .5 * k, (tone(C, el, ref), tone(C, wr, ref)))
             else:
-                # the hand comes out of a square cuff a little wider than the wrist
-                # the cuff runs a little over the base of the hand: cut square at the wrist itself, a raised arm
-                # showed a gap between cuff and mitten (Sam's star jump, round 4)
+                # the sleeve runs on to a cuff a little over the base of the hand (cut at the wrist itself, a raised
+                # arm showed a gap between cuff and mitten, round 4), a little wider than the wrist, cut flat
                 C = under_col(pal) if o == 'layered' else hexc(pal['shirt'])
-                cuff = tuple(wr[i] + (hd[i] - wr[i]) * .3 for i in range(3))
-                limb(cr, el, cuff, B['wElbow'] * k, B['wWrist'] * 1.18 * k, S['belly'] * .5 * k, (tone(C, el, ref), tone(C, wr, ref)),
-                     ends=(True, False))
+                E3, W3, H3 = J['elbow' + nm], J['wrist' + nm], J['hand' + nm]
+                C3 = tuple(W3[i] + (H3[i] - W3[i]) * .3 for i in range(3))
+                cr.set_source_rgba(*tone(C, el, ref))
+                cr.arc(el[0], el[1], B['wElbow'] * .5 * k, 0, 2 * math.pi)
+                cr.fill()
+                tube(cr, rig, E3, C3, B['wElbow'] * .5, B['wWrist'] * .59, (tone(C, el, ref), tone(C, wr, ref)))
                 if o in RIBBED:       # a ribbed cuff: the last fifth of the sleeve, a step darker and snug
-                    r0 = tuple(el[i] + (cuff[i] - el[i]) * .8 for i in range(3))
+                    R3 = tuple(E3[i] + (C3[i] - E3[i]) * .8 for i in range(3))
                     R = rib_col(C)
-                    limb(cr, r0, cuff, lerp(B['wElbow'], B['wWrist'] * 1.18, .8) * 1.02 * k, B['wWrist'] * 1.18 * k, 0,
-                         (tone(R, r0, ref), tone(R, wr, ref)), n=3, ends=(False, False))
+                    tube(cr, rig, R3, C3, lerp(B['wElbow'] * .5, B['wWrist'] * .59, .8) * 1.02, B['wWrist'] * .6, (tone(R, wr, ref), tone(R, wr, ref)))
             draw_hand(cr, wr, hd, B['hand'] * k, tone(hexc(pal['skin']), wr, ref), side, th, S)
         up_fn.arm = lo_fn.arm = nm
         lo_fn.ring = outfit_of(st) not in ('tee', 'tank', 'layered')
@@ -885,6 +902,65 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                     cr.move_to(*p0[:2])
                     cr.line_to(*p1[:2])
                     cr.stroke()
+
+
+def facing(rig, a, b):
+    """how much the bone from a to b points at the camera: 1 straight at it, 0 across, -1 away"""
+    d = v_add(b, v_scale(a, -1))
+    th = rad(rig.p['yaw'])
+    return sum(x * y for x, y in zip(d, (math.sin(th), math.cos(th), 0.0))) / (v_len(d) or 1e-9)
+
+
+def ring(rig, c, d, r, n=64):
+    """a circle of radius r (head units) round the 3D point c, across the direction d, on the screen"""
+    ln = v_len(d) or 1e-9
+    d = v_scale(d, 1 / ln)
+    ref = (0.0, 0.0, 1.0) if abs(d[2]) < .9 else (1.0, 0.0, 0.0)
+    u = cross(d, ref)
+    u = v_scale(u, 1 / (v_len(u) or 1e-9))
+    v = cross(d, u)
+    out = []
+    for i in range(n):
+        t = 2 * math.pi * i / n
+        q = tuple(c[j] + r * (math.cos(t) * u[j] + math.sin(t) * v[j]) for j in range(3))
+        out.append(rig.proj(q)[:2])
+    return out
+
+
+def tube(cr, rig, a, b, ra, rb, col, cap=False):
+    """A sleeve: a cloth tube between the 3D points a and b, radius ra at a and rb at b (head units), drawn as the
+    outline round the two circles across the bone. Its ends are cut flat across the arm at every angle: from the
+    side a straight hem, seen end-on a plain disc the arm comes out of (a dark opening read as a ring); never a
+    ball on the joint nor a pointed corner (owner's review, 9 Dec: "a circle in or out and a pointy sleeve end"). col: a colour, or (colour at a, colour at b).
+    cap=True rounds the start over the shoulder: the outline takes in a ball of radius ra at a, so the top of the
+    shoulder is round and the sleeve runs on from it in one shape (no ball standing out at the joint)."""
+    d = v_add(b, v_scale(a, -1))
+    pts = ring(rig, a, d, ra) + ring(rig, b, d, rb)
+    if cap:
+        # the ball sits down the bone, so it rounds the outer corner but reaches only a little above the joint: a
+        # ball on the joint itself stood up over the shoulder line like a puffed sleeve
+        pa = rig.proj(v_add(a, v_scale(d, ra * .85 / (v_len(d) or 1e-9))))
+        pts += [(pa[0] + ra * rig.k * math.cos(t), pa[1] + ra * rig.k * math.sin(t))
+                for t in (2 * math.pi * i / 64 for i in range(64))]
+    pts = hull(pts)
+    if len(pts) < 3:
+        return
+    if isinstance(col[0], tuple):
+        pa, pb = rig.proj(a), rig.proj(b)
+        if math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > 1:
+            g = cairo.LinearGradient(pa[0], pa[1], pb[0], pb[1])
+            g.add_color_stop_rgba(0, *col[0])
+            g.add_color_stop_rgba(1, *col[1])
+            cr.set_source(g)
+        else:
+            cr.set_source_rgba(*col[1])
+    else:
+        cr.set_source_rgba(*col)
+    cr.move_to(*pts[0])
+    for q in pts[1:]:
+        cr.line_to(*q)
+    cr.close_path()
+    cr.fill()
 
 
 def hull(pts):
@@ -2689,7 +2765,7 @@ def _draw_lit(ctx, r, face, rim, light, height):
         ctx.save()
         ctx.identity_matrix()
         col = hexc(want) if isinstance(want, str) else want
-        ctx.set_source_rgba(*col[:3], .7)
+        ctx.set_source_rgba(*col[:3], .8)
         # a back light: a thin bright edge on both sides and over the top, broader on the side of the light; none
         # along the bottom (a rim, not a sticker outline)
         for ox, oy in ((-1, -.5), (1, -.5), (0, -1)):
