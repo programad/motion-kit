@@ -154,7 +154,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   raised arm never covers it; the rosette, two striped tails and the fringe hang past the body's outline, because a
   sash is not the clothes (owner's review, 9 Dec: "The ribbon is going below his shoulder pivot ... We need to pass
   in front of the arm"; "the ribbon needs to trespass a little bit his body shape"). It starts close to the neck, on
-  the slope from the collar, and runs straight to the far hip joint, its breadth fixed in head units (`width`), with
+  the slope from the collar where its inner edge clears the neck (never over it: "they are all invading the
+  neck"), and runs straight to the far hip joint, its breadth fixed in head units (`width`), with
   the town's arms on the chest (`crest`): started out on the shoulder it bent round it ("the ribbon makes a terrible
   curve on the shoulder ... a little bit larger ... closer to the neck"). Never draw a sash in a film: a flat bar
   stopped mid-chest and poked past the shoulder.

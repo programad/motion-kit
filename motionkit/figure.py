@@ -1005,7 +1005,14 @@ def draw_sash(cr, rig, st, strip, surf, top, cut, part='band', row=None):
     # it lies close to the neck, on the slope from the collar to the shoulder, and runs straight across the chest
     # to the far hip's edge: started out on the shoulder it bent round it (owner's review, 9 Dec: "the ribbon makes
     # a terrible curve on the shoulder ... a little bit larger ... closer to the neck")
-    a0, a1 = sg * .8, -sg * 1.42
+    a0, a1 = sg * 1.0, -sg * 1.42
+    # it starts where the band's inner edge clears the neck, on the slope from the collar to the shoulder: from the
+    # collar row itself it lay over the neck (owner's review, 9 Dec: "they are all invading the neck")
+    clear = rig.st['build']['wNeck'] * .62 + hw
+    u = top
+    while u < top + .4 and row(u)[0] * math.sin(1.0) < clear:
+        u += .01
+    top = u
     n = len(cols)
     span = lambda t: hw / max(row(lerp(top, end, t))[0], .05)    # half breadth as an angle round the body there
     w = hw / .6
