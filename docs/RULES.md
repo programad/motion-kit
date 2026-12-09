@@ -71,6 +71,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   straight from the seat. Body types come from `pop_variant` (shoulders, chest, arms, legs, waist, belly, height):
   the cast has a very strong, a very skinny, an athletic and a heavy build beside the others.
   `python -m motionkit.figure out/figures.png` draws every build to scale and fails one that widens below the waist. **check**
+- **Every face mark turns with the head.** Eyes, brows, blush, sweat, tears and the mouth are each placed by their own
+  angle on the head (`az`) and fade as they go round the side, so nothing stays painted on the cheek while the eyes
+  turn away. The same command draws `-turns.png` (each build from profile to profile) and fails a turn where one step
+  changes the head far more than the others (`turn_report`, over `TURN_MAX`). **check**
+- **Faces act from the menu, all of it tested.** `EXPR` holds 23 expressions (neutral to love: wink, smug, nervous,
+  skeptical, disgusted, crying, sleepy and more), drawn on every build in `-faces.png`. A new expression is a new
+  `EXPR` entry built with `_face(...)`, and it appears on that sheet before a film uses it.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
 ## Places (scenes)

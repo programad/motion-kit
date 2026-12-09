@@ -495,7 +495,7 @@ https://github.com/user-attachments/assets/b6bb974b-30da-4109-b718-37b8879b5d96
 | acting | `core.anticipate`, `squash`, `follow`, `stagger`, `motion_blur` | a wind-up before the move, a soft landing that keeps its volume, loose parts that swing after, a blur on fast things |
 | depth | `with depth.layer(ctx, 0.2):`, `depth.blurred`, `depth.haze` | far, mid, subject and near layers slide at their own speed under the camera, hazed and out of focus |
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
-| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of ten body types (very strong to very skinny), eased faces, a walk with planted feet; `python -m motionkit.figure out/figures.png` is the cast sheet |
+| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of ten body types (very strong to very skinny), 23 eased expressions, head turns where every face mark turns with the head, a walk with planted feet; `python -m motionkit.figure out/figures.png` draws the cast sheet, the expression sheet and the head-turn sheet, and checks hips and turns |
 
 ## Places to set a film in
 

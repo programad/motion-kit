@@ -786,16 +786,43 @@ def draw_skeleton(cr, rig):
 #   eye: 1 open, 0 closed line, -1 happy arc · lid: upper-lid droop 0..1 · pupil: size · lookX/lookY: gaze
 #   brow: raise -1..1 · browTilt: + angry (inner ends down), - worried (inner ends up)
 #   smile: -1 frown .. 1 smile · open: 0 shut .. 1 wide · width · teeth: 0..1 · blush 0..1
+def _face(**kw):
+    """an expression: every value of the face kit, the ones not given at rest. eye 1 open, -1 a happy arc; lid
+    0..1 the upper lid down; squint 0..1 the lower lid up (a real smile pushes it); pupil size; lookX, lookY where
+    the eyes look; brow -1 low .. 1 high; browTilt + angry (inner ends down), - worried (inner ends up); browSkew +
+    raises one brow and lowers the other; wink 0..1 closes one eye; smile -1 frown .. 1 smile; open 0..1 the mouth;
+    width of the mouth; mouthSkew + lifts one corner (a smirk); wavy 0..1 a wobbly nervous line; teeth 0..1;
+    blush 0..1; sweat 0..1 a drop at the temple; tears 0..1"""
+    d = dict(eye=1, lid=.1, squint=0, pupil=1, lookX=0, lookY=0, brow=0, browTilt=0, browSkew=0, wink=0, smile=.1,
+             open=0, width=1, mouthSkew=0, wavy=0, teeth=0, blush=0, sweat=0, tears=0)
+    d.update(kw)
+    return d
+
+
 EXPR = {
-    'neutral':   dict(eye=1, lid=.1, pupil=1, lookX=0, lookY=0, brow=0, browTilt=0, smile=.1, open=0, width=1, teeth=0, blush=0),
-    'deadpan':   dict(eye=1, lid=.55, pupil=.9, lookX=0, lookY=0, brow=-.25, browTilt=0, smile=0, open=0, width=.8, teeth=0, blush=0),
-    'happy':     dict(eye=1, lid=0, pupil=1.05, lookX=0, lookY=0, brow=.3, browTilt=-.1, smile=1, open=.25, width=1.15, teeth=.6, blush=.6),
-    'laugh':     dict(eye=-1, lid=0, pupil=1, lookX=0, lookY=0, brow=.45, browTilt=-.2, smile=1, open=.8, width=1.2, teeth=.6, blush=.8),
-    'surprised': dict(eye=1, lid=0, pupil=.75, lookX=0, lookY=0, brow=1, browTilt=-.2, smile=0, open=.85, width=.55, teeth=0, blush=0),
-    'worried':   dict(eye=1, lid=.15, pupil=1, lookX=.3, lookY=0, brow=.35, browTilt=-1, smile=-.55, open=.15, width=.8, teeth=0, blush=0),
-    'angry':     dict(eye=1, lid=.35, pupil=.9, lookX=0, lookY=0, brow=-.5, browTilt=1, smile=-.7, open=.3, width=1, teeth=.9, blush=.3),
-    'smug':      dict(eye=1, lid=.5, pupil=1, lookX=.35, lookY=0, brow=.15, browTilt=.35, smile=.75, open=0, width=.9, teeth=0, blush=.2),
-    'sad':       dict(eye=1, lid=.35, pupil=1.05, lookX=0, lookY=.3, brow=.1, browTilt=-.8, smile=-.9, open=0, width=.8, teeth=0, blush=0),
+    'neutral':   _face(),
+    'deadpan':   _face(lid=.55, pupil=.9, brow=-.25, smile=0, width=.8),
+    'happy':     _face(lid=0, squint=.25, pupil=1.05, brow=.3, browTilt=-.1, smile=1, open=.25, width=1.15, teeth=.6, blush=.6),
+    'laugh':     _face(eye=-1, lid=0, brow=.45, browTilt=-.2, smile=1, open=.8, width=1.2, teeth=.6, blush=.8),
+    'excited':   _face(lid=0, pupil=1.15, brow=.8, browTilt=-.15, smile=1, open=.7, width=1.25, teeth=.7, blush=.7),
+    'proud':     _face(eye=-1, lid=0, brow=.2, smile=.8, open=0, width=1.1, blush=.4, lookY=-.3),
+    'smug':      _face(lid=.5, lookX=.35, brow=.15, browTilt=.35, browSkew=.5, smile=.75, width=.9, mouthSkew=.6, blush=.2),
+    'wink':      _face(lid=0, wink=1, brow=.25, browSkew=-.4, smile=.9, open=.15, width=1.05, mouthSkew=.4, teeth=.4, blush=.4),
+    'surprised': _face(lid=0, pupil=.75, brow=1, browTilt=-.2, smile=0, open=.85, width=.55),
+    'shocked':   _face(lid=0, pupil=.55, brow=1, browTilt=-.45, smile=-.3, open=1, width=.7, sweat=.8),
+    'scared':    _face(lid=0, pupil=.6, lookX=.4, brow=.7, browTilt=-1, smile=-.6, open=.45, width=.9, teeth=.8, sweat=1),
+    'worried':   _face(lid=.15, lookX=.3, brow=.35, browTilt=-1, smile=-.55, open=.15, width=.8, wavy=.6),
+    'nervous':   _face(lid=.1, pupil=.85, lookX=-.4, brow=.4, browTilt=-.7, smile=.2, width=1.1, wavy=1, sweat=1),
+    'thinking':  _face(lid=.25, lookX=.6, lookY=-.8, brow=.2, browSkew=.9, smile=-.1, width=.55, mouthSkew=-.6),
+    'skeptical': _face(lid=.45, lookX=-.3, brow=0, browSkew=1, browTilt=.2, smile=-.2, width=.75, mouthSkew=-.7),
+    'confused':  _face(lid=.05, lookY=-.3, brow=.3, browSkew=-1, browTilt=-.3, smile=-.15, width=.7, wavy=.7, mouthSkew=.3),
+    'angry':     _face(lid=.35, squint=.3, pupil=.9, brow=-.5, browTilt=1, smile=-.7, open=.3, width=1, teeth=.9, blush=.3),
+    'furious':   _face(lid=.3, squint=.45, pupil=.7, brow=-.8, browTilt=1.3, smile=-.9, open=.55, width=1.25, teeth=1, blush=.9),
+    'disgusted': _face(lid=.4, squint=.6, lookX=-.4, brow=-.4, browTilt=.6, browSkew=.5, smile=-.7, width=.85, mouthSkew=-.8),
+    'sad':       _face(lid=.35, pupil=1.05, lookY=.3, brow=.1, browTilt=-.8, smile=-.9, width=.8),
+    'crying':    _face(lid=.3, pupil=1.1, lookY=.25, brow=.3, browTilt=-1, smile=-1, open=.6, width=1, teeth=.3, tears=1, blush=.5),
+    'sleepy':    _face(lid=.8, pupil=.9, lookY=.2, brow=-.1, smile=0, open=.1, width=.4),
+    'love':      _face(lid=0, pupil=1.25, brow=.45, browTilt=-.4, smile=.8, open=.1, width=.9, blush=1),
 }
 
 
@@ -1054,6 +1081,28 @@ def draw_head(cr, rig, hc, face):
     ink = hexc(pal['ink'])
     if fd0 < -.2:          # seen from behind: no face
         return
+    # 4b. cheeks: each blush sits on the head at its own angle (outside and below its eye) and turns with the head
+    # like the eyes do. It is drawn under the nose, narrows as its side of the face turns away, and fades out
+    # before the silhouette. (Review: the marks on the cheek did not turn with the eyes; they were placed beside
+    # the eye on the screen, so in a three-quarter view one sat on the nose and one past the face's edge.)
+    if F.get('blush'):
+        cr.save()
+        head_path()
+        cr.clip()
+        amt = .32 + .5 * face['blush']
+        for a in (F['eyeAz'] * 1.5, -F['eyeAz'] * 1.5):
+            bx, bd = az(a)
+            bvis = smooth((bd - .3) / .35)
+            if bvis <= 0:
+                continue
+            cr.set_source_rgba(*hexc(pal['blush'])[:3], .5 * amt * bvis)
+            cr.save()
+            cr.translate(cx + bx * rx * .9, cy + ry * (F['eyeY'] + F['eyeR'] + .17 + fy))
+            cr.scale(rx * .15 * (.3 + .7 * clamp(bd)), ry * .085)
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+            cr.fill()
+        cr.restore()
     # 5. nose: soft, a shade darker; in profile a bump past the cheek line
     ntype = F['nose']
     ny = cy + ry * (F.get('noseY', .28) + fy)
@@ -1115,14 +1164,27 @@ def draw_head(cr, rig, hc, face):
         if vis <= 0:
             continue
         fore = .45 + .55 * clamp(d)
+        side = 1 if a > 0 else -1
         ex = cx + x * rx * .97 + face['lookX'] * rx * .05
         ey = cy + ry * (F['eyeY'] + fy) + face['lookY'] * ry * .03
-        draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, hexc(pal.get('white', '#FFFFFF')), skin)
+        fe = face
+        if side > 0 and face.get('wink', 0) > 0:       # a wink closes this eye only: down to a line, then an arc
+            w = face['wink']
+            fe = dict(face, eye=-1 if w >= .9 else face['eye'] * (1 - w), lid=lerp(face['lid'], 0, w))
+        draw_eye(cr, ex, ey, F, fe, rx, ry, fore, vis, ink, hexc(pal.get('white', '#FFFFFF')), skin)
+        if face.get('tears', 0) > .02:                 # a tear runs down the cheek under each eye
+            r_ = F['eyeR'] * ry
+            cr.set_source_rgba(.56, .83, 1.0, .85 * vis * face['tears'])
+            cr.set_line_width(r_ * .55 * (.5 + .5 * fore))
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(ex + x * r_ * .3, ey + r_ * .9)
+            cr.curve_to(ex + x * r_ * .6, ey + ry * .2, ex + x * r_ * .4, ey + ry * .3, ex + x * r_ * .5, ey + ry * .36)
+            cr.stroke()
         if F.get('glasses'):
             rims.append((ex, ey, rx * F['eyeR'] * 1.75 * (.35 + .65 * fore), ry * F['eyeR'] * 1.55, vis, x))
         if F['brows']:
             bw = rx * F['eyeR'] * 2.2 * fore
-            by = ey - ry * (F['eyeR'] * 1.4 + .1 + .1 * face['brow'])
+            by = ey - ry * (F['eyeR'] * 1.4 + .1 + .1 * face['brow'] + .07 * side * face.get('browSkew', 0))
             tilt = face['browTilt'] * ry * .08
             x0, x1 = ex - bw / 2, ex + bw / 2
             y_in, y_out = by + tilt, by - tilt * .4
@@ -1137,15 +1199,6 @@ def draw_head(cr, rig, hc, face):
             cr.move_to(x0, ya)
             cr.curve_to(x0 + bw * .3, (ya + yb) / 2 - ry * .035, x1 - bw * .3, (ya + yb) / 2 - ry * .035, x1, yb)
             cr.stroke()
-        if F.get('blush'):
-            amt = .32 + .5 * face['blush']
-            cr.set_source_rgba(*hexc(pal['blush'])[:3], .5 * amt * vis)
-            cr.save()
-            cr.translate(ex + x * rx * .08, ey + ry * (F['eyeR'] + .16))
-            cr.scale(rx * .15 * fore, ry * .085)
-            cr.arc(0, 0, 1, 0, 2 * math.pi)
-            cr.restore()
-            cr.fill()
 
     if rims:               # glasses: round rims over the eyes, a bridge when both show, an arm toward the ear
         cr.set_line_width(ry * .045)
@@ -1174,11 +1227,28 @@ def draw_head(cr, rig, hc, face):
 
     # 7. mouth
     if fd0 > -.15:
+        face_m = face
         vis = smooth((fd0 + .15) / .3)
         fore = .4 + .6 * clamp(fd0)
-        draw_mouth(cr, cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy), F, face, rx, ry, fore, vis, ink, skin,
+        draw_mouth(cr, cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy), F, face_m, rx, ry, fore, vis, ink, skin,
                    hexc(pal.get('white', '#FFFFFF')))
     cr.restore()
+    if face.get('sweat', 0) > .02:   # a drop at the temple on the side that faces the camera, turning with the head
+        # one drop on the head's right temple: it turns with the head and fades as that side turns away, so it
+        # never jumps from one side to the other during a turn
+        for bx, bd in (az(-F['eyeAz'] * 2.9),):
+            sv = smooth((bd + .1) / .4) * face['sweat']
+            if sv <= .02:
+                continue
+            dx, dy, sz = cx + bx * rx * .98, cy - ry * (.22 - fy), ry * .11
+            cr.set_source_rgba(.56, .83, 1.0, sv)
+            cr.move_to(dx, dy - sz * 1.6)
+            cr.curve_to(dx + sz * .9, dy - sz * .3, dx + sz, dy + sz, dx, dy + sz)
+            cr.curve_to(dx - sz, dy + sz, dx - sz * .9, dy - sz * .3, dx, dy - sz * 1.6)
+            cr.fill()
+            cr.set_source_rgba(1, 1, 1, sv * .8)
+            cr.arc(dx - sz * .3, dy + sz * .1, sz * .22, 0, 2 * math.pi)
+            cr.fill()
 
 
 def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin):
@@ -1244,6 +1314,12 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin):
                 cr.set_source_rgba(*skin[:3], 1)
                 cr.rectangle(-r, -h, r * 2, h * face['lid'] * 1.1)
                 cr.fill()
+            if face.get('squint', 0) > .02:   # the cheek pushes the lower lid up: a curved cut from below
+                cr.set_source_rgba(*skin[:3], 1)
+                top = h * .62 * (1 - 1.1 * face['squint'])
+                cr.move_to(-r, h); cr.line_to(-r, top + h * .2)
+                cr.curve_to(-r * .3, top - h * .05, r * .3, top - h * .05, r, top + h * .2)
+                cr.line_to(r, h); cr.close_path(); cr.fill()
     cr.restore()
 
 
@@ -1254,21 +1330,43 @@ def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
     op = face['open'] * ry * .3
     cr.save()
     cr.translate(mx, my)
+    sk = face.get('mouthSkew', 0) * ry * .05            # + lifts the right corner, drops the left (a smirk)
+    wv = face.get('wavy', 0)
     if op < ry * .02:
         cr.set_source_rgba(*ink[:3], vis)
         cr.set_line_width(F['lineW'] * ry)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
-        cr.move_to(-w / 2, -sm * .6)
-        cr.curve_to(-w / 4, sm * .7, w / 4, sm * .7, w / 2, -sm * .6)
+        if wv > .02:                                     # a wobbly nervous line
+            n = 24
+            for i in range(n + 1):
+                u = i / n
+                x = -w / 2 + w * u
+                base = -sm * .6 + (sm * 1.3) * 4 * u * (1 - u) * .75 + sk * (1 - 2 * u)
+                y = base + wv * ry * .025 * math.sin(u * 4 * math.pi)
+                cr.line_to(x, y) if i else cr.move_to(x, y)
+        else:
+            cr.move_to(-w / 2, -sm * .6 + sk)
+            cr.curve_to(-w / 4, sm * .7, w / 4, sm * .7, w / 2, -sm * .6 - sk)
         cr.stroke()
     else:
         # upper edge follows the smile; the lower edge drops with the opening (a D when smiling, an O when not)
         # a D: an almost flat upper lip, a round lower edge (a smile lifts the corners, never a V)
-        top_c = sm * .15
-        cr.move_to(-w / 2, -sm * .45)
-        cr.curve_to(-w / 4, top_c, w / 4, top_c, w / 2, -sm * .45)
-        low = op + max(sm, 0) * .8
-        cr.curve_to(w * .52, low * 1.3, -w * .52, low * 1.3, -w / 2, -sm * .45)
+        if sm >= 0:
+            top_c = sm * .15
+            cr.move_to(-w / 2, -sm * .45 + sk)
+            cr.curve_to(-w / 4, top_c, w / 4, top_c, w / 2, -sm * .45 - sk)
+            low = op + max(sm, 0) * .8
+            cr.curve_to(w * .52, low * 1.3 - sk, -w * .52, low * 1.3 + sk, -w / 2, -sm * .45 + sk)
+        else:
+            # an unhappy open mouth is the D upside down: the corners drop, the top arches up, the lower lip is
+            # nearly flat (a crying, scared or furious mouth read as a grin when it kept the smile's shape)
+            cn = -sm * .9                                     # how far the corners sit below the middle
+            top_c = -op * .55 - cn * .35
+            low = op * .45
+            cr.move_to(-w / 2, cn + sk)
+            cr.curve_to(-w * .42, top_c, w * .42, top_c, w / 2, cn - sk)
+            cr.curve_to(w * .35, cn + low * .5 - sk, -w * .35, cn + low * .5 + sk, -w / 2, cn + sk)
+            low = (cn - top_c) * 2.0                        # the teeth show as a band under the top lip
         cr.close_path()
         cr.set_source_rgba(*hexc(F.get('mouthCol', '#5A1A24'))[:3], vis)
         cr.fill_preserve()
@@ -1733,6 +1831,33 @@ def hip_report(build, px=600):
     return max(width(rw) for rw in rows) / w0, st.get('hips', 1.0) * 1.04
 
 
+def turn_report(build, expr='happy', step=3, px=900):
+    """(worst, at): a head turned from profile to profile in `step` degree steps; worst is the largest change between
+    two steps over the median change. A feature that jumps (switches side, pops in, slides off its place) makes one
+    step much larger than the rest; a smooth turn stays under about 3."""
+    import numpy as np
+    st = STYLES[build] if isinstance(build, str) else build
+    B = st['build']
+    H = px
+    top = (stature(st) - B['headRy']) / stature(st) * H
+    size = int(B['headRy'] * 2.6 * H / stature(st))
+    prev, diffs = None, []
+    yaws = list(range(0, 181, step))
+    for y in yaws:
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+        c = cairo.Context(s)
+        c.set_source_rgb(1, 1, 1); c.paint()
+        person(c, size / 2, size / 2 + top, H, st, 'stand', yaw=y, expr=expr)
+        s.flush()
+        a = np.ndarray((size, size, 4), np.uint8, s.get_data())[..., :3].astype(np.int16)
+        if prev is not None:
+            diffs.append(float(np.abs(a - prev).mean()))
+        prev = a
+    med = float(np.median(diffs)) or 1e-6
+    i = int(np.argmax(diffs))
+    return diffs[i] / med, yaws[i + 1]
+
+
 def sheet(path, names=None):
     """the cast review sheet: every build and cast member to scale, front, three-quarter and side, with the hip
     check under each (PASS or FAIL). Prints the failures and returns their count."""
@@ -1762,9 +1887,75 @@ def sheet(path, names=None):
     return fails
 
 
+TURN_MAX = 3.0
+
+
+def face_sheet(path, names=None, exprs=None, yaw=90):
+    """the expression review sheet: every expression in EXPR (columns) on every build (rows), heads close up."""
+    names = names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']
+    exprs = exprs or list(EXPR)
+    cw, ch, lw = 150, 150, 110
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(exprs), 24 + ch * len(names))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    for i, n in enumerate(names):
+        B = STYLES[n]['build']
+        H = 640 * height_of(n) / height_of('pop')
+        top = (height_of(n) - B['headRy']) / height_of(n) * H
+        for j, e in enumerate(exprs):
+            x0, y0 = lw + j * cw, 24 + i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            person(c, x0 + cw / 2, y0 + ch * .5 + top, H, n, 'stand', yaw=yaw, expr=e)
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.move_to(8, 24 + i * ch + ch / 2); c.show_text(n)
+    for j, e in enumerate(exprs):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 17); c.show_text(e)
+    s.write_to_png(path)
+
+
+def turn_sheet(path, names=None, exprs=('happy', 'wink', 'scared'), step=15):
+    """the head-turn review sheet: each build turned from profile to profile, one row per build and expression,
+    with the turn check (worst step over the median step, allowed TURN_MAX) printed on each row. Returns failures."""
+    names = names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']
+    yaws = list(range(0, 181, step))
+    cw, ch, lw = 120, 140, 200
+    rows = [(n, e) for n in names for e in exprs]
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(yaws), 24 + ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    fails = 0
+    for i, (n, e) in enumerate(rows):
+        B = STYLES[n]['build']
+        H = 560 * height_of(n) / height_of('pop')
+        top = (height_of(n) - B['headRy']) / height_of(n) * H
+        for j, y in enumerate(yaws):
+            x0, y0 = lw + j * cw, 24 + i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            person(c, x0 + cw / 2, y0 + ch * .5 + top, H, n, 'stand', yaw=y, expr=e)
+            c.restore()
+        worst, at = turn_report(n, e)
+        bad = worst > TURN_MAX
+        fails += bad
+        if bad:
+            print(f'TURN CHECK {n} {e}: one step changes {worst:.1f} x the median at yaw {at} (allowed {TURN_MAX})')
+        c.set_source_rgb(*((0.8, 0.1, 0.1) if bad else (0.1, 0.1, 0.12)))
+        c.move_to(8, 24 + i * ch + ch / 2 - 8); c.show_text(f'{n} {e}')
+        c.move_to(8, 24 + i * ch + ch / 2 + 10); c.show_text(f'turn {worst:.2f} {"FAIL" if bad else "ok"}')
+    for j, y in enumerate(yaws):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 17); c.show_text(f'yaw {y}')
+    s.write_to_png(path)
+    return fails
+
+
 if __name__ == '__main__':
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/figures.png'
     n = sheet(out)
     print(out, f'{n} hip check failure{"s" if n != 1 else ""}')
-    sys.exit(1 if n else 0)
+    stem = out[:-4] if out.endswith('.png') else out
+    face_sheet(stem + '-faces.png')
+    m = turn_sheet(stem + '-turns.png')
+    print(stem + '-faces.png', stem + '-turns.png', f'{m} turn check failure{"s" if m != 1 else ""}')
+    sys.exit(1 if n or m else 0)
