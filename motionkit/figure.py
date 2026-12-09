@@ -2540,12 +2540,34 @@ POSES = {
                     legL=dict(flex=-4, abd=6, knee=0, ankle=4)),
     'wave':    dict(armR=dict(flex=10, abd=100, elbow=80, twist=-75), armL=dict(flex=0, abd=8, elbow=10)),
     'cheer':   dict(lean=-4, armR=dict(flex=170, abd=20, elbow=10), armL=dict(flex=165, abd=25, elbow=14)),
-    'crouch':  dict(lean=34, drop=None, armR=dict(flex=55, abd=10, elbow=40), armL=dict(flex=35, abd=12, elbow=55)),
+    # hands reach for the knees: with the arms forward of the lean (flex 55) a front view foreshortened them into
+    # forearms raised beside the head, like hands up (owner's review, 9 Dec: "arms look broken")
+    'crouch':  dict(lean=34, drop=None, armR=dict(flex=0, abd=16, elbow=30), armL=dict(flex=-4, abd=16, elbow=36)),
     'sit':     dict(lean=4, drop=None, legR=dict(flex=90, knee=90, ankle=0), legL=dict(flex=88, knee=86, ankle=2),
                     armR=dict(flex=14, abd=10, elbow=52, twist=15), armL=dict(flex=12, abd=10, elbow=55, twist=15)),
     'shrug':   dict(armR=dict(flex=12, abd=30, elbow=88, twist=-38), armL=dict(flex=12, abd=30, elbow=88, twist=-38)),
+    # aimed across the picture by named(..., yaw=): pointed at the camera, the hand landed on the face
     'point':   dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20)),
 }
+HANDS_UP = ('cheer', 'wave')       # the poses whose hands are meant to be at the head's height
+
+
+def aim_point(yaw):
+    """(arm, abd) for a level point that lies across the picture at this yaw, so it never points into the lens: the
+    arm and its spread out from the body (0 forward, 90 straight out) whose bone is most nearly square to the camera,
+    going outward from its own shoulder on screen"""
+    th = rad(yaw)
+    view, h = (math.sin(th), math.cos(th)), (math.cos(th), -math.sin(th))
+    best = None
+    for arm, side in (('R', 1), ('L', -1)):
+        for a in range(0, 91, 2):
+            d = (math.cos(rad(a)), side * math.sin(rad(a)))
+            along = abs(d[0] * view[0] + d[1] * view[1])
+            out = (d[0] * h[0] + d[1] * h[1]) * (side * h[1])
+            score = along - (.5 if out >= -1e-6 else 0) - (.01 if arm == 'R' else 0)
+            if best is None or score < best[0]:
+                best = (score, arm, a)
+    return best[1], best[2]
 
 
 def mirror(p):
@@ -2558,9 +2580,15 @@ def mirror(p):
     return q
 
 
-def named(name, style, **kw):
-    """A named pose fitted to a build: seat and crouch heights come from the leg lengths."""
+def named(name, style, yaw=90.0, **kw):
+    """A named pose fitted to a build and a view: seat and crouch heights come from the leg lengths, and a point is
+    aimed across the picture at this yaw (person() passes its own)."""
     d = copy.deepcopy(POSES[name])
+    if name == 'point':
+        arm, a = aim_point(yaw)
+        d['armR'] = {**d['armR'], 'abd': a}
+        if arm == 'L':
+            d = mirror(d)
     B = style['build']
     if name == 'sit':
         # the thigh is level: the hip drops by the thigh's length (seat = knee height)
@@ -2975,7 +3003,7 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
         st = copy.deepcopy(st)
         for kk, v in palette.items():
             st['palette'][kk] = v if isinstance(v, str) else '#%02X%02X%02X' % tuple(int(round(c * 255)) for c in v[:3])
-    p = named(pose, st) if isinstance(pose, str) else copy.deepcopy(pose)
+    p = named(pose, st, yaw=yaw) if isinstance(pose, str) else copy.deepcopy(pose)
     for kk, v in joints.items():
         p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
     if t is not None:
@@ -3124,6 +3152,27 @@ def hip_report(build, px=600):
     width = lambda row: (np.nonzero(row)[0].max() - np.nonzero(row)[0].min()) if row.any() else 0
     w0 = max(1, width(a[y_w]))
     return max(width(rw) for rw in rows) / w0, st.get('hips', 1.0) * 1.04
+
+
+def pose_report(names=('pop-bruno', 'pop-dre', 'pop-iris', 'pop-nana'), yaws=range(0, 181, 15)):
+    """[(build, pose, yaw)] where a named pose (other than HANDS_UP) puts a hand over the face: a forward arm in a
+    front view foreshortens onto the head (owner's review, 9 Dec: the crouch's "arms look broken")"""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8)
+    bad = []
+    for n in names:
+        B = STYLES[n]['build']
+        for name in POSES:
+            if name in HANDS_UP:
+                continue
+            for y in yaws:
+                r = person(cairo.Context(s), 0, 0, 600, n, name, yaw=y)
+                hc = r.proj(r.J['headC'])
+                for nm in 'RL':
+                    hx, hy = r.proj(r.J['hand' + nm])[:2]
+                    if math.hypot(hx - hc[0], hy - hc[1]) < B['headRy'] * r.k:
+                        bad.append((n, name, y))
+                        break
+    return bad
 
 
 def turn_report(build, expr='happy', step=3, px=900):
@@ -3509,6 +3558,10 @@ if __name__ == '__main__':
     outfits_sheet(stem + '-outfits.png')
     facial_sheet(stem + '-facial.png')
     o = scene_sheet(stem + '-scenes.png')
+    hands = pose_report()
+    for b in hands:
+        print('POSE CHECK %s %s at yaw %d: a hand over the face' % b)
+    print(f'{len(hands)} pose check failure{"s" if len(hands) != 1 else ""}')
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
-    sys.exit(1 if n or m or q or o else 0)
+    sys.exit(1 if n or m or q or o or hands else 0)

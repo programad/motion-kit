@@ -136,6 +136,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   and back as the idle sway leans it, so a hand on the hip sits clearly behind it (`contra`, flex -30). Before a
   pose lands, check that `figure.arm_depths` keeps its sign through a lean of -6 to 6 in the front view (found in a
   song film, 9 Dec).
+- **A named pose reads in every view.** An arm reaching toward the camera foreshortens onto the head: the crouch's
+  forward arms looked like hands up in a front view ("arms look broken", 9 Dec), and a point at the camera put the
+  hand on the face. The crouch reaches for the knees, a point is aimed across the picture at the person's yaw
+  (`figure.aim_point`, called by `person`; a film that builds a pose with `named` passes `yaw=`), and the figure
+  check fails any pose outside `HANDS_UP` that puts a hand over the face at a yaw from 0 to 180 (`pose_report`).
 - **An arm sits outside the belly.** The upper arm's middle and the elbow stay clear of the torso's own shape (belly
   included): `Rig.clear_abd` opens the arm out until both clear, so a shrug on a round build keeps its elbows at the
   belly's side, not in it (owner's review, 9 Dec: "elbow invading belly on the fat guy?"). A loose top's sleeve is
