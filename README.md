@@ -486,7 +486,7 @@ folder in the registry the same way.
 What separates a film that feels alive from shapes that slide is mostly the same few things, and each is one call.
 [examples/kit-tour](examples/kit-tour/film.py) shows them one shot each:
 
-https://github.com/user-attachments/assets/4096d6c3-adaa-4465-b9e3-99e664375799
+https://github.com/user-attachments/assets/72fce1b4-022b-4937-9ba2-1e70d29c5098
 
 | What | Call | What it does |
 |---|---|---|
@@ -497,6 +497,10 @@ https://github.com/user-attachments/assets/4096d6c3-adaa-4465-b9e3-99e664375799
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
 | a music bed | `BED = dict(mood='cozy')` in the film | a light, low background score made in code (keys, pad, bass, brushes): every demo has one, no service, MIT |
 | people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of 19 people of many backgrounds and ten body types (very strong to very skinny), twelve hairstyles with or without a fringe, eight outfits (tee, tank, long sleeve, sweater, hoodie, a tee over a long sleeve, an open shirt or a jacket over a tee), five kinds of facial hair (stubble, mustache, goatee, beard, long beard), eye shapes (round, almond, monolid, hooded) and face features (brows, cheekbones, nose, lips, freckles), 23 eased expressions, lip sync from timed words (`speech.lipsync`, nine mouth shapes), a rim light that keeps every skin tone readable on dark scenes, head turns where every face mark turns with the head, a walk with planted feet; `python -m motionkit.figure out/figures.png` draws the cast, expression, head-turn, mouth, side-by-side, outfit, facial-hair and scene sheets, and checks hips, turns, faces and readability |
+
+[examples/emotion-reel](examples/emotion-reel/film.py) shows all 23 expressions, each named on screen, acted by pairs from the cast:
+
+https://github.com/user-attachments/assets/78a02441-2362-4ff2-b18f-6026a19dd2ee
 
 ## Places to set a film in
 
@@ -511,7 +515,7 @@ carries which moment: song sections, kinds of joke, explainer beats.
 `python -m motionkit.scenes` lists them; 8 are ready and 20 more are written down as recipes, built by the first
 film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people:
 
-https://github.com/user-attachments/assets/3e054c6a-776a-4787-ad67-07bf6335568e
+https://github.com/user-attachments/assets/07cd6e87-c6fa-44f5-b83a-386720bbbdda
 
 ## What is inside
 
