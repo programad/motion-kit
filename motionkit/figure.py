@@ -1008,7 +1008,7 @@ EXPR = {
     'proud':     _face(eye=-1, lid=0, brow=.2, smile=.8, open=0, width=1.1, blush=.4, lookY=-.3),
     'smug':      _face(lid=.5, lookX=.35, brow=.15, browTilt=.35, browSkew=.5, smile=.75, width=.9, mouthSkew=.6, blush=.2),
     'wink':      _face(lid=0, wink=1, brow=.25, browSkew=-.4, smile=.9, open=.15, width=1.05, mouthSkew=.4, teeth=.4, blush=.4),
-    'surprised': _face(lid=0, pupil=.75, brow=1, browTilt=-.2, smile=0, open=.85, width=.55),
+    'surprised': _face(lid=0, pupil=.75, brow=1, browTilt=-.05, smile=0, open=.85, width=.55),
     'shocked':   _face(lid=0, pupil=.55, brow=1, browTilt=-.45, smile=-.3, open=1, width=.7, sweat=.8),
     'scared':    _face(lid=0, pupil=.6, lookX=.4, brow=.7, browTilt=-1, smile=-.6, open=.45, width=.9, teeth=.8, sweat=1),
     'worried':   _face(lid=.15, lookX=.3, brow=.35, browTilt=-1, smile=-.55, open=.15, width=.8, wavy=.6),
@@ -1942,12 +1942,12 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin, outer=1):
                 cr.set_source_rgba(*skin[:3], 1)
                 cr.rectangle(-r, -h, r * 2, h * face['lid'] * 1.1)
                 cr.fill()
-            if lidline:             # the upper lid as a soft line over the eye, a little past its outer corner
-                cr.set_source_rgba(*ink[:3], vis)
+            if lidline and wide < .98:   # the upper lid as a soft line over the eye, a little past its outer corner
+                # wide eyes: the lid line fades (lifted off the eye, its tilt read as a second, slanted brow)
+                cr.set_source_rgba(*ink[:3], vis * (1 - wide))
                 cr.set_line_width(F['lineW'] * ry * .7 / r_w)
                 cr.set_line_cap(cairo.LINE_CAP_ROUND)
                 yl = max(-h * .62 * face['pupil'], -h + h * face['lid'] * 1.1)
-                yl -= r * .3 * wide       # wide eyes: the lid lifts off the eye, a gap shows (never a sleepy cap)
                 cr.move_to(-outer * r * .6 * fore, yl + r * .05)
                 cr.curve_to(-outer * r * .3, yl - r * .06, outer * r * .3, yl - r * .06, outer * r * .74 * fore, yl - r * .02)
                 cr.stroke()

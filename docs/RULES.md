@@ -98,8 +98,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Faces act from the menu, all of it tested.** `EXPR` holds 23 expressions (neutral to love: wink, smug, nervous,
   skeptical, disgusted, crying, sleepy and more), drawn on every build in `-faces.png`. A new expression is a new
   `EXPR` entry built with `_face(...)`, and it appears on that sheet before a film uses it.
-- **Raised brows open the eyes.** An almond or hooded eye loses its resting lid as the brows go up, and the lid line
-  lifts off the eye, so 'surprised' never reads as sleepy (frame check of the emotion reel, 9 Dec).
+- **Raised brows open the eyes.** An almond or hooded eye loses its resting lid as the brows go up, and its lid line
+  fades, so 'surprised' never reads as sleepy; surprised brows rise nearly level (a lifted lid line read as a second,
+  slanted brow: doubtful, not surprised; frame checks of the emotion reel, 9 Dec).
 - **A gesture never covers the face or the words.** A person on the right of the picture gestures with the outer arm
   (`figure.mirror(pose)`): across the body, a wave rose into the label and a point covered the mouth.
 - **Shoulders slope, collars hug the neck, sleeves follow the arm.** From the collar the shirt's top runs down to
