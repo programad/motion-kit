@@ -124,10 +124,11 @@ def neon(ctx, t):
 def risograph(ctx, t):
     """the finish: the picture printed as a three-ink risograph; the registration jumps on a hit (post adds it)"""
     look.backdrop(ctx, t, 'bg', pattern='none')
-    amb.floaters(ctx, t, 10, seed=3)
-    look.block(ctx, lambda: ctx.arc(700, 520, 220, 0, C.TAU), 'primary', outline=False, shadow=False)
-    look.block(ctx, lambda: C.rrect(ctx, 900, 330, 420, 420, 40), 'secondary', outline=False, shadow=False)
-    look.block(ctx, lambda: C.star_path(ctx, 1250, 640, 200, 90), 'accent', outline=False, shadow=False)
+    amb.floaters(ctx, t, 26, seed=3, size=(14, 30))
+    dx = 40 * C.noise1(t * 0.4, 2)
+    look.block(ctx, lambda: ctx.arc(700 + dx, 520, 220, 0, C.TAU), 'primary', outline=False, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, 900, 330 - dx * 0.5, 420, 420, 40), 'secondary', outline=False, shadow=False)
+    look.block(ctx, lambda: C.star_path(ctx, 1250, 640, 200, 90, rot=-math.pi / 2 + 0.25 * t), 'accent', outline=False, shadow=False)
     C.text(ctx, 'PRINTED', C.W / 2, 950, 120, S.ink, 'display')
 
 
