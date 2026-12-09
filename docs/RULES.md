@@ -67,6 +67,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   What goes INTO something (a message into a bin, a coin into a jar) falls into its mouth and on behind its front
   wall: draw the opening, then the falling things, then the front wall and rim over them (owner's review: messages
   fell in front of a bin instead of into it).
+- **A hand stays on its side of the body** (owner's review: a hand on the hip jumped in front of the man for a
+  second, then back). A forearm close to the body's depth flips layer as the body sways; push it clearly behind or
+  in front (`armR=dict(flex=-22, ...)` for a hand behind the hip) and check `figure.arm_depths` over the shot.
+- **Fire burns in front of what it burns** (owner's review: flames behind a counter did not read as flames).
 - **Nothing sits on top of the words.** A lyric line, a stamp or a label never covers a face, a hand, another
   label or the thing the line names; move it to an empty part of the picture, or dim the busy part behind it.
   Same-colour words never sit on a same-colour field (pink words on a pink half vanish).
