@@ -96,6 +96,19 @@ SUIT_DROP = .55               # a suit's jacket ends this far (in torso lengths)
 # (owner's review, 9 Dec: the hoodie's shrug arms looked "thin and detached" at the shoulder)
 BULK = {'hoodie': 1.16, 'sweater': 1.1, 'jacket': 1.1}
 SASH = dict(colors=('#1F7A3A', '#F2C230', '#1F7A3A'), gold='#D9A925', side='R', width=.46, crest=True)
+# hats: a body of revolution on the head, seen from a little above, so it reads the same at every yaw. Sizes in head
+# half-widths (rx) and half-heights (ry): crown height, crown's top width over its band width, brim reach, brim
+# droop (+ turned down, - curled up at the sides), band height; colours are kit defaults ('hat', 'hatband' in the
+# palette, or hat=dict(kind=..., color=..., band=...)). panama: soft light straw, a dark band, the brim turned down
+# all round and a pinched crown (a period aviator's hat); bowler: a hard round dome, a short curled brim; top: a
+# tall flared cylinder, a curled brim; cap: a flat cap with a short peak to the front.
+HATS = {
+    'panama': dict(crown=.72, top=.9, brim=1.62, droop=.16, band=.17, dent=.1, color='#E9DDB4', bandc='#2B2622'),
+    'bowler': dict(crown=.95, top=.0, brim=1.28, droop=-.1, band=.12, dent=0, color='#26252B', bandc='#3A3842'),
+    'top':    dict(crown=1.5, top=1.08, brim=1.38, droop=-.12, band=.2, dent=0, color='#1F1E24', bandc='#3A3842'),
+}
+HAT_SEAT = .56       # the band's lower edge sits this far (in ry) above the head's centre: over the hairline
+COLLAR_W = (.97, .97, .95, 1)   # a starched collar's white
 # a sash of office (a mayor's faixa): stripes in the town's colours from one shoulder to the other hip, a rosette
 # and a short gold fringe at the hip, worn right shoulder to left hip like a Brazilian faixa. Give a style sash=True
 # for these colours or a dict over SASH (colors: the stripes, gold: rosette and fringe, side: 'R' or 'L', width: the
@@ -674,7 +687,10 @@ def draw(cr, rig, face=None, debug=False, only=None):
     # hanging hair: behind the neck and the back, so under the torso (and over the far arm, which is further
     # back). Order 1.9 puts it after the legs at the same depth and before the torso.
     def hair_back_fn(cr):
+        clipped = hat_clip(cr, rig, P('headC'))
         draw_hair_back(cr, rig, P('headC'))
+        if clipped:
+            cr.restore()
     parts.append((0.0, 1.9, hair_back_fn))
 
     # head: neck, hanging hair again when the back is turned to us (over the shirt and the neck), head, ears,
@@ -683,8 +699,14 @@ def draw(cr, rig, face=None, debug=False, only=None):
         nb, nt, hc = P('neckB'), P('neckT'), P('headC')
         skin = hexc(pal['skin'])
         limb(cr, nb, nt, B['wNeck'] * k, B['wNeck'] * k * .92, 0, mix(skin, shade_col, .12))
+        if st.get('collar') == 'high':
+            draw_high_collar(cr, rig, nb, nt)
+        clipped = hat_clip(cr, rig, hc)
         draw_hair_back(cr, rig, hc, back_hair_turned(rig))
         draw_head(cr, rig, hc, face)
+        if clipped:
+            cr.restore()
+        draw_hat(cr, rig, hc)
     parts.append((0.0, 3, head_fn))
 
     # arms: upper (sleeve), forearm, mitten hand. Upper and lower parts sort separately.
@@ -1701,6 +1723,162 @@ def _bun(cr, az, cx, cy, rx, ry, hair, shade_col, alpha):
     cr.arc(-r * .2, r * .05, r * .3, math.radians(-80), math.radians(80))
     cr.stroke()
     cr.restore()
+
+
+def draw_high_collar(cr, rig, nb, nt):
+    """A tall stiff white stand collar round the neck, its wing tips folded out at the throat (a period gentleman's
+    collar; owner's review, 9 Dec, on a period aviator). It goes most of the way up the neck, under the chin."""
+    B, k = rig.st['build'], rig.k
+    th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
+    fx0, fd = math.cos(th), math.sin(th)
+    shade = hexc(rig.st['palette'].get('shade', '#1D2033'))
+    w = B['wNeck'] * k * 1.06
+    top = (nb[0] + (nt[0] - nb[0]) * .8, nb[1] + (nt[1] - nb[1]) * .8)
+    limb(cr, nb, top, w, w * .96, 0, COLLAR_W)
+    cr.set_source_rgba(*mix(COLLAR_W, shade, .16))  # the top edge: the collar's thickness
+    cr.set_line_width(max(1.0, w * .06))
+    cr.save(); cr.translate(*top); cr.scale(w * .48, w * .1)
+    cr.arc(0, 0, 1, 0, math.pi); cr.restore(); cr.stroke()
+    if fd > .2:                                     # the wings: two small points folded down and out at the throat
+        fx = top[0] + fx0 * w * .3
+        cr.set_source_rgba(*COLLAR_W)
+        for sgn in (-1, 1):
+            cr.move_to(fx, top[1] + w * .02)
+            cr.line_to(fx + sgn * w * .3 * fd, top[1] + w * .2)
+            cr.line_to(fx + sgn * w * .06, top[1] + w * .3)
+            cr.close_path()
+        cr.fill()
+        cr.set_source_rgba(*mix(COLLAR_W, shade, .2))
+        cr.set_line_width(max(1.0, w * .035))
+        cr.move_to(fx, top[1]); cr.line_to(fx, (nb[1] + top[1]) / 2); cr.stroke()
+
+
+def hat_of(st):
+    """the hat a style wears as a dict (kind plus HATS' sizes and colours, the palette's 'hat' and 'hatband' over
+    them), or None"""
+    h = st.get('hat')
+    if not h:
+        return None
+    h = {'kind': h} if isinstance(h, str) else dict(h)
+    if h['kind'] not in HATS:
+        raise ValueError(f"hat {h['kind']!r}: one of {', '.join(HATS)}")
+    o = {**HATS[h['kind']], **h}
+    pal = st['palette']
+    o['color'] = hexc(h.get('color', pal.get('hat', o['color'])))
+    o['bandc'] = hexc(h.get('band', pal.get('hatband', o['bandc'])))
+    return o
+
+
+def hat_seat(rig, hc):
+    """(y of the band's lower edge, the crown's half width at it): wide enough to sit over the hair's volume"""
+    st, B, k = rig.st, rig.st['build'], rig.k
+    F = st['face']
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    yb = hc[1] - ry * HAT_SEAT
+    w = rx * 1.0
+    if F['hair'] not in ('bald', 'buzz'):
+        vol = F.get('volume', 1.0 if F['hair'] == 'mullet' else 1.1)
+        vry = ry * .92 * (vol * .5 + .5)
+        q = 1 - ((yb - (hc[1] - ry * .2)) / vry) ** 2
+        w = max(w, rx * vol * math.sqrt(max(q, 0)))
+    return yb, w * 1.03
+
+
+def hat_clip(cr, rig, hc):
+    """clip what follows to below the hat's band, so no hair stands above the brim beside the crown; True if clipped"""
+    if not hat_of(rig.st):
+        return False
+    yb, _ = hat_seat(rig, hc)
+    cr.save()
+    cr.rectangle(-1e5, yb - rig.st['build']['headRy'] * rig.k * .05, 2e5, 2e5)
+    cr.clip()
+    return True
+
+
+def draw_hat(cr, rig, hc):
+    """The hat over the head: the far half of the brim, the crown with its band, then the near half of the brim. A
+    turned-down brim shows its rolled front edge; a curled one its sides turned up. The crown's pinch and dent turn
+    with the head (owner's review, 9 Dec: a period aviator "recognizable by his hat and his clothing")."""
+    h = hat_of(rig.st)
+    if not h:
+        return
+    B, k = rig.st['build'], rig.k
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
+    fx0 = math.cos(th)
+    shade = hexc(rig.st['palette'].get('shade', '#1D2033'))
+    C, D = h['color'], mix(h['color'], shade, .22)
+    cx = hc[0]
+    yb, w = hat_seat(rig, hc)
+    bw = rx * h['brim'] * (w / (rx * 1.03)) ** .5
+    bh = bw * .16                                   # the brim seen from a little above
+    dr = h['droop'] * ry
+    ch = h['crown'] * ry
+
+    def brim(half):
+        """the brim's far (half=-1) or near (half=1) half: the top face and, near, its edge"""
+        n = 48
+        cr.move_to(cx - bw, yb + max(dr, 0) * .7 - min(dr, 0) * .0)
+        for i in range(n + 1):                      # the top face: an ellipse, its ends drooped or curled
+            a = math.pi * i / n
+            x = -math.cos(a)
+            y = half * math.sin(a) * bh
+            end = abs(x) ** 3
+            cr.line_to(cx + x * bw, yb + y + dr * end)
+        if half > 0:                                # the near edge: a lip below (turned down) or a thin rim (curled)
+            lip = bh * (.35 if dr >= 0 else .7) + max(dr, 0) * .45
+            for i in range(n, -1, -1):
+                a = math.pi * i / n
+                x = -math.cos(a)
+                y = math.sin(a) * bh + lip * math.sin(a) ** .6
+                cr.line_to(cx + x * bw * .985, yb + y + dr * abs(x) ** 3)
+        cr.close_path()
+
+    cr.set_source_rgba(*D)                          # far half, under the crown
+    brim(-1)
+    cr.fill()
+    # the crown: a band-wide base rising to its top; a dome for a bowler (top=0)
+    tw = w * (h['top'] or .1)
+    pts = [(cx - w, yb), (cx - w * 1.0, yb - ch * .45)]
+    if h['top']:
+        dent = h['dent'] * ry
+        mid = cx + fx0 * tw * .35                   # the crown's front crease turns with the head
+        pts += [(cx - tw, yb - ch * .92), (cx - tw * .6, yb - ch), (mid, yb - ch + dent),
+                (cx + tw * .6, yb - ch), (cx + tw, yb - ch * .92)]
+    else:
+        pts += [(cx - w * .82, yb - ch * .85), (cx, yb - ch * 1.02), (cx + w * .82, yb - ch * .85)]
+    pts += [(cx + w * 1.0, yb - ch * .45), (cx + w, yb)]
+    cr.set_source_rgba(*C)
+    smooth_poly(cr, pts)
+    cr.close_path()
+    cr.fill()
+    if h['top'] and h['kind'] == 'top':             # the flat top seen from a little above
+        cr.set_source_rgba(*mix(C, (1, 1, 1, 1), .08))
+        cr.save(); cr.translate(cx, yb - ch); cr.scale(tw, tw * .14)
+        cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore(); cr.fill()
+    # the band round the crown's base, curved with the brim
+    bd = h['band'] * ry
+    cr.set_source_rgba(*h['bandc'])
+    n = 32
+    for i in range(n + 1):
+        x = -1 + 2 * i / n
+        cr.line_to(cx + x * w * 1.005, yb + math.sqrt(1 - x * x) * bh * .55)
+    for i in range(n, -1, -1):
+        x = -1 + 2 * i / n
+        cr.line_to(cx + x * w * 1.0, yb - bd + math.sqrt(1 - x * x) * bh * .55)
+    cr.close_path()
+    cr.fill()
+    cr.set_source_rgba(*C)                          # the near half of the brim, over the crown's base
+    brim(1)
+    cr.fill()
+    cr.set_source_rgba(*D)                          # its edge a step darker: the brim's thickness
+    cr.set_line_width(max(1.0, ry * .025))
+    n = 48
+    for i in range(n + 1):
+        a = math.pi * i / n
+        x = -math.cos(a)
+        cr.line_to(cx + x * bw, yb + math.sin(a) * bh + dr * abs(x) ** 3)
+    cr.stroke()
 
 
 def draw_head(cr, rig, hc, face):
@@ -2978,7 +3156,7 @@ def height_of(build):
 
 
 def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
-           rim=None, light=(-1.0, -1.0), **joints):
+           rim=None, light=(-1.0, -1.0), hat=None, collar=None, **joints):
     """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
 
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
@@ -2989,6 +3167,7 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
              turn_yaw(t, t0, a, b) over at least 0.3 s
     expr     a name from EXPR, or a dict from expr_at([(t, name), ...], t) for an eased change
     palette  colour overrides {'shirt': S.primary, ...}: brand colours as tuples, or '#hex' in a cast file
+    hat      'panama', 'bowler' or 'top' (or dict(kind=..., color=..., band=...)); collar='high' a tall stiff collar
     joints   overrides on top of the pose: lean=10, armR=dict(flex=40), nod=-10, turn=20 ...; swing=-1..1 swings
              hanging hair (a ponytail, long hair, locs) the other way after a head move (with t= it comes by itself)
     t, seed  pass the time to keep the person alive while posed: the head turns and nods a little, the body leans
@@ -2999,6 +3178,12 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     Returns the solved Rig (r.screen('handR') gives a joint on the screen, to put a prop in a hand).
     Every joint is held inside human limits; pass log=figure.Log() to see what a pose asked for past them."""
     st = STYLES[build] if isinstance(build, str) else build
+    if hat is not None or collar is not None:
+        st = copy.deepcopy(st)
+        if hat is not None:
+            st['hat'] = hat
+        if collar is not None:
+            st['collar'] = collar
     if palette:
         st = copy.deepcopy(st)
         for kk, v in palette.items():
@@ -3414,7 +3599,8 @@ def hair_sheet(path, names=HAIR_ROWS, frames=14, dur=1.6):
 
 OUTFIT_ROWS = [('tee', 'pop-sam'), ('tank', 'pop-ana'), ('longsleeve', 'pop-lena'), ('sweater', 'pop-tom'),
                ('hoodie', 'pop-dre'), ('layered', 'pop-jake'), ('open-shirt', 'pop-rui'), ('jacket', 'pop-kenji'),
-               ('suit', 'pop-arjun'), ('suit+sash', 'pop-tom')]
+               ('suit', 'pop-arjun'), ('suit+sash', 'pop-tom'),
+               ('suit+panama+high', 'pop-kenji'), ('suit+bowler', 'pop-bruno'), ('suit+top', 'pop-rui')]
 
 
 def outfits_sheet(path, rows=None):
@@ -3432,12 +3618,18 @@ def outfits_sheet(path, rows=None):
     for i, (o, n) in enumerate(rows):
         st = copy.deepcopy(STYLES[n])
         st['outfit'] = o.split('+')[0]
-        if o.endswith('+sash'):
-            st['sash'] = True
+        for extra in o.split('+')[1:]:           # suit+sash, suit+panama+high: a sash, a hat, a high collar
+            if extra == 'sash':
+                st['sash'] = True
+            elif extra in HATS:
+                st['hat'] = extra
+            elif extra == 'high':
+                st['collar'] = 'high'
         for j, (yaw, pose, kw) in enumerate(cols):
             x0, y0 = lw + j * cw, i * ch
             c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
-            person(c, x0 + cw / 2, y0 + ch - 14, 290 * height_of(n) / height_of('pop'), st, pose, yaw=yaw, expr='happy', **kw)
+            hh = 290 * (.8 if st.get('hat') else 1.0)     # room above for the hat's crown
+            person(c, x0 + cw / 2, y0 + ch - 14, hh * height_of(n) / height_of('pop'), st, pose, yaw=yaw, expr='happy', **kw)
             c.restore()
         c.set_source_rgb(.1, .1, .12)
         c.move_to(8, i * ch + ch / 2); c.show_text(o)
