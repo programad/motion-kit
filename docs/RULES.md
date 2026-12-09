@@ -136,6 +136,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   and back as the idle sway leans it, so a hand on the hip sits clearly behind it (`contra`, flex -30). Before a
   pose lands, check that `figure.arm_depths` keeps its sign through a lean of -6 to 6 in the front view (found in a
   song film, 9 Dec).
+- **An arm sits outside the belly.** The upper arm's middle and the elbow stay clear of the torso's own shape (belly
+  included): `Rig.clear_abd` opens the arm out until both clear, so a shrug on a round build keeps its elbows at the
+  belly's side, not in it (owner's review, 9 Dec: "elbow invading belly on the fat guy?"). A loose top's sleeve is
+  wider than the arm (`BULK`: hoodie, sweater, jacket), so it never looks thin or pinned on at the shoulder.
   A sleeve, and a bare arm under a short one, is one 3D tube (`figure.tube`): the outline round two circles across
   the bone, so its ends stay flat cuts at every angle, an even oval seen end-on, with no dark opening ring, no ball
   standing out at the joint and no pointed hem corner; its start is the round shoulder ball alone; the bare arm

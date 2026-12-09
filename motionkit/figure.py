@@ -92,6 +92,9 @@ RIBBED = ('sweater', 'hoodie', 'jacket')
 OPEN_FRONT = ('open-shirt', 'jacket', 'suit')
 TIE = (.62, .14, .16, 1)       # a suit's tie, unless the palette names one ('tie')
 SUIT_DROP = .55               # a suit's jacket ends this far (in torso lengths) below the waist, over the hips
+# cloth over the arm: a hoodie, a sweater or a jacket is worn loose, so its sleeve is this much wider than the arm
+# (owner's review, 9 Dec: the hoodie's shrug arms looked "thin and detached" at the shoulder)
+BULK = {'hoodie': 1.16, 'sweater': 1.1, 'jacket': 1.1}
 SASH = dict(colors=('#1F7A3A', '#F2C230', '#1F7A3A'), gold='#D9A925', side='R', width=.46, crest=True)
 # a sash of office (a mayor's faixa): stripes in the town's colours from one shoulder to the other hip, a rosette
 # and a short gold fringe at the hip, worn right shoulder to left hip like a Brazilian faixa. Give a style sash=True
@@ -327,19 +330,26 @@ class Rig:
         st, B = self.st, self.st['build']
         shY = self.hipC[2] - B['torso']
         prof = st['torso']
-        gap = B['wElbow'] * CLEAR
+        # the whole lower half of the upper arm, with its own half width as the gap: tested at the elbow's centre
+        # alone, a round body's belly swallowed the upper arm and the elbow (owner's review, 9 Dec: "elbow
+        # invading belly on the fat guy?")
+        checks = ((.75, B['wUpper'] * .2), (1.0, B['wElbow'] * (.6 + CLEAR)))
 
         def inside(a):
-            E = v_add(S, v_scale(limb_dir(flex, a, side), B['upper']))
-            x, y, z = lean_rot(E, self.hipC, -lean)             # back into the trunk's own frame
-            u = (z - shY) / max(self.hipC[2] - shY, 1e-6)
-            if u < prof[0][0] or u > prof[-1][0]:
-                return False
-            for (u0, W0, D0, F0), (u1, W1, D1, F1) in zip(prof, prof[1:]):
-                if u0 <= u <= u1:
-                    t = (u - u0) / max(u1 - u0, 1e-9)
-                    W, D, F = lerp(W0, W1, t), lerp(D0, D1, t), lerp(F0, F1, t)
-                    return ((x - F) / (D + gap)) ** 2 + (y / (W + gap)) ** 2 < 1
+            dr = limb_dir(flex, a, side)
+            for f_, gap in checks:
+                E = v_add(S, v_scale(dr, B['upper'] * f_))
+                x, y, z = lean_rot(E, self.hipC, -lean)         # back into the trunk's own frame
+                u = (z - shY) / max(self.hipC[2] - shY, 1e-6)
+                if u < prof[0][0] or u > prof[-1][0]:
+                    continue
+                for (u0, W0, D0, F0), (u1, W1, D1, F1) in zip(prof, prof[1:]):
+                    if u0 <= u <= u1:
+                        t = (u - u0) / max(u1 - u0, 1e-9)
+                        W, D, F = lerp(W0, W1, t), lerp(D0, D1, t), lerp(F0, F1, t)
+                        if ((x - F) / (D + gap)) ** 2 + (y / (W + gap)) ** 2 < 1:
+                            return True
+                        break
             return False
         a = abd
         while inside(a) and a < abd + 40:
@@ -718,9 +728,10 @@ def draw(cr, rig, face=None, debug=False, only=None):
                      (tone(SK, mid, ref), tone(SK, el, ref)))
             else:                        # a long sleeve: one cloth tube to the elbow, the elbow a round joint
                 A = under_col(pal) if o == 'layered' else SH
-                tube(cr, rig, S3, E3, B['wUpper'] * .5, B['wElbow'] * .5, (tone(A, sh, ref, True), tone(A, el, ref)), cap=True)
+                bk = BULK.get(o, 1.0)
+                tube(cr, rig, S3, E3, B['wUpper'] * .5 * bk, B['wElbow'] * .5 * bk, (tone(A, sh, ref, True), tone(A, el, ref)), cap=True)
                 cr.set_source_rgba(*tone(A, el, ref))
-                cr.arc(el[0], el[1], B['wElbow'] * .5 * k, 0, 2 * math.pi)
+                cr.arc(el[0], el[1], B['wElbow'] * .5 * bk * k, 0, 2 * math.pi)
                 cr.fill()
             if o in ('tee', 'layered'):   # a short sleeve over its top half: a tube cut flat at both ends
                 # a raised arm pulls the sleeve up toward the shoulder (cloth bunches there): at full length it stood
@@ -746,10 +757,11 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 C = under_col(pal) if o == 'layered' else hexc(pal['shirt'])
                 E3, W3, H3 = J['elbow' + nm], J['wrist' + nm], J['hand' + nm]
                 C3 = tuple(W3[i] + (H3[i] - W3[i]) * .3 for i in range(3))
+                bk = BULK.get(o, 1.0)
                 cr.set_source_rgba(*tone(C, el, ref))
-                cr.arc(el[0], el[1], B['wElbow'] * .5 * k, 0, 2 * math.pi)
+                cr.arc(el[0], el[1], B['wElbow'] * .5 * bk * k, 0, 2 * math.pi)
                 cr.fill()
-                tube(cr, rig, E3, C3, B['wElbow'] * .5, B['wWrist'] * .59, (tone(C, el, ref), tone(C, wr, ref)))
+                tube(cr, rig, E3, C3, B['wElbow'] * .5 * bk, B['wWrist'] * .59, (tone(C, el, ref), tone(C, wr, ref)))
                 if o == 'suit':       # the shirt's cuff shows past the jacket's sleeve
                     U = under_col(pal)
                     R3 = tuple(E3[i] + (C3[i] - E3[i]) * .86 for i in range(3))
@@ -757,7 +769,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 if o in RIBBED:       # a ribbed cuff: the last fifth of the sleeve, a step darker and snug
                     R3 = tuple(E3[i] + (C3[i] - E3[i]) * .8 for i in range(3))
                     R = rib_col(C)
-                    tube(cr, rig, R3, C3, lerp(B['wElbow'] * .5, B['wWrist'] * .59, .8) * 1.02, B['wWrist'] * .6, (tone(R, wr, ref), tone(R, wr, ref)))
+                    tube(cr, rig, R3, C3, lerp(B['wElbow'] * .5 * bk, B['wWrist'] * .59, .8) * 1.02, B['wWrist'] * .6, (tone(R, wr, ref), tone(R, wr, ref)))
             draw_hand(cr, wr, hd, B['hand'] * k, tone(hexc(pal['skin']), wr, ref), side, th, S)
         up_fn.arm = lo_fn.arm = nm
         lo_fn.ring = outfit_of(st) not in ('tee', 'tank', 'layered')
@@ -1125,7 +1137,7 @@ def shoulder_fill(cr, rig, o, pal, prof, shY):
         S3, E3 = J['sh' + nm], J['elbow' + nm]
         d = v_add(E3, v_scale(S3, -1))
         n = v_len(d) or 1e-9
-        ra = B['wUpper'] * .5
+        ra = B['wUpper'] * .5 * BULK.get(o, 1.0)
         line = lean_rot((sf, side * sw, lerp(shY, hipZ, su)), rig.hipC, rig.lean)
         pit = lean_rot((sf, side * sw * .92, shY + B['wUpper'] * .6), rig.hipC, rig.lean)
         pit2 = lean_rot((sf, side * sw * .8, shY + B['wUpper'] * 1.0), rig.hipC, rig.lean)
