@@ -135,6 +135,25 @@ class Track:
         import math
         return math.exp(-decay * (t - self.beats[i]))
 
+    def pump(self, t, amount=0.01, settle=0.3):
+        """An opt-in beat pump for a card or a word (never a character, never a prop by default): (scale, glow).
+        On each beat the element grows by `amount` (1 %) and glows (glow 0..1), easing up in 0.05 s and settling
+        back over `settle` seconds, so it breathes with the music without bouncing. Use it on one element at a
+        time, chosen on purpose: `s, g = T.pump(t)`, then draw at scale `s` with a glow of alpha `g * .35`."""
+        if not self.beats:
+            return 1.0, 0.0
+        i = bisect.bisect_right(self.beats, t) - 1
+        if i < 0:
+            return 1.0, 0.0
+        d = t - self.beats[i]
+        up = .05
+
+        def sm(x):
+            x = min(max(x, 0.0), 1.0)
+            return x * x * (3 - 2 * x)
+        env = sm(d / up) if d < up else 1 - sm((d - up) / max(settle - up, 1e-6))
+        return 1.0 + amount * env, env
+
 
 # ---------- converters ----------
 def from_elevenlabs(d):

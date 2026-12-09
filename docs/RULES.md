@@ -10,6 +10,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Sway, never bounce.** People move side to side, slowly. Nobody bobs on the beat. Props never dance.
 - **No looped motion.** A move happens once; the world drifts.
 - **The world carries the beat**: the backdrop, a glow, the camera. Not a character's height (`Track.pulse`).
+- **A card or a word may pump on the beat, by choice** (`Track.pump`): it grows about 1 % and glows on the beat and
+  settles in 0.3 s. Opt-in, one element at a time, never a character, and props still never dance (the default).
+  Why and the alternatives: `docs/decisions.md`.
 - **Acting comes from the principles, not from detail** (`core`): a big move winds up first (`anticipate`); a soft
   body flattens on impact and keeps its volume (`squash`, 0.1 to 0.2 on characters); loose parts swing after the
   body stops (`follow`: antennas, tails, hair, signs); parts of a group start one after another (`stagger`); a thing

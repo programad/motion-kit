@@ -1120,13 +1120,15 @@ def _hairline(F, a, back_drop):
         clump *= .35
     # temples: the line rises a little, then drops in front of the ear
     temple = .12 * smooth((aa - 40) / 25) - (.12 + F.get('sideburn', .22)) * smooth((aa - 72) / 20)
+    if hs == 'mullet':      # short at the sides: the line stays above the ear, and drops only well round the back
+        temple += .2 * smooth((aa - 65) / 20) * (1 - smooth((aa - 125) / 25))
     # long hair and a bob cover the back of the head down past the jaw: stopping at the nape, they showed a bare
     # skin crescent from behind, like a face with no features (round 5)
     if hs in ('bob', 'long'):
         back_drop += .9
     elif hs in ('mullet', 'locs'):
         back_drop += .6
-    back = (.55 + back_drop) * smooth((aa - 100) / 40)
+    back = (.55 + back_drop) * (smooth((aa - 125) / 30) if hs == 'mullet' else smooth((aa - 100) / 40))
     return front + clump - temple + back
 
 
@@ -1268,12 +1270,16 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
         return
     if hs == 'mullet':
         # short on top, long at the back: a narrow fall from the nape to the shoulders, seen beside the neck
-        w = rx * (.45 + .3 * abs(math.sin(th)))
+        # from the nape only: narrow and set well back, so from the front it shows only as a little hair beside
+        # the neck, and from the side as a tail of hair behind it; it ends in soft locks
+        w = rx * (.38 + .32 * abs(math.sin(th)))
+        sw = -rig.p.get('swing', 0) * rx * .2
         cr.save()
         cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
-        cr.translate(cx - fx0 * rx * .5, cy)
-        smooth_poly(cr, [(-w, ry * .05), (-w * 1.05, ry * .8), (-w * .7, ry * 1.2), (0, ry * 1.08), (w * .7, ry * 1.2),
-                         (w * 1.05, ry * .8), (w, ry * .05), (0, -ry * .3)])
+        cr.translate(cx - fx0 * rx * .62, cy)
+        smooth_poly(cr, [(-w, ry * .05), (-w * 1.05 + sw * .5, ry * .85), (-w * .75 + sw, ry * 1.3), (-w * .3 + sw, ry * 1.12),
+                         (sw, ry * 1.3), (w * .3 + sw, ry * 1.12), (w * .75 + sw, ry * 1.3),
+                         (w * 1.05 + sw * .5, ry * .85), (w, ry * .05), (0, -ry * .3)])
         cr.fill()
         cr.restore()
         return
@@ -1381,6 +1387,8 @@ def draw_head(cr, rig, hc, face):
     if hs == 'buzz':                   # a buzz cut: the hair is the skin with a shadow of colour, tight to the skull
         hair = mix(hair, skin, .4)
         vol = F.get('volume', .98)
+    if hs == 'mullet':                 # short at the sides: the mass hugs the skull; the length is all at the back
+        vol = F.get('volume', 1.0)
     # 1. hair volume behind the head: a cranium-sized mass past the skull at the top and the back. Curly hair and an
     # afro are the same mass with a scalloped edge (one outline, its lobes turning with the head), never a ring of
     # separate circles (review, 9 Dec: "they're just ellipses ... some don't even look attached")
@@ -1610,6 +1618,17 @@ def draw_head(cr, rig, hc, face):
             bx, bd = az(180)
             over = smooth(bd / .45)
             if over > .005:
+                # from behind, the hair is combed up from the nape into the knot: a few lines that meet at the bun
+                bx_, _ = az(180)
+                tx, ty = cx + bx_ * rx * .66, cy - ry * .72
+                cr.set_source_rgba(*hair_mark(hair, shade_col)[:3], over * .55)
+                cr.set_line_width(max(1.0, rx * .03))
+                cr.set_line_cap(cairo.LINE_CAP_ROUND)
+                for sd in (-.75, -.4, 0.0, .4, .75):
+                    x0 = cx + bx_ * rx * .4 + sd * rx * .9
+                    cr.move_to(x0, cy + ry * .45 - abs(sd) * ry * .25)
+                    cr.curve_to(x0 + (tx - x0) * .1, cy + ry * .05, tx + sd * rx * .45, cy - ry * .4, tx + sd * rx * .18, ty + ry * .12)
+                    cr.stroke()
                 _bun(cr, az, cx, cy, rx, ry, hair, shade_col, over)
         if hs == 'ponytail':
             bx, bd = az(180)
