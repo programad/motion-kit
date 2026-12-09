@@ -79,15 +79,36 @@ def luma(c):
     return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
 
 
-def sleeve_col(pal):
-    """A sleeve one step off its shirt (review: arms must read when they cross the body). A palette
-    may set 'sleeve'; otherwise a light shirt gets a darker sleeve and a dark shirt a lighter one."""
-    if 'sleeve' in pal:
-        return hexc(pal['sleeve'])
+# what a person wears on top. tee and tank leave the forearms bare; the rest are long-sleeved, all in one colour
+# (review, 9 Dec: "why long sleeves have two colors?"). layered is a short-sleeved tee over a long-sleeved top
+# (palette 'under'); open-shirt and jacket hang open over a tee ('under'); hoodie, sweater and jacket have ribbed
+# cuffs and hems.
+OUTFITS = ('tee', 'tank', 'longsleeve', 'sweater', 'hoodie', 'layered', 'open-shirt', 'jacket')
+UNDER_LIGHT, UNDER_DARK = (.95, .93, .88, 1), (.24, .25, .3, 1)   # an off-white tee, a charcoal one
+RIBBED = ('sweater', 'hoodie', 'jacket')
+OPEN_FRONT = ('open-shirt', 'jacket')
+
+
+def outfit_of(st):
+    """the style's outfit, one of OUTFITS: 'outfit' in the style, else a tee (sleeve='short') or a plain long sleeve"""
+    o = st.get('outfit') or ('tee' if st.get('sleeve', 'short') == 'short' else 'longsleeve')
+    if o not in OUTFITS:
+        raise ValueError('outfit %r: choose one of %s' % (o, ', '.join(OUTFITS)))
+    return o
+
+
+def under_col(pal):
+    """what is worn under the top (a long sleeve under a tee, a tee under an open shirt): the palette's 'under', else
+    a light tee under a dark top and a dark one under a light top, so the layer always shows"""
+    if 'under' in pal:
+        return hexc(pal['under'])
     c = hexc(pal['shirt'])
-    if luma(c) < .2:
-        return mix(c, (1, 1, 1, 1), .16)
-    return mix(c, shadow_of(c), .4)
+    return UNDER_DARK if luma(c) > .7 else UNDER_LIGHT
+
+
+def rib_col(c):
+    """a ribbed band (a cuff, a waistband, a collar): its cloth one step darker"""
+    return mix(c, shadow_of(c), .3)
 
 
 def shadow_of(c):
@@ -564,12 +585,24 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.rectangle(-1000, -0.06 * k, 2000, 0.12 * k)
             cr.fill()
         cr.restore()
+        o = outfit_of(st)
+        if o not in ('tee', 'tank', 'longsleeve'):
+            outfit_torso(cr, rig, o, prof, shY, cut, pts, wl, a, shade_col)
         # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
         # blend of shirt and skin (half-way, that drew a pale ring around the collar in a three-quarter view)
         fr = smooth((math.sin(th) - .3) / .5)
         if fr > 0 and S.get('neckline', True):
             nb = rig.proj(J['neckB'])
             hw, dp = .2 * k * (.55 + .45 * fr), .3 * k * fr
+            ring = {'sweater': rib_col(hexc(pal['shirt'])), 'hoodie': rib_col(hexc(pal['shirt'])),
+                    'layered': under_col(pal)}.get(o)
+            if ring:          # a ribbed collar, or the long sleeve's crew neck showing inside the tee's
+                cr.set_source_rgba(*ring)
+                w2, d2 = hw + .05 * k, dp + .05 * k * fr
+                cr.move_to(nb[0] - w2, nb[1] + .02 * k)
+                cr.curve_to(nb[0] - w2 * .6, nb[1] + d2, nb[0] + w2 * .6, nb[1] + d2, nb[0] + w2, nb[1] + .02 * k)
+                cr.close_path()
+                cr.fill()
             cr.set_source_rgba(*mix(hexc(pal['skin']), shade_col, .12))
             cr.move_to(nb[0] - hw, nb[1] + .02 * k)
             cr.curve_to(nb[0] - hw * .6, nb[1] + dp, nb[0] + hw * .6, nb[1] + dp, nb[0] + hw, nb[1] + .02 * k)
@@ -619,10 +652,13 @@ def draw(cr, rig, face=None, debug=False, only=None):
             return (sh[0] + dx / n * sft, sh[1] + dy / n * sft, sh[2])
 
         def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start, lift=lift):
-            SH, SK, SL = hexc(pal['shirt']), hexc(pal['skin']), sleeve_col(pal)
-            if st['sleeve'] == 'short':   # bare upper arm, then a sleeve over its top half (no ball at the elbow)
-                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SK, sh, ref, True), tone(SK, el, ref)),
-                     ends=(dome, True))
+            o = outfit_of(st)
+            SH, SK = hexc(pal['shirt']), hexc(pal['skin'])
+            # the arm in one colour from the shoulder to the cuff: bare, the long sleeve under a tee, or the top's own
+            A = SK if o in ('tee', 'tank') else under_col(pal) if o == 'layered' else SH
+            limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(A, sh, ref, True), tone(A, el, ref)),
+                 ends=(dome, True))
+            if o in ('tee', 'layered'):   # a short sleeve over its top half (no ball at the elbow)
                 # a raised arm pulls the sleeve up toward the shoulder (cloth bunches there): at full length it stood
                 # beside the head as a block (review, 9 Dec: sleeves in every shoulder position)
                 sl = lerp(.5, .3, smooth((lift - 60) / 90))
@@ -630,27 +666,28 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 # a sleeve is cut square: the hem is a straight edge across the arm, a little open around it
                 limb(cr, cap_start(B['wUpper'] * 1.13 * k), mid, B['wUpper'] * 1.13 * k, B['wUpper'] * 1.12 * k, 0, (tone(SH, sh, ref, True), tone(SH, mid, ref)),
                      ends=(dome, False))
-            else:
-                # the upper arm stays the shirt's colour (a shade change at the shoulder showed as a pale band on a
-                # raised arm) and turns to the sleeve's own shade over the elbow: the forearm is the part that
-                # crosses the shirt, and it reads against it
-                limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k, (tone(SH, sh, ref, True), tone(SL, el, ref), .86, .97),
-                     ends=(dome, True))
 
         def lo_fn(cr, sh=sh, el=el, wr=wr, hd=hd, d=d_lo, side=side):
-            if st['sleeve'] == 'short':
+            o = outfit_of(st)
+            if o in ('tee', 'tank'):
                 C = hexc(pal['skin'])
                 limb(cr, el, wr, B['wElbow'] * k, B['wWrist'] * k, S['belly'] * .5 * k, (tone(C, el, ref), tone(C, wr, ref)))
             else:
                 # the hand comes out of a square cuff a little wider than the wrist
                 # the cuff runs a little over the base of the hand: cut square at the wrist itself, a raised arm
                 # showed a gap between cuff and mitten (Sam's star jump, round 4)
-                C = sleeve_col(pal)
+                C = under_col(pal) if o == 'layered' else hexc(pal['shirt'])
                 cuff = tuple(wr[i] + (hd[i] - wr[i]) * .3 for i in range(3))
                 limb(cr, el, cuff, B['wElbow'] * k, B['wWrist'] * 1.18 * k, S['belly'] * .5 * k, (tone(C, el, ref), tone(C, wr, ref)),
                      ends=(True, False))
+                if o in RIBBED:       # a ribbed cuff: the last fifth of the sleeve, a step darker and snug
+                    r0 = tuple(el[i] + (cuff[i] - el[i]) * .8 for i in range(3))
+                    R = rib_col(C)
+                    limb(cr, r0, cuff, lerp(B['wElbow'], B['wWrist'] * 1.18, .8) * 1.02 * k, B['wWrist'] * 1.18 * k, 0,
+                         (tone(R, r0, ref), tone(R, wr, ref)), n=3, ends=(False, False))
             draw_hand(cr, wr, hd, B['hand'] * k, tone(hexc(pal['skin']), wr, ref), side, th, S)
         up_fn.arm = lo_fn.arm = nm
+        lo_fn.ring = outfit_of(st) not in ('tee', 'tank', 'layered')
         lo_fn.dir = (wr[0] - el[0], wr[1] - el[1])
         bias = 0.02          # arms over the torso when equally deep (front view)
         parts.append((d_up + bias, 4, up_fn))
@@ -672,12 +709,25 @@ def draw(cr, rig, face=None, debug=False, only=None):
         n = math.hypot(dx, dy) or 1.0
         across = abs(off[0] * dy - off[1] * dx) / n / math.hypot(*off)
         amt = cast * smooth((across - .5) / .4)
+        ring = getattr(fn, 'ring', False)
+        if ring:
+            # a sleeve in the shirt's own colour (one colour from shoulder to cuff, review 9 Dec) would vanish
+            # where the forearm lies on the chest, so it sits in a thin contact shadow all round, not only on
+            # the side away from the light
+            amt = max(amt, cast * 1.1)
         if amt <= .005:
             return
         G = cr.get_group_target()
         cr.push_group()
-        cr.translate(*off)
-        fn(cr)
+        offs = [off]
+        if ring:
+            r = .04 * k
+            offs += [(off[0] * .4 + r * math.cos(i * math.pi / 4), off[1] * .4 + r * math.sin(i * math.pi / 4)) for i in range(8)]
+        for o_ in offs:
+            cr.save()
+            cr.translate(*o_)
+            fn(cr)
+            cr.restore()
         shape = cr.pop_group()
         cr.push_group()
         cr.set_source_rgba(*shade_col[:3], amt)
@@ -713,6 +763,111 @@ def draw(cr, rig, face=None, debug=False, only=None):
 
     if debug:
         draw_skeleton(cr, rig)
+
+
+def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
+    """what an outfit adds on the torso, inside its outline: the tee showing down an open front, an open shirt's
+    collar, a jacket's zip and collar, a hoodie's hood, pocket and drawstrings, ribbed hems. Each piece sits on the
+    torso's surface (a strip between two angles round the body), so it turns with the body and hides behind it."""
+    st, B, pal, k = rig.st, rig.st['build'], rig.st['palette'], rig.k
+    th = rad(rig.p['yaw'])
+    SH = hexc(pal['shirt'])
+
+    def row(u):
+        """the profile (W, D, F) at u, between its rows"""
+        for (ua, Wa, Da, Fa), (ub, Wb, Db, Fb) in zip(prof, prof[1:]):
+            if ua <= u <= ub:
+                f = (u - ua) / max(ub - ua, 1e-9)
+                return lerp(Wa, Wb, f), lerp(Da, Db, f), lerp(Fa, Fb, f)
+        return prof[0][1:] if u < prof[0][0] else prof[-1][1:]
+
+    def surf(u, phi):
+        """the screen point at u, phi on the torso (phi 0 the middle of the chest, pi the spine), and how much it
+        faces the camera (> 0 seen)"""
+        W, D, F = row(u)
+        y = lerp(shY, rig.hipC[2], u)
+        q = lean_rot((F + D * math.cos(phi), W * math.sin(phi), y), rig.hipC, rig.lean)
+        return rig.proj(q), math.cos(phi) / D * math.sin(th) + math.sin(phi) / W * math.cos(th)
+
+    def strip(u0, u1, phis, col, n=10, m=10):
+        """paint the seen part of the strip between phis(t) = (a, b), t 0 at u0 and 1 at u1"""
+        L, R = [], []
+        for i in range(n + 1):
+            t = i / n
+            pa, pb = phis(t)
+            seen = [p for p, v in (surf(lerp(u0, u1, t), lerp(pa, pb, j / m)) for j in range(m + 1)) if v > 0]
+            if seen:
+                L.append(min(seen, key=lambda p: p[0])[:2])
+                R.append(max(seen, key=lambda p: p[0])[:2])
+        if len(L) < 2:
+            return
+        cr.set_source_rgba(*col)
+        cr.move_to(*L[0])
+        for p in L[1:] + R[::-1]:
+            cr.line_to(*p)
+        cr.close_path()
+        cr.fill()
+
+    top = prof[0][0]
+    cr.save()
+    smooth_poly(cr, outline)
+    cr.clip()
+    if o == 'hoodie':
+        # the hood lies down the back in a point, and rolls round the back of the neck (seen beside the neck
+        # from the front)
+        HD = mix(SH, shade_col, .16)
+        strip(top, top + .3, lambda t: (math.pi - .62 * (1 - t) - .05, math.pi + .62 * (1 - t) + .05), HD)
+    if o in RIBBED:          # a ribbed hem just above the waist, all the way round
+        cr.save()
+        cr.translate(*wl[:2])
+        cr.rotate(ang)
+        cr.rectangle(-1000, -.075 * k, 2000, .075 * k)
+        cr.set_source_rgba(*rib_col(SH))
+        cr.fill()
+        cr.restore()
+    if o == 'hoodie':        # the front pocket, a step darker, wider at the bottom
+        strip(cut - .3, cut - .08, lambda t: (-lerp(.42, .62, t), lerp(.42, .62, t)), mix(SH, shade_col, .12))
+    if o in OPEN_FRONT:
+        # the tee down the opening: an open shirt falls open wider at the chest, a jacket's zip runs straight
+        g = (lambda t: lerp(.5, .3, smooth(t * 2.2))) if o == 'open-shirt' else (lambda t: .3)
+        strip(top, cut, lambda t: (-g(t), g(t)), under_col(pal))
+        # the two front edges: a shirt's button band a step darker, a jacket's zip tape a step lighter
+        edge = mix(SH, shade_col, .18) if o == 'open-shirt' else mix(SH, (1, 1, 1, 1), .3)
+        for sg in (1, -1):
+            strip(top + .04, cut, lambda t, sg=sg: tuple(sorted((sg * g(t), sg * (g(t) + .07)))), edge, m=3)
+        if o == 'open-shirt':   # the collar folds out over the chest in two points
+            Cc = mix(SH, shade_col, .22)
+            for sg in (1, -1):
+                strip(top, top + .22, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * (g(0) + .45 * (1 - t) + .02)))), Cc)
+        else:                   # a jacket's collar stands round the neck, ribbed
+            for sg in (1, -1):
+                strip(top, top + .07, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * 1.6))), rib_col(SH), m=12)
+    cr.restore()
+    if o == 'hoodie':
+        # the hood's roll round the back of the neck, past the torso's outline
+        nb = rig.proj(rig.J['neckB'])
+        W0, D0, F0 = row(top)
+        hw = B['wNeck'] * 1.45, B['wNeck'] * 1.0
+        half = math.sqrt((hw[0] * math.sin(th)) ** 2 + (hw[1] * math.cos(th)) ** 2) * k
+        q = rig.proj(lean_rot((F0 - D0 * .35, 0, lerp(shY, rig.hipC[2], top)), rig.hipC, rig.lean))
+        cr.set_source_rgba(*mix(SH, shade_col, .1))
+        cr.save()
+        cr.translate(q[0], q[1] - .015 * k)
+        cr.scale(half, .085 * k)
+        cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
+        # two drawstrings from the neck, on the chest when it faces us
+        if math.sin(th) > .25:
+            cr.set_source_rgba(*mix(SH, (1, 1, 1, 1), .6))
+            cr.set_line_width(.028 * k)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            for sg in (1, -1):
+                (p0, v0), (p1, v1) = surf(top + .05, sg * .2), surf(top + .34, sg * .17)
+                if v0 > 0 and v1 > 0:
+                    cr.move_to(*p0[:2])
+                    cr.line_to(*p1[:2])
+                    cr.stroke()
 
 
 def hull(pts):
@@ -1402,26 +1557,14 @@ def draw_head(cr, rig, hc, face):
             cr.arc(base_x - fx0 * rx * .08, ny, rx * .065, 0, 2 * math.pi)
             cr.fill()
 
+    facial = facial_of(F)
+    if facial == 'long-beard':
+        draw_long_beard(cr, cx, cy, rx, ry, fx0, fd0, hair, face, rig.p.get('swing', 0))
     cr.save()              # every feature stays inside the head's outline (no mouth or brow past a profile)
     head_path()
     cr.clip()
-    if F.get('beard'):     # a full beard: the jaw in the hair colour, a skin patch round the mouth
-        my = cy + ry * (F['mouthY'] + fy)
-        cr.set_source_rgba(*hair)
-        cr.save()
-        cr.translate(cx + fx0 * rx * .32, my + ry * .22)
-        cr.scale(rx * (.62 + .4 * clamp(fd0)), ry * .5)
-        cr.arc(0, 0, 1, 0, 2 * math.pi)
-        cr.restore()
-        cr.fill()
-        if fd0 > -.15:
-            cr.set_source_rgba(*skin)
-            cr.save()
-            cr.translate(cx + fx0 * rx * .76, my + ry * .01)
-            cr.scale(rx * (.13 + .12 * clamp(fd0)), ry * .085)
-            cr.arc(0, 0, 1, 0, 2 * math.pi)
-            cr.restore()
-            cr.fill()
+    if facial:
+        draw_facial(cr, F, facial, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, rig.p.get('swing', 0), head_path)
     rims = []
     # 6. eyes, brows, cheeks
     for a in (F['eyeAz'], -F['eyeAz']):
@@ -1647,6 +1790,98 @@ def _bez(p0, p1, p2, p3, n=16):
         a, b, c, d = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
         out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
     return out
+
+
+FACIAL = ('stubble', 'mustache', 'goatee', 'beard', 'long-beard')
+
+
+def facial_of(F):
+    """a face's facial hair, one of FACIAL or None: 'facial' in the face, or beard=True for a full beard"""
+    f = F.get('facial') or ('beard' if F.get('beard') else None)
+    if f and f not in FACIAL:
+        raise ValueError('facial %r: choose one of %s' % (f, ', '.join(FACIAL)))
+    return f
+
+
+def draw_facial(cr, F, kind, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, swing, head_path):
+    """Facial hair in the hair colour, placed round the mouth the way the mouth is (it slides round the head with
+    the yaw and narrows as it turns away), drawn under the mouth so lips, teeth and every viseme stay on top. A
+    long beard hangs past the chin over the chest and swings a little after the head. Called inside the head's
+    clip (draw_long_beard draws the hanging part first)."""
+    mx, my = cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy)
+    vis = smooth((fd0 + .15) / .3)                 # the front pieces fade only as the face turns away
+    fore = .4 + .6 * clamp(fd0)
+    mw = rx * F['mouthW'] * fore                   # the mouth's width at rest, seen from here
+    op = face.get('open', 0) * ry * .3             # an open mouth drops the jaw: a chin piece goes down with it
+
+    def ell(x, y, ax, ay, col, a=1.0):
+        cr.set_source_rgba(*col[:3], a)
+        cr.save(); cr.translate(x, y); cr.scale(max(ax, 1e-3), max(ay, 1e-3)); cr.arc(0, 0, 1, 0, 2 * math.pi)
+        cr.restore(); cr.fill()
+
+    def jaw(col, a=1.0):                           # the jaw and cheeks below the cheekbones, in col
+        ell(cx + fx0 * rx * .32, my + ry * .22, rx * (.62 + .4 * clamp(fd0)), ry * .5, col, a)
+
+    def mustache(col, a=1.0, thick=1.0):
+        # two soft wings from the middle of the lip, over its corners, thicker in the middle
+        w, h = mw * .72 + rx * .08 * fore, ry * .085 * thick
+        y0 = my - ry * .05 - op * .05
+        cr.set_source_rgba(*col[:3], a * vis)
+        cr.move_to(mx - w, y0 + h * .55)
+        cr.curve_to(mx - w * .8, y0 - h * 1.1, mx - w * .25, y0 - h * 1.25, mx, y0 - h * .7)
+        cr.curve_to(mx + w * .25, y0 - h * 1.25, mx + w * .8, y0 - h * 1.1, mx + w, y0 + h * .55)
+        cr.curve_to(mx + w * .55, y0 + h * .25, mx + w * .2, y0 + h * .55, mx, y0 + h * .3)
+        cr.curve_to(mx - w * .2, y0 + h * .55, mx - w * .55, y0 + h * .25, mx - w, y0 + h * .55)
+        cr.close_path()
+        cr.fill()
+
+    def mouth_patch():                             # the skin round the lips stays clear inside a beard
+        if fd0 > -.15:
+            ell(mx, my + ry * .01 + op * .35, rx * (.13 + .12 * clamp(fd0)) + op * .1, ry * .085 + op * .45, skin)
+
+    if kind == 'stubble':
+        # a shadow of hair over the jaw and the upper lip: the hair colour over the skin, light
+        cr.push_group()
+        jaw(hair)
+        mustache(hair, 1.0, .9)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(.2)
+        return
+    if kind == 'mustache':
+        mustache(hair)
+        return
+    if kind == 'goatee':
+        # the chin piece runs from the lip's corners round under the lower lip (a circle beard), clear round
+        # the lips, with the mustache over it
+        cr.push_group()
+        ell(mx, my + ry * .12 + op * .5, mw * .62 + rx * .07 * fore, ry * .2 + op * .3, hair)
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        ell(mx, my + ry * .01 + op * .35, mw * .5 + rx * .02 * fore, ry * .07 + op * .45, hair)
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(vis)
+        mustache(hair)
+        return
+    # a full beard: the jaw in the hair colour, a skin patch round the mouth, a mustache over it
+    jaw(hair)
+    mouth_patch()
+    mustache(hair)
+
+
+def draw_long_beard(cr, cx, cy, rx, ry, fx0, fd0, hair, face, swing):
+    """the part of a long beard that hangs past the chin in a soft point, over the neck and the chest: narrower
+    as the face turns away, and it swings a little after the head (drawn before the head's clip)"""
+    op = face.get('open', 0) * ry * .3
+    w = rx * (.5 + .3 * clamp(fd0)) * (.35 + .65 * smooth((fd0 + .5) / .6))
+    bx = cx + fx0 * rx * .52
+    top, bot = cy + ry * .55, cy + ry * 1.75 + op * .5
+    tip = bx + fx0 * rx * .3 + swing * rx * .18
+    cr.set_source_rgba(*hair)
+    cr.move_to(bx - w, top)
+    cr.curve_to(bx - w * 1.02, cy + ry * 1.2, tip - w * .45, bot - ry * .12, tip, bot)
+    cr.curve_to(tip + w * .45, bot - ry * .12, bx + w * 1.02, cy + ry * 1.2, bx + w, top)
+    cr.close_path()
+    cr.fill()
 
 
 def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
@@ -2066,9 +2301,9 @@ CAST.update({
                                         shoe='#E2493B', brow='#1E1715'), sleeve='short'),
     'pop-rui': pop_variant('Rui', 'very skinny and tall', body=.66, height=1.1, shoulders=.95, arms=.85, legs=.85,
                            hips=.98,
-                           face=dict(hair='curly', hairline=.32, eyeR=.11, clumpD=.07, volume=1.08, blush=False),
+                           face=dict(hair='curly', hairline=.32, eyeR=.11, clumpD=.07, volume=1.08, blush=False, facial='goatee'),
                            palette=dict(skin='#E3B08C', hair='#5A3A22', shirt='#17B8A6', trousers='#3D3A4F',
-                                        shoe='#F3EBDD', sole='#1D2033', brow='#5A3A22'), sleeve='long'),
+                                        shoe='#F3EBDD', sole='#1D2033', brow='#5A3A22'), outfit='open-shirt'),
     'pop-ana': pop_variant('Ana', 'athletic: strong shoulders and legs', body=.98, height=1.0, shoulders=1.12,
                            arms=1.1, legs=1.04, chest=1.05, waist_k=.96, hips=1.08,
                            face=dict(hair='bun', hairline=.3, eyeR=.12, blush=True),
@@ -2076,16 +2311,16 @@ CAST.update({
                                         shoe='#F3EBDD', sole='#E2493B', brow='#1E1715'), sleeve='short'),
     'pop-tom': pop_variant('Tom', 'heavy and short, a big belly', body=1.28, belly=.3, height=.94, shoulders=1.0,
                            arms=1.05, hips=1.0,
-                           face=dict(hair='short', hairline=.5, part=40, clumps=3, eyeR=.11, blush=True, beard=False),
+                           face=dict(hair='short', hairline=.5, part=40, clumps=3, eyeR=.11, blush=True, facial='mustache'),
                            palette=dict(skin='#F0C4A4', hair='#8A8A93', shirt='#7FB3E8', trousers='#5A4632',
-                                        shoe='#2B1D1A', brow='#6B6B73'), sleeve='short'),
+                                        shoe='#2B1D1A', brow='#6B6B73'), outfit='sweater'),
 })
 CAST.update({
     'pop-kenji': pop_variant('Kenji', 'slim, a side part, no fringe', body=.92, height=1.03, shoulders=1.02,
                              face=dict(hair='short', fringe=False, hairline=.6, part=35, eyeR=.12, eyeShape='monolid', quiff=.7, browArch=.15, cheek=1.07, noseSize=.85, noseP=.6, jaw=.92,
                                        blush=False, volume=1.06),
                              palette=dict(skin='#EBC29C', hair=HAIR['black'], shirt='#3E5C9A', trousers='#2B2B33',
-                                          shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), sleeve='long'),
+                                          shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), outfit='jacket'),
     'pop-mei': pop_variant('Mei', 'athletic, a high ponytail', body=.95, height=.97, shoulders=1.05, arms=1.04,
                            hips=1.06,
                            face=dict(hair='ponytail', hairline=.42, part=0, eyeR=.13, eyeShape='almond', browArch=.25, cheek=1.06, noseSize=.85, noseP=.6, blush=True, volume=1.04,
@@ -2118,9 +2353,9 @@ CAST.update({
     'pop-jake': pop_variant('Jake', 'lanky, a ginger mullet', body=.8, height=1.06, shoulders=.98, arms=.9, legs=.9,
                             hips=1.0,
                             face=dict(hair='mullet', hairline=.34, part=20, clumps=5, quiff=.5, eyeR=.115, eyeShape='hooded', blush=True, freckles=True,
-                                      noseSize=1.05, noseP=1.3, browArch=.8),
+                                      noseSize=1.05, noseP=1.3, browArch=.8, facial='stubble'),
                             palette=dict(skin='#F3CDB0', hair=HAIR['ginger'], shirt='#3E6FD8', trousers='#5A4632',
-                                         shoe='#E2493B', brow='#A24E25'), sleeve='short'),
+                                         shoe='#E2493B', brow='#A24E25', under='#2B2B33'), outfit='layered'),
     'pop-lena': pop_variant('Lena', 'a blonde bob parted at the side', body=.94, height=.99, hips=1.07,
                             face=dict(hair='bob', fringe=False, hairline=.55, part=30, eyeR=.125,
                                       blush=True, cheek=.96, jaw=.74, noseSize=.9, noseP=1.35, browArch=1.4),
@@ -2130,7 +2365,7 @@ CAST.update({
                            face=dict(hair='buzz', hairline=.5, eyeR=.11, eyeShape='hooded', blush=False, jaw=.98,
                                      noseW=1.3, nostrils=True, lips=.7, browW=.07, browArch=.4),
                            palette=dict(skin='#5A3826', hair=HAIR['black'], shirt='#E8B44A', trousers='#3D3A4F',
-                                        shoe='#E2493B', brow=HAIR['black']), sleeve='short'),
+                                        shoe='#E2493B', brow=HAIR['black']), outfit='hoodie'),
 })
 CAST_ORDER = ['pop-max', 'pop-bruno', 'pop-sam', 'pop-rui', 'pop', 'pop-ana', 'pop-iris', 'pop-tom', 'pop-nana',
               'pop-leo', 'pop-kenji', 'pop-mei', 'pop-priya', 'pop-arjun', 'pop-kofi', 'pop-zola', 'pop-jake',
@@ -2570,6 +2805,73 @@ def hair_sheet(path, names=('pop-mei', 'pop-priya', 'pop-kofi', 'pop-kenji'), fr
     s.write_to_png(path)
 
 
+OUTFIT_ROWS = [('tee', 'pop-sam'), ('tank', 'pop-ana'), ('longsleeve', 'pop-lena'), ('sweater', 'pop-tom'),
+               ('hoodie', 'pop-dre'), ('layered', 'pop-jake'), ('open-shirt', 'pop-rui'), ('jacket', 'pop-kenji')]
+
+
+def outfits_sheet(path, rows=None):
+    """the clothing review sheet: every outfit (a row, on a cast member) from the front, three quarters, the side
+    and behind, then an arm across the chest, both arms up and hands on the hips (sleeves, cuffs, the open front)"""
+    rows = rows or OUTFIT_ROWS
+    cols = [(90, 'stand', {}), (45, 'stand', {}), (0, 'stand', {}), (-90, 'stand', {}),
+            (60, 'stand', dict(armR=dict(ARM_POSES[6][1]))), (90, 'cheer', {}),
+            (90, 'stand', dict(armR=dict(ARM_POSES[5][1]), armL=dict(ARM_POSES[5][1])))]
+    cw, ch, lw = 170, 330, 150
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(cols), ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(14)
+    for i, (o, n) in enumerate(rows):
+        st = copy.deepcopy(STYLES[n])
+        st['outfit'] = o
+        for j, (yaw, pose, kw) in enumerate(cols):
+            x0, y0 = lw + j * cw, i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            person(c, x0 + cw / 2, y0 + ch - 14, 290 * height_of(n) / height_of('pop'), st, pose, yaw=yaw, expr='happy', **kw)
+            c.restore()
+        c.set_source_rgb(.1, .1, .12)
+        c.move_to(8, i * ch + ch / 2); c.show_text(o)
+        c.move_to(8, i * ch + ch / 2 + 18); c.show_text(n[4:])
+    s.write_to_png(path)
+
+
+FACIAL_ROWS = [('stubble', 'pop-jake'), ('mustache', 'pop-tom'), ('goatee', 'pop-rui'), ('beard', 'pop-arjun'),
+               ('long-beard', 'pop-bruno'), ('beard', 'pop-kofi')]
+
+
+def facial_sheet(path, rows=None):
+    """the facial-hair review sheet: each kind (a row, on a cast member) with expressions, speech mouths (AA, OO,
+    FV, EE) and a head turn from three quarters to the side and behind"""
+    rows = rows or FACIAL_ROWS
+    cols = [(90, 'neutral'), (90, 'laugh'), (90, 'shocked'), (90, ('happy', 'AA')), (90, ('neutral', 'OO')),
+            (90, ('neutral', 'FV')), (90, ('happy', 'EE')), (55, 'happy'), (20, 'happy'), (0, 'neutral'), (150, 'sad'),
+            (-90, 'neutral')]
+    cw, ch, lw = 140, 200, 120
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(cols), 24 + ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    for j, (yaw, e) in enumerate(cols):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 17)
+        c.show_text(e if isinstance(e, str) else '%s %s' % e)
+    for i, (fa, n) in enumerate(rows):
+        st = copy.deepcopy(STYLES[n])
+        st['face']['facial'] = fa
+        B = st['build']
+        H = 560 * height_of(n) / height_of('pop')
+        top = (height_of(n) - B['headRy']) / height_of(n) * H
+        for j, (yaw, e) in enumerate(cols):
+            x0, y0 = lw + j * cw, 24 + i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            ex = talk(*e) if isinstance(e, tuple) else e
+            person(c, x0 + cw / 2, y0 + ch * .36 + top, H, st, 'stand', yaw=yaw, expr=ex)
+            c.restore()
+        c.set_source_rgb(.1, .1, .12)
+        c.move_to(8, 24 + i * ch + ch / 2); c.show_text(fa)
+        c.move_to(8, 24 + i * ch + ch / 2 + 18); c.show_text(n[4:])
+    s.write_to_png(path)
+
+
 def face_sheet(path, names=None, exprs=None, yaw=90):
     """the expression review sheet: every expression in EXPR (columns) on every build (rows), heads close up."""
     names = names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']
@@ -2643,6 +2945,8 @@ if __name__ == '__main__':
     pairs_sheet(stem + '-pairs.png')
     arms_sheet(stem + '-arms.png')
     hair_sheet(stem + '-hair.png')
+    outfits_sheet(stem + '-outfits.png')
+    facial_sheet(stem + '-facial.png')
     o = scene_sheet(stem + '-scenes.png')
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')

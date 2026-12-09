@@ -81,9 +81,20 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Shoulders slope, collars hug the neck, sleeves follow the arm.** From the collar the shirt's top runs down to
   the shoulder (`TRAP`), never level with a corner (a box with a head on it); the collar sits close around the neck
   (`COLLAR`), with no shirt standing up around it; the arm's cap tops out at the shoulder line (`SHOULDER_TOP`); a
-  short sleeve rides up toward the shoulder as the arm lifts; a long sleeve keeps the shirt's colour to the elbow.
+  short sleeve rides up toward the shoulder as the arm lifts.
   Ears are a little larger than a sticker face's (owner's review, 9 Dec). `-arms.png` shows seven arm positions
   from four angles on three builds.
+- **Clothes are chosen from a wardrobe, and a sleeve is one colour.** `outfit=` in a style (or `pop_variant`):
+  tee, tank, longsleeve, sweater, hoodie, layered (a short-sleeved tee over a long sleeve), open-shirt (open over a
+  tee) and jacket (open over a tee, a zip, ribbed cuffs and hem); the layer underneath is the palette's `under`.
+  A long sleeve is the top's own colour from the shoulder to the cuff (owner's review, 9 Dec: "why long sleeves
+  have two colors?"): a forearm crossing the body reads by its contact shadow all round, never by a second colour.
+  Every piece on the torso sits on its surface, so it turns with the body. `-outfits.png` shows every outfit from
+  four angles and in three arm positions. A cast mixes them.
+- **Facial hair is a choice too, and it never covers the mouth.** `facial=` in a face: stubble, mustache, goatee,
+  beard, long-beard (`beard=True` still means a full beard). It is placed round the mouth the way the mouth is, so it
+  turns with the head, and drawn under the mouth, so every expression and viseme stays on top; a long beard hangs
+  over the chest and swings after the head. `-facial.png` shows each kind with expressions, speech mouths and a turn.
 - **Hair has volume and moves.** `quiff` lifts hair above the forehead and past the skull's outline (a styled cut),
   turning with the head. Hanging hair (ponytail, long, bob, locs) swings after the head moves and settles
   (`swing_at`, a damped spring on the head's speed): with `t=` it comes by itself; a film that turns a head with
