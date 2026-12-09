@@ -60,6 +60,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   is placed from the rig's joints (`r.screen('shL')`, `'hipR'`, `'headC'`, `'handR'`), never from guessed numbers,
   and a sash ends at the waist, not at the hip joint (that is below the shirt). Check each shot on a frame at full
   size, close to every contact.
+- **A thing stands on its surface, in back-to-front order** (owner's review: mugs with no handle floating over a
+  table, the saucer drawn in front of the cup). Draw what is behind first: the saucer, then the handle, then the
+  cup. A mug is `widgets.mug(ctx, x, y, h)` with y the table top it stands on; a table seen from the front gets a
+  top surface the mug's foot sits inside, not on its far edge line.
 - **Nothing sits on top of the words.** A lyric line, a stamp or a label never covers a face, a hand, another
   label or the thing the line names; move it to an empty part of the picture, or dim the busy part behind it.
   Same-colour words never sit on a same-colour field (pink words on a pink half vanish).

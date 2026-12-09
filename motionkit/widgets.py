@@ -149,3 +149,34 @@ def stars(ctx, cx, cy, r, n=5, k=5.0, fill='accent', gap=0.35):
             with C.at(ctx, x, cy, scale=sc, rot=(1 - a) * -0.6):
                 look.block(ctx, lambda: C.star_path(ctx, 0, 0, r, r * 0.5), fill, shadow_k=0.6)
     C.log_box(ctx, cx - total / 2, cy - r, total, 2 * r, 'stars')
+
+
+def mug(ctx, x, y, h, fill='paper', t=0.0, steam=0.0, saucer=False, coffee=None, flip=False, tag=None):
+    """a mug standing ON (x, y): y is the surface it sits on (a table's top), h its height. In draw order, back to
+    front: the saucer (wider than the mug, flat under its foot), the handle (a ring on the side, its ends hidden by
+    the body), the body, the coffee in the rim, the steam. flip=True puts the handle on the left; saucer may name its colour."""
+    s = S()
+    w = h * 0.82
+    side = -1 if flip else 1
+    if saucer:                                           # under the mug: drawn first, its top level with the foot
+        sc = s.col(saucer) if isinstance(saucer, str) else C.shade(s.col(fill), 0.08)
+        look.block(ctx, lambda: C.oval(ctx, x, y - h * 0.04, w * 0.78, h * 0.08), sc, shadow_k=0.5)
+        look.block(ctx, lambda: C.oval(ctx, x, y - h * 0.06, w * 0.44, h * 0.035), C.shade(sc, 0.12), shadow=False, outline=False)
+        y -= h * 0.05                                    # the mug stands on the saucer
+    hx, hy, hr = x + side * w * 0.5, y - h * 0.5, h * 0.24
+    ctx.new_path(); ctx.arc(hx, hy, hr, 0, C.TAU)        # the handle: a thick ring, half of it inside the body
+    C.stroke(ctx, s.col(fill), h * 0.11)
+    ctx.new_path(); ctx.arc(hx, hy, hr, 0, C.TAU)
+    look.ink(ctx, lambda: (ctx.new_sub_path(), ctx.arc(hx, hy, hr + h * 0.055, 0, C.TAU), ctx.new_sub_path(),
+                           ctx.arc(hx, hy, hr - h * 0.055, 0, C.TAU)), lw=max(1.5, h * 0.012))
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h, h * 0.12), fill)
+    coffee = s.col(coffee) if coffee is not None else C.mixc(s.ink, s.col(fill), 0.25)
+    look.block(ctx, lambda: C.oval(ctx, x, y - h + h * 0.05, w * 0.42, h * 0.04), coffee, shadow=False, outline=False)
+    if steam > 0:
+        for k in range(3):
+            ph = (t * 0.5 + k / 3) % 1
+            a = 0.55 * steam * math.sin(math.pi * ph)
+            sx = x - w * 0.25 + k * w * 0.25
+            C.line(ctx, [(sx + h * 0.06 * math.sin(t * 1.3 + k + j * 0.7), y - h * 1.08 - ph * h * 0.5 - j * h * 0.09)
+                         for j in range(5)], C.alpha(s.paper, a), max(3, h * 0.04))
+    C.log_box(ctx, x - w / 2 - (w * 0.3 if saucer else 0), y - h, w * (1.6 if saucer else 1.3), h, tag or 'mug')

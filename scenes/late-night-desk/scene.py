@@ -5,6 +5,7 @@ only the monitor lights the room. Anchors: seat (where the person's chest sits, 
 desk_y, window (box), clock, mug.
 """
 import math
+from motionkit import widgets as Wd
 from motionkit import core as C, look
 from motionkit.scenes import tone, fit as _fit, landscape as _land, glow
 
@@ -158,14 +159,8 @@ def front(ctx, t, dial=0.0, **o):
     spots = [(0, 40), (-62, 4), (62, 8), (-120, 2), (118, 30)]      # the fresh mug in front, the cold ones behind it
     for i in reversed(range(mugs)):
         x, y = mxm + spots[i][0] * (1 if _land() else 0.6), dy + spots[i][1] + 14
-        look.block(ctx, lambda x=x, y=y: (C.rrect(ctx, x - 26, y - 56, 52, 60, 8)), ('paper', 'primary', 'accent', 'soft', 'secondary')[i])
-        look.ink(ctx, lambda x=x, y=y: ctx.arc(x + 30, y - 30, 14, -1.4, 1.4))
-        if i == 0:                                      # steam from the fresh one, rising and drifting
-            for k in range(3):
-                ph = (t * 0.5 + k / 3) % 1
-                a = 0.5 * math.sin(math.pi * ph)
-                sx = x - 10 + k * 10 + 10 * math.sin(t * 1.3 + k)
-                C.line(ctx, [(sx, y - 64 - ph * 80), (sx + 8, y - 84 - ph * 80)], C.alpha(look.S().paper, a), 5)
+        Wd.mug(ctx, x, y, 60, ('paper', 'primary', 'accent', 'soft', 'secondary')[i], t, steam=1.0 if i == 0 else 0.0,
+               flip=spots[i][0] < 0, tag='mug')
     # a desk lamp, its light warm by day, the only warm light at night
     if not _land():                                     # no room for it beside the person on a phone screen
         return
