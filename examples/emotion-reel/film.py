@@ -50,7 +50,10 @@ for i, (pair, exprs, bg) in enumerate(PLAN):
             pose = F.named('stand', st)
             for j, e in enumerate(exprs):                            # each gesture eases in on its own beat
                 u = C.smooth(C.lin(lt, j * BEAT + .05 * side, j * BEAT + .05 * side + HOLD + .1))
-                pose = F.blend(pose, F.named(GESTURE.get(e, 'stand'), st), u)
+                g = F.named(GESTURE.get(e, 'stand'), st)
+                # the person on the right gestures with the outer arm: across the body, a wave rose into the
+                # label and a point covered the mouth (frame check)
+                pose = F.blend(pose, F.mirror(g) if side else g, u)
             x = C.W * (.27 if side == 0 else .73)
             F.person(ctx, x, 2600, F.height_of(who) * px, who, pose, yaw=90 + (14 if side == 0 else -14),
                      expr=F.expr_at([(kk + .05 * side, e) for kk, e in keys], lt, HOLD),

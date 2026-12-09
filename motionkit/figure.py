@@ -1873,6 +1873,11 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin, outer=1):
     cr.translate(ex, ey)
     if tilt:
         cr.rotate(-outer * math.radians(tilt))
+    # raised brows open the eyes wide: a shape's resting lid and its narrow height give way, or a hooded or almond
+    # eye read as sleepy at 'surprised' (found on a frame check of the emotion reel)
+    wide = smooth((face.get('brow', 0) - .5) / .4)
+    lid0 *= 1 - .85 * wide
+    sh = lerp(sh, 1.0, wide * .7)
     if sw != 1 or sh != 1:
         face = dict(face, lid=lid0 + face['lid'] * (1 - lid0))
         r_w = sw
@@ -1942,6 +1947,7 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin, outer=1):
                 cr.set_line_width(F['lineW'] * ry * .7 / r_w)
                 cr.set_line_cap(cairo.LINE_CAP_ROUND)
                 yl = max(-h * .62 * face['pupil'], -h + h * face['lid'] * 1.1)
+                yl -= r * .3 * wide       # wide eyes: the lid lifts off the eye, a gap shows (never a sleepy cap)
                 cr.move_to(-outer * r * .6 * fore, yl + r * .05)
                 cr.curve_to(-outer * r * .3, yl - r * .06, outer * r * .3, yl - r * .06, outer * r * .74 * fore, yl - r * .02)
                 cr.stroke()
@@ -2195,6 +2201,16 @@ POSES = {
     'shrug':   dict(armR=dict(flex=12, abd=30, elbow=88, twist=-38), armL=dict(flex=12, abd=30, elbow=88, twist=-38)),
     'point':   dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20)),
 }
+
+
+def mirror(p):
+    """a pose with its sides swapped (the right arm does what the left did): a person on the right of the picture
+    gestures with the arm away from the middle, not across the face"""
+    q = copy.deepcopy(p)
+    for kk in list(p):
+        if kk.endswith('R') and kk[:-1] + 'L' in p:
+            q[kk], q[kk[:-1] + 'L'] = copy.deepcopy(p[kk[:-1] + 'L']), copy.deepcopy(p[kk])
+    return q
 
 
 def named(name, style, **kw):
