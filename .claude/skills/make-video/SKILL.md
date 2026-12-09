@@ -123,9 +123,18 @@ if it warns, try `--bpm` or the music tool's own beat map. Check the words again
 line and tell them which lines you are unsure of. With no sound at all, there are no beats: place things by
 reading time, and skip this step.
 
-## 7. Cast and props
+## 7. Places, cast and props
 
-Search before drawing: `python -m motionkit.catalog <words>` for each character, prop and screen. Reuse what
+First the places. Read the words (or lyrics) and `scenes/README.md`, "Which scene for which moment", and run
+`python -m motionkit.scenes` (add a word to filter). Offer 3 to 5 scenes for the film, one marked as the **home
+scene** (the place the chorus or the main point comes back to), each with the sections or beats it carries and
+how its dial rises over the film; recommend the set. A ready scene: render its sheet in the film's brand
+(`python -m motionkit.scenes --sheet out/scenes.png --brand films/<slug>/brand.json --only <names>`, with
+`MK_SIZE=1080x1920` for a vertical film), look at it, show it. A recipe scene: say that the film builds it, so it
+takes longer, and that it is ready for every film after. A place of their own: write its `scene.md` first.
+Write the chosen scenes into the brief.
+
+Then the cast. Search before drawing: `python -m motionkit.catalog <words>` for each character, prop and screen. Reuse what
 exists; people are drawn with `motionkit.figure.person` (builds, poses, a walk, eased faces), never by hand.
 Draw what is missing in the film's `cast.py` with a review sheet (original designs only, one size per
 character, a menu of named expressions). Render the sheet, look at it yourself, then show it and take remarks.
@@ -133,7 +142,8 @@ character, a menu of named expressions). Render the sheet, look at it yourself, 
 ## 8. The storyboard
 
 A table, no code: one row per shot, with start and end on beats (scene changes on bar lines), the words heard,
-what is on screen, what moves, what lands on which word. Shot 1 is the hook, already moving. Show it and get a
+the scene and its framing, the dial, what is on screen, what moves, what lands on which word. Two shots in a row
+change the scene or the framing. Shot 1 is the hook, already moving. Show it and get a
 yes before building.
 
 ## 9. Build
@@ -155,7 +165,8 @@ watch it at normal speed, on a phone.
 
 Ask for remarks, numbered. For each: fix it in the film, and turn it into a rule in `docs/RULES.md` or a check
 in code. When they approve the film, harvest it: move every drawing, motion and effect another film could use
-into the kit with a one-line description (`python -m motionkit.catalog --missing` lists nothing), check the
+into the kit, and every place into `scenes/` (a recipe scene it built becomes `status: ready`), each with a
+one-line description (`python -m motionkit.catalog --missing` lists nothing), check the
 contact sheet is unchanged, update the style's folder, and list what the kit gained.
 
 ## When it is a template

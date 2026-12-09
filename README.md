@@ -95,7 +95,8 @@ How it works: [how the picture follows the music](#how-the-picture-follows-the-m
 
 `make-video` is a Claude Code skill that runs the whole workflow with you. It asks what kind of video you are
 making (promo, explainer, music video, or a template made in many versions), the subject, the audience and the
-tone, offers styles from [styles/](styles/README.md) with their previews, checks which voice and music services
+tone, offers styles from [styles/](styles/README.md) with their previews and places from [scenes/](scenes/README.md)
+for each part of the story, checks which voice and music services
 you have before offering them, writes the script or lyrics with you, then storyboards, builds, checks and
 renders. Every choice comes with options and a recommendation. Your answers are kept in the film's `brief.md`, so you can stop and resume.
 
@@ -494,6 +495,20 @@ What separates a film that feels alive from shapes that slide is mostly the same
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
 | people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast, eased faces, a walk with planted feet |
 
+## Places to set a film in
+
+A film happens somewhere: a desk at 3 AM, a standup, a video call, a server room, a stage. Those places live in
+[scenes/](scenes/README.md), each drawn once with named anchors (where people stand, where a screen's content
+goes), ready framings for 16:9 and 9:16, and one **dial** from calm to chaos that a film eases up as the story
+escalates. Scenes draw with the style layer, so each one takes on every look. The registry also says which place
+carries which moment: song sections, kinds of joke, explainer beats.
+
+![Eight ready scenes, each at dial 0 and dial 1](docs/img/scenes.jpg)
+
+`python -m motionkit.scenes` lists them; 8 are ready and 20 more are written down as recipes, built by the first
+film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people
+(video to come after review).
+
 ## What is inside
 
 | Path | What it is |
@@ -507,7 +522,9 @@ What separates a film that feels alive from shapes that slide is mostly the same
 | `examples/thank-you/` | a 15 s template made in three versions, one per row of `customers.csv`; `extremes.csv` tests its limits |
 | `examples/blank/` | the smallest film that renders. Copy it to start yours |
 | `examples/kit-tour/` | a 31 s review film, one shot per technique: ambient motion, the hand-drawn line, acting, depth, glow, risograph, people |
+| `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
 | `styles/` | every look the kit can make, ready or as a recipe |
+| `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |
 | `CLAUDE.md` | the standing rules Claude follows when it works in this repo |
 

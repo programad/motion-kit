@@ -33,6 +33,9 @@ This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you 
   plugin). Keep it in step with the README and with the kit's commands: a change to one is checked in the other.
 - Every look is a folder in `styles/` (`python -m motionkit.styles`). A new look gets a folder; a recipe becomes
   `status: ready` when its first film is approved.
+- Every place is a folder in `scenes/` (`python -m motionkit.scenes`). A place a film draws that another film could
+  use moves there; a recipe scene becomes `status: ready` when it is built and `python -m motionkit.scenes --check`
+  passes. A scene writes no words and draws only with `look.*`, brand colour names and `scenes.tone()`.
 
 ## Git
 - Work on `main` only. Never create or push another branch, and never ask anyone to push one.

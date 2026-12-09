@@ -65,6 +65,19 @@ broken; the others are for whoever writes the film (you, or Claude).
   posed person stays alive (the head turns, the body leans) without bouncing.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
+## Places (scenes)
+- **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
+  into `scenes/`, not into the film. **check** for the scenes themselves (`python -m motionkit.scenes --check`)
+- **One idea per scene**, and two shots in a row change the scene or the framing.
+- **A film has a home scene** that the chorus or the main point comes back to; every return raises its dial.
+- **Escalation is a dial**: one eased number from calm to wrecked, never two drawings swapped.
+- **People go on anchors**, at the scene's `person_h`, and keep their size from scene to scene.
+- **A place is a world, not a slide**: words sit on its screens, boards and mugs. A scene writes no words of its
+  own, so one scene serves every language.
+- **A place lives**: something in it moves on its own (a light, steam, blinds), so a held shot never freezes. **check**
+- **Every scene works in 16:9 and 9:16**, and every framing stays inside the drawn place. **check**
+- **Original places only**: no real company's office, logo, product screen or keynote look.
+
 ## Templates (one film, many versions)
 - **Every value that changes is a field** in `template.json`, with a default and a limit (letters, a range, a file
   kind, a length in seconds). The film reads it from `template.load()`. A row past a limit stops the batch before

@@ -1,0 +1,137 @@
+# Scenes
+
+The places a film can happen in, one folder each, and a guide to which place carries which moment. The
+`make-video` skill offers them; `python -m motionkit.scenes` lists them.
+
+A scene is **ready** when `scenes/<name>/scene.py` draws it, and a **recipe** when only its `scene.md` is written:
+the first film that needs it builds it, and it is ready for every film after (the same way a recipe style becomes
+ready).
+
+![Every ready scene, wide at dial 0 and 1, then its other framings](../docs/img/scenes.jpg)
+
+```bash
+python -m motionkit.scenes                                  # every scene: status and what it is good for
+python -m motionkit.scenes standup                          # only those that mention a word
+python -m motionkit.scenes --sheet out/scenes.png           # every ready scene, in the default brand
+python -m motionkit.scenes --sheet out/s.png --brand films/x/brand.json --only server-room,terminal
+MK_SIZE=1080x1920 python -m motionkit.scenes --sheet out/scenes-v.png      # the same, laid out for phones
+python -m motionkit.scenes --check                          # every ready scene, landscape and vertical
+```
+
+`examples/scene-tour/film.py` is the shortest worked example: five scenes, people on their anchors, each dial
+eased up, framings cut.
+
+## What a scene gives a film
+
+```python
+from motionkit import scenes
+DESK = scenes.load('late-night-desk')
+A = DESK.layout()                                   # anchors: A['seat'], A['screen'], A['person_h'] ...
+scenes.frame(CAM, 0.0, DESK, 'wide')                # a camera key from the scene's framings
+CAM.key(6.0, *DESK.framings()['insert'])            # or an eased move to another framing
+
+def late(ctx, t):
+    dial = C.smooth(C.lin(t, 0, 6))                 # how far things have gone, eased, never switched
+    DESK.back(ctx, t, dial)                         # the place behind the cast
+    person(ctx, *A['seat'], ...)                    # the film's own cast, on an anchor
+    DESK.front(ctx, t, dial)                        # what stands in front of the cast (the desk top)
+```
+
+- **Layers**: `back()` behind the cast, `front()` in front of it. Wrap either in `depth.layer` for parallax.
+- **Anchors**: `layout()` gives named points and boxes for the current screen shape: where people stand or sit,
+  where a screen's content goes, `person_h` (the height of a person standing there). Place things by name, never
+  by eye.
+- **Framings**: `framings()` gives camera keys (`wide`, `close`, and usually `medium` and `insert`), each kept
+  inside the drawn place, for 16:9 and for 9:16. The scene offers framings; the shot chooses.
+- **Dial**: one number, 0 to 1, for how far things have gone (tidy to wrecked, green to red, day to 3 AM).
+- **Its own life**: every scene moves a little on its own (blinking lights, steam, blinds, a swaying plant), so a
+  held shot never freezes. `--check` fails a scene that does not.
+- **No words**: a scene never writes text. The film writes its own words into the scene's boxes, so one scene
+  serves every language.
+- **Colours**: scenes use brand colour names and a few place tones (`wall`, `floor`, `wood`, `metal`, `screen`,
+  `glow`, `night`, `sky`, `alarm` ...). A tone the brand does not name is mixed from the brand's own colours
+  (`motionkit/scenes.py`, `TONES`), so every scene takes on every style; name it in `brand.json` to choose it.
+
+## The scenes
+
+| Scene | Status | Good for |
+|---|---|---|
+| [late-night-desk](late-night-desk/scene.md) | ready | the problem, a confession, "it works on my machine" |
+| [standup-circle](standup-circle/scene.md) | ready | a list of excuses, one line per person, a chorus by turns |
+| [call-grid](call-grid/scene.md) | ready | remote work, "you are on mute", the same line from many faces |
+| [meeting-room](meeting-room/scene.md) | recipe | planning, architecture, the quick sync that never ends |
+| [open-office](open-office/scene.md) | recipe | establishing the team, gossip, the boss walking in |
+| [coffee-kitchen](coffee-kitchen/scene.md) | recipe | the break, small talk, a bridge that breathes |
+| [on-call-bedroom](on-call-bedroom/scene.md) | recipe | the 3 AM page, the cold open |
+| [pitch-stage](pitch-stage/scene.md) | ready | demo day, the big promise, the demo that fails live |
+| [launch-button](launch-button/scene.md) | recipe | deploy on Friday, the release, the countdown |
+| [dashboard-wall](dashboard-wall/scene.md) | recipe | launch numbers, growth, the outage |
+| [investor-boardroom](investor-boardroom/scene.md) | recipe | the funding round, runway |
+| [keynote-stage](keynote-stage/scene.md) | recipe | the announcement, hype, a tech-news headline |
+| [cowork-cafe](cowork-cafe/scene.md) | recipe | indie hacker, freelancer, the side project |
+| [server-room](server-room/scene.md) | ready | an outage, scale, tension |
+| [terminal](terminal/scene.md) | ready | the error message as the punchline, a deploy log |
+| [phone-screen](phone-screen/scene.md) | ready | the notification, a chat with an AI, a permission prompt |
+| [inside-the-computer](inside-the-computer/scene.md) | recipe | how it works, an AI agent's world |
+| [ai-mascot-room](ai-mascot-room/scene.md) | recipe | an AI as a character with a body of its own |
+| [street-car](street-car/scene.md) | recipe | the commute, the thing on the car |
+| [living-room](living-room/scene.md) | recipe | the couch, a binge, the news on TV |
+| [doorstep](doorstep/scene.md) | recipe | the consequence arrives: the order that went wrong |
+| [shop-shelf](shop-shelf/scene.md) | recipe | prices, Black Friday, the queue |
+| [service-counter](service-counter/scene.md) | recipe | paperwork, approval, the stamp, waiting in line |
+| [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
+| [timeline](timeline/scene.md) | recipe | history, then and now |
+| [document](document/scene.md) | recipe | terms of service, the fine print |
+| [map](map/scene.md) | recipe | where it happens |
+| [sky-space](sky-space/scene.md) | recipe | scale, the big picture, the ending |
+
+## Which scene for which moment
+
+### Song sections
+
+| Section | What the picture does | Scene and framing |
+|---|---|---|
+| Intro and hook | the world already in motion on frame 1 | the home scene, wide, dial already above 0 |
+| Verse | tell the story, low density, one subject | story places (desk, street, doorstep), medium shots, cuts every 8 to 16 beats |
+| Pre-chorus | raise the pressure | the same place, closer framings, dial rising |
+| Chorus | the anchor the viewer recognises | the home scene every time, cuts every 2 to 4 beats, dial higher each chorus |
+| Verse 2 | widen the story | a new place, the same characters |
+| Bridge | break the pattern | an abstract stage (inside the computer, sky, split screen), a colour change, slower cuts |
+| Final chorus | the payoff | the home scene at dial 1, the whole cast |
+| Outro | breathe out | the opening wide again, calmer: a callback |
+
+### Joke types
+
+| Joke | Scene that sells it |
+|---|---|
+| Expectation and reality | split screen, or the same scene at dial 0 then at dial 1 |
+| Escalation | one scene, its dial eased up on each repeat |
+| The reveal | a close or insert framing, then a cut to wide on the punchline word |
+| Rule of three | standup circle or call grid: three faces, the third one breaks the pattern |
+| The punchline on screen | terminal or phone insert, the line lands on its word |
+| Deadpan | a static wide where only one thing moves |
+| Callback | an earlier scene and framing again, with one thing changed |
+
+### Explainer beats
+
+| Beat | Scene |
+|---|---|
+| The problem | late-night desk, or an everyday place going wrong |
+| How it works | inside the computer, a cross-section |
+| How much | dashboard wall |
+| Where | map |
+| When | timeline |
+| Compared to | split screen |
+| The rule or the catch | document |
+| The conclusion | sky and space, or the home scene calm again |
+
+The song-section pacing follows common music-video practice (a verse-chorus-bridge shot rotation and the split
+of performance, story and atmosphere); "one idea per scene" is the first rule of explainer videos.
+
+## Add or build a scene
+
+1. Write `scenes/<name>/scene.md` (copy one): what it is good for, its moments, its dial, its framings.
+2. To build it, write `scene.py` with `layout()`, `framings()`, `back()` and `front()`, each with a one-line
+   docstring, drawn only with `look.*`, brand colour names and `scenes.tone()`. Lay it out for both screen shapes
+   (`scenes.landscape()`), and list where people go in `STANDINS` so the sheet shows them in grey.
+3. Look at its sheet in two brands and both shapes, run `--check`, then set `status: ready` and add its row above.
