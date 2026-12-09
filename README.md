@@ -526,6 +526,7 @@ https://github.com/user-attachments/assets/6940c8fb-1ceb-4017-9cab-165a8d19a646
 | `examples/blank/` | the smallest film that renders. Copy it to start yours |
 | `examples/kit-tour/` | a 31 s review film, one shot per technique: ambient motion, the hand-drawn line, acting, depth, glow, risograph, people |
 | `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
+| `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `styles/` | every look the kit can make, ready or as a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |

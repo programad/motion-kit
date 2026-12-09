@@ -1,0 +1,20 @@
+{
+  "name": "My Brand",
+  "colors": {
+    "bg": "#F4F1EA",
+    "ink": "#1D1D1F",
+    "paper": "#FFFFFF",
+    "primary": "#2F6BFF",
+    "secondary": "#12B886",
+    "accent": "#FFB020",
+    "soft": "#C9B8FF",
+    "muted": "#8A8A93"
+  },
+  "fonts": {},
+  "outline": 0,
+  "shadow": [0,  0],
+  "shadow_color": "ink",
+  "radius": 24,
+  "grain": 0.0,
+  "pattern": "none"
+}
