@@ -91,11 +91,12 @@ UNDER_LIGHT, UNDER_DARK = (.95, .93, .88, 1), (.24, .25, .3, 1)   # an off-white
 RIBBED = ('sweater', 'hoodie', 'jacket')
 OPEN_FRONT = ('open-shirt', 'jacket', 'suit')
 TIE = (.62, .14, .16, 1)       # a suit's tie, unless the palette names one ('tie')
-SUIT_DROP = .12               # a suit's jacket ends this far (in torso lengths) below the waist, over the hips
-SASH = dict(colors=('#1F7A3A', '#F2C230', '#1F7A3A'), gold='#D9A925', side='R', width=.22)
+SUIT_DROP = .55               # a suit's jacket ends this far (in torso lengths) below the waist, over the hips
+SASH = dict(colors=('#1F7A3A', '#F2C230', '#1F7A3A'), gold='#D9A925', side='R', width=.46, crest=True)
 # a sash of office (a mayor's faixa): stripes in the town's colours from one shoulder to the other hip, a rosette
 # and a short gold fringe at the hip, worn right shoulder to left hip like a Brazilian faixa. Give a style sash=True
-# for these colours or a dict over SASH (colors: the stripes, gold: rosette and fringe, side: 'R' or 'L', width).
+# for these colours or a dict over SASH (colors: the stripes, gold: rosette and fringe, side: 'R' or 'L', width: the
+# band's breadth in head units, crest: the town's arms on the chest).
 
 
 def outfit_of(st):
@@ -451,6 +452,15 @@ def arm_depths(rig, nm):
     return lerp(d_lo, d_up, smooth(abs(d_up) / side)), d_lo
 
 
+def hem_line(rig):
+    """where the top ends (the waist, or a suit's hem over the hips): a screen point on it and its tilt"""
+    st = rig.st
+    cut = st['waist'] + (SUIT_DROP if outfit_of(st) == 'suit' else 0)
+    shY = rig.hipC[2] - st['build']['torso']
+    wl = rig.proj(lean_rot((0, 0, lerp(shY, rig.hipC[2], cut)), rig.hipC, rig.lean))
+    return wl, rad(rig.lean) * math.cos(rad(rig.p['yaw']))
+
+
 def draw(cr, rig, face=None, debug=False, only=None):
     """Draw one figure. Parts are sorted by depth; the far side is darkened smoothly (no swap pops at the front view).
     only: a set of part orders to draw alone (1 legs, 1.9 hanging hair, 2 torso, 3 neck and head, 4 upper arms,
@@ -489,6 +499,21 @@ def draw(cr, rig, face=None, debug=False, only=None):
         d = (hip[2] + kn[2] + an[2]) / 3
 
         def leg_fn(cr, hip=hip, kn=kn, an=an, heel=heel, toe=toe, d=d, nm=nm):
+            # a leg never shows above the top's hem: its round top, sorted over the torso in a turn, stood up over
+            # the shirt as a hump (owner's review, 9 Dec: "circular elements ... trespassing the pants and going up
+            # the shirt")
+            wl, wa = hem_line(rig)
+            cr.save()
+            cr.translate(*wl[:2])
+            cr.rotate(wa)
+            cr.rectangle(-1e5, 0, 2e5, 2e5)
+            cr.restore()
+            cr.save()
+            cr.clip()
+            _leg(cr, hip, kn, an, heel, toe, d, nm)
+            cr.restore()
+
+        def _leg(cr, hip, kn, an, heel, toe, d, nm):
             ref = B['hipW']
             T = hexc(pal['trousers'])
             sk = hexc(pal['skin'])
@@ -550,6 +575,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         # a rounded seat: the profile's last row is closed with a quarter-ellipse in every view (a seat seen from
         # the side, a crotch between the thighs from the front), not a straight hem: a flat bottom read as a skirt
         u0, W0, D0, F0 = prof[-1]
+        n_rows = len(prof)                       # the rows before the seat's rounding
         cap = st.get('seat', .55) * min(W0, D0) / B['torso']
         for deg in (18, 36, 54, 70, 82, 90):
             ph = rad(deg)
@@ -584,6 +610,21 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.set_source_rgba(*hexc(col))
             cr.fill()
             cr.restore()
+        if outfit_of(st) == 'suit':
+            # the jacket's skirt: from the hips it hangs straight down over the seat to its hem, a little wider than
+            # the body (owner's review, 9 Dec: "shouldn't suits be a little bit longer?"). The legs are clipped to
+            # below the hem, so they only show under it.
+            L0, R0 = left[n_rows - 2], right[n_rows - 2]
+            hy = wl[1] - L0[1]
+            dx, dy = -math.sin(a) * hy, math.cos(a) * hy
+            fl = .05 * (R0[0] - L0[0])
+            cr.set_source_rgba(*hexc(pal['shirt']))
+            cr.move_to(*L0)
+            cr.line_to(L0[0] + dx - fl, L0[1] + dy)
+            cr.line_to(R0[0] + dx + fl, R0[1] + dy + (R0[1] - L0[1]))
+            cr.line_to(*R0)
+            cr.close_path()
+            cr.fill()
         cr.save()
         smooth_poly(cr, pts)
         cr.clip()
@@ -903,15 +944,15 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
             for sg in (1, -1):
                 strip(top, top + .07, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * 1.6))), rib_col(SH), m=12)
     if st.get('sash'):
-        draw_sash(cr, rig, st, strip, surf, top, cut)
+        draw_sash(cr, rig, st, strip, surf, top, cut, row=row)
     cr.restore()
     if st.get('sash'):
-        draw_sash(cr, rig, st, strip, surf, top, cut, 'finish')
+        draw_sash(cr, rig, st, strip, surf, top, cut, 'finish', row=row)
         def shoulder(c):     # inside the torso's outline: it covers the arm's root, never stands above the shoulder
             c.save()
             smooth_poly(c, outline)
             c.clip()
-            draw_sash(c, rig, st, strip, surf, top, cut, 'shoulder')
+            draw_sash(c, rig, st, strip, surf, top, cut, 'shoulder', row=row)
             c.restore()
         rig.sash_shoulder = shoulder
     if o == 'hoodie':
@@ -943,7 +984,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                     cr.stroke()
 
 
-def draw_sash(cr, rig, st, strip, surf, top, cut, part='band'):
+def draw_sash(cr, rig, st, strip, surf, top, cut, part='band', row=None):
     """A sash of office (SASH): from the top of one shoulder across the chest to the other hip, in stripes, its back
     half seen from behind, ending at the hip in a rosette with two short tails and a gold fringe. part='band' paints
     the band on the torso's surface, inside its outline, under the arms; part='shoulder' paints its top again over
@@ -959,10 +1000,15 @@ def draw_sash(cr, rig, st, strip, surf, top, cut, part='band'):
     cols = [hexc(c) if isinstance(c, str) else c for c in o['colors']]
     gold = hexc(o['gold']) if isinstance(o['gold'], str) else o['gold']
     sg = -1 if o['side'] == 'L' else 1                   # the shoulder it hangs from (phi < 0 is the body's left)
-    w = o['width']
-    end = cut + .14                                      # the hip
-    a0, a1 = sg * 1.3, -sg * 1.42                        # the top of the shoulder to the far hip's edge
+    hw = o['width'] / 2                                  # half the band's breadth, in head units
+    end = max(st['waist'] + .14, 1.0)                    # the hip joint's height (a suit's jacket does not move it)
+    # it lies close to the neck, on the slope from the collar to the shoulder, and runs straight across the chest
+    # to the far hip's edge: started out on the shoulder it bent round it (owner's review, 9 Dec: "the ribbon makes
+    # a terrible curve on the shoulder ... a little bit larger ... closer to the neck")
+    a0, a1 = sg * .8, -sg * 1.42
     n = len(cols)
+    span = lambda t: hw / max(row(lerp(top, end, t))[0], .05)    # half breadth as an angle round the body there
+    w = hw / .6
     if part in ('band', 'shoulder'):
         t1 = 1.0 if part == 'band' else .35
         faces = (0.0, math.pi) if part == 'band' else (0.0,)
@@ -972,17 +1018,37 @@ def draw_sash(cr, rig, st, strip, surf, top, cut, part='band'):
             if face:                                     # round the back the long way, through the spine
                 b1 = b1 - 2 * math.pi if sg < 0 else b1 + 2 * math.pi
             for i, c in enumerate(cols):
-                lo, hi = -w + 2 * w * i / n, -w + 2 * w * (i + 1) / n
+                lo, hi = -1 + 2 * i / n, -1 + 2 * (i + 1) / n
                 strip(top, lerp(top, end, t1),
-                      lambda t, lo=lo, hi=hi, b0=b0, b1=b1: tuple(sorted((lerp(b0, b1, t * t1) + lo, lerp(b0, b1, t * t1) + hi))),
-                      c, n=max(4, int(24 * t1)), m=4)
+                      lambda t, lo=lo, hi=hi, b0=b0, b1=b1: tuple(sorted((lerp(b0, b1, t * t1) + lo * span(t * t1),
+                                                                           lerp(b0, b1, t * t1) + hi * span(t * t1)))),
+                      c, n=max(6, int(30 * t1)), m=4)
+        if part == 'band' and o.get('crest'):
+            # the town's arms on the chest, where the band crosses it: a gold-rimmed shield in the middle stripe
+            tc = .55
+            (p, v) = surf(lerp(top, end, tc), lerp(a0, a1, tc))
+            if v > .2:
+                x0, y0, R = p[0], p[1], hw * .95 * k
+                ang = math.atan2(*[q - p0 for q, p0 in zip(surf(lerp(top, end, tc + .05), lerp(a0, a1, tc + .05))[0][1::-1], (y0, x0))])
+                cr.save()
+                cr.translate(x0, y0)
+                for col_, sc in ((gold, 1.0), (cols[len(cols) // 2 - (len(cols) % 2 == 0)], .74), (gold, .3)):
+                    cr.set_source_rgba(*col_)
+                    cr.move_to(-R * .8 * sc, -R * .85 * sc)
+                    cr.line_to(R * .8 * sc, -R * .85 * sc)
+                    cr.line_to(R * .8 * sc, R * .1 * sc)
+                    cr.curve_to(R * .8 * sc, R * .6 * sc, R * .3 * sc, R * .85 * sc, 0, R * 1.05 * sc)
+                    cr.curve_to(-R * .3 * sc, R * .85 * sc, -R * .8 * sc, R * .6 * sc, -R * .8 * sc, R * .1 * sc)
+                    cr.close_path()
+                    cr.fill()
+                cr.restore()
         return
     # the finish at the hip, past the outline: two tails hanging from the knot, a gold fringe, the rosette on top
     (p, v) = surf(end - .03, a1)
     if v <= 0:
         return
     x0, y0 = p[0], p[1]
-    r = w * 1.9 * k
+    r = hw * 1.3 * k
     out = 1 if (surf(end - .03, a1 + .3 * (-sg))[0][0] > x0) else -1
     for dx, ln in ((-.35, 2.1), (.45, 1.7)):             # the tails: striped, cut in a V, leaning out a little
         tx, tw = x0 + (dx + .35 * out) * r, r * .62
@@ -2714,7 +2780,9 @@ def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None
     for key in ('wThigh', 'wKnee', 'wAnkle'):
         B[key] *= legs
     for (u, W, D, F) in st['torso']:
-        bulge = belly * max(0.0, 1 - abs(u - .62) / .5)           # a belly in front, centred low on the torso
+        # a belly in front, centred low on the torso, round from the side: a straight falloff made it a point
+        # (owner's review, 9 Dec: "his belly, when looking sideways, too pointy")
+        bulge = belly * math.cos(min(1.0, abs(u - .62) / .6) * math.pi / 2)
         up = max(0.0, 1 - u / .55)                                 # 1 at the shoulders, 0 from the middle down
         mid = max(0.0, 1 - abs(u - .7) / .35)                      # the waist
         sk = 1 + (shoulders - 1) * up * .9 + (chest - 1) * max(0.0, 1 - abs(u - .2) / .4)

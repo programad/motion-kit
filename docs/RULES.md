@@ -153,8 +153,16 @@ broken; the others are for whoever writes the film (you, or Claude).
   need suits"). It lies on the top of the shoulder, so its top is painted again over the arm on that side and a
   raised arm never covers it; the rosette, two striped tails and the fringe hang past the body's outline, because a
   sash is not the clothes (owner's review, 9 Dec: "The ribbon is going below his shoulder pivot ... We need to pass
-  in front of the arm"; "the ribbon needs to trespass a little bit his body shape"). Never draw a sash in a film: a
-  flat bar stopped mid-chest and poked past the shoulder.
+  in front of the arm"; "the ribbon needs to trespass a little bit his body shape"). It starts close to the neck, on
+  the slope from the collar, and runs straight to the far hip joint, its breadth fixed in head units (`width`), with
+  the town's arms on the chest (`crest`): started out on the shoulder it bent round it ("the ribbon makes a terrible
+  curve on the shoulder ... a little bit larger ... closer to the neck"). Never draw a sash in a film: a flat bar
+  stopped mid-chest and poked past the shoulder.
+- **A suit's jacket covers the seat, and nothing from below shows above a top's hem.** The jacket hangs straight
+  from the hips to its hem (`SUIT_DROP`); the legs are clipped to below the hem (`figure.hem_line`), so a leg's round
+  top sorted over the torso in a turn never stands up over the shirt (owner's review, 9 Dec: "shouldn't suits be a
+  little bit longer?"; "circular elements ... trespassing the pants and going up the shirt"). A belly is round from
+  the side, a cosine bump, never a point ("his belly, when looking sideways, too pointy").
   A long sleeve is the top's own colour from the shoulder to the cuff (owner's review, 9 Dec: "why long sleeves
   have two colors?"): a forearm crossing the body reads by its contact shadow all round, never by a second colour.
   Every piece on the torso sits on its surface, so it turns with the body. `-outfits.png` shows every outfit from
