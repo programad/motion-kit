@@ -1,4 +1,5 @@
-"""The drawing manner. This one is "sticker": flat fills, a bold ink outline, a hard offset shadow.
+"""The drawing manner: flat fills by default; a light outline, or the sticker style's bold outline and hard
+offset shadow, when the brand asks for them (outline, bold_outline, shadow in brand.json).
 
 Films draw with these calls and never with bare cairo fills, so the whole look lives in this file plus brand.json.
 To get another manner (no outline and soft shadows, gradients, a wobbly hand-drawn line...), rewrite `block`, `title`

@@ -72,7 +72,8 @@ Run `python -m motionkit.styles` and offer the styles that fit, 3 or 4 at most:
 
 Recommend by fit with the tone and the subject. Then:
 
-- Ready style: copy its `brand.json` (and the fonts it names) into the film folder. Ask for their brand colours
+- Ready style: copy its `brand.json` (and the fonts it names) into the film folder. Shapes are flat or have a light
+  line unless the style is sticker (heavy borders only there, with `"bold_outline": true`). Ask for their brand colours
   and fonts only if the video is for a brand; put them in `brand.json`, never in the film.
 - Recipe or their own: draw 3 style frames (1920x1080 PNG, the same scene: a title, a character, a card with
   text), show them side by side, let them pick and adjust. Build the look in its three layers (tokens in

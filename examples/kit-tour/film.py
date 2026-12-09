@@ -142,9 +142,9 @@ def people(ctx, t):
     amb.pack(ctx, t, 'air', seed=4)
     look.block(ctx, lambda: ctx.rectangle(-100, 900, C.W + 200, 400), 'soft', shadow=False, outline=False)
     tall = F.height_of('pop-sam')
-    px = 520 / tall                                          # px per head unit, the same for everybody
-    for i, (who, x, gest, face) in enumerate((('pop-bruno', 300, 'shrug', 'smug'), ('pop-nana', 560, 'cheer', 'happy'),
-                                              ('pop-iris', 1420, 'contra', 'surprised'), ('pop-leo', 1640, 'cheer', 'laugh'))):
+    px = 500 / max(F.height_of(w) for w in ('pop-sam', 'pop-max'))                                          # px per head unit, the same for everybody
+    for i, (who, x, gest, face) in enumerate((('pop-max', 290, 'cheer', 'happy'), ('pop-rui', 560, 'shrug', 'smug'),
+                                              ('pop-iris', 1400, 'contra', 'surprised'), ('pop-tom', 1650, 'shrug', 'laugh'))):
         u = C.smooth(C.lin(lt, 1.0 + i * 0.35, 1.8 + i * 0.35))
         st = F.STYLES[who]
         p = F.blend(F.named('stand', st), F.named(gest, st), u)
@@ -160,7 +160,7 @@ def people(ctx, t):
     if lt >= walk_end:
         p = F.blend(F.blend(F.walk(st, d), stand, C.smooth(C.lin(lt, walk_end, walk_end + 0.4))), F.named('wave', st),
                     C.smooth(C.lin(lt, walk_end + 0.5, walk_end + 1.1)))
-    F.person(ctx, x, 900, tall * px, 'pop-sam', p, yaw=yaw, expr=F.expr_at([(0, 'neutral'), (walk_end + 0.4, 'happy')], lt), t=t, seed=9)
+    F.person(ctx, x, 900, F.height_of('pop-sam') * px, 'pop-sam', p, yaw=yaw, expr=F.expr_at([(0, 'neutral'), (walk_end + 0.4, 'happy')], lt), t=t, seed=9)
 
 
 RISO_HIT = SHOTS[5][0] + 2.0

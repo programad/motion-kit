@@ -472,7 +472,9 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 cr.fill()
                 # the trouser leg starts as wide as the seat above it, so the hip runs straight into the leg (a
                 # narrower thigh left a step under the seat: a nappy, not trousers)
-                limb(cr, hip, kn, seat_w * k, B['wKnee'] * k, S['belly'] * k, (tone(T, hip, ref, True), tone(T, kn, ref), .45))
+                # no muscle belly on a trouser leg: cloth hangs straight from the seat, and a belly at the top of the
+                # thigh pushed out past the seat's side, a bump that read as wide hips (review, 9 Dec)
+                limb(cr, hip, kn, seat_w * k, B['wKnee'] * k, 0.0, (tone(T, hip, ref, True), tone(T, kn, ref), .45))
                 # the hem stops a little above the ankle, so the shoe shows below it in every view
                 # cut square, like a real trouser hem
                 limb(cr, kn, hem, B['wKnee'] * k, B['wAnkle'] * 1.12 * k, S['belly'] * .7 * k, (tone(T, kn, ref), tone(T, hem, ref)),
@@ -1515,8 +1517,34 @@ _LIMB_W = ('wThigh', 'wKnee', 'wAnkle', 'wUpper', 'wElbow', 'wWrist', 'wNeck')
 _BONES = ('ankle', 'shin', 'thigh', 'torso', 'neckBase', 'neck', 'upper', 'fore', 'heel', 'foot')
 
 
-def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None, palette=None, **extra):
-    """a new person on the Pop design: body width, belly, height, head size, face, palette, outfit"""
+def fit_hips(st):
+    """Shape the torso below the waist to the build's 'hips' (hip breadth over waist breadth): 1.0 runs straight
+    down from the waist into the legs (most men), 1.1 a little fuller (most women). No row below the waist is wider
+    or deeper than that. The old profiles were widest at the hip rows, so every build read wide-hipped (review:
+    "even a skinny man looks like have wide hips ... they all look female"). Returns st, changed in place."""
+    rows = st['torso']
+    wu = st.get('waist', .6)
+    hips = st.get('hips', 1.0)
+    for (u0, W0, D0, F0), (u1, W1, D1, F1) in zip(rows, rows[1:]):
+        if u0 <= wu <= u1:
+            t = (wu - u0) / max(u1 - u0, 1e-9)
+            Ww, Dw = lerp(W0, W1, t), lerp(D0, D1, t)
+            break
+    else:
+        return st
+    st['torso'] = [(u, min(W, Ww * hips), min(D, Dw * max(1.0, hips * .97)), F) if u > wu else (u, W, D, F)
+                   for (u, W, D, F) in rows]
+    # the legs stand under the hips, not outside them: the outer edge of a thigh stays inside the hip breadth
+    B = st['build']
+    B['hipW'] = max(B['wThigh'] * .5, min(B['hipW'], Ww * hips - B['wThigh'] * .5))
+    return st
+
+
+def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None, palette=None, shoulders=1.0,
+                arms=1.0, legs=1.0, chest=1.0, waist_k=1.0, **extra):
+    """a new person on the Pop design: body width, belly, height, head size, face, palette, outfit; shoulders,
+    arms, legs, chest and waist_k shape a body beyond one width (a strong build: wide shoulders and chest, thick
+    arms, a narrow waist); hips=1.0 straight, 1.1 fuller (extra keys go into the build's dict)"""
     st = copy.deepcopy(STYLES['pop'])
     st['name'], st['note'] = name, note
     B = st['build']
@@ -1531,14 +1559,24 @@ def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None
     B['headRy'] *= head
     B['headRx'] *= head
     rows = []
+    B['shW'] *= shoulders
+    for key in ('wUpper', 'wElbow', 'wWrist'):
+        B[key] *= arms
+    for key in ('wThigh', 'wKnee', 'wAnkle'):
+        B[key] *= legs
     for (u, W, D, F) in st['torso']:
         bulge = belly * max(0.0, 1 - abs(u - .62) / .5)           # a belly in front, centred low on the torso
-        rows.append((u, (W * body + bulge * .4) * hs, (D * body + bulge) * hs, (F + bulge * .7) * hs))
+        up = max(0.0, 1 - u / .55)                                 # 1 at the shoulders, 0 from the middle down
+        mid = max(0.0, 1 - abs(u - .7) / .35)                      # the waist
+        sk = 1 + (shoulders - 1) * up * .9 + (chest - 1) * max(0.0, 1 - abs(u - .2) / .4)
+        wk = 1 + (waist_k - 1) * mid
+        rows.append((u, (W * body * sk * wk + bulge * .4) * hs, (D * body * (1 + (chest - 1) * up) + bulge) * hs,
+                     (F + bulge * .7 + (chest - 1) * .15 * up) * hs))
     st['torso'] = rows
     st['face'].update(face or {})
     st['palette'].update(palette or {})
     st.update(extra)
-    return st
+    return fit_hips(st)
 
 
 CAST = {
@@ -1548,7 +1586,7 @@ CAST = {
                                        clumps=5, clumpD=.05, sideburn=.3, blush=False),
                              palette=dict(skin='#C98B62', hair='#2B1D1A', shirt='#E2493B', trousers='#2E3A5C',
                                           shoe='#8A5A3C', brow='#2B1D1A'), sleeve='short'),
-    'pop-nana': pop_variant('Nana', 'short, round, glasses', body=1.18, belly=.1, height=.88,
+    'pop-nana': pop_variant('Nana', 'short, round, glasses', body=1.18, belly=.1, height=.88, hips=1.08,
                             face=dict(hair='bun', hairline=.42, glasses=True, eyeR=.11, blush=True, volume=1.06),
                             palette=dict(skin='#F0C4A4', hair='#C9C4D3', shirt='#9C7BC0', trousers='#4A3F66',
                                          shoe='#E8B44A', brow='#9E98AD'), sleeve='long'),
@@ -1560,14 +1598,40 @@ CAST = {
                            face=dict(hair='short', hairline=.34, part=30, clumps=4, eyeR=.11, blush=False),
                            palette=dict(skin='#7A4B33', hair='#14141F', shirt='#E8B44A', trousers='#22306E',
                                         shoe='#FFFFFF', sole='#E2493B', brow='#14141F'), sleeve='long'),
-    'pop-iris': pop_variant('Iris', 'long hair, full figure', body=1.14, belly=.06, height=.98,
+    'pop-iris': pop_variant('Iris', 'long hair, full figure', body=1.14, belly=.06, height=.98, hips=1.1,
                             face=dict(hair='long', hairline=.26, part=-30, clumps=3, eyeR=.125),
                             palette=dict(skin='#E9B48C', hair='#8E3B2E', shirt='#2B3159', trousers='#E2493B',
                                          shoe='#F3EBDD', sole='#1D2033', brow='#6B2B20'), sleeve='short'),
 }
-CAST_ORDER = ['pop-bruno', 'pop-sam', 'pop', 'pop-iris', 'pop-nana', 'pop-leo']
+CAST.update({
+    'pop-max': pop_variant('Max', 'very strong: broad shoulders, big arms, a narrow waist', body=1.12, height=1.1,
+                           shoulders=1.4, arms=1.5, legs=1.05, chest=1.25, waist_k=.95, hips=1.0,
+                           face=dict(hair='short', hairline=.4, part=0, clumps=6, clumpD=.03, eyeR=.105, blush=False,
+                                     jaw=.95),
+                           palette=dict(skin='#B9754F', hair='#1E1715', shirt='#2B3159', trousers='#3B3B45',
+                                        shoe='#E2493B', brow='#1E1715'), sleeve='short'),
+    'pop-rui': pop_variant('Rui', 'very skinny and tall', body=.66, height=1.1, shoulders=.95, arms=.85, legs=.85,
+                           hips=.98,
+                           face=dict(hair='curly', hairline=.32, eyeR=.11, clumpD=.07, volume=1.08, blush=False),
+                           palette=dict(skin='#E3B08C', hair='#5A3A22', shirt='#17B8A6', trousers='#3D3A4F',
+                                        shoe='#F3EBDD', sole='#1D2033', brow='#5A3A22'), sleeve='long'),
+    'pop-ana': pop_variant('Ana', 'athletic: strong shoulders and legs', body=.98, height=1.0, shoulders=1.12,
+                           arms=1.1, legs=1.04, chest=1.05, waist_k=.96, hips=1.08,
+                           face=dict(hair='bun', hairline=.3, eyeR=.12, blush=True),
+                           palette=dict(skin='#8A5A3C', hair='#1E1715', shirt='#E2493B', trousers='#1D2033',
+                                        shoe='#F3EBDD', sole='#E2493B', brow='#1E1715'), sleeve='short'),
+    'pop-tom': pop_variant('Tom', 'heavy and short, a big belly', body=1.28, belly=.3, height=.94, shoulders=1.0,
+                           arms=1.05, hips=1.0,
+                           face=dict(hair='short', hairline=.5, part=40, clumps=3, eyeR=.11, blush=True, beard=False),
+                           palette=dict(skin='#F0C4A4', hair='#8A8A93', shirt='#7FB3E8', trousers='#5A4632',
+                                        shoe='#2B1D1A', brow='#6B6B73'), sleeve='short'),
+})
+CAST_ORDER = ['pop-max', 'pop-bruno', 'pop-sam', 'pop-rui', 'pop', 'pop-ana', 'pop-iris', 'pop-tom', 'pop-nana',
+              'pop-leo']
 for _k, _v in CAST.items():
     STYLES.setdefault(_k, _v)
+for _v in STYLES.values():
+    fit_hips(_v)
 
 
 def stature(style):
@@ -1643,3 +1707,64 @@ def blend(a, b, u):
         elif isinstance(v, (int, float)) and isinstance(a.get(key), (int, float)):
             out[key] = lerp(a[key], v, u)
     return out
+
+
+# ================================================================ the review sheet and the hip check
+def hip_report(build, px=600):
+    """(ratio, allowed): the widest the front silhouette gets between the waist and the crotch, over its width at
+    the waist, with the arms held out of the way; allowed is the build's 'hips' plus 4 %"""
+    import numpy as np
+    st = STYLES[build] if isinstance(build, str) else build
+    H = px
+    W = int(H * 0.9)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H + 20)
+    c = cairo.Context(s)
+    arms = dict(flex=0, abd=85, elbow=0)
+    r = person(c, W / 2, H, H, st, 'stand', yaw=90, armR=arms, armL=arms)
+    s.flush()
+    a = np.ndarray((H + 20, W, 4), np.uint8, s.get_data())[..., 3] > 128
+    B = st['build']
+    shY, hipY = r.hipC[2] - B['torso'], r.hipC[2]
+    y_w = int(r.p['y'] + lerp(shY, hipY, st.get('waist', .6)) * r.k)
+    knee = int(r.proj(r.J['kneeR'])[1])
+    rows = [a[y] for y in range(y_w, (y_w + knee) // 2)]
+    width = lambda row: (np.nonzero(row)[0].max() - np.nonzero(row)[0].min()) if row.any() else 0
+    w0 = max(1, width(a[y_w]))
+    return max(width(rw) for rw in rows) / w0, st.get('hips', 1.0) * 1.04
+
+
+def sheet(path, names=None):
+    """the cast review sheet: every build and cast member to scale, front, three-quarter and side, with the hip
+    check under each (PASS or FAIL). Prints the failures and returns their count."""
+    names = names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']
+    tallest = max(height_of(n) for n in names)
+    cw, ch, cols = 240, 470, 3
+    per_row = 2
+    rows = (len(names) + per_row - 1) // per_row
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, cw * cols * per_row, ch * rows)
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    fails = 0
+    for i, n in enumerate(names):
+        ratio, ok = hip_report(n)
+        bad = ratio > ok
+        fails += bad
+        if bad:
+            print(f'HIP CHECK {n}: below the waist {ratio:.2f} x the waist (allowed {ok:.2f})')
+        for j, yaw in enumerate((90, 35, 0)):
+            x0, y0 = (i % per_row * cols + j) * cw, i // per_row * ch
+            person(c, x0 + cw / 2, y0 + ch - 50, 380 * height_of(n) / tallest, n, 'stand', yaw=yaw)
+        c.set_source_rgb(*((0.8, 0.1, 0.1) if bad else (0.1, 0.1, 0.12)))
+        c.select_font_face('sans-serif'); c.set_font_size(15)
+        c.move_to(i % per_row * cols * cw + 10, i // per_row * ch + ch - 18)
+        c.show_text(f'{n}: {STYLES[n]["note"]}   hips {ratio:.2f} {"FAIL" if bad else "ok"}')
+    s.write_to_png(path)
+    return fails
+
+
+if __name__ == '__main__':
+    import sys
+    out = sys.argv[1] if len(sys.argv) > 1 else 'out/figures.png'
+    n = sheet(out)
+    print(out, f'{n} hip check failure{"s" if n != 1 else ""}')
+    sys.exit(1 if n else 0)

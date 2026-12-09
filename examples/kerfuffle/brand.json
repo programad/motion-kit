@@ -16,6 +16,7 @@
     "dust": "#D9C4A0"
   },
   "outline": 6,
+  "bold_outline": true,
   "shadow": [
     8,
     8

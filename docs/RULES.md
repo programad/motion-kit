@@ -40,6 +40,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   two or three haze steps), the subject (p 1, the only crisp plane at full contrast), near framing that crosses a
   screen edge (p 1.4, darker and blurred). Under a moving camera each layer slides at its own speed. Shapes stay
   flat; only whole layers are blurred, inside the box they cover when possible (a blur is paid on every frame).
+- **Flat by default, light lines at most.** Shapes are flat fills, or have a light line (up to 3 px). A heavy ink
+  border with a hard shadow is one style's choice (sticker), never the default: a brand above 3 px must say
+  `"bold_outline": true`, or `style.load` stops. **check**
 - **Read it at phone size.** If a label is not readable on the contact sheet, it is too small.
 - **One brand file.** A film uses colour names (`'primary'`, `BRAND.sky`), never hex codes: every colour of its
   type, cards and scenes is named in `brand.json`. A drawing of a thing (a goat in `cast.py`) may keep that thing's
@@ -63,6 +66,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   gestures eased in with `blend`, turns over at least 0.3 s (`turn_yaw`), expressions eased (`expr_at`). The whole
   cast shares one size unit: px per head unit is set once per shot from the tallest (`height_of`). Pass `t=` so a
   posed person stays alive (the head turns, the body leans) without bouncing.
+- **Hips follow the body, not one template.** Below the waist the body runs straight into the legs (`"hips": 1.0`,
+  most men) or a little fuller (1.08 to 1.1, most women); the legs stand under the hips, and a trouser leg hangs
+  straight from the seat. Body types come from `pop_variant` (shoulders, chest, arms, legs, waist, belly, height):
+  the cast has a very strong, a very skinny, an athletic and a heavy build beside the others.
+  `python -m motionkit.figure out/figures.png` draws every build to scale and fails one that widens below the waist. **check**
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
 ## Places (scenes)

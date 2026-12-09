@@ -455,7 +455,7 @@ The style is code, not a setting, so a look can be anything you can describe. It
 
 | Layer | Where | Decides |
 |---|---|---|
-| tokens | `brand.json` | colours, fonts, line weight, corner radius, shadow offset, grain, the hand-drawn line (`"hand"`) |
+| tokens | `brand.json` | colours, fonts, line weight (flat by default; a heavy line needs `"bold_outline": true`), corner radius, shadow offset, grain, the hand-drawn line (`"hand"`) |
 | drawing manner | `motionkit/look.py`, or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
 | finish | the film's `post()`, built from `motionkit/fx.py` | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
 | motion | `core.py` easing and acting, `camera.py`, `amb.py`, `depth.py` | how things arrive, wind up, squash, swing after and blur; how the camera pushes and shakes; the world that keeps moving; layers that slide at their own depth |
@@ -495,7 +495,7 @@ https://github.com/user-attachments/assets/b6bb974b-30da-4109-b718-37b8879b5d96
 | acting | `core.anticipate`, `squash`, `follow`, `stagger`, `motion_blur` | a wind-up before the move, a soft landing that keeps its volume, loose parts that swing after, a blur on fast things |
 | depth | `with depth.layer(ctx, 0.2):`, `depth.blurred`, `depth.haze` | far, mid, subject and near layers slide at their own speed under the camera, hazed and out of focus |
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
-| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast, eased faces, a walk with planted feet |
+| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of ten body types (very strong to very skinny), eased faces, a walk with planted feet; `python -m motionkit.figure out/figures.png` is the cast sheet |
 
 ## Places to set a film in
 

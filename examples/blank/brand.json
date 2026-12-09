@@ -11,8 +11,8 @@
     "muted": "#8A8A93"
   },
   "fonts": {},
-  "outline": 5,
-  "shadow": [6, 6],
+  "outline": 0,
+  "shadow": [0,  0],
   "shadow_color": "ink",
   "radius": 24,
   "grain": 0.0,
