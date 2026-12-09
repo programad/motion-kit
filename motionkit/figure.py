@@ -792,9 +792,9 @@ def _face(**kw):
     the eyes look; brow -1 low .. 1 high; browTilt + angry (inner ends down), - worried (inner ends up); browSkew +
     raises one brow and lowers the other; wink 0..1 closes one eye; smile -1 frown .. 1 smile; open 0..1 the mouth;
     width of the mouth; mouthSkew + lifts one corner (a smirk); wavy 0..1 a wobbly nervous line; teeth 0..1;
-    blush 0..1; sweat 0..1 a drop at the temple; tears 0..1"""
+    blush 0..1; sweat 0..1 a drop at the temple; tears 0..1; round, bite, tongueUp 0..1 are speech (see VISEMES)"""
     d = dict(eye=1, lid=.1, squint=0, pupil=1, lookX=0, lookY=0, brow=0, browTilt=0, browSkew=0, wink=0, smile=.1,
-             open=0, width=1, mouthSkew=0, wavy=0, teeth=0, blush=0, sweat=0, tears=0)
+             open=0, width=1, mouthSkew=0, wavy=0, teeth=0, blush=0, sweat=0, tears=0, round=0, bite=0, tongueUp=0)
     d.update(kw)
     return d
 
@@ -826,6 +826,40 @@ EXPR = {
 }
 
 
+# the mouth shapes of speech (visemes), the usual nine of hand-drawn lip sync. Each sets only the mouth; talk()
+# lays one over any expression, so a scared face can still say "no".
+VISEMES = {
+    'rest': dict(open=0, width=1.0, round=0, bite=0, tongueUp=0, teeth=0),
+    'MBP':  dict(open=0, width=.82, round=0, bite=0, tongueUp=0, teeth=0),       # m, b, p: lips pressed shut
+    'EE':   dict(open=.24, width=1.22, round=0, bite=0, tongueUp=0, teeth=1),     # ee, s, t, k, d, n, ch: teeth
+    'EH':   dict(open=.5, width=1.08, round=0, bite=0, tongueUp=0, teeth=.55),    # e, eh, a in "cat"
+    'AA':   dict(open=.92, width=1.0, round=0, bite=0, tongueUp=0, teeth=.35),    # a, ah: wide open
+    'OH':   dict(open=.66, width=.74, round=.85, bite=0, tongueUp=0, teeth=0),    # o, aw: a round O
+    'OO':   dict(open=.48, width=.7, round=1, bite=0, tongueUp=0, teeth=0),       # oo, u, w: small and pushed out
+    'FV':   dict(open=.24, width=.92, round=0, bite=1, tongueUp=0, teeth=0),      # f, v: top teeth on the lip
+    'L':    dict(open=.52, width=.96, round=0, bite=0, tongueUp=1, teeth=.5),     # l, th: the tongue up
+}
+_MOUTH = ('open', 'width', 'round', 'bite', 'tongueUp', 'teeth')
+
+
+def talk(face, mouth, k=1.0):
+    """an expression saying a sound: the eyes and brows stay the expression's, the mouth takes the viseme
+    (a name from VISEMES or a dict from speech.mouth_at). The expression's smile or frown stays at half, so a
+    happy line still smiles. k 0..1 how much of the viseme (0 = the expression's own mouth)."""
+    face = EXPR[face] if isinstance(face, str) else face
+    m = VISEMES[mouth] if isinstance(mouth, str) else mouth
+    k = k * m.get('k', 1.0)
+    if k <= 0:
+        return face
+    out = dict(face)
+    for kk in _MOUTH:
+        out[kk] = lerp(face.get(kk, 0), m[kk], k)
+    out['smile'] = face['smile'] * (1 - .5 * k)
+    out['wavy'] = face.get('wavy', 0) * (1 - k)
+    out['mouthSkew'] = face.get('mouthSkew', 0) * (1 - .5 * k)
+    return out
+
+
 def expr_at(keys, t, ease=0.35):
     """keys: [(time, name)]. Each change eases over `ease` seconds (>= 0.3 s)."""
     ease = max(0.3, ease)
@@ -839,6 +873,21 @@ def expr_at(keys, t, ease=0.35):
     return cur
 
 
+NATURAL = ('afro', 'locs', 'buzz', 'ponytail')   # hair with no fringe and (but the ponytail) no parting line
+HANGING = ('bob', 'long', 'mullet', 'locs', 'ponytail')
+
+# hair colours a cast picks from (natural first, then dyed); a film passes palette=dict(hair=figure.HAIR['ginger'])
+HAIR = dict(black='#14141F', espresso='#2A1A17', brown='#4E3224', chestnut='#6B3A22', auburn='#8E3B2E',
+            ginger='#C2602E', honey='#B98B4E', blonde='#E2BF73', platinum='#EDE2C4', grey='#8A8A93', white='#E6E4EA',
+            blue='#3E6FD8', pink='#E07AA8', green='#3FA37E', purple='#7A5AB8')
+
+
+def has_fringe(F):
+    """True when the hair falls over the forehead (bangs). Every style but the slicked and natural ones has one
+    unless the face says fringe=False (then the hairline is high and parted: part=0 middle, part=35 side)"""
+    return F.get('fringe', F['hair'] not in NATURAL + ('bun', 'bald'))
+
+
 def _hairline(F, a, back_drop):
     """The hairline at head azimuth a (degrees, 0 = the face's centre), as a fraction of ry (+ down).
     Front: the style's line, with clumps and a swoop away from the parting. Sides: down to the temple and in
@@ -849,6 +898,19 @@ def _hairline(F, a, back_drop):
     aa = abs(a)
     if hs == 'bun':                                   # slicked back: a clean, high line, no clumps
         front = -line
+        clump = 0.0
+    elif not has_fringe(F):
+        # no fringe: the forehead shows. The line is highest at the parting and falls to the temples on each side
+        # (a middle part: part=0, like curtains; a side part: part=35, the far side sweeps lower)
+        nat = hs in NATURAL
+        if nat:
+            part = 0
+        drape = F.get('drape', .06 if nat else .16)
+        # high over the forehead, back to an ordinary line round the sides so the back of the head stays covered
+        line = lerp(line, .36, smooth((aa - 40) / 50))
+        front = -line + drape * smooth(abs(a - part) / 75) * (1 - smooth((aa - 70) / 30))
+        if F.get('parting', hs not in NATURAL):
+            front -= .05 * (1 - clamp(abs(a - part) / 7))
         clump = 0.0
     else:
         front = -line + .1 * smooth((part - a) / 70) * F.get('swoop', 1.0) * (1 - smooth((aa - 70) / 30))   # the side away from the part hangs lower
@@ -862,6 +924,8 @@ def _hairline(F, a, back_drop):
     # skin crescent from behind, like a face with no features (round 5)
     if hs in ('bob', 'long'):
         back_drop += .9
+    elif hs in ('mullet', 'locs'):
+        back_drop += .6
     back = (.55 + back_drop) * smooth((aa - 100) / 40)
     return front + clump - temple + back
 
@@ -873,6 +937,27 @@ def back_hair_turned(rig):
     return smooth((-math.sin(th) - .05) / .45)
 
 
+def _ponytail(cr, rig, hc, alpha):
+    """a ponytail tied at the back of the crown, hanging down behind and swinging to the side the back of the head
+    faces (over the head once the back is turned to us)"""
+    B, pal, k, F = rig.st['build'], rig.st['palette'], rig.k, rig.st['face']
+    th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    cx, cy = hc[0], hc[1]
+    hair, shade_col = hexc(pal['hair']), hexc(pal.get('shade', '#1D2033'))
+    bx = math.cos(math.pi + th)
+    ax, ay = cx + bx * rx * .78, cy - ry * .42
+    L = F.get('tail', 1.8)
+    sway = bx * rx * .55
+    pts = [(ax, ay), (ax + sway * .6, ay + ry * L * .35), (ax + sway * .8, ay + ry * L * .7), (ax + sway * .6, ay + ry * L)]
+    cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
+    _capsule_path(cr, pts, [rx * .55, rx * .7, rx * .55, rx * .22])
+    cr.fill()
+    cr.set_source_rgba(*hexc(pal.get('tie', pal['shirt']))[:3], alpha)
+    cr.arc(ax, ay + ry * .05, rx * .13, 0, 2 * math.pi)
+    cr.fill()
+
+
 def draw_hair_back(cr, rig, hc, alpha=1.0):
     """Hair that hangs below the head (a bob, long hair). It hangs behind the neck, the shoulders and the back,
     so it is its own layer under the torso; painted with the head it lay over the shirt like a bib (found in review,
@@ -880,13 +965,49 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
     st, B, pal, k = rig.st, rig.st['build'], rig.st['palette'], rig.k
     F = st['face']
     hs = F['hair']
-    if hs not in ('bob', 'long') or alpha <= .005:
+    if hs not in HANGING or alpha <= .005:
         return
     th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
     rx, ry = B['headRx'] * k, B['headRy'] * k
     cx, cy = hc[0], hc[1]
     fx0 = math.cos(th)
     hair, shade_col = hexc(pal['hair']), hexc(pal.get('shade', '#1D2033'))
+    if hs == 'ponytail':
+        _ponytail(cr, rig, hc, alpha)
+        return
+    if hs == 'locs':
+        # locs: a mass at the back and rope strands over it from the crown to below the shoulders
+        L = F.get('tail', 1.9)
+        w = rx * (1.1 + .1 * abs(math.sin(th)))
+        cr.save()
+        cr.set_source_rgba(*mix(hair, shade_col, .2)[:3], alpha)
+        cr.translate(cx - fx0 * rx * .2, cy)
+        smooth_poly(cr, [(-w * .95, -ry * .3), (-w * .95, ry * L * .6), (0, ry * L * .7), (w * .95, ry * L * .6),
+                         (w * .95, -ry * .3), (0, -ry * 1.0)])
+        cr.fill()
+        cr.restore()
+        n = 11
+        for i in range(n):
+            u = i / (n - 1)
+            x0 = cx - fx0 * rx * .2 + (-w + 2 * w * u)
+            ln = ry * L * (.8 + .14 * math.sin(i * 2.1))
+            col = mix(hair, hexc('#FFFFFF'), .1) if i % 2 else mix(hair, shade_col, .05)
+            cr.set_source_rgba(*col[:3], alpha)
+            _capsule_path(cr, [(x0, cy - ry * .4), (x0 + (u - .5) * rx * .2, cy + ln * .45),
+                               (x0 + (u - .5) * rx * .3, cy + ln * .85)], [rx * .3, rx * .28, rx * .22])
+            cr.fill()
+        return
+    if hs == 'mullet':
+        # short on top, long at the back: a narrow fall from the nape to the shoulders, seen beside the neck
+        w = rx * (.45 + .3 * abs(math.sin(th)))
+        cr.save()
+        cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
+        cr.translate(cx - fx0 * rx * .5, cy)
+        smooth_poly(cr, [(-w, ry * .05), (-w * 1.05, ry * .8), (-w * .7, ry * 1.2), (0, ry * 1.08), (w * .7, ry * 1.2),
+                         (w * 1.05, ry * .8), (w, ry * .05), (0, -ry * .3)])
+        cr.fill()
+        cr.restore()
+        return
     L = 1.2 if hs == 'bob' else 2.0
     w = rx * (1.06 + .12 * abs(math.sin(th)))
     cr.save()
@@ -896,6 +1017,32 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
                      (w * 1.0, ry * L * .55), (w, -ry * .3), (0, -ry * 1.05)])
     cr.fill()
     cr.restore()
+
+
+def contrast(a, b):
+    """WCAG contrast ratio of two colours (tuples 0..1 or '#hex'): 1 the same, 21 black on white"""
+    def lum(c):
+        c = hexc(c) if isinstance(c, str) else c
+        v = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c[:3]]
+        return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
+    la, lb = lum(a), lum(b)
+    return (max(la, lb) + .05) / (min(la, lb) + .05)
+
+
+FEATURE_MIN = 1.9      # eyes, brows and mouth against the skin: below this a face goes blank at phone size
+
+
+def face_ink(pal, key='ink'):
+    """the colour of the eyes and the mouth line (key='brow': the brows): the palette's colour, deepened toward
+    black where it would sink into the skin (a face must read on every skin tone)"""
+    ink, skin = hexc(pal.get(key) or pal['hair'] if key == 'brow' else pal[key]), hexc(pal['skin'])
+    if contrast(ink, skin) >= 2.2:
+        return ink
+    for k in (.3, .5, .7, .85, 1.0):
+        out = mix(ink, (0.03, 0.03, 0.04, 1.0), k)
+        if contrast(out, skin) >= 2.2:
+            break
+    return out
 
 
 def draw_head(cr, rig, hc, face):
@@ -922,8 +1069,11 @@ def draw_head(cr, rig, hc, face):
     fx0, fd0 = az(0)
     hs = F['hair']
     vol = F.get('volume', 1.1)
+    if hs == 'buzz':                   # a buzz cut: the hair is the skin with a shadow of colour, tight to the skull
+        hair = mix(hair, skin, .4)
+        vol = F.get('volume', .98)
     # 1. hair volume behind the head: a cranium-sized mass past the skull at the top and the back
-    if hs != 'bald':
+    if hs not in ('bald', 'buzz'):
         cr.set_source_rgba(*mix(hair, shade_col, .1))
         cr.save()
         cr.translate(cx - fx0 * rx * .14, cy - ry * .2)
@@ -936,6 +1086,13 @@ def draw_head(cr, rig, hc, face):
             bx, _ = az(180)
             cr.arc(cx + bx * rx * .8, cy - ry * .78, rx * .4, 0, 2 * math.pi)
             cr.fill()
+        if hs == 'afro':                              # a round crown of soft bumps all along the outline
+            cr.set_source_rgba(*mix(hair, shade_col, .1))
+            for i in range(15):
+                a = math.radians(-200 + i * 220 / 14)
+                cr.arc(cx - fx0 * rx * .14 + math.cos(a) * rx * vol * .95, cy - ry * .2 + math.sin(a) * ry * .92 * (vol * .5 + .5) * .95,
+                       rx * .2, 0, 2 * math.pi)
+                cr.fill()
         if hs == 'curly':                             # small round curls along the crown, none at the sides
             cr.set_source_rgba(*mix(hair, shade_col, .1))
             for i in range(9):
@@ -951,7 +1108,7 @@ def draw_head(cr, rig, hc, face):
         x, d = az(a_deg)
         if (d > 0) != over or d < -.35:
             return
-        if hs in ('bob', 'long'):          # hanging hair covers the ears (from behind they stuck out over it)
+        if hs in ('bob', 'long', 'locs'):  # hanging hair covers the ears (from behind they stuck out over it)
             return
         sc = .4 + .6 * abs(d)
         ex, ey = cx + x * rx * .95, cy + ry * (.14 + fy * .5)
@@ -1033,8 +1190,11 @@ def draw_head(cr, rig, hc, face):
             cr.stroke()
         cr.new_path()
         cr.restore()
-        # the fringe's edge past the head outline at the top (volume)
+        # the fringe's edge past the head outline at the top (volume); a buzz cut stays inside the skull
         cr.save()
+        if hs == 'buzz':
+            cr.new_path()
+            cr.rectangle(0, 0, 0, 0)
         cr.translate(cx - fx0 * rx * .14, cy - ry * .2)
         cr.scale(rx * vol, ry * .92 * (vol * .5 + .5))
         cr.arc(0, 0, 1, 0, 2 * math.pi)
@@ -1044,7 +1204,19 @@ def draw_head(cr, rig, hc, face):
         hair_front_path(0)
         cr.fill()
         cr.reset_clip()
-        if F.get('shine', True):                          # one flat highlight band on the hair
+        if not has_fringe(F) and F.get('parting', hs not in NATURAL):
+            # the parting: a thin line from the hairline back over the crown, turning with the head
+            px_, pd_ = az(F.get('part', 25))
+            if pd_ > .05:
+                y0 = cy + ry * _hairline(F, F.get('part', 25), 0)
+                cr.set_source_rgba(*mix(hair, shade_col, .22)[:3], .8 * smooth((pd_ - .05) / .3))
+                cr.set_line_width(max(1.0, F['lineW'] * ry * .45))
+                cr.set_line_cap(cairo.LINE_CAP_ROUND)
+                cr.move_to(cx + px_ * rx * .98, y0)
+                cr.curve_to(cx + px_ * rx * .9, y0 - ry * .12, cx + px_ * rx * .75 - fx0 * rx * .08, cy - ry * .8,
+                            cx + px_ * rx * .6 - fx0 * rx * .12, cy - ry * .9)
+                cr.stroke()
+        if F.get('shine', hs != 'buzz'):                  # one flat highlight band on the hair
             hx = cx - fx0 * rx * .25 + rx * .25
             cr.set_source_rgba(*mix(hair, hexc('#FFFFFF'), .16))
             cr.save()
@@ -1064,6 +1236,11 @@ def draw_head(cr, rig, hc, face):
                 cr.set_source_rgba(*mix(hair, shade_col, .16)[:3], over)
                 cr.arc(cx + bx * rx * .8, cy - ry * .78, rx * .4, 0, 2 * math.pi)
                 cr.fill()
+        if hs == 'ponytail':
+            bx, bd = az(180)
+            over = smooth(bd / .45)
+            if over > .005:
+                _ponytail(cr, rig, hc, over)
         if hs == 'spiky':
             cr.set_source_rgba(*hair)
             cr.save()
@@ -1078,7 +1255,7 @@ def draw_head(cr, rig, hc, face):
                 cr.fill()
             cr.restore()
 
-    ink = hexc(pal['ink'])
+    ink = face_ink(pal)
     if fd0 < -.2:          # seen from behind: no face
         return
     # 4b. cheeks: each blush sits on the head at its own angle (outside and below its eye) and turns with the head
@@ -1192,7 +1369,7 @@ def draw_head(cr, rig, hc, face):
                 ya, yb = y_in, y_out
             else:
                 ya, yb = y_out, y_in
-            col = hexc(pal.get('brow', pal['hair']))
+            col = face_ink(pal, 'brow')
             cr.set_source_rgba(*col[:3], vis)
             cr.set_line_width(F['browW'] * ry)
             cr.set_line_cap(cairo.LINE_CAP_ROUND)
@@ -1323,11 +1500,25 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin):
     cr.restore()
 
 
+def _bez(p0, p1, p2, p3, n=16):
+    """points along a cubic Bezier (for mouths that blend between shapes)"""
+    out = []
+    for i in range(n + 1):
+        u = i / n
+        a, b, c, d = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
+        out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
+    return out
+
+
 def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
-    """the mouth of the face kit (open mouths are a D, never a V)"""
+    """the mouth of the face kit (open mouths are a D, never a V). Speech adds round (an O, lips pushed out),
+    bite (the top teeth on the lower lip: F, V) and tongueUp (the tongue on the top teeth: L, TH)."""
     w = rx * F['mouthW'] * face['width'] * fore
     sm = face['smile'] * ry * .12
     op = face['open'] * ry * .3
+    rnd = face.get('round', 0)
+    bite = face.get('bite', 0)
+    tup = face.get('tongueUp', 0)
     cr.save()
     cr.translate(mx, my)
     sk = face.get('mouthSkew', 0) * ry * .05            # + lifts the right corner, drops the left (a smirk)
@@ -1348,44 +1539,70 @@ def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
             cr.move_to(-w / 2, -sm * .6 + sk)
             cr.curve_to(-w / 4, sm * .7, w / 4, sm * .7, w / 2, -sm * .6 - sk)
         cr.stroke()
+        if rnd > .02:                                    # closed and pushed out (the lead-in to an OO): a lip ring
+            cr.set_source_rgba(*mix(skin, ink, .35)[:3], vis * rnd)
+            cr.save(); cr.scale(w * .62, max(F['lineW'] * ry * 1.6, ry * .05)); cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore(); cr.set_line_width(F['lineW'] * ry * .7); cr.stroke()
     else:
         # upper edge follows the smile; the lower edge drops with the opening (a D when smiling, an O when not)
         # a D: an almost flat upper lip, a round lower edge (a smile lifts the corners, never a V)
         if sm >= 0:
             top_c = sm * .15
-            cr.move_to(-w / 2, -sm * .45 + sk)
-            cr.curve_to(-w / 4, top_c, w / 4, top_c, w / 2, -sm * .45 - sk)
             low = op + max(sm, 0) * .8
-            cr.curve_to(w * .52, low * 1.3 - sk, -w * .52, low * 1.3 + sk, -w / 2, -sm * .45 + sk)
+            ct = [(-w / 2, -sm * .45 + sk), (-w / 4, top_c), (w / 4, top_c), (w / 2, -sm * .45 - sk)]
+            cb = [(w / 2, -sm * .45 - sk), (w * .52, low * 1.3 - sk), (-w * .52, low * 1.3 + sk), (-w / 2, -sm * .45 + sk)]
         else:
             # an unhappy open mouth is the D upside down: the corners drop, the top arches up, the lower lip is
             # nearly flat (a crying, scared or furious mouth read as a grin when it kept the smile's shape)
             cn = -sm * .9                                     # how far the corners sit below the middle
             top_c = -op * .55 - cn * .35
             low = op * .45
-            cr.move_to(-w / 2, cn + sk)
-            cr.curve_to(-w * .42, top_c, w * .42, top_c, w / 2, cn - sk)
-            cr.curve_to(w * .35, cn + low * .5 - sk, -w * .35, cn + low * .5 + sk, -w / 2, cn + sk)
+            ct = [(-w / 2, cn + sk), (-w * .42, top_c), (w * .42, top_c), (w / 2, cn - sk)]
+            cb = [(w / 2, cn - sk), (w * .35, cn + low * .5 - sk), (-w * .35, cn + low * .5 + sk), (-w / 2, cn + sk)]
             low = (cn - top_c) * 2.0                        # the teeth show as a band under the top lip
+        top, bot = _bez(*ct), _bez(*cb)
+        if rnd > .005:
+            # an O: the same mouth eased toward an ellipse as tall as it is open (the lips round and push out)
+            mid = (top[0][1] + top[-1][1]) / 2
+            def oval(pts, sgn):
+                out = []
+                for (x, y) in pts:
+                    q = clamp(1 - (2 * x / w) ** 2, 0, 1) ** .5
+                    out.append((x, lerp(y, mid + sgn * op * .55 * q, rnd)))
+                return out
+            top, bot = oval(top, -1), oval(bot, 1)
+            cr.move_to(*top[0])
+            for pt in top[1:] + bot[1:]:
+                cr.line_to(*pt)
+        else:
+            cr.move_to(*ct[0])
+            cr.curve_to(*ct[1], *ct[2], *ct[3])
+            cr.curve_to(*cb[1], *cb[2], *cb[3])
         cr.close_path()
         cr.set_source_rgba(*hexc(F.get('mouthCol', '#5A1A24'))[:3], vis)
         cr.fill_preserve()
         cr.save()
         cr.clip()
-        if face['teeth'] > .05:
-            cr.set_source_rgba(*white[:3], vis * clamp(face['teeth'] * 2))
-            cr.rectangle(-w, -ry, w * 2, ry + top_c + low * .28 * face['teeth'])
+        teeth = max(face['teeth'], bite)
+        if teeth > .05:
+            cr.set_source_rgba(*white[:3], vis * clamp(teeth * 2))
+            band = top_c + low * .28 * face['teeth']
+            band = lerp(band, top_c + op * 1.2, bite)       # F, V: the top teeth come down onto the lower lip
+            cr.rectangle(-w, -ry, w * 2, ry + band)
             cr.fill()
         cr.set_source_rgba(*hexc(F.get('tongue', '#E0667A'))[:3], vis)
         cr.save()
-        cr.translate(0, low * .95)
-        cr.scale(w * .3, max(op * .45, 1))
+        cr.translate(0, lerp(low * .95, top_c + low * .32, tup))
+        cr.scale(w * .3 * (1 - .25 * tup), max(op * .45, 1))
         cr.arc(0, 0, 1, 0, 2 * math.pi)
         cr.restore()
         cr.fill()
         cr.restore()
+        if bite > .02:                                   # the lower lip tucked under the teeth
+            cr.set_source_rgba(*mix(skin, ink, .3)[:3], vis * bite)
+            cr.save(); cr.translate(0, bot[len(bot) // 2][1]); cr.scale(w * .4, ry * .045)
+            cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore(); cr.fill()
     cr.restore()
-
 
 
 # ================================================================ poses and the walk
@@ -1724,8 +1941,57 @@ CAST.update({
                            palette=dict(skin='#F0C4A4', hair='#8A8A93', shirt='#7FB3E8', trousers='#5A4632',
                                         shoe='#2B1D1A', brow='#6B6B73'), sleeve='short'),
 })
+CAST.update({
+    'pop-kenji': pop_variant('Kenji', 'slim, a side part, no fringe', body=.92, height=1.03, shoulders=1.02,
+                             face=dict(hair='short', fringe=False, hairline=.6, part=35, eyeR=.11,
+                                       blush=False, volume=1.06),
+                             palette=dict(skin='#EBC29C', hair=HAIR['black'], shirt='#3E5C9A', trousers='#2B2B33',
+                                          shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), sleeve='long'),
+    'pop-mei': pop_variant('Mei', 'athletic, a high ponytail', body=.95, height=.97, shoulders=1.05, arms=1.04,
+                           hips=1.06,
+                           face=dict(hair='ponytail', hairline=.42, part=0, eyeR=.12, blush=True, volume=1.04,
+                                     tail=1.8),
+                           palette=dict(skin='#F2D0AE', hair=HAIR['espresso'], shirt='#E07AA8', trousers='#2B3159',
+                                        shoe='#FFFFFF', sole='#E07AA8', brow=HAIR['espresso'], tie='#E8B44A'),
+                           sleeve='short'),
+    'pop-priya': pop_variant('Priya', 'long hair parted in the middle', body=1.02, height=.96, hips=1.08,
+                             face=dict(hair='long', fringe=False, hairline=.56, part=0, eyeR=.125,
+                                       blush=True),
+                             palette=dict(skin='#B97E55', hair=HAIR['black'], shirt='#E8B44A', trousers='#7A3B6E',
+                                          shoe='#2B1D1A', brow=HAIR['black']), sleeve='long'),
+    'pop-arjun': pop_variant('Arjun', 'broad, a short beard, a side part', body=1.16, belly=.08, height=1.04,
+                             shoulders=1.08,
+                             face=dict(hair='short', fringe=False, hairline=.58, part=-35, beard=True, eyeR=.11,
+                                       blush=False, sideburn=.3),
+                             palette=dict(skin='#A86E48', hair=HAIR['espresso'], shirt='#17B8A6', trousers='#3B3B45',
+                                          shoe='#8A5A3C', brow=HAIR['espresso']), sleeve='short'),
+    'pop-kofi': pop_variant('Kofi', 'tall and strong, locs', body=1.05, height=1.08, shoulders=1.2, arms=1.2,
+                            chest=1.1,
+                            face=dict(hair='locs', hairline=.46, part=0, eyeR=.11, blush=False, volume=1.12, jaw=.92),
+                            palette=dict(skin='#5E3B29', hair=HAIR['black'], shirt='#E2493B', trousers='#2B3159',
+                                         shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), sleeve='short'),
+    'pop-zola': pop_variant('Zola', 'an afro, full figure', body=1.1, belly=.04, height=.99, hips=1.1,
+                            face=dict(hair='afro', hairline=.5, part=0, eyeR=.125, blush=True, volume=1.42),
+                            palette=dict(skin='#6E4530', hair=HAIR['espresso'], shirt='#3FA37E', trousers='#E8B44A',
+                                         shoe='#2B1D1A', brow=HAIR['black']), sleeve='short'),
+    'pop-jake': pop_variant('Jake', 'lanky, a ginger mullet', body=.8, height=1.06, shoulders=.98, arms=.9, legs=.9,
+                            hips=1.0,
+                            face=dict(hair='mullet', hairline=.34, part=20, clumps=5, eyeR=.11, blush=True),
+                            palette=dict(skin='#F3CDB0', hair=HAIR['ginger'], shirt='#3E6FD8', trousers='#5A4632',
+                                         shoe='#E2493B', brow='#A24E25'), sleeve='short'),
+    'pop-lena': pop_variant('Lena', 'a blonde bob parted at the side', body=.94, height=.99, hips=1.07,
+                            face=dict(hair='bob', fringe=False, hairline=.55, part=30, eyeR=.12,
+                                      blush=True),
+                            palette=dict(skin='#F5D3BC', hair=HAIR['blonde'], shirt='#7A5AB8', trousers='#2B3159',
+                                         shoe='#E8B44A', brow='#B08A4E'), sleeve='long'),
+    'pop-dre': pop_variant('Dre', 'tall, a buzz cut', body=.98, height=1.09, shoulders=1.1,
+                           face=dict(hair='buzz', hairline=.5, eyeR=.11, blush=False, jaw=.92),
+                           palette=dict(skin='#5A3826', hair=HAIR['black'], shirt='#E8B44A', trousers='#3D3A4F',
+                                        shoe='#E2493B', brow=HAIR['black']), sleeve='short'),
+})
 CAST_ORDER = ['pop-max', 'pop-bruno', 'pop-sam', 'pop-rui', 'pop', 'pop-ana', 'pop-iris', 'pop-tom', 'pop-nana',
-              'pop-leo']
+              'pop-leo', 'pop-kenji', 'pop-mei', 'pop-priya', 'pop-arjun', 'pop-kofi', 'pop-zola', 'pop-jake',
+              'pop-lena', 'pop-dre']
 for _k, _v in CAST.items():
     STYLES.setdefault(_k, _v)
 for _v in STYLES.values():
@@ -1754,7 +2020,7 @@ def height_of(build):
 
 
 def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
-           **joints):
+           rim=None, light=(-1.0, -1.0), **joints):
     """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
 
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
@@ -1768,6 +2034,9 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     joints   overrides on top of the pose: lean=10, armR=dict(flex=40), nod=-10, turn=20 ...
     t, seed  pass the time to keep the person alive while posed: the head turns and nods a little, the body leans
              and the arms drift, on slow noise (never a bounce, never a loop); a different seed for each person
+    rim      'auto' reads the picture behind the person and, where the skin or the hair would sink into it (a dark
+             skin on a night scene), lights the silhouette's edge from `light` (a direction) in the scene's light
+             colour; a colour forces the rim. r.edge says how well the person stands out (contrast, 1..21)
     Returns the solved Rig (r.screen('handR') gives a joint on the screen, to put a prop in a hand).
     Every joint is held inside human limits; pass log=figure.Log() to see what a pose asked for past them."""
     st = STYLES[build] if isinstance(build, str) else build
@@ -1790,8 +2059,99 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     k = height / stature(st)
     r = Rig(st, p, k, log)
     face = EXPR[expr] if isinstance(expr, str) else expr
-    draw(ctx, r, face)
+    if rim is None:
+        draw(ctx, r, face)
+        return r
+    _draw_lit(ctx, r, face, rim, light, height)
     return r
+
+
+RIM_MIN = .65          # the share of a head's outline that must stand out from what is behind it (check)
+EDGE_LOST = 1.35       # an outline pixel whose contrast with the picture just outside is below this is lost
+RIM_COL = '#FFF1D6'
+
+
+def _draw_lit(ctx, r, face, rim, light, height):
+    """draw a person on its own layer, measure its edge against the picture under it, and light the edge when it
+    sinks in (or always, for a given colour)"""
+    import numpy as np
+    tgt = ctx.get_target()
+    if not isinstance(tgt, cairo.ImageSurface):         # measuring (a recording surface): no pixels to read
+        r.edge = r.edge_raw = 21.0
+        draw(ctx, r, face)
+        return
+    tgt.flush()
+    W, H = tgt.get_width(), tgt.get_height()
+    lay = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    lc = cairo.Context(lay)
+    lc.set_matrix(ctx.get_matrix())
+    draw(lc, r, face)
+    lay.flush()
+    a = np.ndarray((H, W, 4), np.uint8, lay.get_data(), strides=(lay.get_stride(), 4, 1))
+    b = np.ndarray((H, W, 4), np.uint8, tgt.get_data(), strides=(tgt.get_stride(), 4, 1))
+    px = max(2, int(round(height * ctx.get_matrix()[0] * .004)))
+    hx, hy = ctx.user_to_device(*r.screen('headC'))
+    hr = r.st['build']['headRx'] * r.k * ctx.get_matrix()[0] * 1.7
+    box = (int(hx - hr), int(hy - hr), int(hx + hr), int(hy + hr))
+    r.edge = r.edge_raw = edge_contrast(a, b, px, box)
+    want = rim if rim != 'auto' else (RIM_COL if r.edge < RIM_MIN else None)
+    if want is not None:
+        L = math.hypot(*light) or 1
+        dx, dy = light[0] / L * px * 1.6, light[1] / L * px * 1.6
+        ctx.save()
+        ctx.identity_matrix()
+        col = hexc(want) if isinstance(want, str) else want
+        ctx.set_source_rgba(*col[:3], .7)
+        # a back light: a thin bright edge on both sides and over the top, broader on the side of the light; none
+        # along the bottom (a rim, not a sticker outline)
+        for ox, oy in ((-1, -.5), (1, -.5), (0, -1)):
+            L2 = math.hypot(ox, oy)
+            ctx.mask_surface(lay, ox / L2 * px, oy / L2 * px)
+        ctx.mask_surface(lay, dx, dy)
+        ctx.restore()
+    ctx.save()
+    ctx.identity_matrix()
+    ctx.set_source_surface(lay, 0, 0)
+    ctx.paint()
+    ctx.restore()
+    if want is not None:
+        tgt.flush()
+        r.edge = edge_contrast(a, b, px, box)
+
+
+def edge_contrast(fig, pic, px=3, box=None):
+    """how much of a drawn figure's outline stands out from the picture under it: each outline pixel of the figure
+    is compared with the picture px pixels further out (WCAG contrast); returns the share that is at least
+    EDGE_LOST (fig, pic: HxWx4 BGRA arrays; pic may already hold the figure; box (x0, y0, x1, y1) measures only
+    there, the head). 1 = the whole outline reads, 0 = the figure is lost in the place"""
+    import numpy as np
+    m = fig[..., 3] > 128
+    H, W = m.shape
+    keep = np.zeros_like(m)
+    if box:
+        x0, y0, x1, y1 = box
+        keep[max(y0, 0):max(y1, 0), max(x0, 0):max(x1, 0)] = True
+    else:
+        keep[:] = True
+
+    def lum(arr):
+        c = arr[..., 2::-1].astype(np.float32) / 255
+        c = np.where(c <= .03928, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+        return c @ np.array([.2126, .7152, .0722], np.float32)
+    lf, lp = lum(fig), lum(pic)
+    good = total = 0
+    for dx, dy in ((px, 0), (-px, 0), (0, px), (0, -px)):
+        ys, xs = np.nonzero(m & keep)
+        ox, oy = xs + dx * 2, ys + dy * 2
+        ok = (ox >= 0) & (ox < W) & (oy >= 0) & (oy < H)
+        ys, xs, ox, oy = ys[ok], xs[ok], ox[ok], oy[ok]
+        edge = ~m[oy, ox]                                 # inside pixel whose neighbour that way is outside
+        if not edge.any():
+            continue
+        a, b = lf[ys[edge], xs[edge]], lp[oy[edge], ox[edge]]
+        k = (np.maximum(a, b) + .05) / (np.minimum(a, b) + .05)
+        good += int((k >= EDGE_LOST).sum()); total += int(edge.sum())
+    return good / total if total else 1.0
 
 
 def blend(a, b, u):
@@ -1888,6 +2248,98 @@ def sheet(path, names=None):
 
 
 TURN_MAX = 3.0
+SCENES = ('late-night-desk', 'server-room', 'terminal', 'pitch-stage', 'call-grid', 'standup-circle')
+
+
+def scene_sheet(path, names=None, slugs=SCENES, brand=None, scale=.5):
+    """the cast standing in a row in front of several scenes (wide framing), every person drawn with rim='auto'.
+    Each person's head must stand out from the place behind it (edge contrast at least RIM_MIN, after the rim);
+    prints and returns the failures. Under each scene: who needed a rim to read."""
+    import os
+    import numpy as np
+    import types
+    from . import scenes as SC, render, style, core as C
+    names = names or CAST_ORDER
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    style.load(brand or os.path.join(root, 'examples', 'blank', 'brand.json'))
+    tallest = max(height_of(n) for n in names)
+    rows, fails = [], 0
+    for slug in slugs:
+        sc = SC.load(slug)
+        got = []
+
+        def shot(ctx, t, sc=sc, got=got):
+            sc.back(ctx, t, 0.0)
+            gap = C.W / (len(names) + 1)
+            for i, n in enumerate(names):
+                r = person(ctx, gap * (i + 1), C.H * .97, C.H * .5 * height_of(n) / tallest, n, 'stand', yaw=90 - 25 * (i % 3 - 1),
+                           expr='happy', rim='auto')
+                got.append((n, r.edge_raw, r.edge))
+        render._film = types.SimpleNamespace(DUR=2.0, SHOTS=[(0.0, 2.0, shot)], _dir=root)
+        fr = render.frame(1.0, scale, finish=False)
+        lit = [n for n, a, b in got if a < RIM_MIN]
+        for n, a, b in got:
+            if b < RIM_MIN:
+                fails += 1
+                print(f'READ CHECK {slug} {n}: the head stands out {b:.2f} from the place (allowed {RIM_MIN})')
+        rows.append((slug, fr, lit, [n for n, a, b in got if b < RIM_MIN]))
+    h, w = rows[0][1].shape[:2]
+    cap = 26
+    out = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, (h + cap) * len(rows))
+    c = cairo.Context(out)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(15)
+    for i, (slug, fr, lit, bad) in enumerate(rows):
+        img = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, w, h)
+        c.set_source_surface(img, 0, i * (h + cap) + cap); c.paint()
+        c.set_source_rgb(*((0.8, 0.1, 0.1) if bad else (0.1, 0.1, 0.12)))
+        c.move_to(8, i * (h + cap) + 18)
+        c.show_text(f'{slug}   rim light on: {", ".join(n.replace("pop-", "") for n in lit) or "nobody"}'
+                    + (f'   FAIL: {", ".join(bad)}' if bad else '   all read'))
+    out.write_to_png(path)
+    return fails
+
+
+def feature_report(names=None):
+    """every cast member's eyes, mouth and brows against the skin (contrast at least FEATURE_MIN); prints failures"""
+    bad = 0
+    for n in names or CAST_ORDER + list(ORDER):
+        pal = STYLES[n]['palette']
+        skin = hexc(pal['skin'])
+        brows = STYLES[n]['face'].get('brows', True)
+        for what, col in (('eyes and mouth', face_ink(pal)), ('brows', face_ink(pal, 'brow') if brows else None)):
+            if col is None:
+                continue
+            k = contrast(col, skin)
+            if k < FEATURE_MIN:
+                bad += 1
+                print(f'FACE CHECK {n}: {what} on the skin {k:.2f} (allowed {FEATURE_MIN})')
+    return bad
+
+
+def speech_sheet(path, names=('pop-sam', 'pop-mei', 'pop-zola', 'pop-tom'), exprs=('neutral', 'happy', 'sad'),
+                 yaws=(90, 40)):
+    """the mouth review sheet: every viseme (columns) on a few builds, expressions and head turns (rows)"""
+    vis = list(VISEMES)
+    rows = [(n, e, y) for n in names for e, y in zip(exprs, (90, 40, 140))]
+    cw, ch, lw = 140, 140, 170
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(vis), 24 + ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    for i, (n, e, y) in enumerate(rows):
+        B = STYLES[n]['build']
+        H = 600 * height_of(n) / height_of('pop')
+        top = (height_of(n) - B['headRy']) / height_of(n) * H
+        for j, v in enumerate(vis):
+            x0, y0 = lw + j * cw, 24 + i * ch
+            c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+            person(c, x0 + cw / 2, y0 + ch * .5 + top, H, n, 'stand', yaw=y, expr=talk(e, v))
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.move_to(8, 24 + i * ch + ch / 2); c.show_text(f'{n} {e} {y}')
+    for j, v in enumerate(vis):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 17); c.show_text(v)
+    s.write_to_png(path)
 
 
 def face_sheet(path, names=None, exprs=None, yaw=90):
@@ -1958,4 +2410,9 @@ if __name__ == '__main__':
     face_sheet(stem + '-faces.png')
     m = turn_sheet(stem + '-turns.png')
     print(stem + '-faces.png', stem + '-turns.png', f'{m} turn check failure{"s" if m != 1 else ""}')
-    sys.exit(1 if n or m else 0)
+    q = feature_report()
+    v = speech_sheet(stem + '-mouths.png')
+    o = scene_sheet(stem + '-scenes.png')
+    print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
+          f'{o} scene read failure{"s" if o != 1 else ""}')
+    sys.exit(1 if n or m or q or o else 0)

@@ -78,6 +78,23 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Faces act from the menu, all of it tested.** `EXPR` holds 23 expressions (neutral to love: wink, smug, nervous,
   skeptical, disgusted, crying, sleepy and more), drawn on every build in `-faces.png`. A new expression is a new
   `EXPR` entry built with `_face(...)`, and it appears on that sheet before a film uses it.
+- **Hair is chosen, not defaulted to a fringe.** A fringe (bangs) is one option: `fringe=False` opens the forehead
+  with a parting (`part=0` middle, `part=35` side). Styles: short, spiky, curly, bob, long, bun, ponytail, mullet,
+  locs, afro, buzz, bald; colours from `figure.HAIR` (natural and dyed). A cast mixes them.
+- **The cast looks like the world.** It holds Black, East Asian, South Asian, white, Latin and mixed people, of every
+  build and age, drawn on the same design with no feature exaggerated for an ethnicity: only skin, hair, build and
+  clothes differ. A film's crowd is never all one skin tone or all one hair style.
+- **Every skin tone reads on every scene.** The eyes, mouth and brows are deepened toward black when they would
+  sink into a dark skin (`face_ink`); `python -m motionkit.figure` fails a cast member whose features fall under
+  `FEATURE_MIN` against the skin. On a dark place, draw people with `rim='auto'`: where a head's outline would be
+  lost in the background, a thin back light lights its edge. `-scenes.png` stands the whole cast in front of six
+  scenes and fails a head whose outline reads under `RIM_MIN`. Never leave a person out, or lighten a skin, to
+  make a scene work: light the person. **check**
+- **Talking and singing use the visemes.** `figure.VISEMES` holds the nine mouth shapes of lip sync (rest, MBP, EE,
+  EH, AA, OH, OO, FV, L); `speech.lipsync(words)` turns timed words (the film's `timing/`, any language with Latin
+  letters) into shapes, and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so
+  the eyes keep acting. M, B and P always close the lips; a pause hands the mouth back to the expression; nothing
+  pops. `-mouths.png` shows every shape on several builds, expressions and head turns.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
 ## Places (scenes)

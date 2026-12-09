@@ -136,7 +136,7 @@ takes longer, and that it is ready for every film after. A place of their own: w
 Write the chosen scenes into the brief.
 
 Then the cast. Search before drawing: `python -m motionkit.catalog <words>` for each character, prop and screen. Reuse what
-exists; people are drawn with `motionkit.figure.person` (builds, poses, a walk, 23 eased expressions: `python -m motionkit.figure out/figures.png` shows them all and checks the head turns), never by hand.
+exists; people are drawn with `motionkit.figure.person` (builds, poses, a walk, 23 eased expressions, hairstyles, a mixed cast, lip sync with `figure.talk` and `speech.mouth_at`, `rim='auto'` on dark scenes: `python -m motionkit.figure out/figures.png` shows them all and checks them), never by hand.
 Draw what is missing in the film's `cast.py` with a review sheet (original designs only, one size per
 character, a menu of named expressions). Render the sheet, look at it yourself, then show it and take remarks.
 
