@@ -84,6 +84,13 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **The cast looks like the world.** It holds Black, East Asian, South Asian, white, Latin and mixed people, of every
   build and age, drawn on the same design with no feature exaggerated for an ethnicity: only skin, hair, build and
   clothes differ. A film's crowd is never all one skin tone or all one hair style.
+- **People from different backgrounds look different, never caricatured.** Skin and hair alone left an East Asian
+  and a white character looking identical side by side (owner's review). Each face picks its own features from the
+  same kit: `eyeShape` (`EYE_SHAPES`: round, almond, monolid, hooded; always clearly open, never a slit or a closed
+  line), `browArch` and `browW` (straight or arched, thin or thick), `cheek` (cheekbones), `jaw`, the nose
+  (`noseSize`, `noseW`, `noseP` for how far it stands out, `bridge`, `nostrils`), `lips` (fuller lips) and
+  `freckles`. Mix them across the whole cast, not only for one group, and keep every feature within the range the
+  design already uses. `-pairs.png` puts two people side by side from three angles to judge it.
 - **Every skin tone reads on every scene.** The eyes, mouth and brows are deepened toward black when they would
   sink into a dark skin (`face_ink`); `python -m motionkit.figure` fails a cast member whose features fall under
   `FEATURE_MIN` against the skin. On a dark place, draw people with `rim='auto'`: where a head's outline would be
