@@ -677,7 +677,8 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 cr.curve_to(nb[0] - w2 * .6, nb[1] + d2, nb[0] + w2 * .6, nb[1] + d2, nb[0] + w2, nb[1] + .02 * k)
                 cr.close_path()
                 cr.fill()
-            cr.set_source_rgba(*mix(hexc(pal['skin']), shade_col, .12))
+            # under a high collar the opening is the shirt's starched front, not skin
+            cr.set_source_rgba(*mix(COLLAR_W if st.get('collar') == 'high' else hexc(pal['skin']), shade_col, .12))
             cr.move_to(nb[0] - hw, nb[1] + .02 * k)
             cr.curve_to(nb[0] - hw * .6, nb[1] + dp, nb[0] + hw * .6, nb[1] + dp, nb[0] + hw, nb[1] + .02 * k)
             cr.close_path()
@@ -1734,7 +1735,24 @@ def draw_high_collar(cr, rig, nb, nt):
     shade = hexc(rig.st['palette'].get('shade', '#1D2033'))
     w = B['wNeck'] * k * 1.06
     top = (nb[0] + (nt[0] - nb[0]) * .8, nb[1] + (nt[1] - nb[1]) * .8)
-    limb(cr, nb, top, w, w * .96, 0, COLLAR_W)
+    bot = (nb[0] - (nt[0] - nb[0]) * .7, nb[1] - (nt[1] - nb[1]) * .7)   # down into the jacket's neckline
+    # a band with flat ends round the neck (a limb's round ends drew it as a white disc behind the jaw at yaw 25,
+    # owner's review, 9 Dec: "neck is in a weird place")
+    ux, uy = top[0] - bot[0], top[1] - bot[1]
+    n = math.hypot(ux, uy) or 1.0
+    px, py = -uy / n, ux / n
+    cr.set_source_rgba(*COLLAR_W)
+    m = 16
+    for i in range(m + 1):                          # the lower edge, curving down round the front
+        t = -1 + 2 * i / m
+        e = math.sqrt(1 - t * t) * w * .14
+        cr.line_to(bot[0] + px * t * w * .62 + ux / n * -e, bot[1] + py * t * w * .62 + uy / n * -e)
+    for i in range(m, -1, -1):                      # the upper edge, the same curve
+        t = -1 + 2 * i / m
+        e = math.sqrt(1 - t * t) * w * .14
+        cr.line_to(top[0] + px * t * w * .49 + ux / n * -e, top[1] + py * t * w * .49 + uy / n * -e)
+    cr.close_path()
+    cr.fill()
     cr.set_source_rgba(*mix(COLLAR_W, shade, .16))  # the top edge: the collar's thickness
     cr.set_line_width(max(1.0, w * .06))
     cr.save(); cr.translate(*top); cr.scale(w * .48, w * .1)
@@ -1815,27 +1833,22 @@ def draw_hat(cr, rig, hc):
     dr = h['droop'] * ry
     ch = h['crown'] * ry
 
-    def brim(half):
-        """the brim's far (half=-1) or near (half=1) half: the top face and, near, its edge"""
+    def edge(sign, extra=0.0, f=1.0):
+        """points along the brim's top face, its far (sign -1) or near (sign 1) half, ends drooped or curled"""
         n = 48
-        cr.move_to(cx - bw, yb + max(dr, 0) * .7 - min(dr, 0) * .0)
-        for i in range(n + 1):                      # the top face: an ellipse, its ends drooped or curled
+        out = []
+        for i in range(n + 1):
             a = math.pi * i / n
             x = -math.cos(a)
-            y = half * math.sin(a) * bh
-            end = abs(x) ** 3
-            cr.line_to(cx + x * bw, yb + y + dr * end)
-        if half > 0:                                # the near edge: a lip below (turned down) or a thin rim (curled)
-            lip = bh * (.35 if dr >= 0 else .7) + max(dr, 0) * .45
-            for i in range(n, -1, -1):
-                a = math.pi * i / n
-                x = -math.cos(a)
-                y = math.sin(a) * bh + lip * math.sin(a) ** .6
-                cr.line_to(cx + x * bw * .985, yb + y + dr * abs(x) ** 3)
-        cr.close_path()
+            out.append((cx + x * bw * f, yb + sign * math.sin(a) * bh + extra * math.sin(a) ** .6 + dr * abs(x) ** 3))
+        return out
 
-    cr.set_source_rgba(*D)                          # far half, under the crown
-    brim(-1)
+    # the brim's whole top face first, then the crown and its band over its middle, then the near edge's lip:
+    # drawn as two halves, the background showed through between them (owner's review, 9 Dec)
+    cr.set_source_rgba(*C)
+    for p_ in edge(-1) + edge(1)[::-1]:
+        cr.line_to(*p_)
+    cr.close_path()
     cr.fill()
     # the crown: a band-wide base rising to its top; a dome for a bowler (top=0)
     tw = w * (h['top'] or .1)
@@ -1868,17 +1881,12 @@ def draw_hat(cr, rig, hc):
         cr.line_to(cx + x * w * 1.0, yb - bd + math.sqrt(1 - x * x) * bh * .55)
     cr.close_path()
     cr.fill()
-    cr.set_source_rgba(*C)                          # the near half of the brim, over the crown's base
-    brim(1)
+    lip = bh * (.35 if dr >= 0 else .7) + max(dr, 0) * .45   # the near edge: its thickness, or a rolled lip
+    cr.set_source_rgba(*D)
+    for p_ in edge(1) + edge(1, lip, .985)[::-1]:
+        cr.line_to(*p_)
+    cr.close_path()
     cr.fill()
-    cr.set_source_rgba(*D)                          # its edge a step darker: the brim's thickness
-    cr.set_line_width(max(1.0, ry * .025))
-    n = 48
-    for i in range(n + 1):
-        a = math.pi * i / n
-        x = -math.cos(a)
-        cr.line_to(cx + x * bw, yb + math.sin(a) * bh + dr * abs(x) ** 3)
-    cr.stroke()
 
 
 def draw_head(cr, rig, hc, face):

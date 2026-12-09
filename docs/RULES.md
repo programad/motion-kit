@@ -149,7 +149,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A period figure is known by its hat and its clothes** (owner's review, 9 Dec, on a period aviator). Hats are kit
   parts (`hat='panama'|'bowler'|'top'` on `person` or the style), drawn as a body of revolution seen from a little
   above, so they sit the same at every yaw; the hair is cut at the band so nothing stands beside the crown. A suit
-  takes a tall starched collar with `collar='high'`. Check a new hat on the outfit sheet from every side.
+  takes a tall starched collar with `collar='high'`: a band with flat ends round the neck, never a limb with round ends
+  (that drew a white disc behind the jaw, "neck is in a weird place"), and the shirt's front fills the neckline.
+  A brim's whole top face is one shape under the crown (two halves let the background through). Check a new hat on the outfit sheet from every side.
 - **An arm sits outside the belly.** The upper arm's middle and the elbow stay clear of the torso's own shape (belly
   included): `Rig.clear_abd` opens the arm out until both clear, so a shrug on a round build keeps its elbows at the
   belly's side, not in it (owner's review, 9 Dec: "elbow invading belly on the fat guy?"). A loose top's sleeve is
