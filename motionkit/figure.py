@@ -86,10 +86,16 @@ def luma(c):
 # (review, 9 Dec: "why long sleeves have two colors?"). layered is a short-sleeved tee over a long-sleeved top
 # (palette 'under'); open-shirt and jacket hang open over a tee ('under'); hoodie, sweater and jacket have ribbed
 # cuffs and hems.
-OUTFITS = ('tee', 'tank', 'longsleeve', 'sweater', 'hoodie', 'layered', 'open-shirt', 'jacket')
+OUTFITS = ('tee', 'tank', 'longsleeve', 'sweater', 'hoodie', 'layered', 'open-shirt', 'jacket', 'suit')
 UNDER_LIGHT, UNDER_DARK = (.95, .93, .88, 1), (.24, .25, .3, 1)   # an off-white tee, a charcoal one
 RIBBED = ('sweater', 'hoodie', 'jacket')
-OPEN_FRONT = ('open-shirt', 'jacket')
+OPEN_FRONT = ('open-shirt', 'jacket', 'suit')
+TIE = (.62, .14, .16, 1)       # a suit's tie, unless the palette names one ('tie')
+SUIT_DROP = .12               # a suit's jacket ends this far (in torso lengths) below the waist, over the hips
+SASH = dict(colors=('#1F7A3A', '#F2C230', '#1F7A3A'), gold='#D9A925', side='R', width=.22)
+# a sash of office (a mayor's faixa): stripes in the town's colours from one shoulder to the other hip, a rosette
+# and a short gold fringe at the hip, worn right shoulder to left hip like a Brazilian faixa. Give a style sash=True
+# for these colours or a dict over SASH (colors: the stripes, gold: rosette and fringe, side: 'R' or 'L', width).
 
 
 def outfit_of(st):
@@ -562,7 +568,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         pts = left + list(reversed(right))
         # trousers: the lower band
         n = len(prof)
-        cut = st['waist']
+        cut = st['waist'] + (SUIT_DROP if outfit_of(st) == 'suit' else 0)   # a suit's jacket runs over the hips
         # each region is painted once (shirt above the waist, trousers below), each clipped to the outline:
         # painting the shirt everywhere and the trousers over it left a shirt-coloured hairline on the seat edge
         wy = lerp(shY, rig.hipC[2], cut)
@@ -590,7 +596,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         cr.restore()
         o = outfit_of(st)
         shoulder_fill(cr, rig, o, pal, prof, shY)
-        if o not in ('tee', 'tank', 'longsleeve'):
+        if o not in ('tee', 'tank', 'longsleeve') or st.get('sash'):
             outfit_torso(cr, rig, o, prof, shY, cut, pts, wl, a, shade_col)
         # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
         # blend of shirt and skin (half-way, that drew a pale ring around the collar in a three-quarter view)
@@ -703,6 +709,10 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 cr.arc(el[0], el[1], B['wElbow'] * .5 * k, 0, 2 * math.pi)
                 cr.fill()
                 tube(cr, rig, E3, C3, B['wElbow'] * .5, B['wWrist'] * .59, (tone(C, el, ref), tone(C, wr, ref)))
+                if o == 'suit':       # the shirt's cuff shows past the jacket's sleeve
+                    U = under_col(pal)
+                    R3 = tuple(E3[i] + (C3[i] - E3[i]) * .86 for i in range(3))
+                    tube(cr, rig, R3, C3, B['wWrist'] * .56, B['wWrist'] * .56, (tone(U, wr, ref), tone(U, wr, ref)))
                 if o in RIBBED:       # a ribbed cuff: the last fifth of the sleeve, a step darker and snug
                     R3 = tuple(E3[i] + (C3[i] - E3[i]) * .8 for i in range(3))
                     R = rib_col(C)
@@ -849,7 +859,29 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         cr.restore()
     if o == 'hoodie':        # the front pocket, a step darker, wider at the bottom
         strip(cut - .3, cut - .08, lambda t: (-lerp(.42, .62, t), lerp(.42, .62, t)), mix(SH, shade_col, .12))
-    if o in OPEN_FRONT:
+    if o == 'suit':
+        # a suit: a shirt and tie in a V that closes at the button, lapels folded over the jacket's edges, buttons
+        bu = lerp(top, cut, .5)                         # the button: the V closes here
+        g = lambda t: lerp(.42, .02, smooth(t))         # the V's half opening, t 0 at the collar, 1 at the button
+        strip(top, bu, lambda t: (-g(t), g(t)), under_col(pal))
+        W_ = mix(under_col(pal), shade_col, .12)
+        for sg in (1, -1):                              # the shirt's collar points either side of the knot
+            strip(top, top + .1, lambda t, sg=sg: tuple(sorted((sg * .05, sg * lerp(.3, .1, t)))), W_, m=4)
+        TC = hexc(pal['tie']) if 'tie' in pal else TIE
+        strip(top + .02, top + .09, lambda t: (-lerp(.09, .06, t), lerp(.09, .06, t)), mix(TC, shade_col, .15), m=4)
+        strip(top + .09, bu - .04, lambda t: (-lerp(.06, .12, t), lerp(.06, .12, t)), TC, m=4)   # the tie widens down
+        LP = mix(SH, shade_col, .32) if luma(SH) > .25 else mix(SH, (1, 1, 1, 1), .14)
+        for sg in (1, -1):                              # the lapels, widest at the chest, to a point at the button
+            strip(top, bu, lambda t, sg=sg: tuple(sorted((sg * g(t), sg * (g(t) + lerp(.08, .3, smooth(t * 2.5)) * (1 - t) + .01)))), LP, m=4)
+        strip(bu - .01, cut, lambda t: (-.012, .012), mix(SH, shade_col, .3), m=2)    # the jacket's closed front
+        BC = mix(SH, shade_col, .45)
+        for uu in (bu + .02, bu + .2):                  # two buttons
+            (p0, v0) = surf(uu, 0.0)
+            if v0 > 0:
+                cr.set_source_rgba(*BC)
+                cr.arc(p0[0] + .045 * k, p0[1], .028 * k, 0, 2 * math.pi)
+                cr.fill()
+    elif o in OPEN_FRONT:
         # the tee down the opening: an open shirt falls open wider at the chest, a jacket's zip runs straight
         g = (lambda t: lerp(.5, .3, smooth(t * 2.2))) if o == 'open-shirt' else (lambda t: .3)
         strip(top, cut, lambda t: (-g(t), g(t)), under_col(pal))
@@ -864,6 +896,8 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         else:                   # a jacket's collar stands round the neck, ribbed
             for sg in (1, -1):
                 strip(top, top + .07, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * 1.6))), rib_col(SH), m=12)
+    if st.get('sash'):
+        draw_sash(cr, rig, st, strip, surf, top, cut)
     cr.restore()
     if o == 'hoodie':
         # the hood's roll round the back of the neck, past the torso's outline: a thick collar that rises behind
@@ -892,6 +926,61 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
                     cr.move_to(*p0[:2])
                     cr.line_to(*p1[:2])
                     cr.stroke()
+
+
+def draw_sash(cr, rig, st, strip, surf, top, cut):
+    """A sash of office (SASH) on the torso's surface, inside its outline and under the arms: from beside the neck over
+    one shoulder (its back half seen from behind) across the chest to the other hip, in stripes, ending in a rosette
+    and a short gold fringe. It turns with the body and hides behind it (owner's review, 9 Dec: "fix the mayor
+    ribbons definitively ... That might become a motion kit option")."""
+    o = dict(SASH)
+    if isinstance(st.get('sash'), dict):
+        o.update(st['sash'])
+    k = rig.k
+    cols = [hexc(c) if isinstance(c, str) else c for c in o['colors']]
+    gold = hexc(o['gold']) if isinstance(o['gold'], str) else o['gold']
+    sg = -1 if o['side'] == 'L' else 1                   # the shoulder it hangs from (phi < 0 is the body's left)
+    w = o['width']
+    end = cut + .14                                      # the hip
+    a0, a1 = sg * 1.15, -sg * 1.2                        # beside the neck to the far hip, round the front
+    n = len(cols)
+    for face in (0.0, math.pi):                          # the front, and the back down from the shoulder
+        b0 = a0 if face == 0 else sg * (math.pi - 1.15)
+        b1 = a1 if face == 0 else -sg * (math.pi - 1.2)
+        if face:                                         # round the back the long way, through the spine
+            b1 = b1 - 2 * math.pi if sg < 0 else b1 + 2 * math.pi
+        for i, c in enumerate(cols):
+            lo, hi = -w + 2 * w * i / n, -w + 2 * w * (i + 1) / n
+            strip(top, end, lambda t, lo=lo, hi=hi, b0=b0, b1=b1: tuple(sorted((lerp(b0, b1, t) + lo, lerp(b0, b1, t) + hi))),
+                  c, n=24, m=4)
+    # the finish at the hip: a gold fringe below the band, then a rosette over the band's end
+    (p, v) = surf(end - .03, a1)
+    if v > 0:
+        x0, y0 = p[0], p[1]
+        r = w * 1.9 * k
+        cr.set_source_rgba(*mix(gold, (0, 0, 0, 1), .15))
+        cr.set_line_width(.022 * k)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        for j in range(7):                               # the fringe: short gold threads hanging straight down
+            xx = x0 + (j - 3) * r * .26
+            cr.move_to(xx, y0 + r * .4)
+            cr.line_to(xx, y0 + r * 1.55)
+            cr.stroke()
+        cr.set_source_rgba(*gold)                        # the rosette: a ruffled gold ring, the stripes, a boss
+        cr.move_to(x0 + r, y0)
+        for j in range(1, 73):
+            t = 2 * math.pi * j / 72
+            rr = r * (1 + .09 * math.cos(t * 12))
+            cr.line_to(x0 + rr * math.cos(t), y0 + rr * math.sin(t))
+        cr.close_path()
+        cr.fill()
+        for i, c in enumerate(cols):
+            cr.set_source_rgba(*c)
+            cr.arc(x0, y0, r * (.78 - .44 * i / max(n, 1)), 0, 2 * math.pi)
+            cr.fill()
+        cr.set_source_rgba(*gold)
+        cr.arc(x0, y0, r * .26, 0, 2 * math.pi)
+        cr.fill()
 
 
 def cap_drop(ra, d=None):
@@ -3143,7 +3232,8 @@ def hair_sheet(path, names=HAIR_ROWS, frames=14, dur=1.6):
 
 
 OUTFIT_ROWS = [('tee', 'pop-sam'), ('tank', 'pop-ana'), ('longsleeve', 'pop-lena'), ('sweater', 'pop-tom'),
-               ('hoodie', 'pop-dre'), ('layered', 'pop-jake'), ('open-shirt', 'pop-rui'), ('jacket', 'pop-kenji')]
+               ('hoodie', 'pop-dre'), ('layered', 'pop-jake'), ('open-shirt', 'pop-rui'), ('jacket', 'pop-kenji'),
+               ('suit', 'pop-arjun'), ('suit+sash', 'pop-tom')]
 
 
 def outfits_sheet(path, rows=None):
@@ -3160,7 +3250,9 @@ def outfits_sheet(path, rows=None):
     c.select_font_face('sans-serif'); c.set_font_size(14)
     for i, (o, n) in enumerate(rows):
         st = copy.deepcopy(STYLES[n])
-        st['outfit'] = o
+        st['outfit'] = o.split('+')[0]
+        if o.endswith('+sash'):
+            st['sash'] = True
         for j, (yaw, pose, kw) in enumerate(cols):
             x0, y0 = lw + j * cw, i * ch
             c.save(); c.rectangle(x0, y0, cw, ch); c.clip()

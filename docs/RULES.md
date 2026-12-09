@@ -136,7 +136,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   from four angles on three builds.
 - **Clothes are chosen from a wardrobe, and a sleeve is one colour.** `outfit=` in a style (or `pop_variant`):
   tee, tank, longsleeve, sweater, hoodie, layered (a short-sleeved tee over a long sleeve), open-shirt (open over a
-  tee) and jacket (open over a tee, a zip, ribbed cuffs and hem); the layer underneath is the palette's `under`.
+  tee), jacket (open over a tee, a zip, ribbed cuffs and hem) and suit (a jacket over the hips, lapels, a shirt and
+  tie in a V that closes at the button, shirt cuffs; the tie is the palette's `tie`); the layer underneath is the
+  palette's `under`. A sash of office is `sash=True` (or a dict over `figure.SASH`: the stripe colours, the gold,
+  the shoulder) on any outfit: it runs from the right shoulder, over it and down the back, across the chest to the
+  left hip, in the torso's layer so the arms pass in front, and ends in a rosette with a short gold fringe (owner's
+  review, 9 Dec: "fix the mayor ribbons definitively ... That might become a motion kit option ... Maybe we also
+  need suits"). Never draw a sash in a film: a flat bar stopped mid-chest and poked past the shoulder.
   A long sleeve is the top's own colour from the shoulder to the cuff (owner's review, 9 Dec: "why long sleeves
   have two colors?"): a forearm crossing the body reads by its contact shadow all round, never by a second colour.
   Every piece on the torso sits on its surface, so it turns with the body. `-outfits.png` shows every outfit from
