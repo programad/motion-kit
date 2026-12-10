@@ -143,12 +143,14 @@ def road_x(y, side=1, gap=0.0):
     return C.W / 2 + side * (k * C.W * (0.3 if landscape() else 0.5) * 1.6 + gap)
 
 
-def car_rear(ctx, x, y, w, t=0.0, body='primary', trim='secondary', flame=0.0, seats=None, bounce=True):
+def car_rear(ctx, x, y, w, t=0.0, body='primary', trim='secondary', flame=0.0, seats=None, bounce=True, wheel=-1):
     """an 80s convertible seen from behind and a little above, standing on the road at (x, y) (the bottom of its tyres),
     w wide: tyres, a diffuser with two exhausts, a bumper, a full-width louvred tail-light bar, a blank plate, the rear
     deck with a highlight, two bucket seats, the windshield frame and the side mirrors ahead. seats(ctx, (lx, ly),
     (rx, ry), h) puts the film's people in: each point is a seated person's waist, h the height to draw them as if
-    standing (their bodies hide behind the seat backs; heads and shoulders show). flame 0..1 blows fire from the exhausts"""
+    standing (their bodies hide behind the seat backs; heads and shoulders show). flame 0..1 blows fire from the exhausts.
+    wheel: the side of the steering wheel (-1: screen left, a left-hand-drive car seen from behind, so the driver goes on the left point; 1: right-hand drive; 0: none). Seen from the hood (car-seats) the
+    same driver sits on screen right"""
     s = look.S()
     ink = s.ink
     h = w * 0.42
@@ -169,6 +171,10 @@ def car_rear(ctx, x, y, w, t=0.0, body='primary', trim='secondary', flame=0.0, s
             C.line(ctx, [(x + sx_ * w * 0.39, wy0 - h * 0.02), (mx, wy0 - h * 0.06)], frame, w * 0.012)
             look.block(ctx, lambda mx=mx: C.rrect(ctx, mx - w * 0.035, wy0 - h * 0.15, w * 0.07, h * 0.1, w * 0.02),
                        dark, shadow=False)
+        # the steering wheel ahead of the driver's seat (its rim shows past the driver's shoulders)
+        if wheel:
+            from motionkit import widgets as Wd
+            Wd.steering_wheel(ctx, x + wheel * w * 0.2, y0 - h * 1.16, w * 0.15, sy=0.4, glow=0.8)
         # the people, then the seat backs in front of their bodies
         deck_far, deck_near = y0 - h * 0.86, y0 - h * 0.68
         pts = ((x - w * 0.2, y0 - h * 0.6), (x + w * 0.2, y0 - h * 0.6))

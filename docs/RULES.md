@@ -292,6 +292,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Things beside a road stand beside it**: a sign, a light or a billboard stands on the verge, outside the road's
   edge at its own floor height (`night-drive.road_x(y, side, gap)`), never on the asphalt (owner: "the road sign is
   invading the road").
+- **The driver sits on the same side of the car in every view**: left-hand drive unless the story says otherwise, so
+  the driver and the wheel are on screen left from behind (`night-drive.car_rear`, `wheel=-1`), on screen right seen
+  from the hood (`car-seats`), and the wheel is on the left in the driver's view (`car-dashboard`). Check every shot of
+  the car side by side before a render (owner: "the guy is on the right side of the car, but the steering wheel is
+  still on the right side").
 - **A car is a real car from every angle**: its rear shows tail lights, bumper, plate and exhausts; inside, the gauge is
   seen through the top of a real steering wheel (spokes, rim, grips); the people sit in seats, not in a dark box. A prop
   that stands for a machine (a database) gets volume, gloss and parts, not a flat outline (owner: "the car from all
