@@ -11,6 +11,11 @@ Entry format:
 - Next: what is left, and who decides
 ```
 
+## 2026-12-10 13:30 (Brasília) · Claude Opus 5.5 · Synthwave manner, car scenes, speedometer, glyph check
+- Did: a 2:38 music video in the synthwave-80s look (a film outside the repo) built `motionkit/neon.py` (neon strokes, tube and chrome type, scan reveal), the style's brand and four OFL fonts, three scenes that share one car (`night-drive`, `car-dashboard`, `car-seats`), widgets `speedometer` (unit plate flips or jams, needle on its end stop, cracked glass), `modal`, `post_it`, `ticket`, `search_box`. The safe check now lists characters a font has no glyph for, and text extents are measured in device space (rotated text logged an inflated box). RULES and AUDIO gained the lessons (glyphs, lyrics off faces, `slam` only for short lines, seams on a pickup in OFFBEAT, Suno stage directions and relabelling). The make-video flow was used end to end: storyboard check, pace report, three outside reviews (21, 18, 22 of 30).
+- State: on main. synthwave-80s stays `recipe` until its first film is approved; then it needs a neutral example film and a preview.
+- Next: a cockpit with more camera angles (reverse, over the shoulder), a mascot expression set, a softer `slam` entrance, an "app screen" prop (kanban, dialog).
+
 ## 2026-12-10 11:45 (Brasília) · Claude Opus 5.5 · Creativity checks: storyboard check, pace report, outside review
 - Did: `motionkit/storyboard.py` checks `storyboard.csv` (pace, neighbours that differ, prop, verb and hits in every shot, a running object that grows, three ideas per line, kinds of seam); `motionkit/pace.py` lists stretches of a film where nothing lands for 5 s; `docs/REVIEW.md` is the brief for a reviewer that did not write the film (score out of 30, bar 22, twice per film); `docs/craft-example.md` with `docs/example-storyboard.csv` walks one invented song through it, with two real review rounds (21 then 22 of 30); CRAFT gained the ideas round, one running object in one place, and "when the kit falls short" (`kit-notes.md`); the make-video skill, README, AGENTS.md and CLAUDE.md follow, and AGENTS.md tells any agent to use the skill.
 - State: on main. Every example passes the storyboard check only once it has a storyboard; the old examples have none. The pace report on the existing examples finds 1 to 2 quiet stretches each.

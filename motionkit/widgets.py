@@ -259,3 +259,212 @@ def connector(ctx, a, b, k=1.0, bend=0.18, col='ink', lw=6, head=26, gap=14, das
         ctx.close_path(); C.fill(ctx, c)
     ctx.restore()
     return pt(e)
+
+
+def speedometer(ctx, cx, cy, r, v, unit='KM/H', ticks=('0', '', '', '', ''), value=None, face='screen', needle='primary',
+                arc='secondary', red=0.8, plate=None, crack=0.0, glow=1.0, sweep=(210, -30), tag='speedometer'):
+    """A round car gauge: a dial with ticks and their numbers, a red zone, a needle at v (0..1; past 1 it presses on
+    its end stop), a unit plate under the hub, and the reading in digits. Everything is fitted to the dial:
+    the unit plate is sized for the longest unit a film uses, so a flip between units never changes the type size.
+
+    unit    the text on the plate; plate=(old, new, k) flips it like a flap (k 0..1), or k='jam' shows both,
+            each in half of the plate
+    ticks   the numbers round the dial, first to last (5 to 9 of them, '' for none)
+    value   the digits under the hub (a string, already formatted), or None
+    crack   0..1 a crack across the glass that grows from the needle's end stop
+    sweep   the dial's start and end angles in degrees (counter-clockwise from 3 o'clock)"""
+    s = S()
+    col = s.col
+    a0, a1 = math.radians(sweep[0]), math.radians(sweep[1])
+    ang = lambda k: a0 + (a1 - a0) * k
+    C.log_box(ctx, cx - r, cy - r, 2 * r, 2 * r, tag)
+    # bezel and face
+    look.block(ctx, lambda: ctx.arc(cx, cy, r, 0, C.TAU), C.mixc(col('ink'), col('metal') if 'metal' in s.colors else col('muted'), 0.35), shadow=False)
+    look.block(ctx, lambda: ctx.arc(cx, cy, r * 0.92, 0, C.TAU), face, shadow=False)
+    from . import neon
+    # the lit arc up to the needle, the red zone at the end
+    vk = C.clamp(v)
+    if vk > 0.002:
+        neon.line(ctx, lambda: (ctx.new_sub_path(), ctx.arc_negative(cx, cy, r * 0.8, a0, ang(vk))), arc, r * 0.035, glow=1.6, a=glow)
+    ctx.new_path(); ctx.arc_negative(cx, cy, r * 0.8, ang(red), a1)
+    C.stroke(ctx, C.alpha(col('alarm') if 'alarm' in s.colors else col('primary'), 0.9), r * 0.05, cap_round=False)
+    # ticks and numbers
+    n = max(2, len(ticks))
+    for i in range(4 * (n - 1) + 1):
+        k = i / (4 * (n - 1))
+        a = ang(k)
+        big = i % 4 == 0
+        r0, r1 = r * (0.7 if big else 0.75), r * 0.86
+        ctx.new_path(); ctx.move_to(cx + math.cos(a) * r0, cy - math.sin(a) * r0)
+        ctx.line_to(cx + math.cos(a) * r1, cy - math.sin(a) * r1)
+        C.stroke(ctx, C.alpha(col('paper'), 0.9 if big else 0.5), r * (0.022 if big else 0.012))
+        if big and ticks[i // 4]:
+            tr = r * 0.55
+            tx, ty = cx + math.cos(a) * tr, cy - math.sin(a) * tr
+            sz = C.fit_size(ticks[i // 4], r * 0.3, r * 0.11, 'display')
+            C.text(ctx, ticks[i // 4], tx, ty + sz / 2, sz, col('paper'), 'display', 'c')
+    # unit plate: fixed box, text fitted to the longest unit seen
+    pw, ph = r * 0.78, r * 0.2
+    px, py = cx - pw / 2, cy + r * 0.28
+    look.block(ctx, lambda: C.rrect(ctx, px, py, pw, ph, ph * 0.25), C.mixc(col('ink'), col('paper'), 0.08), shadow=False)
+    with C.inside(ctx, px, py, pw, ph, 'unit plate'):
+        with C.clip(ctx, lambda: ctx.rectangle(px, py, pw, ph)):
+            if plate:
+                old, new, k = plate
+                longest = max((old, new), key=lambda u: C.text_w(u, 1.0, 'display'))
+                sz = C.fit_size(longest, pw * 0.88, ph * 0.62, 'display')
+                if k == 'jam':                      # stuck half way: each unit squeezed into its half of the plate
+                    for u, hx in ((old, px + pw / 4), (new, px + 3 * pw / 4)):
+                        z = C.fit_size(u, pw * 0.44, ph * 0.5, 'display')
+                        C.text(ctx, u, hx, py + ph * 0.5 + z / 2, z, col('accent'), 'display', 'c')
+                    ctx.new_path(); ctx.move_to(cx, py + 3); ctx.line_to(cx, py + ph - 3)
+                    C.stroke(ctx, col('ink'), 3)
+                else:                               # a flap: the old unit folds shut, the new one opens
+                    e = C.inout(C.clamp(k))
+                    u, f = (old, 1 - 2 * e) if e < 0.5 else (new, 2 * e - 1)
+                    if f > 0.02:
+                        with C.at(ctx, cx, py + ph * 0.5, sy=f, sx=1.0):
+                            C.text(ctx, u, 0, sz / 2, sz, col('accent'), 'display', 'c')
+            else:
+                sz = C.fit_size(unit, pw * 0.88, ph * 0.62, 'display')
+                C.text(ctx, unit, cx, py + ph * 0.5 + sz / 2, sz, col('accent'), 'display', 'c')
+    # the reading
+    if value is not None:
+        vw, vh = r * 0.9, r * 0.26
+        with C.inside(ctx, cx - vw / 2, cy + r * 0.5, vw, vh, 'reading'):
+            sz = C.fit_size(value, vw, vh * 0.8, 'display')
+            C.text(ctx, value, cx, cy + r * 0.5 + vh * 0.5 + sz / 2, sz, col('paper'), 'display', 'c')
+    # needle (a pressed end stop shivers a little)
+    over = max(0.0, v - 1.0)
+    a = ang(min(v, 1.0)) - over * 0.04
+    L = r * 0.78
+    tip = (cx + math.cos(a) * L, cy - math.sin(a) * L)
+    nx, ny = -math.sin(a), -math.cos(a)
+    C.poly(ctx, [(cx + nx * r * 0.04, cy + ny * r * 0.04), tip, (cx - nx * r * 0.04, cy - ny * r * 0.04),
+                 (cx - math.cos(a) * r * 0.12, cy + math.sin(a) * r * 0.12)])
+    C.fill(ctx, col(needle))
+    neon.line(ctx, lambda: (ctx.move_to(cx, cy), ctx.line_to(*tip)), needle, r * 0.012, glow=2.0, a=0.6 * glow)
+    C.circle(ctx, cx, cy, r * 0.08, C.mixc(col('ink'), col('paper'), 0.25))
+    if crack > 0:
+        ex, ey = cx + math.cos(a1) * r * 0.85, cy - math.sin(a1) * r * 0.85
+        rr = C.rnd(7)
+        for j in range(5):
+            pts = [(ex, ey)]
+            ang_ = math.pi + j * 0.45 - 0.9 + rr.uniform(-0.2, 0.2)
+            L_ = r * 1.5 * crack * rr.uniform(0.5, 1.0)
+            for seg in range(4):
+                px_, py_ = pts[-1]
+                ang_ += rr.uniform(-0.5, 0.5)
+                pts.append((px_ + math.cos(ang_) * L_ / 4, py_ + math.sin(ang_) * L_ / 4))
+            with C.clip(ctx, lambda: ctx.arc(cx, cy, r * 0.92, 0, C.TAU)):
+                ctx.new_path(); ctx.move_to(*pts[0])
+                for p in pts[1:]:
+                    ctx.line_to(*p)
+                C.stroke(ctx, C.alpha(col('paper'), 0.85), max(1.5, r * 0.01))
+    # glass glare
+    with C.clip(ctx, lambda: ctx.arc(cx, cy, r * 0.92, 0, C.TAU)):
+        C.poly(ctx, [(cx - r, cy - r * 0.2), (cx - r * 0.2, cy - r), (cx + r * 0.05, cy - r), (cx - r, cy + r * 0.05)])
+        C.fill(ctx, C.alpha(col('paper'), 0.06))
+    return tip
+
+
+def modal(ctx, x, y, w, h, title, yes, no, k=1.0, yes_fill='primary', no_fill='secondary', hover=None, press=0.0,
+          fill='screen', edge='secondary', tag='modal'):
+    """A dialog box with a question and two buttons side by side (no on the left, yes on the right, as fills say).
+    k 0..1 its arrival (it grows from its centre); hover 'yes' / 'no' / None lights a button; press 0..1 pushes the
+    hovered one in. Returns the two buttons' boxes {'yes': (x, y, w, h), 'no': ...}."""
+    s = S()
+    e = C.out_back(C.clamp(k))
+    out = {}
+    if k <= 0:
+        return out
+    bw, bh = w * 0.4, h * 0.26
+    gap = w * 0.06
+    by = y + h * 0.62
+    bx_no = x + (w - 2 * bw - gap) / 2
+    bx_yes = bx_no + bw + gap
+    out = {'no': (bx_no, by, bw, bh), 'yes': (bx_yes, by, bw, bh)}
+
+    def body():
+        look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, s.radius), fill, shadow=False)
+        from . import neon
+        neon.line(ctx, lambda: C.rrect(ctx, x, y, w, h, s.radius), edge, 3, glow=1.6)
+        C.log_box(ctx, x, y, w, h, tag)
+        C.text_box(ctx, title, x + w * 0.06, y + h * 0.08, w * 0.88, h * 0.44, h * 0.16, s.col('paper'), 'display')
+        for key, bx, lab, f in (('no', bx_no, no, no_fill), ('yes', bx_yes, yes, yes_fill)):
+            lit = hover == key
+            dip = press * 0.08 if lit else 0.0
+            with C.at(ctx, bx + bw / 2, by + bh / 2, scale=1 + (0.06 if lit else 0) - dip):
+                look.block(ctx, lambda: C.rrect(ctx, -bw / 2, -bh / 2, bw, bh, bh * 0.3), C.mixc(s.col(f), s.col('ink'), 0 if lit or hover is None else 0.45), shadow=False)
+                if lit:
+                    neon.line(ctx, lambda: C.rrect(ctx, -bw / 2, -bh / 2, bw, bh, bh * 0.3), 'paper', 2.5, glow=2.0)
+                C.text_box(ctx, lab, -bw / 2, -bh / 2, bw, bh, bh * 0.42, s.col('paper') if s.col(f) != s.col('paper') else s.ink, 'display')
+    with C.at(ctx, x + w / 2, y + h / 2, scale=max(0.01, e)):
+        with C.at(ctx, -(x + w / 2), -(y + h / 2)):
+            C.group(ctx, body, min(1.0, k * 3))
+    return out
+
+
+def post_it(ctx, x, y, w, lines, fill='accent', col='ink', rot=-0.04, lift=0.0, curl=0.0, fname='hand', tag='post-it'):
+    """A square sticky note with handwritten lines, its top edge glued at (x, y) (the top-left corner), w wide.
+    lift 0..1 peels its bottom up and away (it swings on its glued edge); curl 0..1 bends the bottom corner."""
+    s = S()
+    with C.at(ctx, x + w / 2, y, rot=rot + lift * 0.9, sy=1 - 0.6 * lift):
+        def paper():
+            ctx.move_to(-w / 2, 0); ctx.line_to(w / 2, 0)
+            ctx.line_to(w / 2, w - curl * w * 0.18)
+            ctx.curve_to(w / 2 - curl * w * 0.05, w - curl * w * 0.05, w / 2 - curl * w * 0.18, w, w / 2 - curl * w * 0.2, w)
+            ctx.line_to(-w / 2, w); ctx.close_path()
+        C.soft_shadow(ctx, 0, w * 1.02, w * 0.45, w * 0.04, 0.25 * (1 - lift))
+        look.block(ctx, paper, fill, shadow=False)
+        C.rect(ctx, -w / 2, 0, w, w * 0.16, C.alpha(s.ink, 0.06))
+        with C.inside(ctx, -w / 2 + w * 0.08, w * 0.18, w * 0.84, w * 0.72, tag):
+            fn = fname if fname in C.FONTS else 'display'
+            C.text_lines(ctx, lines, -w / 2 + w * 0.08, w * 0.18, w * 0.84, w * 0.72, w * 0.22, s.col(col), fn)
+
+
+def ticket(ctx, x, y, w, h, key, title, fill='paper', col='ink', tagcol='primary', stamp=None, stamp_k=0.0, tag='ticket'):
+    """A board card: a key ('BUG-12') in a coloured pill, a title, and a rubber stamp that slams on with stamp_k
+    0..1 (it drops from a little larger, tilted, and leaves the ink at the end)."""
+    s = S()
+    look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, h * 0.12), fill, shadow=False)
+    C.log_box(ctx, x, y, w, h, tag)
+    C.rect(ctx, x, y, h * 0.08, h, s.col(tagcol), 0)
+    C.text_box(ctx, key, x + w * 0.06, y + h * 0.06, w * 0.5, h * 0.28, h * 0.14, s.col(tagcol), 'display', align='l')
+    C.text_box(ctx, title, x + w * 0.06, y + h * 0.3, w * 0.88, h * 0.4, h * 0.24, s.col(col), 'display', align='l')
+    if stamp and stamp_k > 0:
+        e = C.clamp(stamp_k)
+        sc = 1.6 - 0.6 * C.out_cubic(e)
+        with C.at(ctx, x + w * 0.62, y + h * 0.78, scale=sc, rot=-0.12):
+            sw, sh = w * 0.62, h * 0.3
+            a = min(1.0, e * 2)
+            C.group(ctx, lambda: (ctx.new_path(), C.rrect(ctx, -sw / 2, -sh / 2, sw, sh, sh * 0.15),
+                                  C.stroke(ctx, s.col('alarm') if 'alarm' in s.colors else s.primary, 4)), a)
+            with C.inside(ctx, -sw / 2, -sh / 2, sw, sh, 'stamp'):
+                C.group(ctx, lambda: C.text_box(ctx, stamp, -sw / 2, -sh / 2, sw, sh, sh * 0.5,
+                                                s.col('alarm') if 'alarm' in s.colors else s.primary, 'display'), a)
+
+
+def search_box(ctx, x, y, w, h, query, typed=1.0, result=None, result_k=0.0, fill='paper', col='ink',
+               result_col='alarm', tag='search'):
+    """A search field with a magnifier: the query types in letter by letter (typed 0..1), a caret blinks at its
+    end, and a result line drops under it (result_k 0..1)."""
+    s = S()
+    look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, h / 2), fill, shadow=False)
+    C.log_box(ctx, x, y, w, h, tag)
+    mx, my, mr = x + h * 0.5, y + h * 0.46, h * 0.18
+    ctx.new_path(); ctx.arc(mx, my, mr, 0, C.TAU); C.stroke(ctx, s.col('muted'), h * 0.06)
+    ctx.new_path(); ctx.move_to(mx + mr * 0.7, my + mr * 0.7); ctx.line_to(mx + mr * 1.6, my + mr * 1.6); C.stroke(ctx, s.col('muted'), h * 0.06)
+    n = int(round(len(query) * C.clamp(typed)))
+    shown = query[:n]
+    size = C.fit_size(query, w - h * 1.4, h * 0.46, 'display')
+    with C.inside(ctx, x + h * 0.9, y, w - h * 1.2, h, 'query'):
+        C.text(ctx, shown, x + h * 0.95, y + h * 0.5 + size * 0.36, size, s.col(col), 'display', 'l')
+        cx = x + h * 0.98 + C.text_w(shown, size, 'display')
+        blink = 1.0 if typed < 1 else (0.5 + 0.5 * math.cos(typed * 40))
+        C.rect(ctx, cx, y + h * 0.22, 4, h * 0.56, C.alpha(s.col(col), blink))
+    if result and result_k > 0:
+        e = C.out_back(C.clamp(result_k))
+        ry = y + h * 1.25 - (1 - e) * 30
+        C.group(ctx, lambda: C.text_box(ctx, result, x, ry, w, h * 0.9, h * 0.55,
+                                        s.col(result_col) if result_col in s.colors else s.primary, 'display'), min(1, result_k * 3))

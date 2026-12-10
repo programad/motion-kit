@@ -374,6 +374,7 @@ def wobble_path(ctx, amp=None, step=10.0, seed=0):
 LOG = None          # a list while the film is being measured, else None
 _BLEED = 0
 
+MISSING = set()     # (character, font file) drawn that the font has no glyph for (it shows as '?')
 SPILL = []          # what spilled out of the container it was drawn in (filled while measuring)
 _HOLD = []          # the containers open now: (x0, y0, x1, y1, tag, clipped), device pixels
 
@@ -440,6 +441,7 @@ class VFont:
     """a font read from its .ttf: glyph outlines and widths, the same on every machine"""
     def __init__(self, path):
         self.f = TTFont(path)
+        self.path = path
         self.gs = self.f.getGlyphSet()
         self.cmap = self.f.getBestCmap()
         self.upm = self.f['head'].unitsPerEm
@@ -449,7 +451,10 @@ class VFont:
     def glyph(self, ch):
         """(outline, advance width) of one character"""
         if ch not in self.cache:
-            name = self.cmap.get(ord(ch)) or self.cmap.get(ord('?')) or '.notdef'
+            name = self.cmap.get(ord(ch))
+            if name is None and not ch.isspace():
+                MISSING.add((ch, os.path.basename(self.path)))     # drawn as '?': the check reports it
+            name = name or self.cmap.get(ord('?')) or '.notdef'
             pen = DecomposingRecordingPen(self.gs)
             g = self.gs[name]
             g.draw(pen)
@@ -551,8 +556,10 @@ def text(ctx, s, x, y, size, fill, fname='text', align='c', track=0.0, per_char=
     if outline:
         ctx.set_line_width(outline[0]); ctx.set_line_join(cairo.LINE_JOIN_ROUND); src(ctx, outline[1]); ctx.stroke_preserve()
     if LOG is not None and not _BLEED and s.strip() and fill[3] > 0.2:
-        x0, y0, x1, y1 = ctx.fill_extents()
+        ctx.save(); ctx.identity_matrix()           # measure in device space: rotated words log their real box,
+        x0, y0, x1, y1 = ctx.fill_extents()         # not the box of their box
         log_box(ctx, x0, y0, x1 - x0, y1 - y0, s, words=True)
+        ctx.restore()
     src(ctx, fill); ctx.fill()
     return w
 

@@ -57,7 +57,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
 - **Beats come from the waveform**, never from a BPM grid, and the map is checked by its fit, not by ear: its
   beats fit the song better than the same beats half a beat later (`motionkit.beats` warns otherwise).
-- **Scene changes sit on bar lines** (`T.bar_near`); cuts inside a scene sit on beats.
+- **Scene changes sit on bar lines** (`T.bar_near`); cuts inside a scene sit on beats. When a sung line starts
+  on the pickup before the bar, a seam may turn the picture with the voice: list that cut in `OFFBEAT` with the
+  reason, so the exception stays visible.
 - **A sound cue is `(seconds, kind, dB)`** with a kind `sfx.py` can make, and the sound is mixed before any frame
   is drawn, so a bad cue never costs a render. **check**
 
@@ -122,6 +124,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   (`lyrics.check(blocks, cuts=...)`): hold the shot a beat longer, or land the word early (up to 0.2 s). **check**
 - **Word timings are checked for slips** before any shot is placed: `T.slips()` lists onsets closer than 0.08 s and
   words far shorter than their letters suggest.
+- **Every character has a glyph.** A character the font cannot draw comes out as a box or a question mark; the
+  safe check lists it with its code point and the font. Use words instead of symbols (OK, not a check mark). **check**
+- **A lyric never covers a face.** Give each shot's line the region its cast leaves free; when two regions in a
+  row are taken, move the line before it, not the face. Look at the shot's frame at full size, not only the sheet.
+- **An entrance does not cover the word before it.** `slam` starts a word at 2.3x its size, so in a long line it
+  lies over its neighbour for a quarter second; keep it for a short first line (a title, one word).
 - **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
   same way (`lyrics.check`). **check**
 - **Plan the lyric columns before the shots.** Two places that alternate (a left and a right column, or a top and a

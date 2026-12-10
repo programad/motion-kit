@@ -1,0 +1,35 @@
+{
+  "name": "Synthwave 80s",
+  "colors": {
+    "bg": "#0B0726",
+    "ink": "#06030F",
+    "paper": "#FFF1FA",
+    "primary": "#FF2E97",
+    "secondary": "#1FE5FF",
+    "accent": "#FFD23F",
+    "soft": "#8A3FFC",
+    "muted": "#6E5C9E",
+    "night": "#1B0B45",
+    "sky": "#3A0E6B",
+    "sunset": "#FF6A3D",
+    "alarm": "#FF3355",
+    "ok": "#3DFFA2",
+    "screen": "#120A2E",
+    "metal": "#9A8FC7",
+    "glow": "#1FE5FF",
+    "chrome": "#E8F6FF",
+    "skin": "#F2B48C"
+  },
+  "fonts": {
+    "display": "fonts/RussoOne-Regular.ttf",
+    "title": "fonts/Audiowide-Regular.ttf",
+    "neon": "fonts/Monoton-Regular.ttf",
+    "script": "fonts/MrDafoe-Regular.ttf"
+  },
+  "outline": 0,
+  "shadow": [0, 0],
+  "shadow_color": "ink",
+  "radius": 18,
+  "grain": 0.018,
+  "pattern": "none"
+}

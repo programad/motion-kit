@@ -73,6 +73,13 @@ For any other song file, transcribe with Whisper (word timestamps on) and run
 `python -m motionkit.timing whisper transcript.json timing/words.json`. Then **read the result against the
 lyrics**: aligners miss repeated lines and long held notes.
 
+**Keep stage directions out of a Suno lyric.** A line in parentheses, such as a spoken aside, is often not sung
+as written, and Suno's aligner then pins later lines to the wrong places: one song came back with its bridge text
+on the first 100 seconds. Put asides in square-bracket tags (`[Spoken]`) or leave them out. If the labels are
+already wrong, the syllable times usually still are right: keep the times, give each sung line its own words in
+order (share the line's syllable times among its words by their syllable counts), and check the result against
+the audio, function words to within about 0.2 s.
+
 **A music bed** for a voice-over: any instrumental you have the rights to. Trim it in the film (`skip`) so that it
 ends with the film.
 

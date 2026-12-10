@@ -272,6 +272,7 @@ def check_safe(m, times):
     cam = getattr(m, 'CAM', None)
     safe = getattr(m, 'SAFE', 0.04)
     bad, seen = [], set()
+    known = set()
     for t in times:
         t = float(t)
         try:
@@ -280,6 +281,9 @@ def check_safe(m, times):
             bad.append((round(t, 3), 'error', f'{type(e).__name__}: {e}', None)); continue
         still = cam is None or (cam.still(t) and abs(cam.view(t)[0] - 1) < 1e-3)
         f = _faults(log, still, safe) + [(x0, y0, x1, y1, tag, f'spills out of {ct}') for x0, y0, x1, y1, tag, ct in SPILL]
+        for ch, fnt in sorted(C.MISSING - known):         # a character the font cannot draw shows as '?'
+            known.add((ch, fnt))
+            bad.append((round(t, 3), f'{ch} (U+{ord(ch):04X})', f'no glyph in {fnt}', None))
         if not f:
             continue
         s0, s1 = shot_at(t)[0], shot_at(t)[1]
@@ -330,7 +334,7 @@ def run_checks(path, m, every=None, jobs=None, quiet=False):
         res = pool.map(_safe_part, [(path, part) for part in np.array_split(times, jobs)])
     bad, seen = [], set()
     for b in sorted((x for r in res for x in r), key=lambda x: x[0]):
-        key = (b[1], b[2], int(b[0]))
+        key = (b[1], b[2]) if str(b[2]).startswith('no glyph') else (b[1], b[2], int(b[0]))
         if key not in seen:
             seen.add(key); bad.append(b)
     if bad:

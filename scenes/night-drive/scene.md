@@ -1,0 +1,17 @@
+---
+name: Night drive
+status: ready
+anchors: horizon, sun, city, car, edge, palm_l, palm_r, person_h
+example: films built on it; the synthwave-80s style's preview
+preview: docs/img/scenes.jpg
+group: everyday
+good_for: a road trip, going too fast, "where is this heading", the end of the world seen from the road
+moments: the opening wide, a chorus on the road, the drive into the sunset at the end
+dial: a calm neon night to a burning city, meteors and a red sky
+framings: wide (the road to the sun), close (the car), horizon (the city and the sun)
+---
+A road on a glowing grid floor runs to a striped sun on the horizon, between dark mountains with neon rims and a city
+skyline; palms at the sides sway. Drawn in the synthwave manner (`motionkit/neon.py`) but in any brand's colours.
+`car_rear(ctx, x, y, w, t, ...)` draws a convertible seen from behind on the `car` anchor, with a seat callback to put
+the film's people in it. Options: `speed` (grid rows a second), `end` (0..1: the floor stops short of the horizon, the
+edge of the world, and the road falls into the void), `city=False`, `palms=False`.
