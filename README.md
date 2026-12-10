@@ -495,7 +495,11 @@ https://github.com/user-attachments/assets/8d4f4647-60d0-4482-811b-20108cca353c
 | acting | `core.anticipate`, `squash`, `follow`, `stagger`, `motion_blur` | a wind-up before the move, a soft landing that keeps its volume, loose parts that swing after, a blur on fast things |
 | depth | `with depth.layer(ctx, 0.2):`, `depth.blurred`, `depth.haze` | far, mid, subject and near layers slide at their own speed under the camera, hazed and out of focus |
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
-| a music bed | `BED = dict(mood='cozy')` in the film | a light, low background score made in code (keys, pad, bass, brushes): every demo has one, no service, MIT |
+| a music bed | `BED = dict(mood='cozy')` in the film | a light, low background score made in code (keys, pad, bass, brushes): every demo has one, no service, MIT; `music.grid` gives its exact beats and bars to cut on |
+| beat hits you can see | `T.contact(t, hit)`, `T.ripple(t, hit, dist)` | a pose that winds up, strikes on the hit frame and rebounds; the same hit reaching the far parts of a place later |
+| interface motion | `widgets.ticker`, `widgets.connector`, `core.grow_from`, `core.stagger_by`, `core.morph` | digits that roll to a new value, an arrow that stays attached to two moving things, a menu that grows from its button, a stagger by importance, one outline turning into another |
+| handmade timing | `ON = 2` in the film, or `core.on_twos(t)` | the drawing steps on twos or threes while the camera stays smooth |
+| faces that change | `faces.acting(ctx, x, y, r, [(0, 'neutral'), (2.0, 'happy')], t)` | expression changes eased over 0.2 s, never in one frame |
 | people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of 19 people of many backgrounds and ten body types (very strong to very skinny), twelve hairstyles with or without a fringe, nine outfits (tee, tank, long sleeve, sweater, hoodie, a tee over a long sleeve, an open shirt or a jacket over a tee, a suit and tie), a sash of office in any stripe colours (`sash=`), period hats (`hat=`: a Panama with its brim turned down, a bowler, a top hat) and a high stiff collar (`collar='high'`), five kinds of facial hair (stubble, mustache, goatee, beard, long beard), eye shapes (round, almond, monolid, hooded) and face features (brows, cheekbones, nose, lips, freckles), 23 eased expressions, lip sync from timed words (`speech.lipsync`, nine mouth shapes), a rim light that keeps every skin tone readable on dark scenes, head turns where every face mark turns with the head, a walk with planted feet; `python -m motionkit.figure out/figures.png` draws the cast, expression, head-turn, mouth, side-by-side, outfit, facial-hair and scene sheets, and checks hips, turns, faces and readability |
 
 [examples/emotion-reel](examples/emotion-reel/film.py) shows all 23 expressions, each named on screen, acted by pairs from the cast:
@@ -517,6 +521,37 @@ film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) 
 
 https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f
 
+## Seams between places
+
+A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has twelve: a brush wipe, an
+iris out of any shape, a whip pan with a real smear, a push through into the next place, mist, smoke and snow veils,
+a flash, a light leak, a wind wipe that carries streaks, a match cut that slides one shape onto the next, a paint-in
+(darkest first), a dissolve and a soft wipe. A film lists them by the cut they sit on:
+
+```python
+from motionkit import transitions as tr
+SEAMS = {T.bar_near(8.0): tr.iris(x=960, y=260),       # the red beacon opens on the next place
+         T.bar_near(16.0): tr.whip(),                   # a whip pan, smeared along the move
+         T.bar_near(24.0): tr.veil('mist')}             # mist thickens over A and thins over B
+```
+
+During a seam both shots keep moving, each under its own camera, and lyrics and captions are drawn after it. The
+check stops a seam that is off its bar line or one that shows bare canvas at an edge, and
+`--seams out/seams.png` draws five frames across every seam. [examples/seams](examples/seams/film.py) joins eleven
+places with ten of them, each named on screen:
+
+![Every seam of the Seams demo: before, a quarter, the middle, three quarters, after](docs/img/seams.jpg)
+
+## Checks on the rendered file
+
+`--check` looks at the film before it renders; some faults only show in the MP4. After every render,
+`motionkit.forensics` decodes it small and reports, with their times: a thing that appears, vanishes or flashes in
+one frame (a **pop**), a **jump** of the whole picture, a **frozen** stretch, a brightness **dip**, and the sound
+more than 20 ms off the song at the start or the end. Cuts, seams, camera punches and shakes and the film's `HOLDS`
+are skipped; a meant finding goes in `FORENSICS = [(t0, t1, 'why')]`. `--strip out/found.png` crops each finding
+at full size: before, on it, after. Its first run found pops in four of the shared scenes (lights, notes and mugs
+switching on in one frame, a log that jumped a line at a time); they are fixed.
+
 ## What is inside
 
 | Path | What it is |
@@ -532,6 +567,7 @@ https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f
 | `examples/kit-tour/` | a 31 s review film, one shot per technique: ambient motion, the hand-drawn line, acting, depth, glow, risograph, people |
 | `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
+| `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `styles/` | every look the kit can make, ready or as a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |

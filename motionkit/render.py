@@ -11,14 +11,18 @@ A film is one Python file that defines:
     AUDIO    'song.mp3' or [{'file': ..., 'gain': dB, 'start': s, 'skip': s, 'fade_in': s, 'fade_out': s}, ...]
     CUES     [(t, kind), ...]        (optional) synthesized sound effects (sfx.py)
     BED      True or dict(mood=, key=, bpm=, seed=, gain=)  (optional) a quiet music bed made in code (music.py)
+    SEAMS    {t: transitions.iris()}  (optional) designed transitions, each centred on the cut at t (transitions.py)
     OFFBEAT  {t: 'why'}              (optional) cuts that are allowed off the beat
+    ON       2 or 3                  (optional) every shot is drawn on twos or threes; camera, seams and post() stay smooth
     SAFE     0.04                    (optional) the safe margin as a fraction of the screen
     HOLDS    [(t0, t1, 'why'), ...]  (optional) stretches that are allowed to stand still longer than 1.5 s
+    FORENSICS [(t0, t1, 'why'), ...] (optional) meant findings on the rendered file (a smash cut to black, a strobe)
 
     python -m motionkit.render film.py --check                  # hook, cuts, dead air, every frame drawn, nothing off screen
     python -m motionkit.render film.py --sheet out/sheet.png    # one frame per shot: look before you render
+    python -m motionkit.render film.py --seams out/seams.png    # five frames across every transition
     python -m motionkit.render film.py --frames 1.0,2.5 --png out/f [--scale 0.5]
-    python -m motionkit.render film.py --out out/film.mp4       # the 1080p master (it runs --check first)
+    python -m motionkit.render film.py --out out/film.mp4       # the 1080p master (--check first, forensics after)
     python -m motionkit.render film.py --out out/film.mp4 --max-mb 28   # and a copy that fits a size limit
 """
 import argparse, importlib.util, math, multiprocessing as mp, os, shutil, subprocess, sys, tempfile, time
@@ -50,7 +54,15 @@ def load(path):
         assert abs(a[1] - b[0]) < 1e-6, f'gap or overlap between shots at {a[1]:.3f}s / {b[0]:.3f}s'
     assert abs(shots[-1][1] - m.DUR) < 1e-6, f'the last shot ends at {shots[-1][1]}, DUR is {m.DUR}'
     m.SHOTS = shots
+    prepare(m)
     _film = m
+    return m
+
+
+def prepare(m):
+    """what the renderer works out once per film: the table of its seams (transitions.py)"""
+    from . import transitions
+    m._seams = transitions.table(m)
     return m
 
 
@@ -61,20 +73,42 @@ def shot_at(t):
     return _film.SHOTS[-1]
 
 
-def draw(ctx, t):
-    """one frame onto ctx (already scaled): the shot under the camera, then the steady overlay"""
-    s = shot_at(t)
-    C.T = t
+def _draw_shot(ctx, s, t, held):
+    """one shot under the camera; held=True keeps the camera inside the shot's own time (for a seam's overhang)"""
     ctx.save()
     cam = getattr(_film, 'CAM', None)
+    if cam is not None and held:
+        from .transitions import _Held
+        cam = _Held(cam, s[0], s[1] - 1e-4)
     C.CAMERA = cam
     if cam is not None:
-        cam.apply(ctx, t)
-    s[2](ctx, t)
+        cam.apply(ctx, t)                           # the camera keeps the real time ...
+    on = getattr(_film, 'ON', None)
+    s[2](ctx, C.on_steps(t, on) if on else t)       # ... while the drawing may step on twos or threes (ON)
     ctx.restore()
+
+
+def draw(ctx, t):
+    """one frame onto ctx (already scaled): the shot under the camera (two shots laid together during a seam), then
+    the steady overlay"""
+    C.T = t
+    sm = _seam_at(t)
+    if sm is None:
+        _draw_shot(ctx, shot_at(t), t, False)
+    else:
+        t0, t1, tc, seam, a, b = sm
+        ctx.push_group(); _draw_shot(ctx, a, t, True); pa = ctx.pop_group()
+        ctx.push_group(); _draw_shot(ctx, b, t, True); pb = ctx.pop_group()
+        ctx.save(); seam.draw(ctx, t, tc, pa, pb); ctx.restore()
+        C.CAMERA = getattr(_film, 'CAM', None)
     over = getattr(_film, 'overlay', None)
     if over:
         ctx.save(); over(ctx, t); ctx.restore()
+
+
+def _seam_at(t):
+    from . import transitions
+    return transitions.at(getattr(_film, '_seams', []), t)
 
 
 def frame(t, scale=1.0, finish=True):
@@ -283,8 +317,11 @@ def _safe_part(args):
 def run_checks(path, m, every=None, jobs=None, quiet=False):
     """all the checks (hook, cuts, sound cues, every frame drawn and inside the screen); returns the number of findings"""
     n = 0
+    from . import transitions
     hook, cuts, cues, motion = check_hook(m), check_cuts(m), check_cues(m), check_motion(m)
-    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues), ('MOTION CHECK', motion)):
+    seams, edges = transitions.check(m, m._seams), check_edges(m)
+    for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues), ('MOTION CHECK', motion),
+                        ('SEAM CHECK', seams), ('EDGE CHECK', edges)):
         if lines:
             n += len(lines); print(name); print('\n'.join(lines))
     times = np.arange(0, m.DUR, every or 1.0 / C.FPS)
@@ -306,6 +343,46 @@ def run_checks(path, m, every=None, jobs=None, quiet=False):
     if not quiet or n:
         print(f'checks: {n} finding{"" if n == 1 else "s"} ({len(times)} frames drawn, {len(m.SHOTS)} shots, {m.DUR:.1f}s)')
     return n
+
+
+def check_edges(m, scale=0.125, band=3):
+    """No bare canvas: the picture never shows the empty canvas, at the edge past a layer that is too small for a
+    camera move or a seam, or inside it where two shapes only touch (a hairline seam). Checked on small frames
+    (before post()) every 1/15 s while the camera moves, punches, shakes or a seam runs, and every half second
+    otherwise: every pixel must be opaque."""
+    cam = getattr(m, 'CAM', None)
+    times = set()
+    for t0, t1, *_ in getattr(m, '_seams', []):
+        times.update(np.arange(t0, t1, 1 / 15).round(4))
+    if cam is not None:
+        for t in np.arange(0, m.DUR, 1 / 15):
+            z, x, y = cam.view(t)
+            moving = not cam.still(t) or max(abs(a - b) for a, b in zip(cam.view(t), cam.view(min(m.DUR, t + 1 / 15)))) > 1e-3
+            if moving or abs(z - 1) > 1e-3 or abs(x - C.W / 2) > 0.5 or abs(y - C.H / 2) > 0.5:
+                times.add(round(float(t), 4))
+    times.update(np.arange(0, m.DUR, 0.5).round(4))
+    bad, last = [], -9.0
+    for t in sorted(times):
+        if t >= m.DUR:
+            continue
+        try:
+            a = frame(t, scale, finish=False)[..., 3]
+        except Exception:
+            continue                                # the motion check names a frame that cannot be drawn
+        if a.min() >= 250:
+            continue
+        sides = [n for n, e in (('top', a[:band]), ('bottom', a[-band:]), ('left', a[:, :band]), ('right', a[:, -band:]))
+                 if e.min() < 250]
+        if t - last > 0.5:
+            if sides:
+                bad.append(f'  {t:7.2f}s  bare canvas at the {", ".join(sides)} edge: paint the layer wider than the '
+                           f'move (look.backdrop paints the whole screen), or shorten the move')
+            else:
+                ys = np.where(a.min(axis=1) < 250)[0]
+                bad.append(f'  {t:7.2f}s  the bare canvas shows through inside the picture near y={int(ys[0] / scale)}: '
+                           f'two shapes that only touch leave a hairline; run the one behind under the other')
+        last = t
+    return bad
 
 
 # ---------- looking ----------
@@ -337,6 +414,38 @@ def sheet(m, path, cols=5, tw=480, at=0.6, times=None):
         ctx.set_source_surface(img, x, y); ctx.paint()
         C.RS = 1.0
         C.text(ctx, name[:46], x + 2, y + th + 24, 15, (0.9, 0.9, 0.9, 1), 'mono', 'l')
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    s.write_to_png(path)
+    return path
+
+
+def seam_sheet(m, path, tw=320, steps=(0.0, 0.25, 0.5, 0.75, 1.0)):
+    """the seam sheet: one row per seam (its kind and cut), five frames across it: the last frame before, a
+    quarter, the middle, three quarters, the first frame after"""
+    seams = getattr(m, '_seams', [])
+    if not seams:
+        raise SystemExit('this film has no SEAMS: every cut is a plain cut')
+    th = int(tw * C.H / C.W)
+    pad, lab = 10, 30
+    cols = len(steps)
+    W_, H_ = cols * (tw + pad) + pad + 220, len(seams) * (th + pad) + pad + lab
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_)
+    ctx = cairo.Context(s)
+    ctx.set_source_rgb(0.12, 0.12, 0.14); ctx.paint()
+    C.RS = 1.0
+    for j, st in enumerate(steps):
+        C.text(ctx, f'{st:.0%}' if 0 < st < 1 else ('before' if st == 0 else 'after'), 220 + pad + j * (tw + pad) + tw / 2,
+               lab - 8, 15, (0.7, 0.7, 0.7, 1), 'mono', 'c')
+    for i, (t0, t1, tc, sm, a, b) in enumerate(seams):
+        y = lab + pad + i * (th + pad)
+        C.RS = 1.0
+        C.text(ctx, sm.kind[:12], pad, y + th / 2 - 4, 20, (0.95, 0.95, 0.95, 1), 'mono', 'l')
+        C.text(ctx, f'{tc:.2f}s  {sm.dur:g}s', pad, y + th / 2 + 24, 15, (0.7, 0.7, 0.7, 1), 'mono', 'l')
+        for j, st in enumerate(steps):
+            t = t0 - 1 / C.FPS if st == 0 else t1 if st == 1 else t0 + (t1 - t0) * st
+            fr = frame(min(max(t, 0), m.DUR - 1e-3), tw / C.W)
+            img = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
+            ctx.set_source_surface(img, 220 + pad + j * (tw + pad), y); ctx.paint()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     s.write_to_png(path)
     return path
@@ -434,7 +543,11 @@ def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
 
 
 def size_copy(src, dst, max_mb):
-    """a copy of the same picture size that fits under max_mb (two-pass H.264): for messengers and upload limits"""
+    """a copy of the same picture size that fits under max_mb (two-pass H.264): for messengers and upload limits.
+    A master already under the limit is copied as it is (a re-encode to the limit would make it larger)"""
+    if os.path.getsize(src) / 1024 / 1024 < max_mb:
+        shutil.copyfile(src, dst)
+        return dst, os.path.getsize(dst) / 1024 / 1024
     dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', src],
                                capture_output=True, text=True, check=True).stdout)
     total = max_mb * 8 * 1024 * 1024 * 0.965 / dur
@@ -458,6 +571,7 @@ def main():
     ap.add_argument('--check', action='store_true', help='run the checks and stop')
     ap.add_argument('--every', type=float, help='check step in seconds (default: every frame)')
     ap.add_argument('--sheet', help='write a contact sheet PNG: one frame per shot, or the --frames times')
+    ap.add_argument('--seams', help='write the seam sheet PNG: five frames across every transition')
     ap.add_argument('--frames', help='times in seconds, comma separated: saved as PNGs, or tiled when --sheet is given')
     ap.add_argument('--cols', type=int, default=5, help='columns of the contact sheet')
     ap.add_argument('--tw', type=int, default=480, help='width of one picture on the contact sheet')
@@ -468,11 +582,14 @@ def main():
     ap.add_argument('--to', dest='t1', type=float)
     ap.add_argument('--max-mb', type=float, help='also write <out>-small.mp4 under this many MiB')
     ap.add_argument('--no-check', action='store_true', help='render without the checks (a draft only)')
+    ap.add_argument('--no-forensics', action='store_true', help='skip the checks on the rendered file (a draft only)')
     ap.add_argument('--jobs', type=int)
     a = ap.parse_args()
     path = os.path.abspath(a.film)
     m = load(path)
     times = [float(v) for v in a.frames.split(',')] if a.frames else None
+    if a.seams:
+        print(seam_sheet(m, a.seams))
     if a.sheet:
         print(sheet(m, a.sheet, a.cols, a.tw, times=times))
     elif a.frames:
@@ -488,9 +605,16 @@ def main():
         t = time.time()
         out = render(path, m, a.out, a.scale, a.t0, a.t1, a.jobs)
         print(f'{out}  {os.path.getsize(out) / 1024 / 1024:.1f} MiB  rendered in {time.time() - t:.0f}s')
+        found = []
+        if a.t0 == 0 and a.t1 is None and not a.no_forensics:
+            from . import forensics                 # the rendered file itself: pops, jumps, freezes, dips, sound sync
+            found = forensics.check(out, m)
         if a.max_mb:
             dst, mb = size_copy(out, out[:-4] + '-small.mp4', a.max_mb)
             print(f'{dst}  {mb:.1f} MiB')
+        if found:
+            sys.exit('rendered, but not ready to deliver: fix the forensics findings above, or list a meant one in '
+                     'FORENSICS = [(t0, t1, "why")]')
 
 
 if __name__ == '__main__':

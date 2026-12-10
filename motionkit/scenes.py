@@ -233,6 +233,15 @@ def check_one(slug, brand):
             pics[dial] = [render.frame(t, 0.125).astype(np.int16)[..., :3] for t in (1.0, 3.5)]
         except Exception as e:                                  # noqa: BLE001
             return bad + [f'{slug}: fails to draw at dial {dial:g}: {e}']
+    from .camera import Camera
+    for name, (z, x, y) in fr.items():                          # no see-through seam at any framing
+        cam = Camera(); cam.key(0.0, z, x, y)
+        render._film = types.SimpleNamespace(DUR=10.0, SHOTS=[(0.0, 10.0, shot_at(1.0))], CAM=cam, _dir=ROOT)
+        a = render.frame(1.3, 0.5, finish=False)[..., 3]
+        if a.min() < 250:
+            ys = sorted(set((np.where(a < 250)[0] * 2).tolist()))
+            bad.append(f'{slug}: framing "{name}" lets the bare canvas through (rows {ys[:3]}): two shapes that only '
+                       f'touch leave a hairline; run the one behind under the other')
     a0, b0 = pics[0.0]
     if a0.std() < 12:
         bad.append(f'{slug}: the place is nearly one flat colour')

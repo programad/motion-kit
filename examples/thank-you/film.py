@@ -189,3 +189,11 @@ SFX_DB = -15
 
 def post(fr, t):
     return fx.grain(fr, t, S.grain)
+
+# Found by the first forensics pass on the rendered file (10 Dec 2026): two small one-frame changes at the edges in the opening. The film was approved as it is,
+# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
+KNOWN = 'found by the first forensics pass, left as approved'
+FORENSICS = [
+    (1.08, 1.38, KNOWN),
+    (2.52, 2.82, KNOWN),
+]

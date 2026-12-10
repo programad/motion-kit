@@ -16,7 +16,7 @@ Convert what your voice or music tool gives you:
     python -m motionkit.timing suno alignment.json timing/song/words.json   # Suno's lyric alignment
     python -m motionkit.timing whisper transcript.json timing/x/words.json  # any transcript with word timestamps
 """
-import json, os, re, sys, bisect
+import json, math, os, re, sys, bisect
 
 
 def _norm(s):
@@ -103,6 +103,20 @@ class Track:
         """the words that start between t0 and t1"""
         return [w for w in self.words if t0 <= w.t0 < t1]
 
+    def slips(self, gap=0.08, per_letter=0.035):
+        """Word timings that slipped: two onsets closer than `gap` s, two words glued (no gap and the first one
+        very short), or a word far shorter than its letters suggest. [(t, 'why')]; run it before any shot is placed."""
+        out = []
+        for a, b in zip(self.words, self.words[1:]):
+            if b.t0 - a.t0 < gap:
+                out.append((a.t0, f'"{a.text}" and "{b.text}" start {b.t0 - a.t0:.3f}s apart'))
+        for w in self.words:
+            letters = sum(ch.isalpha() for ch in w.text)
+            if letters >= 4 and w.t1 - w.t0 < letters * per_letter * 0.5:
+                out.append((w.t0, f'"{w.text}" lasts {w.t1 - w.t0:.3f}s, short for {letters} letters: its time may '
+                                  f'have gone to the next word'))
+        return out
+
     # ----- beats -----
     def beat_near(self, t, before=False):
         """the beat nearest to t (before=True: the last beat at or before t)"""
@@ -134,6 +148,26 @@ class Track:
             return 0.0
         import math
         return math.exp(-decay * (t - self.beats[i]))
+
+    def contact(self, t, hit, wind=0.25, rebound=0.35):
+        """A hit you can see: -1..1 for a pose that winds up before the hit (toward -0.3), strikes on the hit frame
+        (1 exactly on `hit`) and rebounds after it, settling to 0. Drive a mallet, a foot or a hand with it, so the
+        beat has a contact, not only a flash."""
+        if t < hit - wind:
+            return 0.0
+        if t < hit:
+            u = (t - (hit - wind)) / wind
+            return -0.3 * math.sin(math.pi / 2 * u / 0.62) if u < 0.62 else -0.3 + 1.3 * ((u - 0.62) / 0.38) ** 2
+        u = (t - hit) / rebound
+        return math.exp(-4 * u) * math.cos(2.4 * math.pi * u) if u < 3 else 0.0
+
+    def ripple(self, t, hit, dist, speed=1800.0, decay=6.0):
+        """The same hit reaching a part of the place later the farther it is (`dist` px from the contact, `speed` px a
+        second): 0..1, peaking when the wave arrives and falling away, so the beat travels through the place."""
+        arrive = hit + dist / speed
+        if t < arrive:
+            return 0.0
+        return math.exp(-decay * (t - arrive))
 
     def pump(self, t, amount=0.01, settle=0.3):
         """An opt-in beat pump for a card or a word (never a character, never a prop by default): (scale, glow).

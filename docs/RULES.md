@@ -18,6 +18,24 @@ broken; the others are for whoever writes the film (you, or Claude).
   body stops (`follow`: antennas, tails, hair, signs); parts of a group start one after another (`stagger`); a thing
   faster than about 1500 px a second is drawn blurred along its path (`motion_blur`) or stretched along it
   (`speed_stretch`). Squash is an impact, never a rhythm: it does not repeat on the beat.
+- **A change of place is a seam, centred on its bar line** (`motionkit/transitions.py`, `SEAMS = {cut: tr.iris()}`).
+  Pick the one that belongs to the story: an iris from the thing that opens the next place, a whip to the next
+  thing looked at, a push into a screen, a match from a shape to the same shape, a mist or a flash for time passing.
+  A plain cut is for action, or a smash cut on purpose. Lyrics and captions go in `overlay`, drawn after the seam.
+  Review with `--seams`. The check stops a seam off its bar line (or listed in `OFFBEAT`). **check**
+- **Never show the bare canvas** (two films in the open-source set lost a take to it): a camera move, a punch, a
+  shake or a seam never shows the empty canvas at the edge, and two shapes that only touch (a wall and a floor, two
+  clipped halves) never leave a hairline of it between them: run the one behind under the other. **check**
+- **Nothing pops, checked on the file.** After the render, `motionkit.forensics` finds a part of the picture that
+  changes in one frame and holds, or flashes for one frame, a jump, a frozen stretch, a dip, and sound more than
+  20 ms off the song. A count, a light, a sticky note or a new line of a log arrives over a few frames (a dial in a
+  scene eases each item in over its own stretch of the dial, never `int(n * dial)` items at once); a face changes
+  expression over 0.2 s (`faces.acting`, `figure.expr_at`); a number rolls (`widgets.ticker`). A finding that is
+  meant goes in `FORENSICS` with a reason. **check**
+- **A hit has a contact** (`Track.contact`): a wind-up, a strike on the hit frame, a rebound; the light or the wave
+  reaches far parts of the place later (`Track.ripple`), so the beat travels instead of everything flashing at once.
+- **On twos is a choice for the whole film** (`ON = 2` or 3): the drawing steps, the camera, seams and finish stay
+  smooth. Clay and paper looks; never a flat vector look.
 - **The camera shakes sideways** and settles. It never jumps on every beat.
 - **The world never freezes.** No stretch longer than 1.5 s in which nothing moves across the picture. While a card
   or a character rests, the world keeps going: dust, glints, clouds, grass, light (`motionkit.amb`, each group on its
@@ -91,6 +109,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   sparks (strong on dark pictures); `scanlines` for a retro screen; `halftone` for newsprint and comics; `riso` for a
   two- or three-ink print, its registration kicked apart on a hit (ease the kick out, never on every beat); `paper`
   under a hand-drawn look. Pick the finish with the style and keep it for the whole film.
+- **A line's last word stays on screen** at least 0.4 s before the cut that ends its shot
+  (`lyrics.check(blocks, cuts=...)`): hold the shot a beat longer, or land the word early (up to 0.2 s). **check**
+- **Word timings are checked for slips** before any shot is placed: `T.slips()` lists onsets closer than 0.08 s and
+  words far shorter than their letters suggest.
 - **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
   same way (`lyrics.check`). **check**
 

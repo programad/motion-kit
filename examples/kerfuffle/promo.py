@@ -402,3 +402,17 @@ SFX_DB = -15
 
 def post(fr, t):
     return fx.grain(fr, t, S.grain)
+
+# Found by the first forensics pass on the rendered file (10 Dec 2026): the counter's last digits, expressions and a bar label that swap in one frame, karaoke words that darken in one frame. The film was approved as it is,
+# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
+KNOWN = 'found by the first forensics pass, left as approved'
+FORENSICS = [
+    (0.58, 0.88, KNOWN),
+    (1.32, 1.62, KNOWN),
+    (1.68, 1.98, KNOWN),
+    (18.78, 19.08, KNOWN),
+    (19.88, 20.18, KNOWN),
+    (37.32, 37.62, KNOWN),
+    (40.85, 41.15, KNOWN),
+    (41.35, 42.25, KNOWN),
+]

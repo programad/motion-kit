@@ -69,7 +69,7 @@ def back(ctx, t, dial=0.0, **o):
     A = layout()
     fy = A['floor_y']
     with C.bleed():
-        C.rect(ctx, -300, -300, W + 600, fy + 300, tone('wall'))
+        C.rect(ctx, -300, -300, W + 600, H + 600, tone('wall'))            # the whole screen, under the floor: no hairline between them
         C.rect(ctx, -300, fy, W + 600, H - fy + 300, tone('floor'))
         C.rect(ctx, -300, fy - 16, W + 600, 16, C.shade(tone('wall'), -0.2))
         for k in range(-3, 14):                               # floor boards running toward the wall

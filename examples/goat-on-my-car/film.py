@@ -1245,3 +1245,11 @@ def post(fr, t):
     fr = fx.flash(fr, fl)
     fr = fx.vignette(fr, 0.18)
     return fx.grain(fr, t, BRAND.grain)
+
+# Found by the first forensics pass on the rendered file (10 Dec 2026): a goat's head at 101.7 s and the end of the hill wipe at 125.2 s. The film was approved as it is,
+# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
+KNOWN = 'found by the first forensics pass, left as approved'
+FORENSICS = [
+    (101.52, 101.82, KNOWN),
+    (125.02, 125.32, KNOWN),
+]

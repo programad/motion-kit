@@ -113,3 +113,31 @@ def face(ctx, cx, cy, r, expr='neutral', t=0.0, seed=0, look_at=(0.0, 0.0), ink=
         for side in (-1, 1):
             k = (t * 1.3 + (0.5 if side == 1 else 0)) % 1.0
             C.circle(ctx, cx + side * ex, cy + ey + er * 1.5 + k * r * 0.5, er * 0.55 * (1 - k * 0.5), s.col('secondary'))
+
+
+SWAP = 0.2          # seconds an expression change takes: the old face fades into the new one, never in one frame
+
+
+def expr_at(plan, t):
+    """[(t0, name), ...] -> (name before, name after, k 0..1) at t: the change at each t0 is eased over SWAP s"""
+    plan = sorted(plan)
+    cur = plan[0][1]
+    for t0, name in plan[1:]:
+        if t < t0 - SWAP / 2:
+            break
+        if t < t0 + SWAP / 2:
+            return cur, name, C.smooth((t - (t0 - SWAP / 2)) / SWAP)
+        cur = name
+    return cur, cur, 1.0
+
+
+def acting(ctx, cx, cy, r, plan, t, **kw):
+    """face() that follows a plan of expressions [(t0, name), ...], each change eased over SWAP seconds (a cross-fade,
+    so a face never swaps in one frame); kw as face()"""
+    a, b, k = expr_at(plan, t)
+    if a == b or k >= 0.999:
+        face(ctx, cx, cy, r, b, t, **kw); return
+    if k <= 0.001:
+        face(ctx, cx, cy, r, a, t, **kw); return
+    C.group(ctx, lambda: face(ctx, cx, cy, r, a, t, **kw), 1 - k)
+    C.group(ctx, lambda: face(ctx, cx, cy, r, b, t, **kw), k)

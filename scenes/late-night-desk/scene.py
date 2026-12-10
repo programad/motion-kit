@@ -76,9 +76,10 @@ def back(ctx, t, dial=0.0, **o):
             for j in range(int(bh // 26)):
                 for i in range(int(bw // 22)):
                     k += 1
-                    on = r.random() < 0.55 and r.random() > n * 0.85
-                    if on:
-                        C.rect(ctx, bx + 6 + i * 22, y + h - bh + 10 + j * 26, 8, 12, C.alpha(look.S().accent, 0.25 + 0.75 * n))
+                    lit, last = r.random() < 0.55, r.random()
+                    on = C.clamp((last - n * 0.85) / 0.08)          # each light goes off over a stretch of the dial
+                    if lit and on > 0.01:
+                        C.rect(ctx, bx + 6 + i * 22, y + h - bh + 10 + j * 26, 8, 12, C.alpha(look.S().accent, (0.25 + 0.75 * n) * on))
             bx += bw
         C.rect(ctx, x + w / 2 - 4, y, 8, h, C.mixc(tone('wood'), tone('night'), 0.5 * n))
         C.rect(ctx, x, y + h / 2 - 4, w, 8, C.mixc(tone('wood'), tone('night'), 0.5 * n))
@@ -121,20 +122,28 @@ def back(ctx, t, dial=0.0, **o):
         lh = sh / 9
         scroll = (t * 0.6) % 1
         with C.clip(ctx, lambda: ctx.rectangle(sx, sy, sw, sh)):
+            base = int(t * 0.6)                                  # each line keeps its look as it scrolls up
             for i in range(10):
-                ind = r.choice((0, 0, 1, 1, 2))
-                ln = r.uniform(0.25, 0.7)
-                col = (tone('glow'), look.S().accent, look.S().soft, look.S().paper)[i % 4]
-                if dial > 0.6 and i in (6, 7):
-                    col = tone('alarm')
+                row = base + i
+                rr = C.rnd(11 * 1000 + row)
+                ind = rr.choice((0, 0, 1, 1, 2))
+                ln = rr.uniform(0.25, 0.7)
+                col = (tone('glow'), look.S().accent, look.S().soft, look.S().paper)[row % 4]
+                if row % 5 in (1, 2):                            # some lines turn red, eased over the dial
+                    col = C.mixc(col, tone('alarm'), C.smooth(C.lin(dial, 0.55, 0.7)))
                 C.rect(ctx, sx + 16 + ind * 26, sy + 12 + (i - scroll) * lh, (sw - 60) * ln, lh * 0.42, C.alpha(col, 0.85), 4)
     # sticky notes on the monitor frame: more of them as the night goes on
     r = C.rnd(5)
-    for i in range(int(1 + 5 * dial)):
+    for i in range(6):
         nx = mx + mw - 10 + r.uniform(-8, 18) if i % 2 else mx - 30 + r.uniform(-10, 10)
         ny = my + 10 + (i // 2) * 52
-        with C.at(ctx, nx, ny, rot=r.uniform(-0.2, 0.2)):
-            look.block(ctx, lambda: ctx.rectangle(0, 0, 44, 44), ('accent', 'soft', 'primary')[i % 3], shadow=False, lw=3)
+        rot = r.uniform(-0.2, 0.2)
+        k = C.clamp(1 + 5 * dial - i) if i else 1.0      # each note is stuck on over a fifth of the dial, never popped
+        if k <= 0.004:
+            continue
+        with C.at(ctx, nx + 22, ny + 22, scale=0.7 + 0.3 * C.out_back(k), rot=rot):
+            C.group(ctx, lambda i=i: look.block(ctx, lambda: ctx.rectangle(-22, -22, 44, 44), ('accent', 'soft', 'primary')[i % 3],
+                                                shadow=False, lw=3), C.smooth(k))
     # the monitor's light on the wall at night
     glow(ctx, mx + mw / 2, my + mh / 2, max(W, H) * 0.45, tone('glow'), 0.22 * n)
 
@@ -155,12 +164,14 @@ def front(ctx, t, dial=0.0, **o):
         C.rect(ctx, kx + 14 + i * (A['screen'][2] * 0.8 - 28) / 12, dy + 38, (A['screen'][2] * 0.8 - 28) / 12 - 6, 20,
                C.shade(tone('metal'), -0.15), 3)
     mxm, mym = A['mug']
-    mugs = 1 + int(round(4 * C.clamp(dial)))
     spots = [(0, 40), (-62, 4), (62, 8), (-120, 2), (118, 30)]      # the fresh mug in front, the cold ones behind it
-    for i in reversed(range(mugs)):
+    for i in reversed(range(5)):
+        k = C.clamp(4 * C.clamp(dial) - i + 1.5) if i else 1.0     # each mug fades in over a quarter of the dial
+        if k <= 0.004:
+            continue
         x, y = mxm + spots[i][0] * (1 if _land() else 0.6), dy + spots[i][1] + 14
-        Wd.mug(ctx, x, y, 60, ('paper', 'primary', 'accent', 'soft', 'secondary')[i], t, steam=1.0 if i == 0 else 0.0,
-               flip=spots[i][0] < 0, tag='mug')
+        C.group(ctx, lambda i=i, x=x, y=y: Wd.mug(ctx, x, y, 60, ('paper', 'primary', 'accent', 'soft', 'secondary')[i], t,
+                                                    steam=1.0 if i == 0 else 0.0, flip=spots[i][0] < 0, tag='mug'), C.smooth(k))
     # a desk lamp, its light warm by day, the only warm light at night
     if not _land():                                     # no room for it beside the person on a phone screen
         return

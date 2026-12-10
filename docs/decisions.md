@@ -2,6 +2,58 @@
 
 Calls made for the owner, with the options that were not taken, so any of them can be revisited. Newest first.
 
+## 10 Dec 2026
+
+### Transitions are drawn by cairo between two live shots
+- **Chosen:** during a seam both shots are drawn into groups (each under the camera held inside its own shot, so a
+  cut in the camera never leaks into the overhang) and laid together with masks, transforms and gradients. Both keep
+  moving. Twelve kinds: dissolve, wipe, brush, iris (any shape), whip (a real box-blur smear along the move), push,
+  veil (mist, smoke, snow), flash, leak, wind, match, paint (darkest first, from the pixels). The picture laid first
+  carries its edge pixels past its edge, so a moved picture never leaves a hairline of bare canvas.
+- **Not taken:** compositing two finished frames in numpy (no safe check or containment during the seam, and twice
+  the post() cost); freezing the outgoing shot on its last frame (the world would stop); a paint-in at the very start
+  of a film (it breaks the hook rule: frame 1 is a full, moving picture); GPU shader transitions (the kit is CPU 2D).
+- **Seams are not required on every cut.** A check that every cut has a seam would fail every film made so far and
+  punish smash cuts; it is a rule for the writer and a sheet to review instead.
+
+### The bare-canvas check covers the whole picture, not only its edges
+- **Chosen:** every pixel must be opaque, every half second and every 1/15 s while the camera moves or a seam runs.
+  It found a hairline between the wall and the floor of the standup scene at small sizes (two rectangles that only
+  touched), and one between the split screen's two clipped halves; both are fixed by drawing the one behind under
+  the other. `scenes --check` now tries every framing for it.
+- **Not taken:** per-scene `OVERSCAN` declarations (the check finds the real need on the frames; a number would
+  drift from the drawing).
+
+### Forensics thresholds
+- **Chosen:** frames at 160x90 grey in a 16 x 9 grid; a pop is a cell whose mean change is over 22 grey levels in
+  one frame while it and the cells around it were calm (under a quarter of that) the two frames before and after;
+  a jump is a whole-picture change 5 times the frames around it and over 8 levels; frozen is no pixel changing more
+  than 3 levels for over 1.5 s; a dip leaves its neighbourhood by 18 % and comes back. Cuts (the shots' and the
+  camera's own), seams, punches and shakes are skipped. Set on the kit's own renders: Kit Tour, Emotion Reel and the
+  new Seams pass; a fast puck and a leaping blob no longer count as pops (they arrive from the next cell).
+- **Found and fixed:** in the shared scenes, city lights, sticky notes, mugs, red code lines and notifications that
+  switched in one frame, and a terminal log that jumped a whole line at a time (late-night desk, terminal, phone).
+- **Found and left for a later round** (listed in each film's `FORENSICS` with this reason, so a re-render is not
+  blocked, and tracked in an issue): the Kerfuffle promo (expressions that swap in one frame, a bar label, karaoke
+  words that darken in one frame, the last digits of the counter), One User (small jumps and pops in the later
+  verses) and the goat film (a goat's head at 101.7 s, the end of the hill wipe at 125.2 s). These films were
+  approved as they are; changing them is the owner's call.
+- **Not taken:** stopping the render itself (the file is written, then the delivery stops: the frames cost minutes);
+  a perceptual model (slow, and the grid finds what a viewer sees at phone size).
+
+### A bed made in code gives its own beats
+- **Chosen:** `music.grid(dur, mood, bpm)` returns the beats and bars exactly as `music.bed` lays them, and a demo
+  cuts on those. The beat finder, run on a bed, locked onto the off-beat hats and keys (fit 9.4 against 1.8 for the
+  half-beat shift), so its bars sat on "the and of three".
+- **Not taken:** louder kicks in the bed (it would stop being a quiet bed); a `--downbeat` shift by hand (fragile).
+
+### Sync is measured against the song, not the mix
+- **Chosen:** the film's sound is cross-correlated with its first `AUDIO` entry (placed at its `start` and `skip`),
+  or with the bed made again, over 20 s at the start and 20 s at the end (drift), with the sound stream's own start
+  time taken into account; over 20 ms fails. A 60 ms delay is measured as 59 to 60 ms.
+- **Not taken:** measuring the first and last word on the rendered audio (the offset at both ends already covers it,
+  and words are placed from the same song).
+
 ## 9 Dec 2026
 
 ### A mullet is short at the sides and long at the back

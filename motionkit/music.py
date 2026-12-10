@@ -142,6 +142,17 @@ def bed(dur, path, mood='cozy', key='F', bpm=None, seed=0):
     return path
 
 
+def grid(dur, mood='cozy', bpm=None):
+    """the beats and bar lines of a bed, exactly as bed() lays them down: {'beats': [...], 'bars': [...], 'bpm': n}.
+    A bed made in code knows its own beats, so a demo cuts on them without guessing. (The beat finder, run on a bed,
+    locks onto its off-beat hats and keys: the bass and the chords change on these.) Use timing.Track(**grid(...))"""
+    bpm = bpm or MOODS[mood][1]
+    beat = 60 / bpm
+    n = int(dur / beat) + 1
+    beats = [round(i * beat, 4) for i in range(n) if i * beat <= dur]
+    return {'beats': beats, 'bars': beats[::4], 'bpm': bpm}
+
+
 if __name__ == '__main__':
     p, d = sys.argv[1], float(sys.argv[2])
     print(bed(d, p, sys.argv[3] if len(sys.argv) > 3 else 'cozy'))

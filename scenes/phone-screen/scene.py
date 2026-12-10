@@ -100,13 +100,14 @@ def back(ctx, t, dial=0.0, dialog=0.0, **o):
                     a = 0.3 + 0.7 * max(0, math.sin(t * 6 - k * 0.8))
                     C.circle(ctx, sx + sw * (0.1 + k * 0.05), ty, sh * 0.009, C.alpha(s.ink, a))
             # notifications fall in from the top as the dial rises, newest on top
-            n = int(6 * C.clamp(dial) + 1e-6)
-            for i in range(n):
-                arrive = C.clamp((6 * dial - i) * 2.5)
-                k = C.out_back(arrive)
-                idx = n - 1 - i
+            arr = [C.clamp((6 * C.clamp(dial) - i) * 2.5) for i in range(6)]
+            for i in range(6):                            # each new one pushes the older ones down, smoothly
+                if arr[i] <= 0.001:
+                    continue
+                k = C.out_back(arr[i])
+                slot = sum(C.smooth(a) for a in arr[i + 1:])
                 nh = sh * 0.065
-                y = A['banner_y'] + idx * (nh + sh * 0.012) - (1 - k) * nh * 2
+                y = A['banner_y'] + slot * (nh + sh * 0.012) - (1 - k) * nh * 2
                 look.block(ctx, lambda y=y, nh=nh: C.rrect(ctx, sx + sw * 0.04, y, sw * 0.92, nh, nh * 0.3),
                            C.mixc(s.paper, s.soft, 0.2), shadow=True)
                 C.circle(ctx, sx + sw * 0.1, y + nh / 2, nh * 0.26, s.col(('accent', 'secondary', 'primary')[i % 3]))

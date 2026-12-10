@@ -20,6 +20,7 @@ class Camera:
         self.keys = []          # (t, zoom, x, y, ease)
         self.punches = []       # (t, amount, dur)
         self.shakes = []        # (t, amount, dur)
+        self.cuts = []          # times of the camera's own cuts (a new framing inside a shot)
 
     def key(self, t, zoom=1.0, x=None, y=None, ease=C.inout):
         """be at this zoom, looking at (x, y), at second t. The camera eases there from the key before"""
@@ -37,6 +38,7 @@ class Camera:
 
     def cut(self, t, zoom=1.0, x=None, y=None):
         """hold the previous view until t, then jump (for a cut between shots that frame differently)"""
+        self.cuts.append(t)
         if self.keys:
             p = self.keys[-1]
             self.keys.append((t - 1e-4, p[1], p[2], p[3], C.inout))

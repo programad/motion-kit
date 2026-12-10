@@ -158,10 +158,17 @@ a place (`motionkit.depth`), and the acting calls for every big move (`core.anti
 yourself, fix what you see, then the next shot. Then `--check` (it also fails a stretch over 1.5 s where nothing
 moves; a hold that is meant goes in `HOLDS` with a reason), then the whole contact sheet. Show the sheet.
 
+Between places, design the seams: a change of scene sits on a bar line and gets a transition that belongs to the
+story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, dissolve, wipe),
+listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a deliberate smash cut. Look at
+`--seams out/seams.png` (five frames across every seam) before the render.
+
 ## 10. Render and deliver
 
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
-passes. Give them both files (the master and the small copy), say what you could not check, and ask them to
+passes. After the render the forensics check the file itself (pops, jumps, frozen stretches, dips, and the sound
+within 20 ms of the song); a finding stops the delivery until it is fixed, and
+`python -m motionkit.forensics out/<slug>.mp4 --film films/<slug>/film.py --strip out/found.png` shows each one. Give them both files (the master and the small copy), say what you could not check, and ask them to
 watch it at normal speed, on a phone.
 
 ## 11. Their remarks, and the kit grows

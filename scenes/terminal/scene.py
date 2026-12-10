@@ -54,7 +54,7 @@ def _bars(ctx, x, y, w, lh, n, t, seed, dial, red_rows=(), typed=1.0, scroll=0.0
             C.rect(ctx, xx, yy + lh * 0.25, tw, lh * 0.5, C.alpha(cols[rr.randrange(len(cols))], 0.9), lh * 0.2)
             xx += tw + lh * 0.4
         if row in red_rows and dial > 0.05:
-            a = C.clamp(dial * 2)
+            a = C.clamp((dial - 0.05) * 2.5)
             ctx.new_path()
             x0 = x + 60 + ind * lh * 0.9
             for j in range(int((xx - x0) / 10) + 1):
@@ -111,17 +111,19 @@ def back(ctx, t, dial=0.0, **o):
         C.rect(ctx, tx, ty, tw, 4, C.alpha(s.paper, 0.15))
         tl = lh * 0.8
         rows = int(th / tl) - 1
-        last = int(rows * 0.6 + t * 2.2)                # the log keeps growing and scrolls up
-        first = max(0, last - rows)
+        pos = rows * 0.6 + t * 2.2                      # the log keeps growing and scrolls up, smoothly
+        scroll = max(0.0, pos - rows)
         with C.clip(ctx, lambda: ctx.rectangle(tx, ty, tw, th)):
             if not o.get('blank_terminal'):
-                for i, n in enumerate(range(first, last)):
+                for n in range(int(scroll), int(pos) + 1):
                     rr = C.rnd(90 + n)
-                    yy = ty + 14 + i * tl
-                    is_red = rr.random() < red * 0.9 and n > rows * 0.3
+                    yy = ty + 14 + (n - scroll) * tl
+                    fade = C.clamp((pos - n) * 2.5)     # the newest line types in over a few frames
+                    hot = C.clamp((red * 0.9 - rr.random()) / 0.12) if n > rows * 0.3 else 0.0   # turns red, eased
                     ln = rr.uniform(0.2, 0.75)
-                    C.rect(ctx, tx + 20, yy + tl * 0.25, tl * 0.5, tl * 0.5, C.alpha(tone('alarm') if is_red else s.secondary, 0.9), 3)
-                    C.rect(ctx, tx + 20 + tl, yy + tl * 0.25, tw * ln, tl * 0.45, C.alpha(tone('alarm') if is_red else s.paper, 0.75 if is_red else 0.4), 4)
+                    C.rect(ctx, tx + 20, yy + tl * 0.25, tl * 0.5, tl * 0.5, C.alpha(C.mixc(s.secondary, tone('alarm'), hot), 0.9 * fade), 3)
+                    C.rect(ctx, tx + 20 + tl, yy + tl * 0.25, tw * ln * C.smooth(fade), tl * 0.45,
+                           C.alpha(C.mixc(s.paper, tone('alarm'), hot), (0.4 + 0.35 * hot) * fade), 4)
 
 
 def front(ctx, t, dial=0.0, **o):

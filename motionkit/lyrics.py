@@ -161,10 +161,23 @@ def _cells(region, cell=120):
     return {(i, j) for i in range(int(x0 // cell), int(x1 // cell) + 1) for j in range(int(y0 // cell), int(y1 // cell) + 1)}
 
 
-def check(blocks, share=0.34):
+LAST_WORD = 0.4     # seconds a line's last word must be on screen before the cut that ends its shot
+
+
+def check(blocks, share=0.34, cuts=None):
     """The rule as a test. Two lines in a row may not sit in the same part of the screen, and three in a row may not
-    arrive the same way. Call it when the film is loaded; it stops the film otherwise."""
+    arrive the same way. With `cuts` (the film's cut times, for lines drawn inside shots), a line's last word must
+    arrive at least LAST_WORD s before the cut that ends it. Call it when the film is loaded; it stops the film
+    otherwise."""
     bad = []
+    for b in blocks if cuts else []:
+        last = b.words[-1].t0
+        ends = [c for c in cuts if b.t0 < c <= b.t1]
+        if ends and ends[0] - last < LAST_WORD:
+            short = LAST_WORD - (ends[0] - last)
+            fix = 'land the word early (up to 0.2 s)' if short < 0.2 else 'hold the shot one beat longer'
+            bad.append(f'  {b.t0:6.2f}s "{" ".join(b.texts)}": the last word arrives {ends[0] - last:.2f}s before the '
+                       f'cut at {ends[0]:.2f}s: {fix}')
     blocks = sorted(blocks, key=lambda b: b.t0)
     for a, b in zip(blocks, blocks[1:]):
         ca, cb = _cells(a.region), _cells(b.region)

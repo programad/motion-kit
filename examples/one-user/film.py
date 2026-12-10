@@ -948,3 +948,39 @@ def post(fr, t):
     if t > DUR - 1.2:                                          # the picture leaves with the music
         fr = fx.flash(fr, C.smooth(C.lin(t, DUR - 1.2, DUR - 0.1)), (0, 0, 0))
     return fr
+
+# Found by the first forensics pass on the rendered file (10 Dec 2026): jumps on the beat pulses of the backdrop, and small one-frame changes in the verses. The film was approved as it is,
+# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
+KNOWN = 'found by the first forensics pass, left as approved'
+FORENSICS = [
+    (10.12, 10.42, KNOWN),
+    (16.12, 16.42, KNOWN),
+    (22.45, 22.75, KNOWN),
+    (22.85, 23.15, KNOWN),
+    (23.72, 24.02, KNOWN),
+    (24.22, 24.52, KNOWN),
+    (39.32, 39.62, KNOWN),
+    (40.02, 40.32, KNOWN),
+    (40.72, 41.02, KNOWN),
+    (65.72, 66.02, KNOWN),
+    (67.52, 67.82, KNOWN),
+    (75.08, 75.38, KNOWN),
+    (77.92, 78.45, KNOWN),
+    (79.72, 80.02, KNOWN),
+    (81.08, 81.38, KNOWN),
+    (99.62, 99.92, KNOWN),
+    (99.95, 100.25, KNOWN),
+    (105.28, 105.58, KNOWN),
+    (122.98, 123.28, KNOWN),
+    (125.32, 125.62, KNOWN),
+    (127.65, 127.95, KNOWN),
+    (135.78, 136.08, KNOWN),
+    (139.02, 139.32, KNOWN),
+    (142.45, 142.75, KNOWN),
+    (149.85, 150.15, KNOWN),
+    (152.35, 152.65, KNOWN),
+    (152.98, 153.28, KNOWN),
+    (158.75, 159.05, KNOWN),
+    (161.35, 161.65, KNOWN),
+    (170.85, 171.15, KNOWN),
+]

@@ -166,6 +166,89 @@ def stagger(t, i, gap=0.06):
     return t - i * gap
 
 
+def stagger_by(t, i, delays):
+    """like stagger, with a delay per part chosen by importance (the lead first, support after, decoration last):
+    delays is a list of seconds, or a dict {i: seconds}. A uniform stagger reads as a machine"""
+    return t - (delays[i] if not isinstance(delays, dict) else delays.get(i, 0.0))
+
+
+def on_steps(t, n=2, fps=None):
+    """t held for n frames at a time (animation on twos, threes): the pose steps while the camera stays smooth.
+    A film sets ON = 2 to step every shot; use this for one element"""
+    f = FPS if fps is None else fps
+    return math.floor(t * f / n + 1e-6) * n / f
+
+
+def on_twos(t):
+    """t held for two frames at a time"""
+    return on_steps(t, 2)
+
+
+@contextmanager
+def grow_from(ctx, ox, oy, k, fn=None):
+    """a popover or a menu grows out of the thing that opened it: scale 0.9..1 about (ox, oy) as k goes 0..1 (with
+    an opacity ramp in the block's own group). Use for things that open from a button; a modal stays centred"""
+    e = (fn or out_cubic)(clamp(k))
+    ctx.save()
+    ctx.translate(ox, oy); ctx.scale(0.9 + 0.1 * e, 0.9 + 0.1 * e); ctx.translate(-ox, -oy)
+    ctx.push_group()
+    try:
+        yield
+    finally:
+        ctx.pop_group_to_source(); ctx.paint_with_alpha(clamp(k * 1.6)); ctx.restore()
+
+
+def _outline(ctx, path_fn, n):
+    """n points evenly spaced along the first closed outline path_fn() draws, starting from its top-most point"""
+    ctx.save(); ctx.new_path(); path_fn()
+    flat = ctx.copy_path_flat(); ctx.new_path(); ctx.restore()
+    pts = []
+    for kind, p in flat:
+        if kind in (cairo.PATH_MOVE_TO, cairo.PATH_LINE_TO):
+            if kind == cairo.PATH_MOVE_TO and pts:
+                break                                   # only the first outline
+            pts.append(p)
+    if len(pts) < 2:
+        return [pts[0]] * n if pts else [(0.0, 0.0)] * n
+    if pts[0] != pts[-1]:
+        pts.append(pts[0])
+    seg = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:])]
+    total = sum(seg) or 1.0
+    out, j, acc = [], 0, 0.0
+    for i in range(n):
+        d = total * i / n
+        while j < len(seg) - 1 and acc + seg[j] < d:
+            acc += seg[j]; j += 1
+        u = (d - acc) / seg[j] if seg[j] else 0.0
+        a, b = pts[j], pts[j + 1]
+        out.append((a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u))
+    # turn the same way (clockwise) and start at the top-most point, so two outlines line up
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(out, out[1:] + out[:1]))
+    if area < 0:
+        out.reverse()
+    s = min(range(n), key=lambda i: (out[i][1], out[i][0]))
+    return out[s:] + out[:s]
+
+
+def morph(ctx, path_a, path_b, k, n=160):
+    """add to the path a shape between two outlines (a dot becoming a search bar, a circle becoming a logo):
+    both are resampled to n points along their length, turned the same way and started at their top, then blended.
+    k 0..1 (ease it); draw it with look.block(ctx, lambda: core.morph(ctx, a, b, k), fill)"""
+    A, B = _outline(ctx, path_a, n), _outline(ctx, path_b, n)
+    if k <= 0:
+        P = A
+    elif k >= 1:
+        P = B
+    else:
+        off = min(range(0, n, max(1, n // 40)), key=lambda o: sum((A[i][0] - B[(i + o) % n][0]) ** 2 +
+                                                                  (A[i][1] - B[(i + o) % n][1]) ** 2 for i in range(0, n, 4)))
+        P = [(a[0] + (B[(i + off) % n][0] - a[0]) * k, a[1] + (B[(i + off) % n][1] - a[1]) * k) for i, a in enumerate(A)]
+    ctx.move_to(*P[0])
+    for p in P[1:]:
+        ctx.line_to(*p)
+    ctx.close_path()
+
+
 def motion_blur(ctx, draw, t, shutter=0.5, samples=10):
     """Draw `draw(t)` blurred along its own motion: the average of `samples` moments across `shutter` of a frame
     (0.5 = a film camera's half-frame shutter). Use it on things faster than about 1500 px a second; slow ones only

@@ -180,3 +180,82 @@ def mug(ctx, x, y, h, fill='paper', t=0.0, steam=0.0, saucer=False, coffee=None,
             C.line(ctx, [(sx + h * 0.06 * math.sin(t * 1.3 + k + j * 0.7), y - h * 1.08 - ph * h * 0.5 - j * h * 0.09)
                          for j in range(5)], C.alpha(s.paper, a), max(3, h * 0.04))
     C.log_box(ctx, x - w / 2 - (w * 0.3 if saucer else 0), y - h, w * (1.6 if saucer else 1.3), h, tag or 'mug')
+
+
+def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display', align='c', commas_=True, tag='ticker'):
+    """A counter whose digits roll to the new value: fixed-width digit slots, each digit that changes slides up out of
+    its slot as the new one slides in (k 0..1 eases the roll). value / prev: the numbers after and before; x, y: the
+    anchor (align 'c', 'l' or 'r'), y the baseline; size the cap height. A number never changes in one frame."""
+    s = S()
+    col = s.col(fill)
+    new = commas(value) if commas_ else str(int(round(value)))
+    old = (commas(prev) if commas_ else str(int(round(prev)))) if prev is not None else new
+    width = max(len(new), len(old))
+    new, old = new.rjust(width), old.rjust(width)
+    dw = max(C.text_w(d, size, fname) for d in '0123456789')
+    cw = C.text_w(',', size, fname)
+    slots = [cw if ch == ',' else dw for ch in (new if k >= 0.5 else old)]
+    total = sum(slots)
+    x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
+    e = C.inout(C.clamp(k))
+    h = size * 1.45                                       # a digit travels out of its window, which is one digit tall
+    with C.clip(ctx, lambda: ctx.rectangle(x0 - 4, y - size * 1.18, total + 8, size * 1.36)):
+        cx = x0
+        for i, (a, b) in enumerate(zip(old, new)):
+            w = slots[i]
+            if a == b:
+                if b.strip():
+                    C.text(ctx, b, cx + w / 2, y, size, col, fname, 'c')
+            else:
+                ee = C.clamp(e * 1.15 - 0.15 * (width - 1 - i) / max(1, width))    # the last digits roll first
+                if a.strip() and ee < 1:
+                    C.text(ctx, a, cx + w / 2, y - h * ee, size, C.alpha(col, 1 - ee), fname, 'c')
+                if b.strip() and ee > 0:
+                    C.text(ctx, b, cx + w / 2, y + h * (1 - ee), size, C.alpha(col, ee), fname, 'c')
+            cx += w
+    C.log_box(ctx, x0, y - size, total, size, tag)
+
+
+def anchor(ctx, x, y):
+    """where the point (x, y) of the thing being drawn now is on the screen (camera included): pass it to connector()"""
+    px, py = ctx.user_to_device(x, y)
+    return px / C.RS, py / C.RS
+
+
+def connector(ctx, a, b, k=1.0, bend=0.18, col='ink', lw=6, head=26, gap=14, dash=None):
+    """An arrow from anchor a to anchor b (screen points from anchor(), so it stays attached while either thing
+    moves), drawn on along its length as k goes 0..1, curved by `bend` (a share of its length, + bows left), with
+    a head that lands at the end. gap: px kept clear at both ends, so it touches neither shape"""
+    (x0, y0), (x1, y1) = a, b
+    L = math.hypot(x1 - x0, y1 - y0)
+    if L < 2 * gap + 1 or k <= 0:
+        return
+    ux, uy = (x1 - x0) / L, (y1 - y0) / L
+    x0, y0, x1, y1 = x0 + ux * gap, y0 + uy * gap, x1 - ux * gap, y1 - uy * gap
+    mx, my = (x0 + x1) / 2 - uy * bend * L, (y0 + y1) / 2 + ux * bend * L
+
+    def pt(u):
+        return ((1 - u) ** 2 * x0 + 2 * (1 - u) * u * mx + u * u * x1, (1 - u) ** 2 * y0 + 2 * (1 - u) * u * my + u * u * y1)
+
+    e = C.clamp(k)
+    ctx.save(); ctx.identity_matrix(); ctx.scale(C.RS, C.RS)
+    c = S().col(col)
+    steps = max(2, int(40 * e))
+    pts = [pt(e * i / steps) for i in range(steps + 1)]
+    ctx.new_path(); ctx.move_to(*pts[0])
+    for p in pts[1:]:
+        ctx.line_to(*p)
+    if dash:
+        ctx.set_dash(dash)
+    C.stroke(ctx, c, lw)
+    ctx.set_dash([])
+    if head and e > 0.05:
+        (ax, ay), (bx, by) = pt(max(0.0, e - 0.02)), pt(e)
+        ang = math.atan2(by - ay, bx - ax)
+        hs = head * C.smooth(C.clamp((e - 0.05) / 0.25))
+        ctx.new_path(); ctx.move_to(bx + math.cos(ang) * hs * 0.35, by + math.sin(ang) * hs * 0.35)
+        for da in (2.5, -2.5):
+            ctx.line_to(bx + math.cos(ang + da) * hs, by + math.sin(ang + da) * hs)
+        ctx.close_path(); C.fill(ctx, c)
+    ctx.restore()
+    return pt(e)

@@ -93,9 +93,9 @@ def _side(ctx, t, dial, side):
 
 def back(ctx, t, dial=0.5, **o):
     """both sides' backdrops; the film then draws into each side with clip_left and clip_right"""
-    for side in (-1, 1):
-        with _Clip(ctx, dial, side):
-            _side(ctx, t, dial, side)
+    _side(ctx, t, dial, 1)                  # the second side under the whole screen, the first clipped over it:
+    with _Clip(ctx, dial, -1):              # two clipped halves would leave a hairline of bare canvas at the seam
+        _side(ctx, t, dial, -1)
 
 
 def front(ctx, t, dial=0.5, **o):
