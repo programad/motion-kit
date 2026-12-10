@@ -114,10 +114,11 @@ def back(ctx, t, dial=0.0, **o):
         for i in range(n):
             lx = gx - gr * 0.8 + i * gr * 0.4
             ly = gy - gr * 1.38
-            on = dial > (i + 1) / (n + 1) and math.sin(t * 7 + i * 1.3) > -0.2
-            C.circle(ctx, lx, ly, gr * 0.07, neon._c('alarm') if on else C.mixc(dash, s.ink, 0.4))
-            if on:
-                neon.halo(ctx, lx, ly, gr * 0.22, 'alarm', 0.35)
+            lit = C.smooth(C.clamp((dial - (i + 1) / (n + 1)) * 8))                  # a lamp fades in as the dial passes it
+            on = lit * C.smooth(C.clamp((math.sin(t * 7 + i * 1.3) + 0.6) / 0.8))     # and blinks with eased edges
+            C.circle(ctx, lx, ly, gr * 0.07, C.mixc(C.mixc(dash, s.ink, 0.4), neon._c('alarm'), on))
+            if on > 0.01:
+                neon.halo(ctx, lx, ly, gr * 0.22, 'alarm', 0.35 * on)
 
 
 def _dash_top_line(ctx, A):
