@@ -12,6 +12,9 @@ scene variety, effects) before you write a film.
   3. `python -m motionkit.render film.py --check`
   4. `python -m motionkit.render film.py --sheet out/sheet.png` for the whole film
   Look at every picture you render before you report. Say plainly what you could not check.
+- Creativity is checked too: the storyboard is `storyboard.csv` and passes `python -m motionkit.storyboard`, the film
+  passes `python -m motionkit.pace`, and a reviewer that did not write the film scores the storyboard and the
+  contact sheet (`docs/REVIEW.md`, a sub-agent with the Agent tool) before the person sees either.
 - Render only when the checks pass: `python -m motionkit.render film.py --out out/film.mp4 --max-mb 28`.
   Never pass `--no-check` for a final render, and never loosen a check to get a render through.
 - Sound first: words and beats in `timing/` before any shot. Beats come from `python -m motionkit.beats`; read

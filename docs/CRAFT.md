@@ -7,6 +7,9 @@ story told in pictures, so that every few seconds the viewer sees something new 
 The test of a good film: mute it, and the story still reads from the pictures alone. Hide the pictures, and
 the words alone still make sense. Each carries the story, and neither only illustrates the other.
 
+[`craft-example.md`](craft-example.md) walks through one film from the plot to a storyboard that passes, with the
+ideas that were dropped and what an outside review found. Read it once before your first film.
+
 ## 1. Read the words as a story before you draw anything
 
 1. Write the plot in five lines: who wants what, what goes wrong, how it gets worse, the turn, the last laugh.
@@ -14,7 +17,9 @@ the words alone still make sense. Each carries the story, and neither only illus
 2. Name the cast from the words (the "I", the mum, the robot...) and give each one a want and a face for it.
    A thing that acts (an AI, a shop, a truck) is a character with a face or a body of its own.
 3. Find the **running object**: the one thing that comes back and grows (40 panettones, a bill, a bug count). It
-   carries the escalation dial across the film and becomes the punchline at the end.
+   carries the escalation dial across the film and becomes the punchline at the end. Keep it one object in one
+   place a viewer learns (the same timer on the same wall, not a phone in one shot and a screen in the next), big
+   enough to read on a phone.
 4. Find the **payoff**: the last line usually turns the joke back on someone. Save a close-up and silence for it.
 
 ## 2. One line, one picture that acts it
@@ -36,6 +41,10 @@ Rules of thumb:
   A shot where only the type moves is a slide.
 - **A reaction shot** after a big event (a face going from happy to shocked, eased) is worth more than another
   wide shot of the event.
+
+**The ideas round.** For every line, write three pictures before you pick one. The first is usually the one that
+only illustrates; keep the one where something happens to a thing on screen, and list the two you dropped in the
+storyboard's `ideas` column (the storyboard check asks for them).
 
 ## 3. Variety: change something every shot
 
@@ -87,9 +96,13 @@ Aim for one visible effect every one to two seconds, and never an effect that me
 3. **Full-size frames** of every shot: grounding (feet and objects on their surface), attachments (a hat on the
    head, a sign in both hands), containment (text inside its card, nothing over the frame edge), overlaps (type
    over a face, an awning across a chest), joins (no hairline of canvas).
-4. **The kit's checks**: `--check`, `--seams`, then the render with its forensics. Fix every finding; a finding
-   that is meant goes in `FORENSICS` or `HOLDS` with a reason.
-5. Say plainly that you have not watched or heard the result.
+4. **The kit's checks**: `python -m motionkit.storyboard` on the storyboard before you build, then `--check`,
+   `--seams`, `python -m motionkit.pace` (where nothing lands for 5 s), then the render with its forensics. Fix
+   every finding; a finding that is meant goes in `FORENSICS`, `HOLDS` or `QUIET` with a reason.
+5. **An outside review** ([`REVIEW.md`](REVIEW.md)): a reviewer that did not write the film scores the storyboard
+   before you build and the contact sheet before you render, out of 30. Below 22, or any score under 3, fix the
+   weakest shots and review again.
+6. Say plainly that you have not watched or heard the result.
 
 ## 7. Flat by default
 
@@ -98,3 +111,12 @@ comes from layers, overlaps and value (darker far, lighter near), and a soft con
 objects keeps them on the ground. On a busy picture, lyrics read from a solid strip behind each row
 (`lyrics.Block(..., style='band')`), not from a shadow. The hard offset shadow is an opt-in finish of the sticker
 and midnight-pop looks.
+
+## 8. When the kit falls short
+
+Every film finds something the kit should have had: a prop drawn by hand, a place another film could use, a check
+that would have caught a finding before the review did. Write each one in `films/<slug>/kit-notes.md` as you go
+(what, which shot, why it would help another film). The reviewer's kit gaps go there too. After the film is
+approved, move what is reusable into the kit (make-video skill, step 11), and for anything too big for this film,
+write a proposal: a one-paragraph issue on the kit's repository, in neutral words, or a note for the person if you
+cannot open issues.

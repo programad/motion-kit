@@ -102,7 +102,19 @@ for each part of the story, checks which voice and music services
 you have before offering them, writes the script or lyrics with you, then storyboards, builds, checks and
 renders. Every choice comes with options and a recommendation. Your answers are kept in the film's `brief.md`, so you can stop and resume.
 
+Before anything is built, it writes the storyboard as a table that `python -m motionkit.storyboard` checks (a new
+picture about every line, neighbours that look different, a prop and a hit in every shot, a running object that
+grows, three ideas per line), and a reviewer that did not write the film scores the storyboard and later the
+contact sheet ([docs/REVIEW.md](docs/REVIEW.md)). [docs/craft-example.md](docs/craft-example.md) shows the whole
+path on one invented song.
+
 **In a clone of this repo**: open Claude Code in the folder and type `/make-video`.
+
+**With another agent** (Codex, a chat assistant with a shell, any coding agent): open it in a clone and say:
+
+```text
+Read AGENTS.md, then follow .claude/skills/make-video/SKILL.md step by step to make a video with me.
+```
 
 **In any folder**: install it once as a plugin, then type `/motionkit:make-video`. If the kit is not in the folder,
 the skill offers to clone it.
@@ -347,7 +359,10 @@ Write the storyboard as a table, no code yet. One row per shot: start and end (o
 lines), the words heard, what is on screen, what moves, what lands on which word. Rules: shot 1 is the hook; one
 idea per shot; a joke lands on its word; no shot repeats the layout of the shot before it. Follow docs/CRAFT.md:
 first the five-line plot, the running object and the payoff, then about one shot per line (a new picture every 3
-to 4 seconds), each with the prop that acts its line and an effect or hit.
+to 4 seconds), each with the prop that acts its line and an effect or hit. Write it as storyboard.csv with the
+columns of examples/blank/storyboard.csv, three ideas per line, and run python -m motionkit.storyboard on it until
+it passes. Then have a reviewer that did not write it score it with the brief in docs/REVIEW.md, and fix the
+weakest shots before you show me.
 ```
 
 For a song, add:

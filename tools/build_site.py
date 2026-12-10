@@ -81,6 +81,7 @@ def poster(video, out, at=None):
 
 
 def main():
+    """the command line: build the demo site into --out"""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--out', default=os.path.join(ROOT, '_site'))
     ap.add_argument('--videos', help='a folder with the demo videos, copied to video/')

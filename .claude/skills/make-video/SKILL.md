@@ -17,6 +17,10 @@ what only they know (the subject, the script, the brand).
 subject, audience, message, tone, style, sound, words). Read it back at the start of each step, so the work can
 stop and resume in a later session.
 
+**Any agent.** This file works in any coding agent (Claude Code, Codex, others) and as a pasted brief in a chat
+assistant. Where it says "a reviewer", use a sub-agent if your tool can start one, else a new session
+(`docs/REVIEW.md`, "Who reviews").
+
 **Honesty.** You cannot watch video or hear audio. You review with still frames, contact sheets and the kit's
 checks, and you say what you could not check. A person watches the final render.
 
@@ -149,12 +153,23 @@ character, a menu of named expressions). Render the sheet, look at it yourself, 
 
 ## 8. The storyboard
 
-Read `docs/CRAFT.md` first, and write its five-line plot, cast with wants, running object and payoff into the
-brief. Then a table, no code: one row per shot, with start and end on beats (scene changes on bar lines), the words heard,
-the scene and its framing, the dial, what is on screen, what moves, what lands on which word. Two shots in a row
-change the scene or the framing. Shot 1 is the hook, already moving. Add three columns from `docs/CRAFT.md`: the
-prop that carries the line, the running object's size, and the effect or hit. A shot with fewer than five of the
-scene checklist's seven items gets more before you build it. Show it and get a yes before building.
+Read `docs/CRAFT.md` (and, before your first film, `docs/craft-example.md`). Write the five-line plot, the cast with
+their wants, the running object and the payoff into the brief. Then the storyboard, no code yet, as
+`films/<slug>/storyboard.csv` (the columns are in `examples/blank/storyboard.csv` and `motionkit/storyboard.py`):
+one row per shot, about one per sung or spoken line, start and end on beats (scene changes on bar lines), the words,
+the place and framing, the cast, the main colour, the verb, the prop that acts the line, the running object's size,
+the hits, the seam into the shot, where the lyric sits, and the ideas you dropped. Shot 1 is the hook, already
+moving.
+
+1. **Ideas round**: for every line, three pictures; keep the one that acts it, list the other two in `ideas`.
+2. **Check**: `python -m motionkit.storyboard films/<slug>/storyboard.csv` until it says 0 findings. Change the
+   storyboard, never the limits; a row that breaks a rule on purpose says why in `allow`.
+3. **Review**: a reviewer that did not write it gets the words and the storyboard only, with the brief in
+   `docs/REVIEW.md`. Save the answer in `films/<slug>/review.md`. Below 22 of 30 or any score under 3, fix the
+   weakest shots and review again (at most three rounds). Put its kit gaps in `films/<slug>/kit-notes.md`.
+
+Show the person the storyboard with the review's score and what you changed because of it, and get a yes before
+building.
 
 ## 9. Build
 
@@ -163,7 +178,15 @@ a place (`motionkit.depth`), and the acting calls for every big move (`core.anti
 `motion_blur`); `examples/kit-tour` shows each. Render a strip of frames across it
 (`python -m motionkit.render films/<slug>/film.py --sheet out/strip.png --frames ...`), look at the strip
 yourself, fix what you see, then the next shot. Then `--check` (it also fails a stretch over 1.5 s where nothing
-moves; a hold that is meant goes in `HOLDS` with a reason), then the whole contact sheet. Show the sheet.
+moves; a hold that is meant goes in `HOLDS` with a reason), then
+`python -m motionkit.storyboard films/<slug>/storyboard.csv --film films/<slug>/film.py` (the film still matches
+its storyboard), then `python -m motionkit.pace films/<slug>/film.py` (where nothing lands for 5 s: add a hit with
+a reason, or list it in `QUIET`), then the whole contact sheet. Anything you had to draw by hand that the kit should
+have had goes in `kit-notes.md` as you go.
+
+**Second review**: the reviewer gets the words, the contact sheet, the seam sheet and the pace report
+(`docs/REVIEW.md`), same bar. Fix what it finds, especially every consistency finding. Then show the person the
+sheet with the score.
 
 Between places, design the seams: a change of scene sits on a bar line and gets a transition that belongs to the
 story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, dissolve, wipe),
@@ -182,10 +205,13 @@ watch it at normal speed, on a phone.
 ## 11. Their remarks, and the kit grows
 
 Ask for remarks, numbered. For each: fix it in the film, and turn it into a rule in `docs/RULES.md` or a check
-in code. When they approve the film, harvest it: move every drawing, motion and effect another film could use
+in code. A remark that a reviewer could have caught also goes into the brief in `docs/REVIEW.md`, and one that a
+storyboard could have shown goes into `motionkit/storyboard.py`. When they approve the film, harvest it: move every drawing, motion and effect another film could use
 into the kit, and every place into `scenes/` (a recipe scene it built becomes `status: ready`), each with a
 one-line description (`python -m motionkit.catalog --missing` lists nothing), check the
-contact sheet is unchanged, update the style's folder, and list what the kit gained.
+contact sheet is unchanged, update the style's folder, and list what the kit gained. Then go through
+`kit-notes.md`: what you moved into the kit, and for each gap too big for this film, a proposal (an issue on the
+kit's repository in neutral words, or a note for the person). Tell the person both lists.
 
 ## When it is a template
 
