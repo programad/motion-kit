@@ -117,7 +117,7 @@ the skill offers to clone it.
 The base prompt:
 
 ```text
-Read CLAUDE.md, docs/RULES.md and docs/AUDIO.md, and run `python -m motionkit.catalog` to see what the kit can
+Read CLAUDE.md, docs/RULES.md, docs/CRAFT.md and docs/AUDIO.md, and run `python -m motionkit.catalog` to see what the kit can
 already draw. Then make a <30 second promo | 2 minute explainer | music video> about <subject> for <audience>.
 The look: <describe it, or name one of the example looks>.
 The sound: <"no voice: the story is told in on-screen text, with the kit's sound effects" | "my music file

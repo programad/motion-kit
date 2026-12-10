@@ -1,6 +1,7 @@
 # Rules for agents in this repo
 
-This repo draws motion-graphics videos in code. Read `docs/RULES.md` before you write a film.
+This repo draws motion-graphics videos in code. Read `docs/RULES.md` (correct) and `docs/CRAFT.md` (alive: story,
+scene variety, effects) before you write a film.
 
 ## How to work
 - A film is one Python file (see `examples/blank/film.py`). Engine: `motionkit/`. Never put a hex code or a font

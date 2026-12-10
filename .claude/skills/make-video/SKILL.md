@@ -73,7 +73,9 @@ Run `python -m motionkit.styles` and offer the styles that fit, 3 or 4 at most:
 Recommend by fit with the tone and the subject. Then:
 
 - Ready style: copy its `brand.json` (and the fonts it names) into the film folder. Shapes are flat or have a light
-  line unless the style is sticker (heavy borders only there, with `"bold_outline": true`). Ask for their brand colours
+  line unless the style is sticker (heavy borders only there, with `"bold_outline": true`). Flat is the default:
+  set `"shadow": [0, 0]` unless the person picks the offset-shadow finish of sticker or midnight-pop, and put
+  lyrics on strips (`style='band'`) so they read on any picture. Ask for their brand colours
   and fonts only if the video is for a brand; put them in `brand.json`, never in the film.
 - Recipe or their own: draw 3 style frames (1920x1080 PNG, the same scene: a title, a character, a card with
   text), show them side by side, let them pick and adjust. Build the look in its three layers (tokens in
@@ -144,10 +146,12 @@ character, a menu of named expressions). Render the sheet, look at it yourself, 
 
 ## 8. The storyboard
 
-A table, no code: one row per shot, with start and end on beats (scene changes on bar lines), the words heard,
+Read `docs/CRAFT.md` first, and write its five-line plot, cast with wants, running object and payoff into the
+brief. Then a table, no code: one row per shot, with start and end on beats (scene changes on bar lines), the words heard,
 the scene and its framing, the dial, what is on screen, what moves, what lands on which word. Two shots in a row
-change the scene or the framing. Shot 1 is the hook, already moving. Show it and get a
-yes before building.
+change the scene or the framing. Shot 1 is the hook, already moving. Add three columns from `docs/CRAFT.md`: the
+prop that carries the line, the running object's size, and the effect or hit. A shot with fewer than five of the
+scene checklist's seven items gets more before you build it. Show it and get a yes before building.
 
 ## 9. Build
 
@@ -165,6 +169,7 @@ listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a delibera
 
 ## 10. Render and deliver
 
+Before the render, go through `docs/CRAFT.md`, section 6, at full size. Then
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
 passes. After the render the forensics check the file itself (pops, jumps, frozen stretches, dips, and the sound
 within 20 ms of the song); a finding stops the delivery until it is fixed, and

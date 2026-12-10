@@ -10,6 +10,9 @@ shot places in the free part of ITS picture:
 A block is laid out once: the words are split into rows, each row is set as large as the box allows (short rows
 come out big, long rows small), and every word has its final place before it is heard, so nothing shifts when the
 next word arrives.
+
+style: 'title' (the look's display type), 'label' (each word on its own label), 'band' (the flat way to read on any
+picture: each row on a solid strip in the colour `band`, ink by default, that grows word by word), 'plain'.
 """
 import math, re
 from . import core as C
@@ -28,7 +31,8 @@ def clean(s, upper=True):
 class Block:
     """a line of sung or spoken words as moving type in a box: every word arrives on its own time"""
     def __init__(self, words, box, rows=None, enter='pop', fname='display', fill='paper', accent=(), accent_fill='accent',
-                 size=150, gap=0.34, t1=None, hold=0.5, align='c', tilt=0.0, upper=True, style='title', fade=0.25):
+                 size=150, gap=0.34, t1=None, hold=0.5, align='c', tilt=0.0, upper=True, style='title', fade=0.25,
+                 band='ink'):
         self.words = list(words)
         self.texts = [clean(w.text, upper) for w in self.words]
         self.box, self.enter, self.fname, self.fill, self.accent_fill = box, enter, fname, fill, accent_fill
@@ -36,6 +40,7 @@ class Block:
         self.t0 = self.words[0].t0
         self.t1 = t1 if t1 is not None else self.words[-1].t1 + hold
         self.tilt, self.style, self.fade = tilt, style, fade
+        self.band, self.gap = band, gap
         assert enter in ENTRANCES or isinstance(enter, (list, tuple)), f'unknown entrance {enter}'
         x, y, w, h = box
         n = len(self.words)
@@ -98,6 +103,13 @@ class Block:
     def _way(self, i):
         return self.enter if isinstance(self.enter, str) else self.enter[i % len(self.enter)]
 
+    def _both(self, body):
+        """a band block draws its strips, then its words; any other style draws once"""
+        if self.style == 'band':
+            body('strip'); body('type')
+        else:
+            body()
+
     def draw(self, ctx, t):
         """draw the block at second t (inside the shot)"""
         if t < self.t0 - 0.3 or t > self.t1:
@@ -106,7 +118,7 @@ class Block:
         x0, y0, x1, y1 = self.region
         mx, my = (x0 + x1) / 2, (y0 + y1) / 2
 
-        def body():
+        def body(phase=None):
             for i, (w, (px, base, s, ww)) in enumerate(zip(self.words, self.places)):
                 d = 0.26
                 k = C.lin(t, w.t0 - 0.06, w.t0 - 0.06 + d)          # starts a hair early, so it LANDS on the syllable
@@ -143,6 +155,13 @@ class Block:
                             pad = s * 0.28
                             look.block(ctx, lambda: C.rrect(ctx, -ww / 2 - pad, -s / 2 - pad, ww + 2 * pad, s + 2 * pad, pad * 0.8), fill)
                             C.text(ctx, self.texts[i], 0, s / 2, s, look.S().ink, self.fname)
+                        elif self.style == 'band':              # flat: each row on a solid strip that grows word by word
+                            px_, py_ = s * (self.gap / 2 + 0.02), s * 0.26
+                            if phase != 'type':                 # every strip first, then every word: a lower row's
+                                C.rect(ctx, -ww / 2 - px_, -s / 2 - py_, ww + 2 * px_, s + 2 * py_,   # strip never
+                                       look.S().col(self.band))                                       # covers type
+                            if phase != 'strip':
+                                C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname)
                         else:                                   # 'plain'
                             C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname)
                 C.group(ctx, one, a)
@@ -150,10 +169,10 @@ class Block:
         if out < 0.996 or self.tilt:
             def whole():
                 with C.at(ctx, mx, my, scale=0.9 + 0.1 * out, rot=self.tilt):
-                    ctx.translate(-mx, -my); body()
+                    ctx.translate(-mx, -my); self._both(body)
             C.group(ctx, whole, out)
         else:
-            body()
+            self._both(body)
 
 
 def _cells(region, cell=120):

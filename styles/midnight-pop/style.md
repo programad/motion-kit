@@ -12,6 +12,7 @@ with a marker hand (Permanent Marker) for notes. Big lyric blocks that change pl
 
 - **Tokens**: `bg` near-black violet, hot pink `primary`, cyan `secondary`, acid yellow `accent`. `outline: 0`,
   `shadow: [10, 10]`, `shadow_color: primary`, `pattern: grid`.
-- **Manner**: `motionkit/look.py` with outlines off: the coloured shadow does the work.
+- **Manner**: `motionkit/look.py` with outlines off: the coloured shadow does the work. The shadow is this look's
+  opt-in finish: for a flat version set `shadow: [0, 0]` and put lyrics on strips (`lyrics` `style='band'`).
 - **Finish**: light grain.
 - **Motion**: lyrics as `lyrics.Block` (slam, drop, rise...), camera punch and shake on the punchlines.

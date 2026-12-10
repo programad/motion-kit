@@ -1,0 +1,97 @@
+# Craft: a story worth watching
+
+`docs/RULES.md` keeps a film correct. This page is about keeping it alive: how a song or a script becomes a
+story told in pictures, so that every few seconds the viewer sees something new that means something. The
+`make-video` skill sends you here before the storyboard (step 8) and again before the render.
+
+The test of a good film: mute it, and the story still reads from the pictures alone. Hide the pictures, and
+the words alone still make sense. Each carries the story, and neither only illustrates the other.
+
+## 1. Read the words as a story before you draw anything
+
+1. Write the plot in five lines: who wants what, what goes wrong, how it gets worse, the turn, the last laugh.
+   A song that is a list of jokes still has a plot: find the one person things happen to.
+2. Name the cast from the words (the "I", the mum, the robot...) and give each one a want and a face for it.
+   A thing that acts (an AI, a shop, a truck) is a character with a face or a body of its own.
+3. Find the **running object**: the one thing that comes back and grows (40 panettones, a bill, a bug count). It
+   carries the escalation dial across the film and becomes the punchline at the end.
+4. Find the **payoff**: the last line usually turns the joke back on someone. Save a close-up and silence for it.
+
+## 2. One line, one picture that acts it
+
+For every line of the lyrics or script, write what the viewer SEES happen, not what the line says:
+
+| The line says | A picture that only illustrates | A picture that acts it |
+|---|---|---|
+| "the robot did the maths" | a robot | a calculator on its face-screen: 18,90 x 40 |
+| "the doorbell rang" | a door | the doorbell rings, the robot turns, a ding on the beat |
+| "she sold forty and she's happy" | mum smiling | a queue, a card machine saying APROVADO, a counter ticking up |
+
+Rules of thumb:
+
+- **Make numbers and words literal.** A price is a price tag, a payment is a receipt that rolls out, a question
+  is a prompt card with two buttons, a sign is hand-lettered on cardboard. These diegetic props (receipts, tags,
+  phone screens, card machines, signs) are where the jokes land; one per shot at least.
+- **Every shot has a verb**: something starts, arrives, breaks, falls, opens or is handed over during it.
+  A shot where only the type moves is a slide.
+- **A reaction shot** after a big event (a face going from happy to shocked, eased) is worth more than another
+  wide shot of the event.
+
+## 3. Variety: change something every shot
+
+Two shots in a row never share all of: place, framing, who is in it, and the main colour. Plan a mix:
+
+- **Places**: three to five, with a home scene that the chorus comes back to, each return a little more wrecked
+  (the dial). Interiors and exteriors alternate; at least one shot leaves the places for a graphic picture
+  (a title burst, a grid of 40 things, a phone close-up).
+- **Framing**: wide (where are we), medium (who does what), close (a face, a hand, a screen). No more than two
+  shots in a row at the same size. The camera moves in every shot: a slow push, a pan that follows, a punch on
+  a hit (`CAM.punch`), a sideways shake on an impact (`CAM.shake`).
+- **Scale of the joke**: start small (one item), grow (forty), overflow (they are under the sofa, in place of the
+  gas cylinder), then a new use (a stall), then the reversal (the truck leaves).
+- **Lyric placement**: alternate columns and bands, plan them with the action (RULES, Layout and type).
+
+## 4. What goes in a scene
+
+A checklist for every shot of the storyboard. A shot with fewer than five of these is probably boring:
+
+1. A **place** with depth: a background layer, a middle, a front (`motionkit.depth`), and a light that moves.
+2. **A character acting**: a pose that changes, an expression that changes on a word, a mouth that sings or
+   talks when it is their line (`speech.lipsync`).
+3. **The prop that carries the line** (section 2).
+4. **The running object** at its current size.
+5. **Something alive in the world**: string lights blinking, a bobble swinging, leaves, traffic, steam.
+6. **A beat hit**: one thing lands on a beat or on its word (a ding, a stamp, a counter tick, a shake).
+7. **The lyric**, placed where the action leaves room, entering in a different way from the line before.
+
+## 5. Effects: dense, but each one with a reason
+
+Aim for one visible effect every one to two seconds, and never an effect that means nothing:
+
+- **On hits**: a camera shake or punch, a flash, a ring or burst behind the thing that lands, confetti on a win.
+- **For things that move fast**: motion blur or stretch (`core.motion_blur`, `speed_stretch`).
+- **For screens and lights**: a glow that fades up, blinking lights, a ticker that rolls numbers.
+- **Between places**: a seam on the bar line that belongs to the story (RULES, Motion): a flash for the payment
+  going through, an iris opening from the thing that leads to the next place, a whip to where someone looks, a
+  brush or leak to change the mood. Use at least four different seams in a two-minute film.
+- **The finish** (`post`): a light vignette and grain hold the film together.
+
+## 6. Check it as a viewer, then as an inspector
+
+1. **Contact sheet** (`--sheet`): read it left to right with the lyrics in hand. Does every frame show a
+   different picture? Is the running object growing? Where two neighbours look alike, change one.
+2. **Strips** across each shot at its key words: is the prop visible when the word is sung?
+3. **Full-size frames** of every shot: grounding (feet and objects on their surface), attachments (a hat on the
+   head, a sign in both hands), containment (text inside its card, nothing over the frame edge), overlaps (type
+   over a face, an awning across a chest), joins (no hairline of canvas).
+4. **The kit's checks**: `--check`, `--seams`, then the render with its forensics. Fix every finding; a finding
+   that is meant goes in `FORENSICS` or `HOLDS` with a reason.
+5. Say plainly that you have not watched or heard the result.
+
+## 7. Flat by default
+
+Draw flat unless the person asks for another finish: no outline, no offset drop shadow (`"shadow": [0, 0]`). Depth
+comes from layers, overlaps and value (darker far, lighter near), and a soft contact shadow under feet and
+objects keeps them on the ground. On a busy picture, lyrics read from a solid strip behind each row
+(`lyrics.Block(..., style='band')`), not from a shadow. The hard offset shadow is an opt-in finish of the sticker
+and midnight-pop looks.

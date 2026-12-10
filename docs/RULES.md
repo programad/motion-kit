@@ -64,6 +64,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 ## Layout and type
 - **Everything stays inside the safe area** (4 % margin) on every frame, unless it is in flight or drawn under
   `bleed()`. **check**
+- **Flat by default** (owner, after a music video in which every shape cast a hard bottom-right shadow): no offset
+  drop shadow unless the person picks a look that has one (sticker, midnight-pop); a soft contact shadow under feet
+  and objects stays. Lyrics on a busy flat picture read from a strip behind each row (`lyrics` `style='band'`).
+- **A film is a story, not a slideshow**: every shot acts its line with a prop, a verb and a beat hit, and two
+  shots in a row never look alike (`docs/CRAFT.md`).
 - **Text lives in containers** that shrink it to fit (`text_box`, `text_lines`, `lyrics.Block`). Nobody types a
   font size and hopes.
 - **Depth is layers, not detail** (`motionkit.depth`): far (p 0.2, hazed toward the sky and blurred), mid (p 0.5,
