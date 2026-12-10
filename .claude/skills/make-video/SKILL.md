@@ -58,8 +58,9 @@ Ask in one go, in their words: what it is about, who will watch it, the one thin
 and what they should do after (the call to action, if any). Then the tone: funny, warm, serious or hype,
 recommending the one that fits the subject and audience.
 
-Offer 3 concepts in one line each (the hook of the first second, the turn, the ending) and recommend one.
-A funny one lands each joke on its word. Create `films/<slug>/` by copying `examples/blank/`, and start the brief.
+Read `docs/CRAFT.md`, section 1, first. Offer 3 concepts in one line each (the hook of the first second, the
+turn, the ending), each naming its **running object** and its **payoff**, and recommend one. A funny one lands each
+joke on its word. Create `films/<slug>/` by copying `examples/blank/`, and start the brief.
 
 ## 3. The visual style
 
@@ -115,7 +116,9 @@ ElevenLabs and Suno plans do not allow it.
 Write them with them, as a draft they edit:
 
 - voice-over: a script of about 2.3 words a second of film, short sentences, a joke landing on its last word;
-- song: lyrics with a chorus that comes back, and the genre, mood and tempo for the music tool;
+- song: lyrics with a chorus that comes back, and the genre, mood and tempo for the music tool. Write them to the
+  five-line plot of `docs/CRAFT.md`: every verse makes the running object bigger, at least one number or object
+  per line that a picture can show, and the last line is the payoff;
 - no voice: the on-screen lines, few words each, timed by you.
 
 Show the draft, take their changes, and save it in the brief. Do not generate audio before they approve it.

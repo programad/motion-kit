@@ -39,7 +39,10 @@ Rules of thumb:
 
 ## 3. Variety: change something every shot
 
-Two shots in a row never share all of: place, framing, who is in it, and the main colour. Plan a mix:
+Two shots in a row never share all of: place, framing, who is in it, and the main colour. Pace: about one shot
+per sung or spoken line, so a new picture every 3 to 4 seconds on average (the film this guide was learned from cut
+34 shots in under two minutes), and no shot longer than 8 seconds without a new framing or a new event inside it.
+Plan a mix:
 
 - **Places**: three to five, with a home scene that the chorus comes back to, each return a little more wrecked
   (the dial). Interiors and exteriors alternate; at least one shot leaves the places for a graphic picture

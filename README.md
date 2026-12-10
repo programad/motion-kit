@@ -345,7 +345,9 @@ tell me which lines you are unsure of. Test it on: <song file and lyrics>.
 ```text
 Write the storyboard as a table, no code yet. One row per shot: start and end (on beats, scene changes on bar
 lines), the words heard, what is on screen, what moves, what lands on which word. Rules: shot 1 is the hook; one
-idea per shot; a joke lands on its word; no shot repeats the layout of the shot before it.
+idea per shot; a joke lands on its word; no shot repeats the layout of the shot before it. Follow docs/CRAFT.md:
+first the five-line plot, the running object and the payoff, then about one shot per line (a new picture every 3
+to 4 seconds), each with the prop that acts its line and an effect or hit.
 ```
 
 For a song, add:
