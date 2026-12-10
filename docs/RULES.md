@@ -138,6 +138,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   before a line's first word, so the line never starts in one shot and ends in the next.
 
 ## Characters
+- **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's
+  edge (its sleeve crosses the edge), and its hand reaches what it works (the knob, the button), never a bar that ends
+  mid-frame (owner: "the arm is connected to nothing").
+- **A prop makes sense where it is**: a driver keeps both hands on the wheel; a screen they read sits in a mount on the
+  dash, not a laptop on the wheel (owner: "he's holding a laptop behind the wheel. That makes no sense").
 - **A character is a function** with a menu of named expressions. A shot never draws an eye.
 - **One size per character**, written down, the same in every shot.
 - **People are drawn by the figure rig** (`motionkit.figure.person`), never by hand: one skeleton with human joint
@@ -301,6 +306,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   seen through the top of a real steering wheel (spokes, rim, grips); the people sit in seats, not in a dark box. A prop
   that stands for a machine (a database) gets volume, gloss and parts, not a flat outline (owner: "the car from all
   angles, the wheel, the db need work").
+- **A solid object is one colour, shaded**: a button, a cap or a drum is one fill with a gradient across its side, a
+  bevel at its rim and a soft highlight, never a separate band of another shade across it (owner: "the brake button has
+  a horizontal stripe ... it should be just one color with a shade and a bevel").
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)
