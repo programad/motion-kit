@@ -32,6 +32,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   scene eases each item in over its own stretch of the dial, never `int(n * dial)` items at once); a face changes
   expression over 0.2 s (`faces.acting`, `figure.expr_at`); a number rolls (`widgets.ticker`). A finding that is
   meant goes in `FORENSICS` with a reason. **check**
+- **The pops the file check found most often**, and their fix: a pose switched by name on a time test
+  (`'cheer' if t > x else 'stand'`) jumps, so ease between poses with `figure.blend`; a screen face that shows a
+  picture (a sum, a map) cross-fades into it over 0.3 s instead of swapping; things set on a table or a shelf land
+  one after another, each eased down from above, never all at once.
 - **A hit has a contact** (`Track.contact`): a wind-up, a strike on the hit frame, a rebound; the light or the wave
   reaches far parts of the place later (`Track.ripple`), so the beat travels instead of everything flashing at once.
 - **On twos is a choice for the whole film** (`ON = 2` or 3): the drawing steps, the camera, seams and finish stay
@@ -115,6 +119,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   words far shorter than their letters suggest.
 - **Lyrics move.** A line never sits where the line before it sat, and three lines in a row never arrive the
   same way (`lyrics.check`). **check**
+- **Plan the lyric columns before the shots.** Two places that alternate (a left and a right column, or a top and a
+  bottom band) pass the check; a third line in the same column fails it, and moving it later fights the picture.
+  Give each shot the column its action leaves free: the character stands on the other side. Cut on the beat at or
+  before a line's first word, so the line never starts in one shot and ends in the next.
 
 ## Characters
 - **A character is a function** with a menu of named expressions. A shot never draws an eye.
@@ -264,6 +272,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   own, so one scene serves every language.
 - **A place lives**: something in it moves on its own (a light, steam, blinds), so a held shot never freezes. **check**
 - **Every scene works in 16:9 and 9:16**, and every framing stays inside the drawn place. **check**
+- **Things people stand under clear their heads**: an awning, a canopy, a shelf or a sign over a counter sits above
+  the tallest cast member plus a hand, so the person stands under it and is not cut across the chest by it.
+- **A vehicle that backs up to a door stops beside it**, not in front of it, so the people at the door stay in
+  sight; mirror the drawing (a `flip`) rather than hiding the action behind the truck.
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)
