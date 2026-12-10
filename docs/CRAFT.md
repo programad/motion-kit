@@ -83,6 +83,8 @@ Aim for one visible effect every one to two seconds, and never an effect that me
 - **On hits**: a camera shake or punch, a flash, a ring or burst behind the thing that lands, confetti on a win.
 - **For things that move fast**: motion blur or stretch (`core.motion_blur`, `speed_stretch`).
 - **For screens and lights**: a glow that fades up, blinking lights, a ticker that rolls numbers.
+- **For a digital break** (a screen fails, a signal drops, a beat in a synthwave or CRT film): a glitch on that
+  one hit, never as a look, with `fx.glitch_slices` (bands shoved sideways, one seed per hit) or `fx.rgb_split`.
 - **Between places**: a seam on the bar line that belongs to the story (RULES, Motion): a flash for the payment
   going through, an iris opening from the thing that leads to the next place, a whip to where someone looks, a
   brush or leak to change the mood. Use at least four different seams in a two-minute film.

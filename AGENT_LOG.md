@@ -11,6 +11,11 @@ Entry format:
 - Next: what is left, and who decides
 ```
 
+## 2026-12-10 (Brasília) · Claude Opus 5.5 (cloud, Claude Duet) · fx.glitch_slices for #18
+- Did: `motionkit/fx.py` gained `glitch_slices(fr, k, seed, bands, px, split)`: bands shoved sideways from a seeded generator, an optional colour split per band, mirror-filled so no edge shows; CRAFT §5 names it for a digital break. Tested in numpy (same seed gives the same pixels, edges and tiny frames, about 3 ms a frame at 1080p); nothing rendered (no cairo in the cloud box).
+- State: on main. First opened as draft PR #41 on a branch; the owner chose to put it on main instead, so the PR is closed and the branch deleted.
+- Next: the owner reviews; a strip of frames around one hit in a real film (`--sheet ... --frames`) before it is used.
+
 ## 2026-12-10 17:00 (Brasília) · Claude Opus 5.5 · Car redrawn from every angle, steering wheel, road verge
 - Did: after the owner's review of the synthwave film: `night-drive.car_rear` redrawn as an 80s convertible from behind (windshield, bucket seats, tail-light band, bumper, exhausts) and `road_x()` so roadside props stay on the verge; `car-dashboard` wide layout shows the gauge through a new `widgets.steering_wheel`; `car-seats` is now an open convertible with a hood, windshield frame and rear deck; `scenes.tone('metal')` default. Two rules in RULES (Places). Scenes check 0 problems; film checks 0 findings.
 - State: on main. synthwave-80s still `recipe` until the film is approved.

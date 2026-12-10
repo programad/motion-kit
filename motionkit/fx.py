@@ -62,6 +62,31 @@ def rgb_split(fr, px):
     return out
 
 
+def glitch_slices(fr, k, seed=0, bands=6, px=80, split=0.0):
+    """horizontal bands of the picture shoved sideways, with an optional colour split per band: a glitch for one
+    hit, not a look for a whole film. k = 0..1 strength (fade it out over the hit, like `flash`); px = the largest
+    shove in px at 1080p; split = colour split per band as a share of its shove (0.15 is clear). The bands come from
+    `seed` alone, so the same film renders the same pixels: give each hit its own seed, and step it a few times a
+    second within the hit (seed = hit * 100 + int(dt * 12)) so the slices jump instead of sliding. A shoved band is
+    filled with its own mirror image, so no bare edge ever shows."""
+    if k <= 0 or bands <= 0:
+        return fr
+    h, w = fr.shape[:2]
+    s = h / 1080
+    rng = np.random.default_rng(seed)
+    out = fr.copy()
+    for _ in range(bands):
+        bh = max(1, int(h * rng.uniform(0.01, 0.08)))
+        y0 = int(rng.integers(0, max(1, h - bh)))
+        dx = int(round(rng.choice((-1, 1)) * rng.uniform(0.3, 1.0) * px * s * k))
+        dx = max(-(w - 2), min(w - 2, dx))
+        if dx == 0:
+            continue
+        band = shift(fr[y0:y0 + bh], dx, 0)
+        out[y0:y0 + bh] = rgb_split(band, abs(dx) * split)
+    return out
+
+
 _grids = {}
 
 def tilt(fr, rx=0.0, ry=0.0, rz=0.0, fov=1.1):
