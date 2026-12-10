@@ -1,9 +1,9 @@
 """Car seats: the car seen from its hood, through the windshield, two front seats facing the camera.
 
-The driver sits on screen right behind the steering wheel, the passenger on screen left; through the rear window the
-road runs away behind them. dial 0: a calm night behind. dial 1: a red sky and a burning horizon behind them. Anchors:
+An open car (a convertible): the driver sits on screen right behind the steering wheel, the passenger on screen left;
+behind them the rear deck in the car's colour and the road running away. o['body'] names the car's colour. dial 0: a calm night behind. dial 1: a red sky and a burning horizon behind them. Anchors:
 driver, passenger (x, y = where a seated person's chest bottom is: draw people between back() and front()), wheel
-(x, y, r), rear (the rear window box), horizon, dash_y, person_h.
+(x, y, r), rear (a box on the sky behind them), horizon, dash_y, person_h.
 """
 import math
 from motionkit import core as C, look, neon
@@ -39,71 +39,83 @@ def framings():
 
 
 def back(ctx, t, dial=0.0, **o):
-    """the road behind the car through the rear window, the cabin, the seats"""
+    """the open sky and the road running away behind the car, the car's rear deck in its colour behind the seats, the
+    two bucket seats"""
     A = layout()
     W, H = C.W, C.H
     s = look.S()
     hz = A['horizon']
-    cabin = C.mixc(tone('night'), s.ink, 0.45)
+    bc = s.col(o.get('body', 'primary'))
     with C.bleed():
-        C.rect(ctx, -20, -20, W + 40, H + 40, cabin)
-        rx, ry, rw, rh = A['rear']
-        with C.clip(ctx, lambda: C.rrect(ctx, rx, ry, rw, rh, rh * 0.18)):
-            neon.sky(ctx, t, dial, hz)
-            # behind the car the world burns as the dial rises: a red glow along the horizon
-            neon.halo(ctx, W / 2, hz, W * 0.35, 'sunset', 0.5 * dial)
-            neon.mountains(ctx, hz, t, seed=9, amp=H * 0.07)
-            neon.grid(ctx, hz, -t, speed=o.get('speed', 1.4))          # the floor runs away from us
-            neon.road(ctx, hz, -t, speed=o.get('speed', 1.4), width=W * 0.25)
-            for i in range(5):                                          # fires on the horizon behind
-                fx_ = rx + rw * (0.15 + 0.17 * i)
-                k = C.clamp((dial - 0.2 - i * 0.1) * 3)
-                if k > 0:
-                    hh = H * 0.05 * k * (0.7 + 0.3 * C.noise1(t * 3 + i, seed=i))
-                    C.poly(ctx, [(fx_ - 18, hz), (fx_, hz - hh), (fx_ + 18, hz)]); C.fill(ctx, neon._c('sunset'))
-        neon.line(ctx, lambda: C.rrect(ctx, rx, ry, rw, rh, rh * 0.18), 'secondary', 2, glow=1.2, a=0.5)
-        # the two seat backs and headrests, facing us
-        seat = C.mixc(tone('night'), s.paper, 0.06)
+        neon.sky(ctx, t, dial, hz)
+        neon.halo(ctx, W / 2, hz, W * 0.35, 'sunset', 0.5 * dial)      # behind the car the world burns as the dial rises
+        neon.mountains(ctx, hz, t, seed=9, amp=H * 0.07)
+        neon.grid(ctx, hz, -t, speed=o.get('speed', 1.4))              # the floor runs away from us
+        neon.road(ctx, hz, -t, speed=o.get('speed', 1.4), width=W * 0.25)
+        for i in range(5):                                              # fires on the horizon behind
+            fx_ = W * (0.15 + 0.17 * i)
+            k = C.clamp((dial - 0.2 - i * 0.1) * 3)
+            if k > 0:
+                hh = H * 0.05 * k * (0.7 + 0.3 * C.noise1(t * 3 + i, seed=i))
+                C.poly(ctx, [(fx_ - 18, hz), (fx_, hz - hh), (fx_ + 18, hz)]); C.fill(ctx, neon._c('sunset'))
+        # the rear deck behind the seats: the car's colour, seen from the front, lighter at its far edge
+        ph = A['person_h']
+        dy_ = A['driver'][1] - ph * 0.5
+        deck = [(-20, dy_ + H * 0.02), (W * 0.1, dy_ - H * 0.03), (W * 0.9, dy_ - H * 0.03), (W + 20, dy_ + H * 0.02),
+                (W + 20, H + 20), (-20, H + 20)]
+        C.poly(ctx, deck)
+        ctx.set_source(C.lgrad(0, dy_ - H * 0.03, 0, dy_ + H * 0.2, [(0, C.mixc(bc, s.paper, 0.1)), (1, C.mixc(bc, s.ink, 0.45))]))
+        ctx.fill()
+        neon.line(ctx, lambda: (ctx.move_to(W * 0.1, dy_ - H * 0.03), ctx.line_to(W * 0.9, dy_ - H * 0.03)), 'secondary', 2,
+                  glow=1.0, a=0.6)
+        neon.line(ctx, lambda: (ctx.move_to(W * 0.14, dy_ - H * 0.015), ctx.line_to(W * 0.86, dy_ - H * 0.015)), 'alarm', 3,
+                  glow=1.4, a=0.5)                              # the tail-light bar's glow seen over the deck
+        C.rect(ctx, W * 0.1, dy_ + H * 0.005, W * 0.8, H * 0.5, C.mixc(tone('night'), s.ink, 0.55), H * 0.03)   # the cockpit
+        # the two bucket seats facing us
+        seat = C.mixc(tone('night'), s.paper, 0.07)
         for key in ('passenger', 'driver'):
             x, y = A[key]
-            ph = A['person_h']
-            look.block(ctx, lambda x=x, y=y, ph=ph: C.rrect(ctx, x - ph * 0.3, y - ph * 0.78, ph * 0.6, ph * 0.9, ph * 0.12),
-                       seat, shadow=False)
-            look.block(ctx, lambda x=x, y=y, ph=ph: C.rrect(ctx, x - ph * 0.14, y - ph * 1.0, ph * 0.28, ph * 0.2, ph * 0.07),
-                       seat, shadow=False)
-            neon.line(ctx, lambda x=x, y=y, ph=ph: C.rrect(ctx, x - ph * 0.3, y - ph * 0.78, ph * 0.6, ph * 0.9, ph * 0.12),
-                      'primary', 1.6, glow=1.0, a=0.35)
+            sb = lambda x=x, y=y, ph=ph: C.rrect(ctx, x - ph * 0.3, y - ph * 0.82, ph * 0.6, ph * 0.95, ph * 0.16)
+            look.block(ctx, sb, seat, shadow=False)
+            C.rect(ctx, x - ph * 0.07, y - ph * 0.78, ph * 0.14, ph * 0.85, C.mixc(seat, bc, 0.3), ph * 0.05)   # a centre stripe
+            for sx_ in (-1, 1):                                           # side bolsters
+                C.rect(ctx, x + sx_ * ph * 0.25 - ph * 0.05, y - ph * 0.7, ph * 0.1, ph * 0.75, C.mixc(seat, s.ink, 0.25), ph * 0.05)
+            neon.line(ctx, sb, 'primary', 1.6, glow=1.0, a=0.35)
 
 
 def front(ctx, t, dial=0.0, **o):
-    """the dashboard top across the bottom, the steering wheel in front of the driver (o['turn'] in radians turns it),
-    the windshield's frame"""
+    """the windshield's frame, the car's hood and cowl across the bottom, and the back of the steering wheel in front of
+    the driver (o['turn'] in radians turns it)"""
+    from motionkit import widgets as Wd
     A = layout()
     W, H = C.W, C.H
     s = look.S()
     dy = A['dash_y']
+    bc = s.col(o.get('body', 'primary'))
     frame = C.mixc(s.ink, tone('night'), 0.25)
     with C.bleed():
-        # the dashboard seen from the front: a dark band with the trim
+        if o.get('wheel', True):
+            wx, wy, wr = A['wheel']
+            C.poly(ctx, [(wx - wr * 0.09, wy), (wx + wr * 0.09, wy), (wx + wr * 0.14, dy + H * 0.05), (wx - wr * 0.14, dy + H * 0.05)])
+            C.fill(ctx, C.mixc(s.ink, tone('night'), 0.2))                 # the column, into the dashboard
+            Wd.steering_wheel(ctx, wx, wy, wr, rot=0.03 * math.sin(t * 0.7) + o.get('turn', 0.0), sy=0.55, rim='ink',
+                              from_back=True)
+        # the hood: the car's colour, curving down toward us, with the windshield's base on it
         ctx.new_path(); ctx.move_to(-20, dy)
         ctx.curve_to(W * 0.3, dy - H * 0.03, W * 0.7, dy - H * 0.03, W + 20, dy)
         ctx.line_to(W + 20, H + 20); ctx.line_to(-20, H + 20); ctx.close_path()
-        C.fill(ctx, C.mixc(tone('night'), s.ink, 0.3))
+        ctx.set_source(C.lgrad(0, dy - H * 0.03, 0, H, [(0, C.mixc(bc, s.ink, 0.2)), (0.15, C.mixc(bc, s.paper, 0.12)), (1, C.mixc(bc, s.ink, 0.3))]))
+        ctx.fill()
+        C.poly(ctx, [(W * 0.35, H + 20), (W * 0.42, dy + H * 0.04), (W * 0.58, dy + H * 0.04), (W * 0.65, H + 20)])
+        C.fill(ctx, C.alpha(s.paper, 0.07))                                # a soft highlight down the hood
+        ctx.new_path(); ctx.move_to(-20, dy); ctx.curve_to(W * 0.3, dy - H * 0.03, W * 0.7, dy - H * 0.03, W + 20, dy)
+        C.stroke(ctx, frame, H * 0.018)                                     # the windshield's base rail
         neon.line(ctx, lambda: (ctx.move_to(-20, dy), ctx.curve_to(W * 0.3, dy - H * 0.03, W * 0.7, dy - H * 0.03, W + 20, dy)),
-                  'primary', 3, glow=1.8, a=0.8)
-        if o.get('wheel', True):
-            wx, wy, wr = A['wheel']
-            with C.at(ctx, wx, wy, sy=0.55, rot=0.03 * math.sin(t * 0.7) + o.get('turn', 0.0)):     # seen from the front, tilted toward us
-                ctx.new_path(); ctx.arc(0, 0, wr, 0, C.TAU); ctx.new_sub_path(); ctx.arc_negative(0, 0, wr * 0.84, C.TAU, 0)
-                C.fill(ctx, C.mixc(s.ink, tone('night'), 0.1))
-                C.rect(ctx, -wr, -wr * 0.06, wr * 2, wr * 0.12, C.mixc(s.ink, tone('night'), 0.1))
-                C.circle(ctx, 0, 0, wr * 0.22, C.mixc(s.ink, tone('night'), 0.2))
-                neon.line(ctx, lambda: (ctx.new_sub_path(), ctx.arc(0, 0, wr, 0, C.TAU)), 'secondary', 2.5, glow=1.4, a=0.7)
-            C.rect(ctx, wx - wr * 0.08, wy, wr * 0.16, dy - wy + H * 0.2, C.mixc(s.ink, tone('night'), 0.1))
-        # the windshield's frame and a faint glare across the glass
-        C.rect(ctx, -20, -20, W + 40, H * 0.05 + 20, frame)
-        C.poly(ctx, [(-20, -20), (W * 0.07, -20), (-20, dy)]); C.fill(ctx, frame)
-        C.poly(ctx, [(W + 20, -20), (W * 0.93, -20), (W + 20, dy)]); C.fill(ctx, frame)
+                  'secondary', 2, glow=1.2, a=0.6)
+        # the windshield's slim frame and a faint glare across the glass
+        C.rect(ctx, -20, -20, W + 40, H * 0.035 + 20, frame)
+        C.poly(ctx, [(-20, -20), (W * 0.045, -20), (-20, dy)]); C.fill(ctx, frame)
+        C.poly(ctx, [(W + 20, -20), (W * 0.955, -20), (W + 20, dy)]); C.fill(ctx, frame)
         g = 0.05 + 0.02 * math.sin(t * 0.5)
-        C.poly(ctx, [(W * 0.15, H * 0.05), (W * 0.3, H * 0.05), (W * 0.12, dy), (-20, dy)])
+        C.poly(ctx, [(W * 0.15, H * 0.035), (W * 0.3, H * 0.035), (W * 0.12, dy), (-20, dy)])
         C.fill(ctx, C.alpha(s.paper, g))

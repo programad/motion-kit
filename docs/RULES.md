@@ -289,6 +289,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   the tallest cast member plus a hand, so the person stands under it and is not cut across the chest by it.
 - **A vehicle that backs up to a door stops beside it**, not in front of it, so the people at the door stay in
   sight; mirror the drawing (a `flip`) rather than hiding the action behind the truck.
+- **Things beside a road stand beside it**: a sign, a light or a billboard stands on the verge, outside the road's
+  edge at its own floor height (`night-drive.road_x(y, side, gap)`), never on the asphalt (owner: "the road sign is
+  invading the road").
+- **A car is a real car from every angle**: its rear shows tail lights, bumper, plate and exhausts; inside, the gauge is
+  seen through the top of a real steering wheel (spokes, rim, grips); the people sit in seats, not in a dark box. A prop
+  that stands for a machine (a database) gets volume, gloss and parts, not a flat outline (owner: "the car from all
+  angles, the wheel, the db need work").
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)

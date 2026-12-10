@@ -134,47 +134,106 @@ def front(ctx, t, dial=0.0, **o):
     return
 
 
+def road_x(y, side=1, gap=0.0):
+    """the x of the road's edge at height y on the floor (side -1 left, 1 right), plus gap outward: where to stand a
+    roadside thing so it never stands on the road"""
+    A = layout()
+    hz = A['horizon']
+    k = max(0.0, (y - hz) / (C.H + 400 - hz))
+    return C.W / 2 + side * (k * C.W * (0.3 if landscape() else 0.5) * 1.6 + gap)
+
+
 def car_rear(ctx, x, y, w, t=0.0, body='primary', trim='secondary', flame=0.0, seats=None, bounce=True):
-    """a convertible seen from behind, its rear axle centred on (x, y) and w wide: wheels, a body with a neon tail-light
-    bar, two seats with headrests; seats(ctx, (lx, ly), (rx, ry), h) is called between the seats and the body to put
-    the film's people in (each point is where a seated person's waist is, h the height to draw them); flame 0..1
-    blows fire from the exhausts"""
+    """an 80s convertible seen from behind and a little above, standing on the road at (x, y) (the bottom of its tyres),
+    w wide: tyres, a diffuser with two exhausts, a bumper, a full-width louvred tail-light bar, a blank plate, the rear
+    deck with a highlight, two bucket seats, the windshield frame and the side mirrors ahead. seats(ctx, (lx, ly),
+    (rx, ry), h) puts the film's people in: each point is a seated person's waist, h the height to draw them as if
+    standing (their bodies hide behind the seat backs; heads and shoulders show). flame 0..1 blows fire from the exhausts"""
     s = look.S()
-    h = w * 0.42
-    dy = (1.5 * math.sin(t * 17) if bounce else 0.0)               # the road hum, a tremor not a bounce
-    y0 = y + dy
     ink = s.ink
+    h = w * 0.42
+    y0 = y + (1.2 * math.sin(t * 17) if bounce else 0.0)         # the road hum: a tremor, not a bounce
+    bc = s.col(body)
+    dark = C.mixc(bc, ink, 0.55)
     with C.bleed():
-        for sx_ in (-1, 1):                                        # tyres
-            C.rect(ctx, x + sx_ * w * 0.36 - w * 0.08, y - h * 0.32, w * 0.16, h * 0.32, ink, w * 0.03)
-        # the cabin: two seats with headrests seen from behind
-        sy = y0 - h * 0.78
-        pts = ((x - w * 0.2, sy), (x + w * 0.2, sy))
-        for px, py in pts:
-            look.block(ctx, lambda px=px, py=py: C.rrect(ctx, px - w * 0.13, py - h * 0.35, w * 0.26, h * 0.5, w * 0.05),
-                       C.mixc(tone('night'), ink, 0.2), shadow=False)
-            look.block(ctx, lambda px=px, py=py: C.rrect(ctx, px - w * 0.06, py - h * 0.58, w * 0.12, h * 0.2, w * 0.03),
-                       C.mixc(tone('night'), ink, 0.1), shadow=False)
-        top, mid = y0 - h * 0.62, y0 - h * 0.32
-        if seats:                                                  # the people show only above the body's top
-            with C.clip(ctx, lambda: ctx.rectangle(x - w * 2, top - h * 8, w * 4, h * 8 + h * 0.1)):
-                seats(ctx, pts[0], pts[1], h * 1.9)
-        # the body: a wide wedge with the tail-light bar and a bumper
-        body_c = s.col(body)
-        C.poly(ctx, [(x - w * 0.47, top + h * 0.06), (x + w * 0.47, top + h * 0.06), (x + w * 0.5, mid),
-                     (x + w * 0.5, y0 - h * 0.12), (x - w * 0.5, y0 - h * 0.12), (x - w * 0.5, mid)])
-        C.fill(ctx, C.mixc(body_c, ink, 0.25))
-        C.poly(ctx, [(x - w * 0.47, top + h * 0.06), (x + w * 0.47, top + h * 0.06), (x + w * 0.45, top),
-                     (x - w * 0.45, top)])
-        C.fill(ctx, C.mixc(body_c, s.paper, 0.15))
-        neon.line(ctx, lambda: (ctx.move_to(x - w * 0.44, mid - h * 0.05), ctx.line_to(x + w * 0.44, mid - h * 0.05)),
-                  'alarm', h * 0.06, glow=2.4)
-        C.rect(ctx, x - w * 0.12, mid + h * 0.02, w * 0.24, h * 0.1, C.mixc(ink, s.paper, 0.15), h * 0.02)  # plate
-        neon.line(ctx, lambda: (ctx.move_to(x - w * 0.5, y0 - h * 0.12), ctx.line_to(x + w * 0.5, y0 - h * 0.12)),
-                  trim, 3, glow=1.4)
+        C.soft_shadow(ctx, x, y, w * 0.62, h * 0.1, 0.55)
+        # the windshield and mirrors ahead (the far end of the cabin), drawn first: everything else is nearer
+        wy0, wy1 = y0 - h * 0.9, y0 - h * 1.32
+        frame = C.mixc(ink, tone('metal'), 0.25)
+        glass = [(x - w * 0.39, wy0), (x + w * 0.39, wy0), (x + w * 0.35, wy1), (x - w * 0.35, wy1)]
+        C.poly(ctx, glass); C.fill(ctx, C.alpha(C.mixc(neon._c('secondary'), ink, 0.6), 0.35))
+        ctx.new_path(); C.poly(ctx, glass); C.stroke(ctx, frame, w * 0.016)
+        neon.line(ctx, lambda: (ctx.move_to(x - w * 0.35, wy1), ctx.line_to(x + w * 0.35, wy1)), trim, 2, glow=1.0, a=0.6)
+        for sx_ in (-1, 1):                                        # side mirrors on short stalks
+            mx = x + sx_ * w * 0.47
+            C.line(ctx, [(x + sx_ * w * 0.39, wy0 - h * 0.02), (mx, wy0 - h * 0.06)], frame, w * 0.012)
+            look.block(ctx, lambda mx=mx: C.rrect(ctx, mx - w * 0.035, wy0 - h * 0.15, w * 0.07, h * 0.1, w * 0.02),
+                       dark, shadow=False)
+        # the people, then the seat backs in front of their bodies
+        deck_far, deck_near = y0 - h * 0.86, y0 - h * 0.68
+        pts = ((x - w * 0.2, y0 - h * 0.6), (x + w * 0.2, y0 - h * 0.6))
+        if seats:
+            with C.clip(ctx, lambda: ctx.rectangle(x - w * 2, deck_near - h * 8, w * 4, h * 8)):
+                seats(ctx, pts[0], pts[1], h * 2.0)
+        seat = C.mixc(tone('night'), ink, 0.25)
+        for px, _ in pts:
+            sb = lambda px=px: C.rrect(ctx, px - w * 0.13, y0 - h * 1.08, w * 0.26, h * 0.52, w * 0.07)
+            look.block(ctx, sb, seat, shadow=False)
+            C.rect(ctx, px - w * 0.025, y0 - h * 1.04, w * 0.05, h * 0.42, C.mixc(seat, bc, 0.35), w * 0.02)   # a centre stripe
+            neon.line(ctx, sb, body, 1.6, glow=0.8, a=0.45)
+        # the rear deck: a trapezoid seen from above, lighter toward us, with a soft highlight band
+        deck = [(x - w * 0.42, deck_far), (x + w * 0.42, deck_far), (x + w * 0.48, deck_near), (x - w * 0.48, deck_near)]
+        C.poly(ctx, deck)
+        ctx.set_source(C.lgrad(0, deck_far, 0, deck_near, [(0, C.mixc(bc, ink, 0.35)), (1, C.mixc(bc, s.paper, 0.12))]))
+        ctx.fill()
+        C.poly(ctx, [(x - w * 0.36, deck_near - h * 0.07), (x + w * 0.36, deck_near - h * 0.07),
+                     (x + w * 0.38, deck_near - h * 0.04), (x - w * 0.38, deck_near - h * 0.04)])
+        C.fill(ctx, C.alpha(s.paper, 0.18))
+        # the rear fascia: from the beltline down to the bumper, wider at the hips
+        belt, bump = deck_near, y0 - h * 0.3
+        ctx.new_path()
+        ctx.move_to(x - w * 0.48, belt)
+        ctx.line_to(x + w * 0.48, belt)
+        ctx.curve_to(x + w * 0.51, belt + h * 0.08, x + w * 0.51, bump - h * 0.06, x + w * 0.5, bump)
+        ctx.line_to(x - w * 0.5, bump)
+        ctx.curve_to(x - w * 0.51, bump - h * 0.06, x - w * 0.51, belt + h * 0.08, x - w * 0.48, belt)
+        ctx.close_path()
+        ctx.set_source(C.lgrad(0, belt, 0, bump, [(0, bc), (1, C.mixc(bc, ink, 0.35))])); ctx.fill()
+        neon.line(ctx, lambda: (ctx.move_to(x - w * 0.47, belt), ctx.line_to(x + w * 0.47, belt)), trim, 2.5, glow=1.2, a=0.8)
+        # the tail-light bar: a black band with louvred red lamps at both ends
+        ly0, ly1 = belt + h * 0.08, belt + h * 0.22
+        C.rect(ctx, x - w * 0.46, ly0, w * 0.92, ly1 - ly0, C.mixc(ink, bc, 0.08), h * 0.03)
+        for sx_ in (-1, 1):
+            a0, a1 = x + sx_ * w * 0.44, x + sx_ * w * 0.16
+            l, r_ = min(a0, a1), max(a0, a1)
+            neon.halo(ctx, (l + r_) / 2, (ly0 + ly1) / 2, w * 0.16, 'alarm', 0.3)
+            for k in range(3):                                     # three slats
+                yy = ly0 + (ly1 - ly0) * (0.22 + 0.28 * k)
+                neon.line(ctx, lambda yy=yy, l=l, r_=r_: (ctx.move_to(l, yy), ctx.line_to(r_, yy)), 'alarm',
+                          h * 0.035, glow=1.6)
+        C.rect(ctx, x - w * 0.1, ly0 + h * 0.03, w * 0.2, ly1 - ly0 - h * 0.06, C.mixc(ink, tone('metal'), 0.15), h * 0.02)
+        # the plate (blank) and the bumper with a chrome line
+        C.rect(ctx, x - w * 0.09, ly1 + h * 0.04, w * 0.18, h * 0.09, C.mixc(s.paper, bc, 0.15), h * 0.015)
+        ctx.new_path(); C.rrect(ctx, x - w * 0.09, ly1 + h * 0.04, w * 0.18, h * 0.09, h * 0.015)
+        C.stroke(ctx, C.mixc(ink, bc, 0.3), 2)
+        C.line(ctx, [(x - w * 0.46, bump - h * 0.02), (x + w * 0.46, bump - h * 0.02)], C.mixc(s.paper, tone('metal'), 0.4), h * 0.018)
+        # the diffuser with its fins, and the tyres under the body's sides
+        for sx_ in (-1, 1):
+            C.rect(ctx, x + sx_ * w * 0.38 - w * 0.085, y0 - h * 0.36, w * 0.17, h * 0.36 - (y0 - y), ink, w * 0.035)
+            for k in range(3):                                     # tread grooves catch a little light
+                C.rect(ctx, x + sx_ * w * 0.38 - w * 0.07, y0 - h * 0.3 + k * h * 0.09, w * 0.14, h * 0.012,
+                       C.mixc(ink, tone('metal'), 0.18))
+        C.poly(ctx, [(x - w * 0.42, bump), (x + w * 0.42, bump), (x + w * 0.38, y0 - h * 0.12), (x - w * 0.38, y0 - h * 0.12)])
+        C.fill(ctx, C.mixc(ink, bc, 0.1))
+        for k in range(-3, 4):
+            if abs(k) == 2:
+                continue
+            fx_ = x + k * w * 0.06
+            C.line(ctx, [(fx_, bump + h * 0.02), (fx_, y0 - h * 0.13)], C.mixc(ink, tone('metal'), 0.25), w * 0.006)
         for sx_ in (-1, 1):                                        # exhausts, and their flames
-            ex, ey = x + sx_ * w * 0.3, y0 - h * 0.08
-            C.circle(ctx, ex, ey, w * 0.022, C.mixc(ink, s.paper, 0.3))
+            ex, ey = x + sx_ * w * 0.12, y0 - h * 0.19
+            C.circle(ctx, ex, ey, w * 0.026, C.mixc(ink, tone('metal'), 0.6))
+            C.circle(ctx, ex, ey, w * 0.017, ink)
             if flame > 0:
                 L = w * 0.09 * flame * (0.75 + 0.25 * C.noise1(t * 12, seed=3 + sx_))   # it blows at the camera
                 neon.halo(ctx, ex, ey, L * 2.2, 'sunset', 0.5 * flame)
@@ -185,3 +244,5 @@ def car_rear(ctx, x, y, w, t=0.0, body='primary', trim='secondary', flame=0.0, s
                     ctx.line_to(ex + math.cos(a) * rr, ey + math.sin(a) * rr * 0.8)
                 ctx.close_path(); C.fill(ctx, neon._c('sunset'))
                 C.circle(ctx, ex, ey, L * 0.45, neon._c('accent'))
+
+

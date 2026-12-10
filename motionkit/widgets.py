@@ -468,3 +468,42 @@ def search_box(ctx, x, y, w, h, query, typed=1.0, result=None, result_k=0.0, fil
         ry = y + h * 1.25 - (1 - e) * 30
         C.group(ctx, lambda: C.text_box(ctx, result, x, ry, w, h * 0.9, h * 0.55,
                                         s.col(result_col) if result_col in s.colors else s.primary, 'display'), min(1, result_k * 3))
+
+
+def steering_wheel(ctx, x, y, r, rot=0.0, sy=1.0, rim='ink', trim='secondary', mark='accent', from_back=False, glow=1.0):
+    """A sports steering wheel centred on (x, y), r its outer radius: a thick padded rim with a grip highlight, three
+    spokes (3, 9 and 6 o'clock), a hub with a blank horn pad, and a centre mark at the top of the rim. rot turns it
+    (radians); sy squashes it (0.5: seen at a slant, from in front of the car). from_back: the back of the wheel, as
+    seen from outside through the windshield (no horn pad, the column boss in the middle)."""
+    from motionkit import neon
+    s = look.S()
+    base = s.col(rim)
+    lite = C.mixc(base, s.paper, 0.22)
+    metal = s.colors.get('metal') or C.mixc(s.paper, s.ink, 0.45)
+    t_ = r * 0.15                                          # the rim's thickness
+    with C.at(ctx, x, y, sy=sy, rot=rot):
+        for ang in (0.0, math.pi, math.pi / 2):            # spokes, under the rim
+            w_ = r * (0.2 if ang != math.pi / 2 else 0.16)
+            with C.at(ctx, 0, 0, rot=ang):
+                ctx.new_path(); ctx.move_to(r * 0.18, -w_ / 2); ctx.line_to(r - t_ * 0.5, -w_ * 0.38)
+                ctx.line_to(r - t_ * 0.5, w_ * 0.38); ctx.line_to(r * 0.18, w_ / 2); ctx.close_path()
+                C.fill(ctx, C.mixc(base, metal, 0.18))
+                C.line(ctx, [(r * 0.22, -w_ * 0.42), (r - t_, -w_ * 0.32)], C.alpha(s.paper, 0.18), max(1.0, r * 0.012))
+        ctx.new_path(); ctx.arc(0, 0, r, 0, C.TAU); ctx.new_sub_path(); ctx.arc_negative(0, 0, r - t_, C.TAU, 0)
+        C.fill(ctx, base)
+        ctx.new_path(); ctx.arc(0, 0, r - t_ * 0.45, math.pi * 1.08, math.pi * 1.92)       # grip highlight on top
+        C.stroke(ctx, C.alpha(lite, 0.55), t_ * 0.22)
+        for a0 in (math.pi * 0.78, math.pi * 0.22):                                          # leather grips at 3 and 9
+            ctx.new_path(); ctx.arc(0, 0, r - t_ / 2, a0 - 0.28, a0 + 0.28)
+            C.stroke(ctx, C.mixc(base, s.ink, 0.35), t_ * 0.95, cap_round=False)
+        ctx.new_path(); ctx.arc(0, 0, r - t_ / 2, -math.pi / 2 - 0.07, -math.pi / 2 + 0.07)   # the centre mark
+        C.stroke(ctx, s.col(mark), t_ * 1.02, cap_round=False)
+        hub = r * (0.3 if not from_back else 0.2)
+        C.circle(ctx, 0, 0, hub, C.mixc(base, metal, 0.12 if not from_back else 0.3))
+        if not from_back:
+            C.circle(ctx, 0, 0, hub * 0.72, C.mixc(base, s.ink, 0.25))
+            ctx.new_path(); ctx.arc(0, 0, hub * 0.72, math.pi * 1.1, math.pi * 1.6)
+            C.stroke(ctx, C.alpha(s.paper, 0.25), max(1.0, r * 0.012))
+        if glow:
+            neon.line(ctx, lambda: (ctx.new_sub_path(), ctx.arc(0, 0, r, math.pi * 1.1, math.pi * 1.9)), trim, 2.2,
+                      glow=1.2 * glow, a=0.55)

@@ -11,6 +11,11 @@ Entry format:
 - Next: what is left, and who decides
 ```
 
+## 2026-12-10 17:00 (Brasília) · Claude Opus 5.5 · Car redrawn from every angle, steering wheel, road verge
+- Did: after the owner's review of the synthwave film: `night-drive.car_rear` redrawn as an 80s convertible from behind (windshield, bucket seats, tail-light band, bumper, exhausts) and `road_x()` so roadside props stay on the verge; `car-dashboard` wide layout shows the gauge through a new `widgets.steering_wheel`; `car-seats` is now an open convertible with a hood, windshield frame and rear deck; `scenes.tone('metal')` default. Two rules in RULES (Places). Scenes check 0 problems; film checks 0 findings.
+- State: on main. synthwave-80s still `recipe` until the film is approved.
+- Next: same as the entry below (camera angles, mascot expressions, app-screen props).
+
 ## 2026-12-10 13:30 (Brasília) · Claude Opus 5.5 · Synthwave manner, car scenes, speedometer, glyph check
 - Did: a 2:38 music video in the synthwave-80s look (a film outside the repo) built `motionkit/neon.py` (neon strokes, tube and chrome type, scan reveal), the style's brand and four OFL fonts, three scenes that share one car (`night-drive`, `car-dashboard`, `car-seats`), widgets `speedometer` (unit plate flips or jams, needle on its end stop, cracked glass), `modal`, `post_it`, `ticket`, `search_box`. The safe check now lists characters a font has no glyph for, and text extents are measured in device space (rotated text logged an inflated box). RULES and AUDIO gained the lessons (glyphs, lyrics off faces, `slam` only for short lines, seams on a pickup in OFFBEAT, Suno stage directions and relabelling). The make-video flow was used end to end: storyboard check, pace report, three outside reviews (21, 18, 22 of 30).
 - State: on main. synthwave-80s stays `recipe` until its first film is approved; then it needs a neutral example film and a preview.

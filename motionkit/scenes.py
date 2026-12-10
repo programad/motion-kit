@@ -52,6 +52,7 @@ TONES = {
     'ok':     lambda s: s.secondary,
     'alarm':  lambda s: C.hexc('FF4A4A'),       # a warning light keeps its own red unless the brand names one
     'skin':   lambda s: C.mixc(s.paper, s.accent, 0.2),
+    'metal':  lambda s: C.mixc(s.paper, s.ink, 0.45),     # chrome, steel, a tyre's grooves
 }
 
 

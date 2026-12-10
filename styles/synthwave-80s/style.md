@@ -16,7 +16,8 @@ Neon on near-black, a sunset striped with horizontal cuts, a grid floor running 
 - **Places**: `scenes/night-drive` (the grid floor scrolling to a striped sun, city, palms; `end` makes the road
   end in a void), `scenes/car-dashboard` (gauge, centre screen, radio, glove box), `scenes/car-seats` (driver and
   passenger seen from the hood). The three share one car, so a film can cut between them.
-- **Props**: `widgets.speedometer` (its unit plate flips or jams between two units; the needle presses on its end
+- **Props**: `widgets.steering_wheel` (three spokes, grips, a neon arc; `from_back=True` for a camera on the hood),
+  `widgets.speedometer` (its unit plate flips or jams between two units; the needle presses on its end
   stop; the glass cracks), `widgets.modal`, `widgets.post_it`, `widgets.ticket`, `widgets.search_box`.
 - **Finish**: `fx.glow` and `fx.scanlines`, light grain.
 - **Watch for**: Russo One and DM Sans have no check mark or Greek letters; the glyph check now reports any
