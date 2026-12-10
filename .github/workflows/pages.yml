@@ -1,0 +1,45 @@
+# The demo gallery: builds site/ with tools/build_site.py, adds the demo videos from the `demos` release
+# (videos never go into git), and publishes it with GitHub Pages. docs/SITE.md says how to add a demo.
+name: Demo site
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'styles/**', 'docs/img/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the demo videos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download demos --repo "$GITHUB_REPOSITORY" --pattern '*.mp4' --dir "$RUNNER_TEMP/videos"
+      - name: Build and check the site
+        run: python3 tools/build_site.py --out _site --videos "$RUNNER_TEMP/videos"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
