@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Kit: demos</title>
+<meta name="description" content="Motion graphics drawn entirely in code: promo ads, music videos, explainers and templates, in every look the kit can make.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Motion Kit</p>
+    <h1>Videos drawn entirely in code.</h1>
+    <p class="lede">Promo ads, music videos, explainers and templates. Every frame is Python, every render is
+      free and the same each time. Browse the demos by look, by kind of video, moving or still.</p>
+    <p class="links">
+      <a class="btn" href="https://github.com/programad/motion-kit">Get the kit on GitHub</a>
+      <a class="btn ghost" href="#styles">See the styles</a>
+    </p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="featured" class="featured" hidden></section>
+
+  <section id="demos" aria-label="Demos">
+    <div class="filters">
+      <div class="row" role="group" aria-label="Style"><span class="label">Style</span><div id="f-style" class="chips"></div></div>
+      <div class="row" role="group" aria-label="Kind of video"><span class="label">Kind</span><div id="f-sit" class="chips"></div></div>
+      <div class="row" role="group" aria-label="Moving or still"><span class="label">Show</span><div id="f-kind" class="chips"></div></div>
+    </div>
+    <p id="count" class="count" aria-live="polite"></p>
+    <div id="grid" class="grid"></div>
+  </section>
+
+  <section id="styles" class="styles">
+    <h2>Styles</h2>
+    <p class="sub">A look is the whole style: colours and fonts, how shapes are drawn, and the finish over the frame.
+      <b>Ready</b> looks can be drawn today. <b>Recipes</b> are written down; the first film made in one builds it and
+      its demos appear here.</p>
+    <div id="style-list" class="style-list"></div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Everything on this page was drawn and animated by <a href="https://github.com/programad/motion-kit">Motion Kit</a>
+    (MIT). Music beds are made in code too. Want your demo here? Add it to <code>site/demos.json</code>.</p>
+</footer>
+
+<dialog id="viewer" aria-label="Demo viewer">
+  <button class="close" aria-label="Close" data-close>&times;</button>
+  <div class="stage"></div>
+  <div class="caption"></div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,343 @@
+{
+ "extra_styles": [
+  {
+   "id": "plain",
+   "name": "Plain",
+   "status": "ready",
+   "good_for": "review films, explainers, anything that needs the kit as it ships",
+   "mood": "clean, friendly, quiet",
+   "about": "The kit's own look as it ships: flat fills, light lines at most, a warm paper page. The tour and review films use it.",
+   "source": "examples/blank/brand.json"
+  }
+ ],
+ "situations": [
+  {
+   "id": "promo",
+   "name": "Promo ad",
+   "blurb": "A product or service, sold in under a minute, with a voice-over."
+  },
+  {
+   "id": "song",
+   "name": "Music video",
+   "blurb": "A whole song: cuts on the beat, moving lyrics."
+  },
+  {
+   "id": "template",
+   "name": "One film, many versions",
+   "blurb": "The same video for every customer, from a spreadsheet."
+  },
+  {
+   "id": "people",
+   "name": "People and acting",
+   "blurb": "The cast, their faces, outfits, gestures and lip sync."
+  },
+  {
+   "id": "places",
+   "name": "Places",
+   "blurb": "Ready scenes a film can be set in, from calm to chaos."
+  },
+  {
+   "id": "craft",
+   "name": "Motion craft",
+   "blurb": "What makes a picture feel alive: depth, acting, a world that keeps moving."
+  }
+ ],
+ "demos": [
+  {
+   "id": "kerfuffle",
+   "title": "Kerfuffle",
+   "kind": "video",
+   "style": "sticker",
+   "situations": [
+    "promo"
+   ],
+   "video": "kerfuffle.mp4",
+   "length": "54 s",
+   "blurb": "A promo ad for a made-up app: outlined stickers, hard shadows, a voice-over and a music bed.",
+   "source": "examples/kerfuffle",
+   "featured": true,
+   "poster_at": 48.0
+  },
+  {
+   "id": "one-user",
+   "title": "One User",
+   "kind": "video",
+   "style": "midnight-pop",
+   "situations": [
+    "song"
+   ],
+   "video": "one-user.mp4",
+   "length": "3 min",
+   "blurb": "A song video: no outlines, coloured offset shadows, 35 shots and lyrics that move every line.",
+   "source": "examples/one-user",
+   "poster_at": null
+  },
+  {
+   "id": "goat-on-my-car",
+   "title": "There's a Goat on My Car",
+   "kind": "video",
+   "style": "lit-cartoon",
+   "situations": [
+    "song"
+   ],
+   "video": "goat-on-my-car.mp4",
+   "length": "2 min 20 s",
+   "blurb": "A polka drawn as shaded, lit shapes, with a sky that runs from dawn to night and comic panels.",
+   "source": "examples/goat-on-my-car",
+   "poster_at": null
+  },
+  {
+   "id": "thank-you-1",
+   "title": "Thank you, Moss & Mallow",
+   "kind": "video",
+   "style": "sticker",
+   "situations": [
+    "template"
+   ],
+   "video": "thank-you-1.mp4",
+   "length": "15 s",
+   "blurb": "A template: one 15 s thank-you, one version per row of a spreadsheet. This row has a logo.",
+   "source": "examples/thank-you",
+   "poster_at": 10.0
+  },
+  {
+   "id": "thank-you-2",
+   "title": "Thank you, Night Owl Chess Club",
+   "kind": "video",
+   "style": "sticker",
+   "situations": [
+    "template"
+   ],
+   "video": "thank-you-2.mp4",
+   "length": "15 s",
+   "blurb": "The same template, another row: a new colour, and initials where there is no logo.",
+   "source": "examples/thank-you",
+   "poster_at": 10.0
+  },
+  {
+   "id": "thank-you-3",
+   "title": "Thank you, Lisbon Pickleball Pals",
+   "kind": "video",
+   "style": "sticker",
+   "situations": [
+    "template"
+   ],
+   "video": "thank-you-3.mp4",
+   "length": "15 s",
+   "blurb": "A third row: a small community, a short chart, a warm colour.",
+   "source": "examples/thank-you",
+   "poster_at": 10.0
+  },
+  {
+   "id": "kit-tour",
+   "title": "Alive, not animated",
+   "kind": "video",
+   "style": "plain",
+   "situations": [
+    "craft",
+    "people"
+   ],
+   "video": "kit-tour.mp4",
+   "blurb": "One shot for each thing that makes a picture feel alive: ambient motion, a hand-drawn line, acting, depth, a finish.",
+   "source": "examples/kit-tour",
+   "poster_at": 27.0
+  },
+  {
+   "id": "emotion-reel",
+   "title": "Emotion reel",
+   "kind": "video",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "video": "emotion-reel.mp4",
+   "blurb": "Every expression of the figure kit, named on screen, acted by pairs from the cast.",
+   "source": "examples/emotion-reel",
+   "poster_at": 4.2
+  },
+  {
+   "id": "scene-tour",
+   "title": "Scene tour",
+   "kind": "video",
+   "style": "plain",
+   "situations": [
+    "places",
+    "people"
+   ],
+   "video": "scene-tour.mp4",
+   "blurb": "Five places from the scene library, each with people on its anchors and its dial eased from calm to chaos.",
+   "source": "examples/scene-tour",
+   "poster_at": 7.5
+  },
+  {
+   "id": "kerfuffle-sheet",
+   "title": "Kerfuffle, every shot",
+   "kind": "still",
+   "style": "sticker",
+   "situations": [
+    "promo"
+   ],
+   "image": "img/docs/kerfuffle.jpg",
+   "blurb": "One frame per shot of the promo.",
+   "source": "examples/kerfuffle"
+  },
+  {
+   "id": "kerfuffle-cast",
+   "title": "Kerfuffle cast",
+   "kind": "still",
+   "style": "sticker",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/kerfuffle-cast.jpg",
+   "blurb": "The characters and props of the promo.",
+   "source": "examples/kerfuffle/cast.py"
+  },
+  {
+   "id": "one-user-sheet",
+   "title": "One User, every shot",
+   "kind": "still",
+   "style": "midnight-pop",
+   "situations": [
+    "song"
+   ],
+   "image": "img/docs/one-user.jpg",
+   "blurb": "One frame per shot of the song video.",
+   "source": "examples/one-user"
+  },
+  {
+   "id": "one-user-cast",
+   "title": "One User cast",
+   "kind": "still",
+   "style": "midnight-pop",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/one-user-cast.jpg",
+   "blurb": "Cut-paper people for a late-night song.",
+   "source": "examples/one-user/cast.py"
+  },
+  {
+   "id": "goat-sheet",
+   "title": "Goat on My Car, every shot",
+   "kind": "still",
+   "style": "lit-cartoon",
+   "situations": [
+    "song"
+   ],
+   "image": "img/docs/goat-on-my-car.jpg",
+   "blurb": "One frame per shot, from dawn to night.",
+   "source": "examples/goat-on-my-car"
+  },
+  {
+   "id": "goat-cast",
+   "title": "Goat on My Car cast",
+   "kind": "still",
+   "style": "lit-cartoon",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/goat-cast.jpg",
+   "blurb": "The goat, the car and the props, drawn as lit forms.",
+   "source": "examples/goat-on-my-car/cast.py"
+  },
+  {
+   "id": "thank-you-versions",
+   "title": "Three versions, one film",
+   "kind": "still",
+   "style": "sticker",
+   "situations": [
+    "template"
+   ],
+   "image": "img/docs/thank-you-versions.jpg",
+   "blurb": "The template's three rows side by side.",
+   "source": "examples/thank-you"
+  },
+  {
+   "id": "scenes-sheet",
+   "title": "Eight ready scenes",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/scenes.jpg",
+   "blurb": "Each ready place at dial 0 (calm) and dial 1 (chaos).",
+   "source": "scenes"
+  },
+  {
+   "id": "figure-faces",
+   "title": "Every expression, every face",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/figure-faces.jpg",
+   "blurb": "The whole cast across 23 eased expressions.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-outfits",
+   "title": "Outfits",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/figure-outfits.jpg",
+   "blurb": "Tees, hoodies, sweaters, open shirts, jackets, a suit and tie.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-hair",
+   "title": "Hair in motion",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people",
+    "craft"
+   ],
+   "image": "img/figure-hair.jpg",
+   "blurb": "Hairstyles that swing after the head stops.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-facial",
+   "title": "Facial hair and turns",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/figure-facial.jpg",
+   "blurb": "Stubble to long beard, through mouth shapes and a head turn.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-mouths",
+   "title": "Mouth shapes for lip sync",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/figure-mouths.jpg",
+   "blurb": "Nine mouth shapes, driven by timed words.",
+   "source": "motionkit/speech.py"
+  },
+  {
+   "id": "figure-scenes",
+   "title": "The cast across scenes",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people",
+    "places"
+   ],
+   "image": "img/figure-scenes.jpg",
+   "blurb": "Every skin tone stays readable on dark and light places.",
+   "source": "motionkit/figure.py"
+  }
+ ]
+}

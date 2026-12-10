@@ -4,6 +4,8 @@ Promo videos, ads, explainers and music videos that are **drawn entirely in code
 Claude writes Python that draws every frame, ffmpeg encodes it. No video-generation models and no timeline
 editor: a render costs nothing, comes out the same every time, and the text is always sharp.
 
+**[See every demo on the demo site](https://programad.github.io/motion-kit/)**: moving and still, by style and by kind of video.
+
 Three example films, three looks, one engine. Press play to watch one; open "Every shot" for one frame per shot.
 
 **Kerfuffle**, a promo ad: outlined stickers, hard shadows (54 s)
