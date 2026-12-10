@@ -143,6 +143,17 @@ def road_x(y, side=1, gap=0.0):
     return C.W / 2 + side * (k * C.W * (0.3 if landscape() else 0.5) * 1.6 + gap)
 
 
+def roadside(p, side=1, gap=0.0, near=None):
+    """a roadside thing (a sign, a light, a billboard) on its way past the camera: p 0..1 from a speck on the horizon to
+    the near edge of the frame; returns (x, y, k), its foot on the verge and its scale (1 at the horizon + 300 px). Start
+    it at p=0 when the shot opens or before: on a moving road a sign never stands still"""
+    A = layout()
+    hz = A['horizon']
+    near = C.H + 200 if near is None else near
+    y = hz + 2 + (near - hz) * C.clamp(p) ** 2.2                 # far things crawl, near things rush past
+    k = (y - hz) / 300.0
+    return road_x(y, side, gap * k), y, k
+
 def car_rear(ctx, x, y, w, t=0.0, body='primary', trim='secondary', flame=0.0, seats=None, bounce=True, wheel=-1):
     """an 80s convertible seen from behind and a little above, standing on the road at (x, y) (the bottom of its tyres),
     w wide: tyres, a diffuser with two exhausts, a bumper, a full-width louvred tail-light bar, a blank plate, the rear

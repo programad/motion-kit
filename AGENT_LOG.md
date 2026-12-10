@@ -16,6 +16,11 @@ Entry format:
 - State: on main. First opened as draft PR #41 on a branch; the owner chose to put it on main instead, so the PR is closed and the branch deleted.
 - Next: the owner reviews; a strip of frames around one hit in a real film (`--sheet ... --frames`) before it is used.
 
+## 2026-12-10 20:40 (Brasília) · Claude Opus 5.5 · Owner's last notes on the synthwave film
+- Did: two rules in RULES (Motion): a body part that pushes a thing moves with it (foot and pedal), roadside things travel from the horizon on a moving road; `night-drive.roadside(p, side, gap)` returns a sign's place and scale on its way past. The film itself was approved without re-rendering these.
+- State: on main. synthwave-80s can become `ready` once a neutral example film and a preview exist (its first film is approved).
+- Next: a `pedals` prop with a foot rig that shares the press curve; a neutral synthwave example film.
+
 ## 2026-12-10 17:00 (Brasília) · Claude Opus 5.5 · Car redrawn from every angle, steering wheel, road verge
 - Did: after the owner's review of the synthwave film: `night-drive.car_rear` redrawn as an 80s convertible from behind (windshield, bucket seats, tail-light band, bumper, exhausts) and `road_x()` so roadside props stay on the verge; `car-dashboard` wide layout shows the gauge through a new `widgets.steering_wheel`; `car-seats` is now an open convertible with a hood, windshield frame and rear deck; `scenes.tone('metal')` default. Two rules in RULES (Places). Scenes check 0 problems; film checks 0 findings.
 - State: on main. synthwave-80s still `recipe` until the film is approved.

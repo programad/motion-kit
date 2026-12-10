@@ -5,6 +5,12 @@ broken; the others are for whoever writes the film (you, or Claude).
 
 ## Motion
 - **Frame 1 is the hook**: a full picture, already moving across the screen. No fade from black. **check**
+- **A body part that pushes a thing moves with it**: a foot on a pedal, a finger on a button, a hand on a lever go
+  down together, on the same curve, from the same moment; draw the limb from the thing's position, never the thing
+  alone (owner: "the foot pressing the gas pedal was not moving, just the pedal").
+- **On a moving road, roadside things travel**: a sign, a light or a billboard comes from the horizon and grows as it
+  nears (`night-drive.roadside`), never sits still while the grid scrolls (owner: "the road sign starts static instead
+  of coming from the horizon").
 - **Nothing pops** in or out in one frame. Ease over at least 0.25 s (`core.MIN_EASE`).
 - **A thing lands ON its word or beat**, so it starts moving before it (`core.land`).
 - **Sway, never bounce.** People move side to side, slowly. Nobody bobs on the beat. Props never dance.
