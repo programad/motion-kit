@@ -1,0 +1,39 @@
+{
+  "name": "Flat vector (night)",
+  "colors": {
+    "bg": "#13284A",
+    "ink": "#0A1426",
+    "paper": "#FFF4E2",
+    "primary": "#E8413C",
+    "secondary": "#25C2B0",
+    "accent": "#FFC93C",
+    "soft": "#6FA8FF",
+    "muted": "#8A97B4",
+    "night": "#0E1E3A",
+    "deep": "#1C3766",
+    "wall": "#F3B783",
+    "wall2": "#E59A6A",
+    "wood": "#9B5B34",
+    "wood2": "#6E3D22",
+    "metal": "#2C3A55",
+    "green": "#2E8B57",
+    "green2": "#1F6B42",
+    "road": "#26324A",
+    "curb": "#B9C2D6",
+    "glass": "#9FD4FF",
+    "screen": "#0F2238"
+  },
+  "fonts": {
+    "display": "fonts/ArchivoBlack-Regular.ttf",
+    "hand": "fonts/PermanentMarker-Regular.ttf"
+  },
+  "outline": 0,
+  "shadow": [
+    0,
+    0
+  ],
+  "shadow_color": "night",
+  "radius": 16,
+  "grain": 0.012,
+  "pattern": "none"
+}

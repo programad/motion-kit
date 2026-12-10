@@ -10,10 +10,10 @@ ready for the next one).
 | [sticker](sticker/style.md) | ready | product promos, friendly explainers, app screens |
 | [midnight-pop](midnight-pop/style.md) | ready | songs, bold statements, startup and internet humour |
 | [lit-cartoon](lit-cartoon/style.md) | ready | stories with characters and places, music videos |
+| [flat-vector](flat-vector/style.md) | ready | explainers, onboarding, story music videos (flat, no shadow) |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 | [future-interface](future-interface/style.md) | recipe | tech products, data, AI, dashboards |
 | [vintage-print](vintage-print/style.md) | recipe | heritage brands, history, food, crafts |
-| [flat-vector](flat-vector/style.md) | recipe | clean corporate explainers, onboarding |
 | [soft-3d](soft-3d/style.md) | recipe | toys, kids, playful consumer products |
 
 ## Add a style
