@@ -60,3 +60,6 @@ scene variety, effects) before you write a film.
 - Never print, log or commit an API key. Keys come from environment variables (`ELEVENLABS_API_KEY`, `FAL_KEY`).
 - Never publish or upload a video. The owner watches every render first.
 - Never commit `out/`.
+
+## Agent log
+Read `AGENT_LOG.md` before you start (newest entry first) and add a dated entry at the top when you stop: who you are (tool and model), what you did, where things stand, what comes next. Full rule in `AGENTS.md`.
