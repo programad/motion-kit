@@ -443,7 +443,7 @@ def _cable(ctx, kind, dark, joint, drop):
 
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
-          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0):
+          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -520,16 +520,20 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             fw, fh = K['foot']
             g = gait(kind, dist / u) if dist is not None else [(0, 0), (0, 0)]
             w_ = walk if dist is not None else 0.0
+            if steps is not None:                                           # planned footfalls (walk_to): screen x and lift of each foot
+                g = [(0.0, lf / u) for _, lf in steps]
             order = (0, 1) if (g[0][1] <= g[1][1]) else (1, 0)             # the lifted foot is drawn in front
             fpos = {}
             for i in (0, 1):
                 side = (-1, 1)[i]
                 fpos[i] = (C.mix(side * hx * tc, side * hx * 0.3 * tc + g[i][0], w_), -g[i][1] * w_)
+                if steps is not None:
+                    fpos[i] = ((steps[i][0] - x) / u, -steps[i][1] / u)
             for i in order:
                 side = (-1, 1)[i]
                 fx, fy = fpos[i]
                 bend = facing if w_ > 0.5 else side
-                _leg(ctx, (side * hx * tc * C.mix(1.0, 0.3, w_), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
+                _leg(ctx, (side * hx * tc * (1.0 if steps is not None else C.mix(1.0, 0.3, w_)), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
                 look.block(ctx, lambda: C.rrect(ctx, fx - fw / 2 + facing * 3 * max(w_, turn) - (fw * 0.12 * turn if facing < 0 else 0), fy - fh, fw * (1 + 0.12 * turn), fh, fh * 0.45), darkc, shadow=False)
             mark('feet', 0, 0)
         elif kind == 'wheel':
@@ -753,6 +757,63 @@ def travel(t, t0, t1, x0, x1, settle=0.35):
     settle = min(settle, (t1 - t0) / 2)
     w = C.smooth(C.lin(t, t0, t0 + settle)) * (1 - C.smooth(C.lin(t, t1 - settle, t1)))
     return dict(x=C.mix(x0, x1, k), dist=(x1 - x0) * k, walk=w, facing=1 if x1 >= x0 else -1)
+
+
+def walk_to(kind, s, t, t0, t1, x0, x1, turn=0.0):
+    """a walker going from standing at x0 to standing at x1 on planned footfalls: {'x', 'dist', 'walk', 'facing',
+    'steps'} to pass on as robot(ctx, m['x'], y, s, kind, dist=m['dist'], walk=m['walk'], facing=m['facing'],
+    steps=m['steps'], turn=turn). Every foot is put down once and stays there until it is lifted again, from the
+    first step to the last (the feet keep their standing width), and the walk ends with the feet under the body (travel() blends the stride instead)."""
+    K, u = KINDS[kind], s / 200.0
+    h = K['hip'][0] * u * math.cos(C.clamp(turn) * math.pi / 2)
+    D = x1 - x0
+    M = max(1, int(round(abs(D) / (K['stride'] * u / 2))))
+    tc = min(0.35, (t1 - t0) * 0.2)                 # the opening step and the closing step are taken standing
+    k = C.inout(C.lin(t, t0 + 0.7 * tc, t1 - tc))
+    lead = 1 if D >= 0 else 0                       # the foot on the side it is going to steps first
+    out = []
+    for i in (0, 1):
+        side = (-1, 1)[i]
+        pos, lift = x0 + side * h, 0.0
+        for j in range(-1, M + 1):
+            if (j % 2 == 1) != (i == lead):
+                continue
+            to = x0 + D * C.clamp((j + 1.5) / M) + side * h
+            v = C.lin(t, t0, t0 + tc) if j < 0 else C.lin(t, t1 - tc, t1) if j == M else C.lin(k, (j + 0.1) / M, (j + 0.9) / M)
+            if v >= 1:
+                pos = to
+                continue
+            if v > 0:
+                pos, lift = C.mix(pos, to, C.smooth(v)), max(9.0, K['stride'] * 0.14) * u * math.sin(math.pi * v) ** 2
+            break
+        out.append((pos, lift))
+    w = C.smooth(C.lin(t, t0, t0 + tc)) * (1 - C.smooth(C.lin(t, t1 - tc, t1)))
+    return dict(x=C.mix(x0, x1, k), dist=D * k, walk=w, facing=1 if D >= 0 else -1, steps=out)
+
+
+def check_walk_to():
+    """planned footfalls: a foot on the ground does not move, one foot is always down, no leg is overstretched, and it ends standing"""
+    worst, air, far = 0.0, 0, 0.0
+    for kind in WALKERS:
+        for x0, x1 in ((200.0, 900.0), (900.0, 260.0), (300.0, 420.0), (300.0, 330.0)):
+            s = 240.0
+            K, u = KINDS[kind], s / 200.0
+            dur = 1.0 + abs(x1 - x0) / (1.1 * s)
+            prev, N = None, int(dur * 240)
+            for f in range(N + 1):
+                m = walk_to(kind, s, f / 240.0, 0.0, dur, x0, x1)
+                st = m['steps']
+                air += st[0][1] > 0 and st[1][1] > 0
+                hipw = K['hip'][0] * u
+                far = max(far, max(math.hypot(p - m['x'] - sd * hipw, (-K['hip'][1] - K['foot'][1] + 2) * u - lf) / ((K['leg'][0] + K['leg'][1]) * u) for (p, lf), sd in zip(st, (-1, 1))))
+                if prev:
+                    for a, b in zip(prev, st):
+                        if a[1] == 0 and b[1] == 0:
+                            worst = max(worst, abs(a[0] - b[0]))
+                prev = st
+            end = walk_to(kind, s, dur, 0.0, dur, x0, x1)
+            worst = max(worst, abs(end['steps'][0][0] - (x1 - K['hip'][0] * u)), abs(end['steps'][1][0] - (x1 + K['hip'][0] * u)), end['walk'])
+    return worst < 0.01 and air == 0 and far <= 1.0, 'walk_to: planted feet move %.4f px, both feet in the air on %d frames, longest leg %.2f of its length, ends standing' % (worst, air, far)
 
 
 def look_to(frm, target, reach=400.0):
@@ -1116,7 +1177,7 @@ def check_travel():
     return ok, 'travel: starts and stops at rest (first and last frame move %.2f and %.2f px), stride eased in and out' % (abs(a2['x'] - a['x']), abs(b['x'] - b2['x']))
 
 
-CHECKS += [check_belt, check_travel]
+CHECKS += [check_belt, check_travel, check_walk_to]
 
 
 # ---------- many small bots ----------
@@ -1562,13 +1623,46 @@ def sheet_pet(ctx, W, H):
     pet(ctx, 1840, gy, 90, 'joy', t=1.0, facing=-1, body='soft')
 
 
+def sheet_steps(ctx, W, H):
+    """walk_to(): a walk on planned footfalls from standing to standing, eight moments at their real places"""
+    _label(ctx, 'robots.walk_to(): standing to standing on planned footfalls; ticks: where a foot was put down', 60, 60, 20, 'l')
+    rows = (('android', 250, 0.0, 180, 1740, 'accent', 'front view'), ('desk', 200, 1.0, 1740, 180, 'primary', 'side view (turn=1), going left'), ('chat', 150, 0.0, 180, 1740, 'secondary', 'front view'))
+    gy = 80
+    for kind, s, turn, x0, x1, col, note in rows:
+        gy += s + 100
+        dur = 1.0 + abs(x1 - x0) / (1.8 * s)
+        look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+        _label(ctx, '%s, %s: %.1f s' % (kind, note, dur), 60, gy - s - 30, 18, 'l')
+        falls = set()
+        for f in range(int(dur * 120) + 1):
+            for px, lf in walk_to(kind, s, f / 120.0, 0.0, dur, x0, x1, turn)['steps']:
+                if lf == 0:
+                    falls.add(round(px))
+        for px in sorted(falls):
+            look.ink(ctx, lambda: (ctx.move_to(px, gy + 5), ctx.line_to(px, gy + 15)), lw=2)
+        n = 8
+        for i in range(n):
+            lo, hi = 0.0, dur                                     # the moment it is i/7 of the way
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                if abs(walk_to(kind, s, mid, 0.0, dur, x0, x1, turn)['x'] - x0) < abs(x1 - x0) * (0.0, 0.13, 0.285, 0.44, 0.56, 0.705, 0.87, 1.0)[i]:
+                    lo = mid
+                else:
+                    hi = mid
+            tt = 0.0 if i == 0 else dur if i == n - 1 else lo
+            m = walk_to(kind, s, tt, 0.0, dur, x0, x1, turn)
+            robot(ctx, m['x'], gy, s, kind, 'happy' if 0 < i < n - 1 else 'neutral', 'idle', t=tt, dist=m['dist'], walk=m['walk'], facing=m['facing'], steps=m['steps'], turn=turn, body=col)
+            _label(ctx, 't %.2f' % tt, m['x'], gy + 34, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
           ('states', sheet_states, 1920, 1640),
           ('turns', sheet_turns, 1920, 1090),
           ('reach', sheet_reach, 1920, 880),
-          ('pet', sheet_pet, 1920, 1010)]
+          ('pet', sheet_pet, 1920, 1010),
+          ('steps', sheet_steps, 1920, 1020)]
 
 
 def main(out):

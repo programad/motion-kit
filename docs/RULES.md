@@ -358,6 +358,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   rover's wheels turn by distance over radius, its tread lugs travel with the ground. A hovering bot drifts from side
   to side and leans; it never bobs up and down. `python -m motionkit.robots` fails if a planted foot slides more than
   0.5 px or a wheel's rim does not travel the distance. **check**
+- **A walk that starts or stops is planned step by step.** A stride that only fades in or out lets a planted foot
+  slide. `robots.walk_to()` puts every foot down once, from an opening step to a closing step taken standing, and
+  `robot(steps=)` draws it; the sheet command stops when a planted foot moves, both feet are in the air, or a leg is
+  stretched past its length. **check**
 - **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
   line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
   While walking the hips close up under the body and the knees bend the way it goes.
