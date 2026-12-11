@@ -266,6 +266,18 @@
    "source": "scenes"
   },
   {
+   "id": "vehicles-sheet",
+   "title": "Vehicles from every side",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/vehicles.jpg",
+   "blurb": "Five kinds of car from the side, the front and the rear, a bus, a truck, a motorbike and a bicycle, all in the film's brand.",
+   "source": "motionkit/vehicles.py"
+  },
+  {
    "id": "figure-faces",
    "title": "Every expression, every face",
    "kind": "still",
