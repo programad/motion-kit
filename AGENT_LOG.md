@@ -5,6 +5,11 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 12:20 (Brasília) · Claude Code cloud thread, Opus 5.5 · Live web preview
+- Did: the owner wants the preview as a web page that plays live (as the browser-drawn films of another project do), not an MP4. New `motionkit/live.py` (`python -m motionkit.live film.py`): a local server draws frames on demand in a process pool (half size, JPEG), the page uses the mixed soundtrack (with FADES) as its clock and shows the newest ready frame, so sync holds; pause draws the exact frame; saving any film file reloads it at the same moment; shots on the seek bar, loop, frame step, slow speeds. goat-on-my-car: ready in 11 s, plays 30 of 30 fps on 4 cores with 0 frames of lag, reload checked. `motionkit.preview` (MP4) stays only for someone away from the computer. Skill step 10, RULES, README, CLAUDE.md say live preview first, master after approval.
+- State: on main.
+- Next: nothing pending.
+
 ## 2026-12-11 11:55 (Brasília) · Claude Code cloud thread, Opus 5.5 · Preview first, render once
 - Did: new `motionkit/preview.py` (`python -m motionkit.preview film.py [--serve 8765] [--from/--to] [--fps 15]`):
   half-size frames at the film's fps with a fast encoder, the same sound mix as the master (a stretch gets its own

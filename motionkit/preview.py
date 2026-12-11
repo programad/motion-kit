@@ -1,4 +1,4 @@
-"""A quick preview of a film to review before the final render: half size, full sound, fades, a player page.
+"""A quick preview MP4 for someone who cannot open the live preview (live.py): half size, full sound, fades, a player page.
 
 The final render (render.py --out) runs every check, draws 1080p at full quality and checks the file afterwards: it
 takes many minutes. A preview skips the checks and the forensics, draws at half size with a fast encoder and keeps

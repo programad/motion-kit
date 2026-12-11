@@ -15,9 +15,10 @@ scene variety, effects) before you write a film.
 - Creativity is checked too: the storyboard is `storyboard.csv` and passes `python -m motionkit.storyboard`, the film
   passes `python -m motionkit.pace`, and a reviewer that did not write the film scores the storyboard and the
   contact sheet (`docs/REVIEW.md`, a sub-agent with the Agent tool) before the person sees either.
-- Preview first: `python -m motionkit.preview film.py` (half size, full sound, fades, seconds to minutes). The person
-  reviews previews and every fix comes back as a new preview, sent with the reply as the MP4 itself. The master is
-  rendered once, after they approve the preview.
+- Preview first, in the browser: `python -m motionkit.live film.py` serves the film live at http://localhost:8765/
+  (ready in seconds; frames drawn on demand, the whole sound in sync, the fades; a save reloads it). The person reviews
+  and approves the film there; give them the link. Only for someone away from that computer (a phone),
+  `python -m motionkit.preview film.py` writes a small MP4 to send. The master is rendered once, after approval.
 - Render only when the checks pass: `python -m motionkit.render film.py --out out/film.mp4 --max-mb 28`.
   Never pass `--no-check` for a final render, and never loosen a check to get a render through.
 - Sound first: words and beats in `timing/` before any shot. Beats come from `python -m motionkit.beats`; read
