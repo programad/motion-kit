@@ -1616,8 +1616,16 @@ def _hairline(F, a, back_drop):
         clump = F.get('clumpD', .07) * abs(math.sin(math.radians(a - part) * n * .5)) * (1 - smooth((aa - 70) / 30))
     if hs == 'bob':                                   # blunt bangs
         clump *= .35
-    # temples: the line rises a little, then drops in front of the ear
-    temple = .12 * smooth((aa - 40) / 25) - (.12 + F.get('sideburn', .22)) * smooth((aa - 72) / 20)
+    # temples: the line rises a little at the forehead's corners, then comes down the side of the head to a
+    # sideburn in front of the ear, at the same height whatever the front line (a high or receding hairline still
+    # has hair over the ears). The drop starts at the temple (about 36 degrees), not just before the ear: the side
+    # from 72 to 92 degrees is a few pixels at the outline in a front view, so a drop kept there left the sides
+    # above the ears bare, like a shaved undercut, on every short style (owner, 11 Dec: "no hair on the sides at
+    # all"; side_hair_report checks it)
+    side = F.get('sideburn', .22) - .3
+    w = smooth((aa - 36) / 30)
+    temple = (front + clump - .1 * smooth((aa - 28) / 16)) * (1 - w) + side * w - front - clump
+    temple = -temple
     if hs == 'mullet':      # short at the sides: the line stays above the ear, and drops only well round the back
         temple += .2 * smooth((aa - 65) / 20) * (1 - smooth((aa - 125) / 25))
     # long hair and a bob cover the back of the head down past the jaw: stopping at the nape, they showed a bare
@@ -4665,6 +4673,78 @@ def feature_report(names=None):
     return bad
 
 
+def heads_sheet(path, names=None, yaws=(0, 45, 90, 135, 180, 270), cell=200):
+    """every head (a row per build and cast member, its hairstyle under the name) from one side, three quarters,
+    the front, three quarters, the other side and behind, all at the same head size: hair on the sides of the head
+    and over the ears, hairlines, ears and hanging hair at every angle"""
+    names = names or list(dict.fromkeys(list(ORDER) + CAST_ORDER))
+    lab = 150
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lab + cell * len(yaws), 30 + cell * len(names))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(15)
+    tmp = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+    for j, y in enumerate(yaws):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lab + j * cell + cell / 2 - 25, 21); c.show_text(f'yaw {y}')
+    for i, n in enumerate(names):
+        st = STYLES[n]
+        H = cell * .32 / st['build']['headRy'] * stature(st)
+        c.set_source_rgb(.1, .1, .12)
+        c.move_to(8, 30 + i * cell + cell / 2); c.show_text(n)
+        c.move_to(8, 30 + i * cell + cell / 2 + 20); c.show_text(st['face']['hair'])
+        for j, y in enumerate(yaws):
+            r = person(tmp, 0, 0, H, n, 'stand', yaw=y)
+            hx, hy, _ = r.proj(r.J['headC'])
+            x0, y0 = lab + j * cell, 30 + i * cell
+            c.save(); c.rectangle(x0 + 1, y0 + 1, cell - 2, cell - 2); c.clip()
+            c.set_source_rgb(1, 1, 1); c.paint()
+            person(c, x0 + cell / 2 - hx, y0 + cell * .48 - hy, H, n, 'stand', yaw=y)
+            c.restore()
+    s.write_to_png(path)
+
+
+def side_hair_report(names=None, yaws=(90, 60, 120)):
+    """every head with hair, seen from the front and a little turned: the side of the head beside the temple (above
+    the ear, just inside the outline) must be hair, not skin. A hairline that drops only right at the outline reads
+    as shaved sides (owner, 11 Dec). Bald heads and the mullet (short at the sides on purpose) are skipped.
+    Prints failures and returns their count."""
+    import numpy as np
+    bad = 0
+    for n in names or dict.fromkeys(list(ORDER) + CAST_ORDER):
+        st = STYLES[n]
+        hs = st['face']['hair']
+        if hs in ('bald', 'mullet'):
+            continue
+        B, pal = st['build'], st['palette']
+        size = 240
+        H = size * .32 / B['headRy'] * stature(st)
+        tmp = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+        for y in yaws:
+            sides = (-1, 1) if y == 90 else ((-1,) if y < 90 else (1,))   # turned: the near side; the far one shows the temple
+            r = person(tmp, 0, 0, H, n, 'stand', yaw=y)
+            hx, hy, _ = r.proj(r.J['headC'])
+            s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+            c = cairo.Context(s)
+            c.set_source_rgb(1, 1, 1); c.paint()
+            ox, oy = size / 2 - hx, size / 2 - hy
+            person(c, ox, oy, H, n, 'stand', yaw=y)
+            s.flush()
+            a = np.ndarray((size, size, 4), np.uint8, s.get_data())[..., 2::-1].astype(float) / 255
+            rx, ry = B['headRx'] * r.k, B['headRy'] * r.k
+            skin = np.array(hexc(pal['skin'])[:3])
+            hair = np.array(hexc(pal['hair'])[:3])
+            if hs == 'buzz':
+                hair = np.array(mix(hexc(pal['hair']), hexc(pal['skin']), .4)[:3])
+            for side in sides:
+                px, py = int(size / 2 + side * rx * .94), int(size / 2 - ry * .25)
+                win = a[py - 3:py + 4, px - 3:px + 4].reshape(-1, 3)    # a 7 px patch: a curl's mark is not skin
+                if (np.abs(win - skin).sum(1) < np.abs(win - hair).sum(1)).mean() > .5:
+                    bad += 1
+                    print(f'HAIR CHECK {n} ({hs}) at yaw {y}: bare skin on the {"left" if side < 0 else "right"} '
+                          f'side of the head above the ear')
+    return bad
+
+
 def speech_sheet(path, names=('pop-sam', 'pop-mei', 'pop-zola', 'pop-tom'), exprs=('neutral', 'happy', 'sad'),
                  yaws=(90, 40)):
     """the mouth review sheet: every viseme (columns) on a few builds, expressions and head turns (rows)"""
@@ -4926,6 +5006,8 @@ if __name__ == '__main__':
     pairs_sheet(stem + '-pairs.png')
     arms_sheet(stem + '-arms.png')
     hair_sheet(stem + '-hair.png')
+    heads_sheet(stem + '-heads.png')
+    q += side_hair_report()
     outfits_sheet(stem + '-outfits.png')
     facial_sheet(stem + '-facial.png')
     o = scene_sheet(stem + '-scenes.png')

@@ -360,6 +360,13 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Hair is chosen, not defaulted to a fringe.** A fringe (bangs) is one option: `fringe=False` opens the forehead
   with a parting (`part=0` middle, `part=35` side). Styles: short, spiky, curly, bob, long, bun, ponytail, mullet,
   locs, afro, buzz, bald; colours from `figure.HAIR` (natural and dyed). A cast mixes them.
+- **Hair covers the sides of the head.** From the front, every style but bald and the mullet shows hair down the
+  sides of the head past the temples to a sideburn in front of the ear (`sideburn=` sets how low), at the same
+  height however high the front hairline sits (owner, 11 Dec: "some of the characters have the side part of their
+  heads without hair ... no hair on the sides at all"). The hairline drops from the temple, about 36 degrees round
+  the head: a drop kept just before the ear lands in the last few pixels of the outline in a front view and reads
+  as a shaved undercut. `python -m motionkit.figure` fails a head with bare skin beside the temple from the front
+  or a little turned (`side_hair_report`) and draws every head at six angles in `-heads.png`. **check**
 - **The cast looks like the world.** It holds Black, East Asian, South Asian, white, Latin and mixed people, of every
   build and age, drawn on the same design with no feature exaggerated for an ethnicity: only skin, hair, build and
   clothes differ. A film's crowd is never all one skin tone or all one hair style.
