@@ -471,7 +471,8 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
            acc=(), acc_color='accent', emote=None, emote_k=1.0, walk=None, run=None, lean=0.0, lift=0.0, squash=(1.0, 1.0),
            facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, turn=None, top=None, mark=None, look_to=None, tag='mascot'):
     """an original mascot: a body from SHAPES, a face from faces.EXPRESSIONS, limbs and a gesture from GESTURES.
-    x, y: the ground point between the feet. s=1: about 250 px tall. gesture: a name, (a, b, k) or a plan
+    x, y: the ground point between the feet. s=1: about 250 px tall. expr: a name, or a plan [(time, name), ...] that
+    `faces.acting` eases. gesture: a name, (a, b, k) or a plan
     [(time, name), ...]. walk: px walked so far (planted feet); run: px run so far (longer steps, a
     lean, pumping arms; the body stays level). lift, squash: from `jump`. acc: names from
     ACCESSORIES. emote: a name from EMOTES, eased by emote_k. limbs: 'noodle', 'stick' or None. vx: px a second, for
@@ -588,14 +589,17 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                     _top(ctx, a, top, col, dark, t, rot)
                 if shape == 'leaf':
                     look.ink(ctx, lambda: (ctx.move_to(20, -226), ctx.curve_to(14, -214, 12, -204, 12, -192)), lw=5, col=dark)
-                faces.face(ctx, fx, fy, fr, expr, t, seed=seed + 1, look_at=look_at, talk=talk)
+                if isinstance(expr, str):
+                    faces.face(ctx, fx, fy, fr, expr, t, seed=seed + 1, look_at=look_at, talk=talk)
+                else:                                                    # a plan [(time, name), ...]: each change is eased
+                    faces.acting(ctx, fx, fy, fr, expr, t, seed=seed + 1, look_at=look_at, talk=talk)
                 _wear(ctx, dict(a, face=(fx, fy, fr)), shape, acc, acc_color, t, rot, dark)
                 if P['front'] > 0.02:
                     arm(0, -1); arm(1, 1)
                 anchors['top'] = ctx.user_to_device(*a['top'])
                 anchors['face'] = ctx.user_to_device(fx, fy)
                 anchors['mouth'] = ctx.user_to_device(fx, fy + 0.36 * fr)
-                anchors['above'] = ctx.user_to_device(a['top'][0], a['top'][1] - 30)
+                anchors['above'] = ctx.user_to_device(a['top'][0], a['top'][1] - 30 - (50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0))
         if emote and emote_k > 0.01:
             tx, ty = out(a['top'])
             ty -= 50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears or grows
@@ -720,6 +724,43 @@ def _wear(ctx, a, shape, acc, col, t, rot, dark):
                 C.rrect(ctx, cx + w * 0.2, cy - 12, w * 1.35, 14, 7)
             look.block(ctx, dome, col, shadow=False)
             look.block(ctx, lambda: ctx.arc(cx, cy - hh, 6, 0, C.TAU), col, shadow=False)
+
+
+# ---------- words: a speech bubble from the mouth's side, a sign on the hands ----------
+def say(ctx, text, anchors, size=30, k=1.0, fill='paper', col='ink', fname='text', margin=40):
+    """a speech bubble for the mascot whose anchors these are (what `mascot` returned): it grows out of the point above
+    the head, k 0..1, leans to the side with more room and stays inside the frame; the words are fitted to it."""
+    if k <= 0.01:
+        return None
+    ax, ay = anchors['above']
+    w, h = C.pill_size(text, size, fname)
+    w = max(w, h * 1.6)
+    left = ax > C.W / 2                                                  # the bubble opens toward the middle of the picture
+    bx = ax - w + h / 2 + 8 if left else ax - h / 2 - 8
+    bx = C.clamp(bx, margin, C.W - margin - w)
+    by = max(margin, ay - h - 44)
+    tip = C.clamp(ax, bx + h / 2, bx + w - h / 2)
+    with C.at(ctx, tip, by + h + 40, scale=C.out_back(C.clamp(k))):
+        ox, oy = bx - tip, -h - 40
+        look.block(ctx, lambda: (C.rrect(ctx, ox, oy, w, h, h / 2), C.poly(ctx, [(-20, -42), (20, -42), (0, 0)])), fill)
+        C.log_box(ctx, ox, oy, w, h, text)
+        with C.inside(ctx, ox, oy, w, h, 'speech bubble'):
+            C.text_box(ctx, text, ox, oy, w, h, size, look.S().col(col), fname)
+    return (bx, by, w, h)
+
+
+def sign(ctx, text, anchors, s=1.0, w=280, h=90, size=40, k=1.0, fill='paper', col='ink', fname='display'):
+    """a sign resting on both hands of a mascot in the 'hold_up' gesture (pass the anchors `mascot` returned and its
+    size s): its lower edge lies on hand_l and hand_r and tilts with them; k 0..1 grows it from the hands; the words
+    are fitted inside it."""
+    if k <= 0.01:
+        return
+    (x0, y0), (x1, y1) = sorted((anchors['hand_l'], anchors['hand_r']))
+    w, h, size = w * s, h * s, size * s
+    with C.at(ctx, (x0 + x1) / 2, (y0 + y1) / 2 - HAND * 0.5 * s, rot=math.atan2(y1 - y0, x1 - x0), scale=C.out_back(C.clamp(k))):
+        look.card(ctx, -w / 2, -h, w, h, fill, r=min(18 * s, h / 4), tag='sign')
+        with C.inside(ctx, -w / 2, -h, w, h, 'sign'):
+            C.text_box(ctx, text, -w / 2, -h, w, h, size, look.S().col(col), fname)
 
 
 # ---------- one film's mascot, defined once ----------
@@ -1133,6 +1174,24 @@ def _sheets(out):
                 mascot(ctx, x, 660, 0.72, n, 'neutral', 'idle', t=1.1, color=('secondary', 'accent')[r], turn=tn, top='tuft' if r else None, mark='belly' if r == 0 else 'cheeks', acc=('glasses',) if r else (), seed=2)
                 cap(ctx, f'turn {tn:+.1f}', x, 696, 15)
     page(base + '-features.png', 740, feats)
+
+    def acting(ctx, bi):
+        look.label(ctx, 'MASCOTS: one mascot acting through a plan (drop_in, gesture_at, say, pulse, jump, sign)', 50, 52, 24, 'ink', 'display', 'l')
+        me = Mascot('blob', 'primary', top='tuft', mark='cheeks') if bi == 0 else Mascot('bean', 'secondary', acc=('cap',), mark='belly')
+        plan = [(0, 'idle'), (1.3, 'wave'), (2.6, 'idle'), (3.6, 'think'), (5.2, 'idle'), (6.6, 'hold_up')]
+        faces_plan = [(0, 'surprised'), (1.1, 'joy'), (3.5, 'thinking'), (4.6, 'joy'), (6.4, 'happy')]
+        for i, tt in enumerate((0.6, 0.8, 1.0, 1.6, 2.1, 3.0, 4.0, 4.5, 4.95, 5.5, 5.85, 6.25, 6.9, 7.5)):
+            x, y = 150 + (i % 7) * 262, 520 + (i // 7) * 470
+            ground(ctx, y, x - 118, x + 118)
+            lf, sq = drop_in(tt, 1.0, 300) if tt < 1.6 else jump(tt, 5.5)
+            an = me(ctx, x, y, 0.72, faces_plan, plan, t=tt, lift=lf * 0.72, squash=sq, emote='bulb', emote_k=pulse(tt, 4.3, 5.3))
+            C_W = C.W
+            C.W = x + 500                                    # the sheet stands in for a frame: bubbles open to the right
+            say(ctx, 'Hi there!', an, 20, pulse(tt, 1.5, 2.8))
+            C.W = C_W
+            sign(ctx, '50% OFF', an, 0.72, k=C.lin(tt, 7.0, 7.3))
+            cap(ctx, f'{tt:.2f} s', x, y + 34, 15)
+    page(base + '-acting.png', 1070, acting)
 
     style.load(brands[1])                                    # one film's mascot, defined once, on its own review sheet
     made.append(Mascot('drop', 'secondary', top='sprout', mark='cheeks', acc=('scarf',)).sheet(base + '-one.png', 'ONE MASCOT, DEFINED ONCE: mascots.Mascot(...).sheet(path)'))

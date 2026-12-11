@@ -190,6 +190,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   showed a facepalm whose forearm ran across the smile (the elbow now goes out to the side: a pose can set its own
   elbow, `ebx`, `eby`), headphones and a cape in the body's own colour (what a mascot wears now takes a darker
   shade when its colour equals the body's), and sitting hands lying on the feet.
+- **A mascot's words come from its anchors.** `mascots.say` grows a bubble out of the point above the head (above
+  a hat or a tuft, never through it), opens it toward the middle of the picture, keeps it inside the frame and fits
+  the words (`core.inside`, so the containment check sees it); `mascots.sign` rests a card on `hand_l` and `hand_r`
+  of 'hold_up', tilts with them, is sized by the mascot's `s` and grows in with `k` once the hands are up (sized by
+  the gap between the hands, it filled the picture while the arms were still rising). An expression may be a plan
+  too (`expr=[(0, 'surprised'), (1.1, 'joy')]`, eased by `faces.acting`).
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
