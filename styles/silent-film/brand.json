@@ -1,0 +1,57 @@
+{
+ "name": "Silent film",
+ "colors": {
+  "bg": "#E8DEC6",
+  "ink": "#1E1710",
+  "paper": "#EFE6D0",
+  "primary": "#3A2E20",
+  "secondary": "#8A7A62",
+  "accent": "#EFE6D0",
+  "soft": "#B8A888",
+  "muted": "#7A6C58",
+  "wall": "#D6C9AC",
+  "floor": "#8A7A62",
+  "wood": "#5A4A36",
+  "metal": "#A89A80",
+  "screen": "#1E1710",
+  "night": "#2A2118",
+  "sky": "#E4D9C0",
+  "skin": "#D6C4A4",
+  "alarm": "#5A4A36",
+  "ok": "#8A7A62",
+  "glow": "#F6EFDC",
+  "plant": "#6E624C"
+ },
+ "fonts": {
+  "display": "fonts/CinzelDecorative-Bold.ttf",
+  "text": "fonts/OldStandard-Bold.ttf",
+  "text-medium": "fonts/OldStandard-Regular.ttf"
+ },
+ "outline": 2.5,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 6,
+ "grain": 0.09,
+ "pattern": "none",
+ "finish": [
+  [
+   "duotone",
+   {
+    "dark": "ink",
+    "light": "paper"
+   }
+  ],
+  [
+   "old_film",
+   {}
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.42
+   }
+  ]
+ ]
+}

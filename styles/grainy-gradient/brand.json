@@ -1,0 +1,43 @@
+{
+ "name": "Grainy gradient",
+ "colors": {
+  "bg": "#FFE8D6",
+  "ink": "#2B1B3D",
+  "paper": "#FFF9F2",
+  "primary": "#FF6B6B",
+  "secondary": "#5F4BB6",
+  "accent": "#FFB347",
+  "soft": "#F49AC2",
+  "muted": "#8C7A99",
+  "wall": "#F8C8B8",
+  "floor": "#B9A4E3",
+  "wood": "#D98A5F",
+  "metal": "#C9BFDD",
+  "screen": "#3A2A5C",
+  "night": "#2B1B3D",
+  "sky": "#FFD3B5",
+  "skin": "#F2B99B",
+  "alarm": "#E63946",
+  "ok": "#3BB39B",
+  "glow": "#FFD27A",
+  "plant": "#4FAF8E"
+ },
+ "fonts": {
+  "display": "fonts/Poppins-Bold.ttf",
+  "text": "fonts/Poppins-Medium.ttf",
+  "text-medium": "fonts/Poppins-Medium.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 28,
+ "grain": 0.11,
+ "pattern": "lights",
+ "manner": "gradient",
+ "manner_opts": {
+  "turn": 0.5
+ },
+ "finish": []
+}

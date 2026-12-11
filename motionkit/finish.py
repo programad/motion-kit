@@ -207,10 +207,120 @@ def tint(fr, t=0.0, color=(1.0, 0.9, 0.7), amount=0.2):
     out[..., :3] *= 1 - amount + _bgr(color) / 255 * amount
     return np.clip(out, 0, 255).astype(np.uint8)
 
+_masks = {}
+
+
+def ascii_art(fr, t=0.0, cell=22, ramp=' .:-=+*#%@', ink=None, back=(0.02, 0.03, 0.03), boost=1.25):
+    """the picture typed out: a grid of characters, denser where the picture is brighter, each in its cell's colour
+    (or all in `ink`). cell = the height of a character in px at 1080p. Words in the film turn into texture: keep
+    them very large, or leave this step to shots without words."""
+    import cairo
+    from . import core as C
+    h, w = fr.shape[:2]
+    ch = max(6, int(round(cell * h / 1080)))
+    cw = max(4, int(round(ch * 0.56)))
+    gh, gw = h // ch, w // cw
+    key = (ch, cw, ramp)
+    if key not in _masks:
+        ms = []
+        old = C.RS
+        C.RS = 1.0
+        for g in ramp:
+            sf = cairo.ImageSurface(cairo.FORMAT_ARGB32, cw, ch)
+            cx = cairo.Context(sf)
+            if g.strip():
+                cx.new_path(); C.text_path(cx, g, cw / 2, ch * 0.8, ch * 0.62, 'mono', 'c')
+                cx.set_source_rgba(1, 1, 1, 1); cx.fill()
+            sf.flush()
+            ms.append(np.ndarray((ch, cw, 4), np.uint8, sf.get_data())[..., 3].astype(np.float32) / 255)
+        C.RS = old
+        _masks[key] = np.stack(ms)
+    masks = _masks[key]
+    sm = fr[:gh * ch, :gw * cw, :3].astype(np.float32).reshape(gh, ch, gw, cw, 3).mean(axis=(1, 3))
+    lum = (sm[..., 2] * 0.299 + sm[..., 1] * 0.587 + sm[..., 0] * 0.114) / 255
+    idx = np.clip((lum ** 0.8 * len(ramp)).astype(int), 0, len(ramp) - 1)
+    m = masks[idx].transpose(0, 2, 1, 3).reshape(gh * ch, gw * cw)[..., None]
+    if ink is not None:
+        col = np.broadcast_to(_bgr(ink), (gh, gw, 3))
+    else:
+        col = np.clip(sm / np.maximum(sm.max(-1, keepdims=True), 40) * 255 * np.clip(lum[..., None] * boost + 0.45, 0, 1), 0, 255)
+    col = np.repeat(np.repeat(col, ch, 0), cw, 1)
+    b = _bgr(back)
+    out = fr.copy()
+    out[..., :3] = b.astype(np.uint8)
+    out[:gh * ch, :gw * cw, :3] = (b + (col - b) * m).astype(np.uint8)
+    return out
+
+
+def stitch(fr, t=0.0, cell=12, cloth=(0.93, 0.9, 0.82), colors=None, bare=0.07):
+    """the picture as cross-stitch: one X of thread per square of cloth, in a fixed palette of threads; squares the
+    colour of the cloth stay bare. cell = px per stitch at 1080p (12 gives 160 by 90 stitches)."""
+    h, w = fr.shape[:2]
+    c = max(4, int(round(cell * h / 1080)))
+    hh, ww = h // c, w // c
+    sm = np.median(fr[:hh * c, :ww * c].reshape(hh, c, ww, c, 4).transpose(0, 2, 1, 3, 4).reshape(hh, ww, c * c, 4), axis=2).astype(np.float32)[..., :3]
+    if colors:
+        pal = np.array([_bgr(p) for p in ramp(colors)], np.float32)
+        flat = sm.reshape(-1, 3)
+        idx = np.empty(len(flat), np.int32)
+        for i in range(0, len(flat), 65536):
+            idx[i:i + 65536] = ((flat[i:i + 65536, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+        sm = pal[idx].reshape(hh, ww, 3)
+    cl = _bgr(cloth)
+    sewn = (np.sqrt(((sm - cl) ** 2).mean(-1)) / 255 > bare).astype(np.float32)
+    key = ('x', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        d1, d2 = np.abs(x - y) / 1.414, np.abs(x + y - c) / 1.414
+        th = c * 0.2
+        a1, a2 = np.clip((th - d1) / 1.2 + 0.5, 0, 1), np.clip((th - d2) / 1.2 + 0.5, 0, 1)
+        lit = 1 - 0.22 * np.clip(d1 / th, 0, 1) * a1                           # each thread is round: darker at its sides
+        lit2 = 1 - 0.22 * np.clip(d2 / th, 0, 1) * a2
+        cov = np.maximum(a1, a2)
+        shade = np.where(a2 >= a1, lit2 * 1.0, lit * 0.86)                     # the under thread sits in shadow
+        edge = np.minimum(np.minimum(x, y), np.minimum(c - x, c - y))
+        weave = 1 - 0.1 * np.clip(1.5 - edge, 0, 1)                            # the cloth's own grid of holes
+        _masks[key] = (cov, shade, weave)
+    cov, shade, weave = (np.tile(a, (hh, ww)) for a in _masks[key])
+    col = np.repeat(np.repeat(sm, c, 0), c, 1)
+    on = np.repeat(np.repeat(sewn, c, 0), c, 1) * cov
+    res = (cl * weave[..., None]) * (1 - on[..., None]) + col * shade[..., None] * on[..., None]
+    out = fr.copy()
+    out[..., :3] = cl.astype(np.uint8)
+    out[:hh * c, :ww * c, :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+
+def old_film(fr, t=0.0, flicker=0.07, scratches=0.6, dust=0.6, weave=2.0, fps=16):
+    """a worn film print: the light flickers, the frame weaves in the gate, thin scratches run down it and specks
+    of dust flash by. Each amount 0 (off) to 1. Pair it with duotone for sepia and a strong vignette."""
+    h, w = fr.shape[:2]
+    k = h / 1080
+    tick = int(t * fps)
+    rng = np.random.default_rng(tick + 77)
+    out = fr
+    if weave:
+        out = fx.shift(out, int(round(rng.normal(0, weave * 0.5 * k))), int(round(rng.normal(0, weave * k))))
+    o = out.astype(np.float32)
+    o[..., :3] *= 1 + rng.normal(0, flicker)
+    if scratches and rng.random() < scratches:
+        for _ in range(rng.integers(1, 3)):
+            x = int(rng.integers(0, w))
+            wd = max(1, int(round(rng.uniform(1, 2.2) * k)))
+            o[:, x:x + wd, :3] += rng.choice((-70.0, 90.0)) * rng.uniform(0.4, 1.0)
+    if dust:
+        ys, xs = np.mgrid[0:h, 0:w]
+        for _ in range(rng.poisson(3 * dust)):
+            x, y, r = rng.integers(0, w), rng.integers(0, h), rng.uniform(2, 7) * k
+            x0, x1, y0, y1 = max(0, int(x - r)), min(w, int(x + r) + 1), max(0, int(y - r)), min(h, int(y + r) + 1)
+            d = (xs[y0:y1, x0:x1] - x) ** 2 + (ys[y0:y1, x0:x1] - y) ** 2 < r * r
+            o[y0:y1, x0:x1, :3] = np.where(d[..., None], o[y0:y1, x0:x1, :3] * 0.25, o[y0:y1, x0:x1, :3])
+    return np.clip(o, 0, 255).astype(np.uint8)
+
 
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
-    'gloss': gloss, 'tint': tint,
+    'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

@@ -43,6 +43,12 @@ says palette, line, type, texture, motion and what to watch for.
 | [swiss-poster](swiss-poster/style.md) | built | corporate statements, typography-led films |
 | [kawaii](kawaii/style.md) | built | cute mascots, self-care, gentle onboarding |
 | [ink-wash](ink-wash/style.md) | built | reflective pieces, poetry, a quiet ending |
+| [grainy-gradient](grainy-gradient/style.md) | built | brand films, app and wellness promos, title cards |
+| [art-deco](art-deco/style.md) | built | luxury, premieres, gala openers, a grand title card |
+| [retro-rainbow](retro-rainbow/style.md) | built | feel-good songs, food, travel, throwback jokes |
+| [typed-characters](typed-characters/style.md) | built | hacker jokes, developer songs, a glitch or dream sequence |
+| [cross-stitch](cross-stitch/style.md) | built | home and craft, holiday greetings, a proverb, folk songs |
+| [silent-film](silent-film/style.md) | built | slapstick, stories told with title cards, flashbacks |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 
 ## Add a style

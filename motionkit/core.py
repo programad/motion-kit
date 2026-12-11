@@ -468,10 +468,14 @@ class VFont:
 
 
 _fonts = {}
+_files = {}
 def font(name):
     """the VFont of a role name"""
     if name not in _fonts:
-        _fonts[name] = VFont(FONTS[name])
+        path = FONTS[name]
+        if path not in _files:                              # a file is read once, however often its role changes hands
+            _files[path] = VFont(path)
+        _fonts[name] = _files[path]
     return _fonts[name]
 
 

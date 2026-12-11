@@ -1,0 +1,47 @@
+{
+ "name": "Retro rainbow",
+ "colors": {
+  "bg": "#F6E7C8",
+  "ink": "#3B2314",
+  "paper": "#FFF6E3",
+  "primary": "#D9532B",
+  "secondary": "#2F7F86",
+  "accent": "#EFA536",
+  "soft": "#E3C086",
+  "muted": "#8A6F55",
+  "wall": "#EBCB95",
+  "floor": "#C98A4B",
+  "wood": "#8A4F28",
+  "metal": "#BFA98A",
+  "screen": "#3B2314",
+  "night": "#3B2314",
+  "sky": "#F3D9A4",
+  "skin": "#E2AC83",
+  "alarm": "#C0392B",
+  "ok": "#5E8C4A",
+  "glow": "#F7C873",
+  "plant": "#5E8C4A"
+ },
+ "fonts": {
+  "display": "fonts/Righteous-Regular.ttf",
+  "text": "fonts/Poppins-SemiBold.ttf",
+  "text-medium": "fonts/Poppins-SemiBold.ttf"
+ },
+ "outline": 3,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 34,
+ "grain": 0.06,
+ "pattern": "bands",
+ "manner": "retro",
+ "finish": [
+  [
+   "paper",
+   {
+    "amount": 0.1
+   }
+  ]
+ ]
+}
