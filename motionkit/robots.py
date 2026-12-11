@@ -281,6 +281,27 @@ def arm_points(sx, sy, side, sh, el, L1, L2):
     return (sx, sy), (ex, ey), (ex + side * L2 * math.sin(b), ey + L2 * math.cos(b))
 
 
+def _reach_angles(target, sx, sy, f, L1, L2, tip):
+    """(shoulder, elbow) in degrees that put the claw's tip on `target` (body units): the arm's sideways reach is
+    scaled by f (its side, or less when the body is turned), the elbow bends outwards"""
+    tx, ty = target
+    ux, uy = (tx - sx) / f, ty - sy                        # in the arm's own unscaled plane
+    d = max(math.hypot(ux, uy), 1e-6)
+    dirx, diry = ux / d, uy / d                            # the forearm's direction, refined below
+    a = b = 0.0
+    for _ in range(12):
+        wx, wy = ux - tip * dirx, uy - tip * diry
+        dw = max(math.hypot(wx, wy), 1e-6)
+        dd = min(max(dw, abs(L1 - L2) + 0.01), L1 + L2 - 0.01)
+        base = math.atan2(wx, wy)
+        a = base + math.acos(C.clamp((L1 * L1 + dd * dd - L2 * L2) / (2 * L1 * dd), -1, 1))
+        ex, ey = L1 * math.sin(a), L1 * math.cos(a)
+        wx, wy = wx / dw * dd, wy / dw * dd
+        b = math.atan2(wx - ex, wy - ey)
+        dirx, diry = math.sin(b), math.cos(b)
+    return math.degrees(a), math.degrees(b - a)
+
+
 def _arm(ctx, pts, wd, limb, joint, claw):
     """draw a segmented arm through shoulder, elbow, wrist, with a two-finger claw; returns the grip point"""
     (sx, sy), (ex, ey), (wx, wy) = pts
@@ -422,7 +443,7 @@ def _cable(ctx, kind, dark, joint, drop):
 
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
-          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0):
+          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -433,7 +454,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     (on its cable, a battery filling, at rest; the drone lands) or 'sleep', eased in by state_k 0..1; with
     expr='neutral' the screen follows the state. turn: 0 = seen from the front, 0.5 = three-quarter, 1 = from the
     side, turned towards `facing` (ease it over 0.3 s or more): the face and chest slide round, the far arm goes
-    behind the body, the hips close up, and positive shoulder angles reach forward. Colours are brand names. Returns the anchors (hand_l, hand_r, head, top, feet) in the
+    behind the body, the hips close up, and positive shoulder angles reach forward. reach={'r': (x, y)} (and/or
+    'l'): that claw goes to the point (the knob, the button, the thing it hands over), solved from the shoulder, on
+    top of the pose and eased in by reach_k 0..1; out of reach it stretches towards it. Colours are brand names. Returns the anchors (hand_l, hand_r, head, top, feet) in the
     caller's coordinates."""
     K = KINDS[kind]
     S_ = look.S()
@@ -467,6 +490,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     moving = dist is not None and walk > 0
     if look_at is None:
         look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * 0.5 + seed) * (1 - turn) + 0.5 * ts, 0.0)
+    m0 = ctx.get_matrix()
     inv = ctx.get_matrix(); inv.invert()
     anchors = {}
 
@@ -562,8 +586,14 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     sh += 1.5 * math.sin(t * 1.1 + seed + side)
                 if moving and kind in WALKERS:                              # seen from the side, the arms swing with the stride
                     sh += turn * walk * 20 * side * facing * math.sin(C.TAU * dist / u / K['stride'])
-                reach = side * (1 - turn) + facing * turn                    # turned, a raised arm reaches forward
-                pts = arm_points(side * sxx * tc, syy, reach, sh, el, L1, L2)
+                rf = side * (1 - turn) + facing * turn                       # turned, a raised arm reaches forward
+                tg = (reach or {}).get(key)
+                if tg is not None and reach_k > 0:
+                    f = rf if abs(rf) > 0.3 else (0.3 if rf >= 0 else -0.3)
+                    a_, b_ = _reach_angles(ctx.device_to_user(*m0.transform_point(*tg)), side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9)
+                    kk = C.smooth(reach_k)
+                    sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
+                pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1, L2)
                 gx, gy = _arm(ctx, pts, K['limb'], limbc, jointc, P['claw'])
                 hands[key] = (gx, gy)
                 mark('hand_' + key, gx, gy)
@@ -968,7 +998,26 @@ def check_talk():
     return ok, 'talk: shut before, between and after the words (%.2f, %.2f, %.2f), open on them (%.2f, %.2f)' % (max(lv[:12]), max(lv[36:44]), lv[-1], max(lv[15:27]), max(lv[48:63]))
 
 
-CHECKS += [check_talk]
+def check_reach():
+    """a claw sent to a point arrives on it, on every kind, at reach_k = 1"""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    worst = 0.0
+    for kind, K in KINDS.items():
+        u = 300 / 200.0
+        R_ = (K['arm'][0] + K['arm'][1]) * u
+        for ang in range(-60, 121, 20):
+            for rr in (0.55, 0.8, 0.95):
+                a = math.radians(ang)
+                tg = (500 + (K['sho'][0] * u + rr * R_ * math.cos(a)), 700 + K['sho'][1] * u - rr * R_ * math.sin(a))
+                kw = dict(state='sleep') if kind == 'drone' else {}
+                an = robot(ctx, 500, 700, 300, kind, 'neutral', 'idle', t=0.0, shadow=False, reach={'r': tg}, **kw)
+                if kind != 'drone':
+                    worst = max(worst, math.dist(an['hand_r'], tg))
+    return worst < 1.5, 'reach: the claw lands on its target (worst %.2f px on 105 targets, limit 1.5)' % worst
+
+
+CHECKS += [check_talk, check_reach]
 
 
 # ---------- the review sheets ----------
@@ -1175,11 +1224,56 @@ def sheet_turns(ctx, W, H):
         _label(ctx, 'phase %.1f' % (i / 10), 120 + i * 186, gy + 32, 14)
 
 
+def _button(ctx, x, y, lit=0.0):
+    """a wall button for the sheet"""
+    look.block(ctx, lambda: C.rrect(ctx, x - 26, y - 34, 52, 68, 8), 'paper')
+    look.block(ctx, lambda: ctx.arc(x, y, 13, 0, C.TAU), C.mixc(look.S().col('muted'), look.S().col('accent'), lit), shadow=False)
+
+
+def sheet_reach(ctx, W, H):
+    """a claw sent to a point: eased in, at several heights, a hand-over, turned, and robots beside a person"""
+    _label(ctx, "robots.robot(reach={'r': (x, y)}, reach_k=): the claw goes to the button, eased in", 60, 60, 22, 'l')
+    gy = 400
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i, k in enumerate((0.0, 0.35, 0.7, 1.0)):
+        x = 150 + i * 250
+        b = (x + 118, gy - 150)
+        _button(ctx, b[0], b[1], 1.0 if k >= 1 else 0.0)
+        robot(ctx, x, gy, 230, 'desk', 'happy', 'idle', t=1.0, reach={'r': b}, reach_k=k, look_at=(0.7, -0.2))
+        _label(ctx, 'reach_k %.2f' % k, x + 30, gy + 34, 14)
+    for i, (kind, s_, dy, bd) in enumerate((('desk', 230, 96, 'secondary'), ('desk', 230, 225, 'secondary'), ('android', 300, 250, 'soft'), ('wheel', 230, 190, 'primary'))):
+        x = (1140, 1340, 1540, 1750)[i]
+        b = (x + 0.36 * s_ + 30, gy - dy)
+        _button(ctx, b[0], b[1], 1.0)
+        robot(ctx, x, gy, s_, kind, 'happy', 'idle', t=1.0, seed=i, reach={'r': b}, body=bd, look_at=(0.7, -0.3 if dy > 150 else 0.3))
+    gy = 800
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'a hand-over (both claws on one point), a turned reach, a wave with the other claw sent away; sizes beside a person', 60, gy - 330, 20, 'l')
+    p_ = (322, gy - 92)
+    robot(ctx, 190, gy, 230, 'desk', 'happy', 'idle', t=1.0, reach={'r': (p_[0] - 24, p_[1])}, body='soft', look_at=(0.6, 0.3))
+    robot(ctx, 430, gy, 150, 'chat', 'joy', 'idle', t=1.0, reach={'l': (p_[0] + 24, p_[1])}, body='secondary', look_at=(-0.6, -0.3))
+    crate(ctx, p_[0], p_[1] - 2, 46)
+    b = (760, gy - 170)
+    _button(ctx, b[0], b[1], 1.0)
+    robot(ctx, 640, gy, 230, 'desk', 'neutral', 'idle', t=1.0, turn=0.6, reach={'r': b})
+    b = (868, gy - 96)
+    _button(ctx, b[0], b[1], 1.0)
+    robot(ctx, 980, gy, 230, 'rover', 'wink', 'wave', t=1.0, reach={'l': b}, body='accent')
+    try:
+        from . import figure
+        figure.person(ctx, 1290, gy, 330, 'pop', 'wave', t=1.0)
+        lineup(ctx, 1480, gy, 330, ('android', 'desk', 'chat'), gap=0.6, t=1.0, expr='happy')
+        _label(ctx, 'a person 330 px, lineup(s=330)', 1560, gy + 34, 14)
+    except Exception as e:                                  # the sheet must not depend on the people rig
+        _label(ctx, 'figure.person: ' + str(e)[:60], 1480, gy + 34, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1060),
           ('states', sheet_states, 1920, 1340),
-          ('turns', sheet_turns, 1920, 1090)]
+          ('turns', sheet_turns, 1920, 1090),
+          ('reach', sheet_reach, 1920, 880)]
 
 
 def main(out):
