@@ -95,6 +95,10 @@ Aim for one visible effect every one to two seconds, and never an effect that me
 - **Between places**: a seam on the bar line that belongs to the story (RULES, Motion): a flash for the payment
   going through, an iris opening from the thing that leads to the next place, a whip to where someone looks, a
   brush or leak to change the mood. Use at least four different seams in a two-minute film.
+- **For type that is not a lyric** (a title card, a headline, a number, the one word of the joke): `motionkit/kinetic.py`.
+  `slam` for one short word on the hit, `stack` for a poster that builds, `swap` for a list said in one slot,
+  `typewriter` and `scramble` on screens, `tracking` for an opening title. Type arrives, rests and leaves; it does
+  not keep moving while it is read.
 - **The finish** (`post`): a light vignette and grain hold the film together.
 
 ## 6. Check it as a viewer, then as an inspector

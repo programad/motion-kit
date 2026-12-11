@@ -597,6 +597,26 @@ screen:
 
 ![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
 
+## Kinetic type
+
+`lyrics.Block` sets sung lines on their syllables; `motionkit/kinetic.py` moves everything else that is type: a
+title card, a headline, one word that must land. Each call draws one line at second `t`, eased in, and out with `t1=`:
+
+```python
+from motionkit import kinetic
+kinetic.cascade(ctx, 'HELLO', x, y, 120, t, t0, way='spin', order='centre')   # letters, one after another
+kinetic.stack(ctx, ['SHIP', 'IT ON', 'FRIDAY'], box, t, t0)                    # a poster: lines set to one width
+kinetic.swap(ctx, ['FAST', 'CHEAP', 'GOOD'], x, y, 96, t, [1.0, 2.0, 3.0])     # one slot, the word rolls over
+kinetic.slam(ctx, 'DONE', x, y, 250, t, hit)                                   # lands ON the hit and rings
+```
+
+Also `typewriter` (with a cursor), `scramble` (a decode that settles from the left), `tracking` (a film title
+closing its letter-spacing), `mask_rise` (words from behind their own baseline), `highlight`, `underline`,
+`fill_up` (type that fills like a glass) and `wave`. [examples/type-reel](examples/type-reel/film.py) shows all
+twelve, named on screen:
+
+![The type reel: fifteen frames, every move named](docs/img/type-reel.jpg)
+
 ## Checks on the rendered file
 
 `--check` looks at the film before it renders; some faults only show in the MP4. After every render,
@@ -624,6 +644,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
+| `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |
 | `styles/` | every look the kit can make: ready (a film was approved in it), built (the kit draws it, with a sample sheet) or a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |

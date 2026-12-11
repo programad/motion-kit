@@ -374,6 +374,18 @@
    "image": "img/docs/vfx-reel.jpg",
    "blurb": "The 21 drawn effects of the kit, named: hits, sparks, dust, lightning, smoke, fire, rain, snow, light.",
    "source": "examples/vfx-reel"
+  },
+  {
+   "id": "type-reel-sheet",
+   "title": "Type reel, every move",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/type-reel.jpg",
+   "blurb": "Twelve ways to move type: letters that cascade, a typed line, a decode, a poster that builds, a word that slams.",
+   "source": "examples/type-reel"
   }
  ]
 }
