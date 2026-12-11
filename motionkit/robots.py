@@ -744,6 +744,26 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     return anchors
 
 
+def travel(t, t0, t1, x0, x1, settle=0.35):
+    """a robot going from x0 to x1 between t0 and t1: {'x': ..., 'dist': ..., 'walk': ..., 'facing': ...}. Draw it at
+    x and pass the rest on: robot(ctx, m['x'], y, s, kind, dist=m['dist'], walk=m['walk'], facing=m['facing']).
+    The speed eases in and out, and the stride (walk 0..1) eases in over `settle` seconds and out again, so a walker
+    starts from standing and ends standing with its feet under it."""
+    k = C.inout(C.lin(t, t0, t1))
+    settle = min(settle, (t1 - t0) / 2)
+    w = C.smooth(C.lin(t, t0, t0 + settle)) * (1 - C.smooth(C.lin(t, t1 - settle, t1)))
+    return dict(x=C.mix(x0, x1, k), dist=(x1 - x0) * k, walk=w, facing=1 if x1 >= x0 else -1)
+
+
+def look_to(frm, target, reach=400.0):
+    """the look_at= that points a face at `frm` (its 'head' anchor, or any x, y) towards `target`: (-1..1, -1..1),
+    full sideways from `reach` pixels away"""
+    dx, dy = target[0] - frm[0], target[1] - frm[1]
+    d = max(math.hypot(dx, dy), 1e-6)
+    m = min(1.0, d / reach) / d
+    return dx * m, dy * m
+
+
 def boot_at(t, t0, dur=1.8, then='neutral', pose='idle'):
     """a robot switching on at t0: {'expr_mix': ..., 'pose': ...} to pass as robot(..., **boot_at(t, t0)). The dark
     screen opens on 'loading', then on `then`, and the slumped body straightens into `pose`; every step is eased."""
@@ -956,7 +976,14 @@ def check_belt():
     return worst < 1e-6, 'conveyor: lugs travel with the belt (worst slip %.1g px), rollers turn by distance / radius' % worst
 
 
-CHECKS += [check_belt]
+def check_travel():
+    """travel() starts and ends at rest: no speed and no stride at either end, and it arrives"""
+    a, a2, b, b2 = travel(1.0, 1.0, 3.0, 200, 900), travel(1.0 + 1 / 30, 1.0, 3.0, 200, 900), travel(3.0, 1.0, 3.0, 200, 900), travel(3.0 - 1 / 30, 1.0, 3.0, 200, 900)
+    ok = a['walk'] == 0 and b['walk'] == 0 and abs(a2['x'] - a['x']) < 0.2 and abs(b['x'] - b2['x']) < 0.2 and b['x'] == 900 and travel(2, 1, 3, 900, 200)['facing'] == -1
+    return ok, 'travel: starts and stops at rest (first and last frame move %.2f and %.2f px), stride eased in and out' % (abs(a2['x'] - a['x']), abs(b['x'] - b2['x']))
+
+
+CHECKS += [check_belt, check_travel]
 
 
 # ---------- many small bots ----------
