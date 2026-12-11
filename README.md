@@ -549,7 +549,7 @@ https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f
 
 ## Seams between places
 
-A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has twelve: a brush wipe, an
+A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has twenty-one. The first twelve: a brush wipe, an
 iris out of any shape, a whip pan with a real smear, a push through into the next place, mist, smoke and snow veils,
 a flash, a light leak, a wind wipe that carries streaks, a match cut that slides one shape onto the next, a paint-in
 (darkest first), a dissolve and a soft wipe. A film lists them by the cut they sit on:
@@ -567,6 +567,13 @@ check stops a seam that is off its bar line or one that shows bare canvas at an 
 places with ten of them, each named on screen:
 
 ![Every seam of the Seams demo: before, a quarter, the middle, three quarters, after](docs/img/seams.jpg)
+
+Nine more carry the cut on a shape: `panels` (flat brand-colour panels sweep across, the motion-graphics wipe),
+`slide` (B shoves A out, with a gutter if you want one), `blinds`, `clock` (a radial wipe round a dial of the
+picture), `tiles`, `dots` (a halftone wipe), `doors`, `spin` and `glitch` (the signal tears, for a digital break
+only). [examples/seams-shapes](examples/seams-shapes/film.py) joins the same eleven places with them:
+
+![Every seam of the second seams demo](docs/img/seams-shapes.jpg)
 
 ## Effects: hits, fire, weather, light
 
@@ -642,6 +649,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
+| `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
 | `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |
 | `styles/` | every look the kit can make: ready (a film was approved in it), built (the kit draws it, with a sample sheet) or a recipe |

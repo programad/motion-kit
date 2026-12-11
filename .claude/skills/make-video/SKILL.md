@@ -192,7 +192,8 @@ have had goes in `kit-notes.md` as you go.
 sheet with the score.
 
 Between places, design the seams: a change of scene sits on a bar line and gets a transition that belongs to the
-story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, dissolve, wipe),
+story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, dissolve, wipe, panels, slide, blinds, clock, tiles,
+dots, doors, spin, glitch),
 listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a deliberate smash cut. Look at
 `--seams out/seams.png` (five frames across every seam) before the render.
 

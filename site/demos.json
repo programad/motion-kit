@@ -386,6 +386,18 @@
    "image": "img/docs/type-reel.jpg",
    "blurb": "Twelve ways to move type: letters that cascade, a typed line, a decode, a poster that builds, a word that slams.",
    "source": "examples/type-reel"
+  },
+  {
+   "id": "seams-shapes-sheet",
+   "title": "Nine shape seams",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/seams-shapes.jpg",
+   "blurb": "Colour panels, slide, blinds, clock wipe, tiles, halftone dots, doors, spin and glitch, each across five frames.",
+   "source": "examples/seams-shapes"
   }
  ]
 }
