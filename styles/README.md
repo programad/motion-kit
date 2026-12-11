@@ -57,6 +57,13 @@ says palette, line, type, texture, motion and what to watch for.
 | [street-stencil](street-stencil/style.md) | built | manifestos, music, street brands, slogans |
 | [vaporwave](vaporwave/style.md) | built | internet nostalgia, lo-fi music, dream sequences |
 | [kraft-paper](kraft-paper/style.md) | built | coffee and food, small shops, handmade products |
+| [shadow-theatre](shadow-theatre/style.md) | built | fables, legends, bedtime stories, an ending |
+| [editorial-line](editorial-line/style.md) | built | essays, magazine-style explainers, calm brand films |
+| [photocopy-zine](photocopy-zine/style.md) | built | punk and indie music, rants, gig posters |
+| [gold-foil](gold-foil/style.md) | built | awards, year-in-review, milestones, premium launches |
+| [x-ray](x-ray/style.md) | built | looking inside things, audits, debugging stories |
+| [terrazzo](terrazzo/style.md) | built | interiors, lifestyle, cafes, friendly product films |
+| [woodblock](woodblock/style.md) | built | travel, seasons, nature, calm narrated stories |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 
 ## Add a style

@@ -1,0 +1,40 @@
+{
+ "name": "Terrazzo",
+ "colors": {
+  "bg": "#F4EDE4",
+  "ink": "#2F2A3A",
+  "paper": "#FFFFFF",
+  "primary": "#E07A5F",
+  "secondary": "#3D5A80",
+  "accent": "#F2CC8F",
+  "soft": "#81B29A",
+  "muted": "#9A8F97",
+  "wall": "#EADFD3",
+  "floor": "#D8C7B5",
+  "wood": "#B5835A",
+  "metal": "#BFC3CC",
+  "screen": "#2F2A3A",
+  "night": "#3D405B",
+  "sky": "#CFE3EE",
+  "skin": "#EBB89A",
+  "alarm": "#D1495B",
+  "ok": "#81B29A",
+  "glow": "#F2CC8F",
+  "plant": "#81B29A"
+ },
+ "fonts": {
+  "display": "fonts/Poppins-Bold.ttf",
+  "text": "fonts/Poppins-Medium.ttf",
+  "text-medium": "fonts/Poppins-Medium.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 22,
+ "grain": 0.015,
+ "pattern": "chips",
+ "manner": "terrazzo",
+ "finish": []
+}

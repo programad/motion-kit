@@ -451,11 +451,33 @@ def spray(fr, t=0.0, levels=3, wall=None, speck=0.5, bleed=5.0, seed=5, colors=N
         o[..., :3] *= (_bgr(wall) / 255) * tex[..., None]
     return np.clip(o, 0, 255).astype(np.uint8)
 
+def photocopy(fr, t=0.0, toner=(0.07, 0.07, 0.08), paper=(0.95, 0.95, 0.93), cut=0.52, keep=None, reach=0.3, wear=0.5):
+    """a photocopy of a photocopy: black toner or bare paper and nothing between, edges eaten, toner specks, a
+    faint streak down the sheet. keep: one colour that survives (a highlighter drawn on the copy afterwards)."""
+    h, w = fr.shape[:2]
+    lum = _lum(fr)
+    n = _static(h // 2 + 1, w // 2 + 1, 61, soft=1).repeat(2, 0).repeat(2, 1)[:h, :w]
+    fine = _static(h, w, 62)
+    ink = np.clip((cut + (n - 0.5) * 0.22 * wear - lum) * 14 + 0.5, 0, 1)
+    ink = np.where(fine > 1 - 0.004 * wear, 1.0, ink)                              # specks of stray toner
+    ink = np.where((fine < 0.05 * wear) & (n > 0.62), ink * 0.2, ink)              # places where the toner did not take
+    streak = 1 - 0.06 * wear * (np.sin(np.arange(w) * 0.011 + 1.3) > 0.93)
+    p, k = _bgr(paper), _bgr(toner)
+    res = (p * streak[None, :, None]) * (1 - ink[..., None]) + k * ink[..., None]
+    if keep is not None:
+        src = fr[..., :3].astype(np.float32)
+        d = np.sqrt(((src - _bgr(keep)) ** 2).mean(-1)) / 255
+        m = np.clip(1 - d / reach, 0, 1)[..., None]
+        res = res * (1 - m) + (res * (_bgr(keep) / 255) * 0.25 + _bgr(keep) * 0.75) * m
+    out = fr.copy()
+    out[..., :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
 
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
-    'mosaic': mosaic, 'led': led, 'false_colour': false_colour, 'letterpress': letterpress, 'spray': spray,
+    'mosaic': mosaic, 'led': led, 'false_colour': false_colour, 'letterpress': letterpress, 'spray': spray, 'photocopy': photocopy,
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

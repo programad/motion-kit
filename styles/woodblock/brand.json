@@ -1,0 +1,52 @@
+{
+ "name": "Woodblock print",
+ "colors": {
+  "bg": "#EFE3C8",
+  "ink": "#1F2A44",
+  "paper": "#F8F0DC",
+  "primary": "#C8452F",
+  "secondary": "#2F4A6D",
+  "accent": "#D9A441",
+  "soft": "#9DB8A0",
+  "muted": "#8A8068",
+  "wall": "#E0CFA8",
+  "floor": "#B99F73",
+  "wood": "#8A6A44",
+  "metal": "#8E97A0",
+  "screen": "#1F2A44",
+  "night": "#1F2A44",
+  "sky": "#BFD3D6",
+  "skin": "#EBCBA4",
+  "alarm": "#C8452F",
+  "ok": "#6F9A7A",
+  "glow": "#F3D68A",
+  "plant": "#6F9A7A"
+ },
+ "fonts": {
+  "display": "fonts/CrimsonText-Bold.ttf",
+  "text": "fonts/CrimsonText-SemiBold.ttf",
+  "text-medium": "fonts/CrimsonText-SemiBold.ttf"
+ },
+ "outline": 3,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 4,
+ "grain": 0.04,
+ "pattern": "none",
+ "finish": [
+  [
+   "rgb_split",
+   {
+    "px": 2
+   }
+  ],
+  [
+   "paper",
+   {
+    "amount": 0.13
+   }
+  ]
+ ]
+}
