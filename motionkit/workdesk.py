@@ -1037,6 +1037,7 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     keep, C.FOCUS = C.FOCUS, None
     rig = F.person(cairo.Context(probe), x, y, height, st, pose_d, yaw=yaw, expr=exprs, t=t, seed=seed, palette=palette)
     rig.torso_outline = None       # the probe drew the torso: the pieces below set it again when they draw it
+    rig.arm_quad = None            # likewise the upper arms' shapes, for a forearm folded over one (figure.seamed)
     rig.arm_web = True             # close the sliver of room between a far arm and the body (figure.up_fn)
     C.FOCUS = keep
     R.rig = rig

@@ -5,6 +5,13 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 22:10 UTC · Claude Code cloud thread, Opus 5.5 · Arm seam: straight sides only, folded arms
+- Owner: the seam went round the whole arm. Now `figure.seamed` strokes only the two long sides of each arm part
+  (outer tangents of its end circles, `_sides`), clipped to the torso or, for a forearm folded over its own upper
+  arm of the same colour, to that upper arm, and masked to the part's own drawn shape.
+- Looked at: the outfits and poses sheets, the desk reel's frames. All checks pass.
+- Next: owner reviews the live preview.
+
 ## 2026-12-11 21:45 UTC · Claude Code cloud thread, Opus 5.5 · Desk review 6: monitor order, arm slivers, sleeve seam
 - Owner: the monitor sank behind the desk in the orbit shot; a light spike by the wrist; asked for a thin seam where
   a same-coloured arm crosses the torso. Fixed: the monitor joins what is drawn after the desk top; typing arms rest

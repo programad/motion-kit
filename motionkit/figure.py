@@ -507,45 +507,105 @@ SEAM = .022         # the seam between an arm and the torso of the same colour, 
 SEAM_TONE = .28      # how much darker than the cloth the seam is
 
 
-def seamed(fn, rig, st, which):
-    """An arm part that draws, where it lies over the torso and is the torso's own colour, a thin line a little
-    darker than the cloth along its edge: only there, never round the whole arm or the whole torso (owner, 11 Dec:
-    "can we have like an inner really thin border just to differentiate the arms from the torso, but just where
-    they intersect"). A bare arm (skin over a shirt) needs none. The line is the arm's own shape, grown by SEAM and
-    clipped to the torso's outline, painted under the arm."""
+def _sides(a, b, ra, rb):
+    """the two long sides of a limb on screen: the outer tangents of the circles (a, ra) and (b, rb)"""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d = math.hypot(dx, dy)
+    if d < 1e-6 or abs(ra - rb) >= d:
+        return []
+    ux, uy = dx / d, dy / d
+    c = (ra - rb) / d
+    s_ = math.sqrt(1 - c * c)
+    out = []
+    for sg in (1, -1):
+        nx, ny = ux * c - sg * uy * s_, uy * c + sg * ux * s_
+        out.append(((a[0] + ra * nx, a[1] + ra * ny), (b[0] + rb * nx, b[1] + rb * ny)))
+    return out
+
+
+def seamed(fn, rig, st, which, nm):
+    """An arm part that draws, after itself, a thin line a little darker than its own colour along its two long
+    sides only (never round the shoulder or the elbow), where it lies over a part of the same colour: a sleeve over
+    the shirt, a forearm folded over its own upper arm (owner, 11 Dec: "we just need the arm shape, not the round of
+    the elbow or the shoulder. We just needed the two straight lines ... when an arm is folded, we also need a line
+    to divide upper arm from lower arm"). A bare arm over a shirt needs none."""
     o = outfit_of(st)
-    if which == 'up':
-        same = o != 'tank'                     # a sleeve (short or long) is cloth over cloth
-    else:
-        same = o not in ('tee', 'tank')        # a long sleeve's forearm
-    if not same or o == 'layered':
-        return fn
+    pal = st['palette']
+    B = st['build']
+    J = rig.J
+
+    def segment():
+        """the part's own (start, end, start radius, end radius in head units, colour, over the torso?)"""
+        S3, E3, W3, H3 = J['sh' + nm], J['elbow' + nm], J['wrist' + nm], J['hand' + nm]
+        bk = BULK.get(o, 1.0)
+        if which == 'up':
+            if o == 'tank':
+                return S3, E3, B['wUpper'] * .5, B['wElbow'] * .5, hexc(pal['skin']), False
+            if o in ('tee', 'layered'):
+                down = v_add(rig.hipC, v_scale(J['neckB'], -1))
+                bone = v_add(E3, v_scale(S3, -1))
+                cosa = sum(x * y for x, y in zip(down, bone)) / max(v_len(down) * v_len(bone), 1e-9)
+                sl = lerp(.5, .3, smooth((math.degrees(math.acos(clamp(cosa, -1, 1))) - 60) / 90))
+                M3 = tuple(S3[i] + (E3[i] - S3[i]) * sl for i in range(3))
+                return S3, M3, B['wUpper'] * .55, B['wUpper'] * SLEEVE_FLARE * .5, hexc(pal['shirt']), True
+            return S3, E3, B['wUpper'] * .5 * bk, B['wElbow'] * .5 * bk, hexc(pal['shirt']), True
+        if o in ('tee', 'tank'):
+            return E3, W3, B['wElbow'] * .5, B['wWrist'] * .5, hexc(pal['skin']), False
+        C3 = tuple(W3[i] + (H3[i] - W3[i]) * .3 for i in range(3))
+        col = under_col(pal) if o == 'layered' else hexc(pal['shirt'])
+        return E3, C3, B['wElbow'] * .5 * bk, B['wWrist'] * .59, col, o != 'layered'
 
     def wrapped(cr, *a, **kw):
-        pts = getattr(rig, 'torso_outline', None)
-        if not pts:
+        if not SEAM:
             return fn(cr, *a, **kw)
         cr.push_group()
         out = fn(cr, *a, **kw)
-        arm = cr.pop_group()
-        w = max(.8, SEAM * rig.k)
+        part = cr.pop_group()
+        cr.set_source(part)
+        cr.paint()
+        A3, B3, ra, rb, col, on_torso = segment()
+        pa, pb = rig.proj(A3), rig.proj(B3)
+        k = rig.k
+        sides = _sides(pa, pb, ra * k, rb * k)
+        if which == 'up':
+            # the upper arm's own shape, for a forearm folded over it
+            if len(sides) == 2:
+                (p0, p1), (q0, q1) = sides
+                rig.arm_quad = dict(getattr(rig, 'arm_quad', None) or {}, **{nm: ([p0, p1, q1, q0], col)})
+        regions = []
+        if on_torso and getattr(rig, 'torso_outline', None):
+            regions.append(('smooth', rig.torso_outline))
+        aq = (getattr(rig, 'arm_quad', None) or {}).get(nm)
+        if which == 'lo' and aq is not None and max(abs(aq[1][i] - col[i]) for i in range(3)) < .04:
+            regions.append(('poly', aq[0]))
+        if not regions or not sides:
+            return out
+        w = max(.8, SEAM * k) * 2           # centred on the edge: only its inner half shows (masked by the part)
+        cr.push_group()
         cr.save()
-        smooth_poly(cr, pts)
-        cr.clip()
-        cr.set_source_rgba(*mix(hexc(st['palette']['shirt']), hexc(st['palette'].get('shade', '#1D2033')), SEAM_TONE))
-        for i in range(8):
-            a_ = math.pi * i / 4
+        cr.set_source_rgba(*mix(col, hexc(pal.get('shade', '#1D2033')), SEAM_TONE))
+        cr.set_line_width(w)
+        cr.set_line_cap(cairo.LINE_CAP_BUTT)
+        for kind, pts in regions:
             cr.save()
-            cr.translate(w * math.cos(a_), w * math.sin(a_))
-            cr.mask(arm)
+            if kind == 'smooth':
+                smooth_poly(cr, pts)
+            else:
+                cr.move_to(*pts[0])
+                for p_ in pts[1:]:
+                    cr.line_to(*p_)
+                cr.close_path()
+            cr.clip()
+            for (p0, p1) in sides:
+                cr.move_to(*p0[:2])
+                cr.line_to(*p1[:2])
+            cr.stroke()
             cr.restore()
         cr.restore()
-        cr.set_source(arm)
-        cr.paint()
+        lines = cr.pop_group()
+        cr.set_source(lines)
+        cr.mask(part)          # on the part itself only: where its drawn edge leaves the line, the line stops
         return out
-    for at in ('arm', 'ring', 'dir'):
-        if hasattr(fn, at):
-            setattr(wrapped, at, getattr(fn, at))
     return wrapped
 
 
@@ -576,6 +636,8 @@ def draw(cr, rig, face=None, debug=False, only=None):
     5 forearms and hands; (4, 'R') for one arm's part), for the layer checks."""
     if only is None or 2 in only:
         rig.torso_outline = None         # set again when the torso is drawn (seamed, up_fn)
+    if only is None:
+        rig.arm_quad = None              # set again when an upper arm is drawn (seamed)
     st, B, J, k = rig.st, rig.st['build'], rig.J, rig.k
     S = st['skin_set']
     pal = st['palette']
@@ -928,7 +990,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 draw_hand(cr, wr, hd, B['hand'] * k, hcol, side, th, S)
             else:
                 draw_hand_shape(cr, wr, hd, B['hand'] * k, hcol, rig.p['hand' + nm], rig.thumb_lat(nm), S)
-        up_fn, lo_fn = seamed(up_fn, rig, st, 'up'), seamed(lo_fn, rig, st, 'lo')
+        up_fn, lo_fn = seamed(up_fn, rig, st, 'up', nm), seamed(lo_fn, rig, st, 'lo', nm)
         up_fn.arm = lo_fn.arm = nm
         lo_fn.ring = outfit_of(st) not in ('tee', 'tank', 'layered')
         lo_fn.dir = (wr[0] - el[0], wr[1] - el[1])
