@@ -84,7 +84,7 @@ def late(ctx, t):
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
 | [timeline](timeline/scene.md) | recipe | history, then and now |
 | [document](document/scene.md) | recipe | terms of service, the fine print |
-| [map](map/scene.md) | recipe | where it happens |
+| [map](map/scene.md) | ready | where it happens |
 | [sky-space](sky-space/scene.md) | ready | scale, the big picture, the ending |
 
 ## Which scene for which moment
