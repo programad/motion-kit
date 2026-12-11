@@ -427,6 +427,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A pet that looks at the camera is `animals.front`**, not the side view turned: it sits facing us with two eyes from
   the `faces` menu, a head tilt and ears that hang beside the face (ears hung from the top of the head covered both
   eyes on the first sheet).
+- **To sit, an animal keeps its hind feet where they are.** The hips come down over the hind feet, the shoulders
+  come back and the forefeet STEP back under them (lift, go, land, the near one first: `animals.blend` does it);
+  the first sit slid all four feet forward along the ground. The hind leg changes its fold early, while it is
+  still straight, and the check fails a joint that jumps in one frame of a one-second sit. **check**
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
