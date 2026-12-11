@@ -144,6 +144,22 @@ broken; the others are for whoever writes the film (you, or Claude).
   before a line's first word, so the line never starts in one shot and ends in the next.
 
 ## Characters
+- **A mascot comes from the builder** (`motionkit.mascots.mascot`), not from a new drawing in every `cast.py`: a body
+  from `SHAPES`, a face from `faces`, a gesture by name. Its attach points (face, shoulders, hips, top, crown) are
+  MEASURED on the body's path (`mascots.attach`), so a limb, a hat or a scarf lands on the body of every shape; a new
+  shape is one path function and one `SHAPES` entry, and `python -m motionkit.mascots out/mascots.png` fails an attach
+  point that is off the body, a hand beyond its arm's reach, and a hand over the mouth. **check**
+- **A hand on the face stays off the mouth, and an arm is long enough for its gestures.** 'think' puts the hand
+  beside the chin on the arm's own side, 'facepalm' over the eyes, a clap meets under the mouth; the arm's length is
+  taken from the farthest of those points, and a long arm rests bent with its hand above the ground (the first sheet
+  had hands lying on the ground line and claps over the mouth).
+- **Front-on walkers keep a gap between the feet.** A walk seen from the front crosses its legs unless each foot
+  keeps to its own side (`FOOT_GAP`) and the stride is short; the phase still comes from the distance walked
+  (`walk=`), and the same command fails a planted foot that drifts 0.5 px a frame. **check**
+- **Mirror with a real flip.** `core.at` never scales below zero, so `sx=-1` draws nothing but a hairline; a
+  left-facing character flips with `ctx.scale(-s, s)` (`facing=-1`), and the sheet shows left-facing ones.
+- **A gesture change is a blend of hand positions** (`mascots.gesture_at`, 0.35 s), never a swap of poses; a jump is
+  ONE arc with a crouch before and a squash after (`mascots.jump`), never a loop; legless bodies `scoot` with a lean.
 - **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's
   edge (its sleeve crosses the edge), and its hand reaches what it works (the knob, the button), never a bar that ends
   mid-frame (owner: "the arm is connected to nothing").
