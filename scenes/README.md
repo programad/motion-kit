@@ -7,7 +7,7 @@ A scene is **ready** when `scenes/<name>/scene.py` draws it, and a **recipe** wh
 the first film that needs it builds it, and it is ready for every film after (the same way a recipe style becomes
 ready).
 
-![Every ready scene, wide at dial 0 and 1, then its other framings](../docs/img/scenes.jpg)
+![Every ready scene, wide at dial 0 and at dial 1](../docs/img/scenes.jpg)
 
 ```bash
 python -m motionkit.scenes                                  # every scene: status and what it is good for
@@ -61,7 +61,7 @@ def late(ctx, t):
 | [call-grid](call-grid/scene.md) | ready | remote work, "you are on mute", the same line from many faces |
 | [meeting-room](meeting-room/scene.md) | recipe | planning, architecture, the quick sync that never ends |
 | [open-office](open-office/scene.md) | recipe | establishing the team, gossip, the boss walking in |
-| [coffee-kitchen](coffee-kitchen/scene.md) | recipe | the break, small talk, a bridge that breathes |
+| [coffee-kitchen](coffee-kitchen/scene.md) | ready | the break, small talk, a bridge that breathes |
 | [on-call-bedroom](on-call-bedroom/scene.md) | recipe | the 3 AM page, the cold open |
 | [pitch-stage](pitch-stage/scene.md) | ready | demo day, the big promise, the demo that fails live |
 | [launch-button](launch-button/scene.md) | recipe | deploy on Friday, the release, the countdown |
@@ -74,10 +74,10 @@ def late(ctx, t):
 | [phone-screen](phone-screen/scene.md) | ready | the notification, a chat with an AI, a permission prompt |
 | [inside-the-computer](inside-the-computer/scene.md) | recipe | how it works, an AI agent's world |
 | [ai-mascot-room](ai-mascot-room/scene.md) | recipe | an AI as a character with a body of its own |
-| [street-car](street-car/scene.md) | recipe | the commute, the thing on the car |
-| [living-room](living-room/scene.md) | recipe | the couch, a binge, the news on TV |
-| [doorstep](doorstep/scene.md) | recipe | the consequence arrives: the order that went wrong |
-| [shop-shelf](shop-shelf/scene.md) | recipe | prices, Black Friday, the queue |
+| [street-car](street-car/scene.md) | ready | the commute, the thing on the car |
+| [living-room](living-room/scene.md) | ready | the couch, a binge, the news on TV |
+| [doorstep](doorstep/scene.md) | ready | the consequence arrives: the order that went wrong |
+| [shop-shelf](shop-shelf/scene.md) | ready | prices, Black Friday, the queue |
 | [service-counter](service-counter/scene.md) | recipe | paperwork, approval, the stamp, waiting in line |
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
 | [timeline](timeline/scene.md) | recipe | history, then and now |

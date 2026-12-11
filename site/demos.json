@@ -255,7 +255,7 @@
   },
   {
    "id": "scenes-sheet",
-   "title": "Eight ready scenes",
+   "title": "Every ready scene",
    "kind": "still",
    "style": "plain",
    "situations": [
@@ -288,6 +288,18 @@
    "image": "img/docs/buildings.jpg",
    "blurb": "Houses, a shop, apartment blocks, a tower, a skyline, trees, lamps, lights, signs, a bus stop and a road, each by day and by night.",
    "source": "motionkit/buildings.py"
+  },
+  {
+   "id": "props-sheet",
+   "title": "Furniture and everyday things",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/props.jpg",
+   "blurb": "A sofa, a TV, a window by day and night, a fridge with notes, coffee machines, shop shelves from full to bare, a bookcase, plants, parcels and mailboxes.",
+   "source": "motionkit/props.py"
   },
   {
    "id": "figure-faces",
