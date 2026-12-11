@@ -53,7 +53,7 @@ def brand_of(slug):
 
 
 def _sample_film(brand):
-    """a film of the style's sample pictures: a title frame, a card frame, then six ready scenes with stand-ins"""
+    """a film of the style's sample pictures: a title frame, a card frame, four people, then six ready scenes with stand-ins"""
     import types
     from . import core as C, look, style, scenes, faces, widgets, finish
     S = style.load(brand)
@@ -81,7 +81,14 @@ def _sample_film(brand):
         look.bubble(ctx, W * 0.62, H * 0.66, W * 0.3, H * 0.15, 'paper', tail='tl')
         C.text_box(ctx, 'hello there', W * 0.62, H * 0.66, W * 0.3, H * 0.15, 54, S.col(S.on('paper')), 'text')
         look.pill(ctx, 'a pill', W * 0.77, H * 0.16, 36, 'primary', S.on('primary'))
-    shots, t = [(0.0, 1.0, title), (1.0, 2.0, card)], 2.0
+    def people(ctx, t):
+        from . import figure
+        look.backdrop(ctx, t, 'bg')
+        look.block(ctx, lambda: ctx.rectangle(-40, H * 0.86, W + 80, H * 0.2), scenes.tone('floor'), shadow=False)
+        for i, (who, pose, ex) in enumerate((('pop-ana', 'wave', 'happy'), ('pop-bruno', 'shrug', 'worried'),
+                                              ('pop-kofi', 'cheer', 'happy'), ('pop-mei', 'point', 'smug'))):
+            figure.person(ctx, W * (0.14 + 0.24 * i), H * 0.88, H * 0.62, who, pose, expr=ex, t=t, seed=i, rim='auto')
+    shots, t = [(0.0, 1.0, title), (1.0, 2.0, card), (2.0, 3.0, people)], 3.0
     for slug, dial in SHEET_SCENES:
         sc = scenes.load(slug)
         opts = getattr(sc, 'SHEET', {}).get('wide', {})
@@ -116,7 +123,7 @@ def frame(slug, shot=0):
     return render.frame(m.SHOTS[shot][0] + 0.5, 1.0)
 
 
-def sheet(slug, path, cols=4, tw=640):
+def sheet(slug, path, cols=3, tw=640):
     """the style's sample sheet: every sample picture drawn at full size with the finish, then laid out small"""
     import cairo
     from . import render, core as C

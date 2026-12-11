@@ -1,0 +1,14 @@
+{
+  "name": "Paper cutout",
+  "colors": {
+    "bg": "#F3E7D3", "ink": "#2B2430", "paper": "#FFFDF7", "primary": "#E4572E", "secondary": "#2A9D8F",
+    "accent": "#F4B63F", "soft": "#A9C5E8", "muted": "#9A8F86",
+    "wall": "#E9D3B4", "floor": "#C9A57A", "wood": "#A9683B", "metal": "#B8BDC4", "screen": "#3A3547",
+    "night": "#40395A", "sky": "#BFE0EC", "skin": "#EDB58E", "alarm": "#D7263D", "ok": "#2A9D8F", "glow": "#F4B63F", "plant": "#5FA55A"
+  },
+  "fonts": {"display": "fonts/TitanOne-Regular.ttf", "text": "fonts/Poppins-SemiBold.ttf", "text-medium": "fonts/Poppins-SemiBold.ttf"},
+  "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 22, "grain": 0.012, "pattern": "none",
+  "manner": "cutout",
+  "hand": {"wobble": 1.3, "boil": 0, "misreg": [0, 0], "text": 0.0, "paper": 0.16},
+  "finish": [["paper", {"amount": 0.12}], ["vignette", {"strength": 0.12}]]
+}

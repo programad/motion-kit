@@ -129,22 +129,22 @@ def _marker_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow
     board = s.bg
     same = _far(fill, board) < 0.06 or _far(fill, s.paper) < 0.05
     _wobbly(ctx, path_fn)
-    solid = _tint(share, opt('solid', 0.22 if crayon else 0.1), 0.8)              # small things are coloured in
+    solid = _tint(share, opt('solid', 0.4 if crayon else 0.1), 0.8)              # small things are coloured in
     C.fill(ctx, C.mixc(board, fill, solid))                                        # and it hides what is behind it
     if not same:
         big = min(1.0, math.sqrt(max(share, 0.0)))
         if solid > 0.45:
-            fill = C.shade(fill, 0.82) if _lum(fill) > 0.08 else C.mixc(fill, board, 0.25)
+            fill = C.shade(fill, -0.18) if _lum(fill) > 0.08 else C.mixc(fill, board, 0.25)
         gap = opt('gap', 9.0 if crayon else 12.0) * (1 + 2.4 * big)
         seed = (round(x0 / 9) * 13 + round(y0 / 9) * 7) % 97
-        hatch(ctx, path_fn, fill, gap=gap, lw=opt('stroke', 8.0 if crayon else 6.0), a=0.92 - 0.4 * big,
+        hatch(ctx, path_fn, fill, gap=gap, lw=opt('stroke', 8.0 if crayon else 6.0), a=(0.95 - 0.25 * big) if crayon else (0.92 - 0.4 * big),
               angle=-0.9 + 0.5 * C.noise1(seed * 1.3, 5), seed=seed, box=(x0, y0, x1, y1))
         if crayon:
-            hatch(ctx, path_fn, C.shade(fill, 0.86), gap=gap * 1.7, lw=opt('stroke', 8.0) * 0.6, a=0.5 - 0.3 * big,
+            hatch(ctx, path_fn, C.shade(fill, -0.14), gap=gap * 1.7, lw=opt('stroke', 8.0) * 0.6, a=0.5 - 0.3 * big,
                   angle=0.7, seed=seed + 3, box=(x0, y0, x1, y1))
     if outline:
         line = opt('line', 4.0 if crayon else 5.0) if lw is None else lw
-        col = C.shade(fill, 0.7) if (crayon and not same) else s.ink
+        col = C.shade(fill, -0.3) if (crayon and not same) else s.ink
         for i in range(2 if crayon else 1):               # a crayon goes round twice and misses itself
             _wobbly(ctx, path_fn, seed=i * 5)
             C.stroke(ctx, col, look.plain(look.line_w, ctx, line))
@@ -435,14 +435,14 @@ def _wash_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k
         r = C.rnd(sd)
         for i in range(3):                                 # blooms: lighter and darker patches where water sat
             bx, by, br = x0 + r.uniform(0.15, 0.85) * w, y0 + r.uniform(0.15, 0.85) * h, max(w, h) * r.uniform(0.25, 0.6)
-            c = C.mixc(body, s.paper, 0.5) if i % 2 == 0 else C.shade(body, 0.8)
+            c = C.mixc(body, s.paper, 0.5) if i % 2 == 0 else C.shade(body, -0.2)
             g = cairo.RadialGradient(bx, by, 0, bx, by, br)
             g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.38); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
             ctx.set_source(g); ctx.paint()
         pool = opt('pool', 0.5)
         for lw_, a in ((9.0, 0.22), (3.5, 0.5)):           # pigment pools where the wash dried last: its edge
             ctx.new_path(); path_fn(); C.wobble_path(ctx, seed=sd)
-            C.stroke(ctx, C.alpha(C.shade(fill, 0.62), a * pool * 2), lw_ * 2 * u)
+            C.stroke(ctx, C.alpha(C.shade(fill, -0.38), a * pool * 2), lw_ * 2 * u)
         ctx.restore()
     line = opt('line', 0.0) if lw is None else 0.0
     if outline and line > 0:

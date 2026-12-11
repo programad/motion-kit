@@ -5,7 +5,7 @@ lists them. A style is **ready** when a film made in it was approved, **built** 
 tokens, its drawing manner, its finish and a sample sheet are in the repo) but no film in it was approved yet, and
 a **recipe** when it is written down and the first film in it still has to build its manner and finish.
 
-Every built style has a sample sheet: the same two style frames and six ready scenes, drawn at full size with the
+Every built style has a sample sheet: the same two style frames, four people and six ready scenes, drawn at full size with the
 style's manner and finish (`python -m motionkit.styles --sheet out/sheet.jpg <name>`; `--frame out/one.png <name>
 --shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). Its style page
 says palette, line, type, texture, motion and what to watch for.
@@ -22,6 +22,10 @@ says palette, line, type, texture, motion and what to watch for.
 | [pixel-art](pixel-art/style.md) | built | game launches, retro jokes, chiptune songs |
 | [future-interface](future-interface/style.md) | built | tech products, data, AI, dashboards |
 | [blueprint](blueprint/style.md) | built | how it is built, architecture, plans |
+| [paper-cutout](paper-cutout/style.md) | built | explainers, children's stories, public-interest films |
+| [watercolour](watercolour/style.md) | built | gentle stories, wellbeing, travel, food |
+| [crayon](crayon/style.md) | built | children's content, family stories, playful promos |
+| [glass](glass/style.md) | built | SaaS launches, app promos, keynote openers |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 | [vintage-print](vintage-print/style.md) | recipe | heritage brands, history, food, crafts |
 | [soft-3d](soft-3d/style.md) | recipe | toys, kids, playful consumer products |

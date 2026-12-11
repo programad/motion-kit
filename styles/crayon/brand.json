@@ -1,0 +1,14 @@
+{
+  "name": "Crayon",
+  "colors": {
+    "bg": "#FBF6EA", "ink": "#3B2F2F", "paper": "#FFFFFF", "primary": "#EE4035", "secondary": "#2E86DE",
+    "accent": "#FFC312", "soft": "#F78FB3", "muted": "#A4A4A4",
+    "wall": "#FCE9C8", "floor": "#D9B382", "wood": "#B36B32", "metal": "#B4BCC6", "screen": "#4B4B6A",
+    "night": "#4B4B8A", "sky": "#A9DBF5", "skin": "#F2B98F", "alarm": "#EE4035", "ok": "#44BD32", "glow": "#FFC312", "plant": "#44BD32"
+  },
+  "fonts": {"display": "fonts/CabinSketch-Bold.ttf", "text": "fonts/GochiHand-Regular.ttf", "text-medium": "fonts/GochiHand-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 20, "grain": 0.02, "pattern": "none",
+  "manner": "crayon",
+  "hand": {"wobble": 3.0, "boil": 4, "misreg": [0, 0], "text": 0.4, "paper": 0.25},
+  "finish": [["paper", {"amount": 0.12}]]
+}
