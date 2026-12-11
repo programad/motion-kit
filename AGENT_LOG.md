@@ -5,6 +5,15 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 21:10 UTC · Claude Code cloud thread, Opus 5.5 · Desk review 5: mug handle hand, chair base
+- Owner: the fingers round the mug handle still looked bent outward (coffee shot); a chair spoke crossed a shoe
+  (over the shoulder). The handle hand now bends at the wrist to lie across the handle and is closed (new 'handle'
+  hand shape, `figure` arm key `wrist`, `workdesk.held_arm`); the chair base turns so one spoke points forward
+  between the feet.
+- Checks: hand along the handle's bar or with open fingers fails (`grip_problems`), tested on the coffee shot's own
+  frame; a spoke under a shoe fails (`check`). Looked at 4x close-ups of the handle grip at 7 angles and the reel.
+- Next: owner reviews the live preview.
+
 ## 2026-12-11 19:50 UTC · Claude Code cloud thread, Opus 5.5 · Desk review 4: hair behind sleeves, desk as one box
 - Owner's fourth desk review. Hanging hair is its own layer while the face shows, under the torso and both upper
   arms (`figure.py` puts order 1.9 behind the upper arms; `workdesk` draws a 'hair' piece fixed under them).

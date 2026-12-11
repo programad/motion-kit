@@ -447,7 +447,7 @@ def _chair_parts(cam, L, col):
 
     def base(ctx):
         for i in range(5):
-            a = math.radians(90 + 72 * i)
+            a = math.radians(Ch.get('spin', BASE_SPIN) + 72 * i)
             e = (cf + rr * math.cos(a), rr * math.sin(a), -0.05)
             C.line(ctx, [cam.p2((cf, 0, -0.08)), cam.p2(e)], metal, max(2, 0.06 * cam.k))
             C.circle(ctx, *cam.p2((e[0], e[1], -0.03)), max(2, 0.05 * cam.k), C.mixc(metal, s.ink, 0.4))
@@ -464,7 +464,7 @@ def _chair_parts(cam, L, col):
     parts.append(('chair-foot', lift_low, [O.box(cf - 0.045, cf + 0.045, -0.045, 0.045, ym, -0.08)]))
     vols = []
     for i in range(5):
-        a = math.radians(90 + 72 * i)
+        a = math.radians(Ch.get('spin', BASE_SPIN) + 72 * i)
         e = (cf + rr * math.cos(a), rr * math.sin(a), -0.05)
         o = (cf, 0.0, -0.11)
         along = (e[0] - cf, e[1], 0.0)
@@ -660,6 +660,10 @@ def _ring(cam, c, r, y, a0, a1, n=18):
 
 
 _FINGERS = [True]
+# the chair's five-star base: one spoke straight forward, between the feet, the next two 72 degrees out past them;
+# a spoke at 18 degrees ran under a shoe (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird")
+BASE_SPIN = 0.0
+WRIST_HANDLE = -45          # degrees the wrist bends to hold a mug by its handle (see held_arm)
 
 
 def _finger(ctx, cam, pts, col, w, ink):
@@ -714,6 +718,19 @@ def body_vols(rig):
         fore += [O.Capsule(J['elbow' + nm], J['wrist' + nm], B['wElbow'] * 0.5),
                  O.Capsule(J['wrist' + nm], J['hand' + nm], B['wWrist'] * 0.6)]
     return dict(legs=legs, torso=torso, head=head, upper=upper, fore=fore)
+
+
+def held_arm(kind, how=None, standing=False):
+    """the arm and the hand shape that hold a thing at the chest: by a mug's handle the wrist bends so the hand lies
+    across the upright bar and the hand is closed (its fingers go through the loop and are drawn with the mug), never
+    an open grip pointing up past it (owner, 11 Dec: "His fingers are still bent outwards")"""
+    if kind == 'phone':
+        return (dict(flex=34, abd=10, elbow=112, twist=10) if standing else dict(flex=26, abd=8, elbow=104, twist=22)), 'grip'
+    arm = dict(flex=36, abd=14, elbow=92, twist=-10, pron=0) if standing else dict(flex=38, abd=14, elbow=96, twist=-10, pron=0)
+    if how == 'handle':
+        arm['wrist'] = WRIST_HANDLE
+        return arm, 'handle'
+    return arm, 'grip'
 
 
 def held_vols(rig, kind, how=None, nm='R'):
@@ -897,6 +914,7 @@ def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers
         # the thumb round the other way, a little higher
         pts = _ring(cam, (cx, cs), rr, yb - h * 0.76, a_palm, a_palm + side * math.pi * 0.5, 12)      # the near side
         runs += _finger(ctx, cam, pts, skin, fw * 1.05, ink)
+    out.update(handle3=info.get('handle'), nm=nm)
     out.update(box=info['box'], fingers=runs, palm=cam.p2(P), axis=(cx, cs, yb), r=r, h=h, palm3=P, side=side,
                kind=kind, by_handle=by_handle, mug_axis=(cx, cs))
     return out
@@ -1005,8 +1023,7 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     joints = {}
     if holding is not None:
         kind = holding[0]
-        joints['armR'] = dict(flex=38, abd=14, elbow=96, twist=-10, pron=0) if kind != 'phone' else dict(flex=26, abd=8, elbow=104, twist=22)
-        joints['handR'] = 'grip'
+        joints['armR'], joints['handR'] = held_arm(kind, holding[1])
         if kind == 'phone':
             joints['nod'] = 14           # looking down at it
     if head_turn:
@@ -1219,6 +1236,21 @@ def screen_seen(cam, device='monitor', L=None):
     return max(0.0, cam.faces((-math.cos(b), 0.0, -math.sin(b))))
 
 
+def _seg_dist(a, b, c, d):
+    """the least distance between two segments ab and cd in a plane"""
+    def pt(p, q, r):
+        dx, dy = r[0] - q[0], r[1] - q[1]
+        L2 = dx * dx + dy * dy
+        u = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / L2))
+        return math.hypot(p[0] - q[0] - u * dx, p[1] - q[1] - u * dy)
+
+    def cross(o, p, q):
+        return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+    if cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0:
+        return 0.0
+    return min(pt(a, c, d), pt(b, c, d), pt(c, a, b), pt(d, a, b))
+
+
 def _span(bx, i):
     """the extent (low, high) of an occlude box along axis i of the person's frame"""
     v = [bx.o[i] + a * bx.e[0][i] + b * bx.e[1][i] + c * bx.e[2][i] for a in (0, 1) for b in (0, 1) for c in (0, 1)]
@@ -1279,6 +1311,18 @@ def check(R, device='monitor'):
     for nm in 'RL':
         if abs(J['heel' + nm][2]) > 0.06:
             bad.append(f'foot {nm}: {J["heel" + nm][2]:.2f} hu off the floor')
+    # no spoke of the chair's base runs under a shoe: on the floor, every spoke keeps clear of each shoe's outline
+    # (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird")
+    cf_ = (Ch['f0'] + Ch['f1']) / 2
+    rr_ = (Ch['f1'] - Ch['f0']) * 0.62
+    for nm in 'RL':
+        h_, t_ = J['heel' + nm], J['toe' + nm]
+        for i in range(5):
+            a_ = math.radians(Ch.get('spin', BASE_SPIN) + 72 * i)
+            e_ = (cf_ + rr_ * math.cos(a_), rr_ * math.sin(a_))
+            if _seg_dist((cf_, 0.0), e_, (h_[0], h_[1]), (t_[0], t_[1])) < B['shoeW'] * 0.5 + 0.03:
+                bad.append(f'chair: a spoke of the base runs under the {"right" if nm == "R" else "left"} shoe')
+                break
     its = L['items']
     for a, qa in its.items():
         if not (D['near'] < qa['f'] < D['far'] and abs(qa['s']) < D['half']):
@@ -1427,6 +1471,29 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     pn.vols = [O.box(D_['far'] - 2 * lt, D_['far'] - 1.6 * lt, -D_['half'] + lt, D_['half'] - lt, D_['top'], D_['floor'])]
     if not any('panel is set back' in p for p in check(R)):
         bad.append('self-test: a panel set back behind the far legs was not caught')
+    # the base turned the old way (a spoke at 18 degrees, under the right shoe) must be caught
+    R = draw(ctx, 300, 560, 420, view='over-shoulder')
+    R.L['chair'] = dict(R.L['chair'], spin=90.0)
+    if not any('runs under the' in p for p in check(R)):
+        bad.append('self-test: a spoke of the chair base under a shoe was not caught')
+    # the coffee shot's own frame (desk reel, t=7.5: pop-sam, yaw 36, pitch 14, mug by the handle): the old hand,
+    # an open grip pointing up past the handle, must be caught (owner, 11 Dec: "His fingers are still bent outwards")
+    global WRIST_HANDLE
+    keep_w = WRIST_HANDLE
+    keep_s = F.HAND_SHAPES['handle']
+    try:
+        WRIST_HANDLE, F.HAND_SHAPES['handle'] = 0, F.HAND_SHAPES['grip']
+        R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', 'handle'), expr='enjoy')
+        hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
+        gp = grip_problems(R.rig, hd[0], ('mug', 'handle')) if hd else []
+        if not any('off the handle' in p for p in gp) or not any('fingers of its own' in p for p in gp):
+            bad.append('self-test: the coffee frame\'s old hand (fingers up past the handle) was not caught')
+    finally:
+        WRIST_HANDLE, F.HAND_SHAPES['handle'] = keep_w, keep_s
+    R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', 'handle'), expr='enjoy')
+    hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
+    for p in (grip_problems(R.rig, hd[0], ('mug', 'handle')) if hd else ['held: nothing was drawn']):
+        bad.append(f'coffee frame: {p}')
     # long hair drawn over a sleeve while the face shows
     R = draw(ctx, 300, 560, 420, build='pop-iris', view='side')
     if 'hair' not in R.order:
@@ -1517,6 +1584,19 @@ def grip_problems(rig, held, how):
         if (held['axis'][1] - held['palm3'][1]) * held['side'] > -0.02:
             bad.append('held: the thing is on the outside of the hand (held outward, not inward)')
     bad += finger_problems(held)
+    if held.get('by_handle') and held.get('handle3') is not None:
+        # by the handle: the hand lies across the upright bar it closes round (a hand along the bar has its fingers
+        # pointing up past it), and no finger of the hand's own stands out (owner, 11 Dec, the coffee shot: "His
+        # fingers are still bent outwards. That's not humanly possible")
+        nm = held.get('nm', 'R')
+        W_, H_ = rig.J['wrist' + nm], rig.J['hand' + nm]
+        hd = [H_[i] - W_[i] for i in range(3)]
+        across = math.degrees(math.atan2(math.hypot(hd[0], hd[1]), abs(hd[2])))
+        if across < 55:
+            bad.append(f'held: the hand runs {across:.0f} degrees off the handle\'s bar, so its fingers point along it (55 at least)')
+        sh = F.hand_shape(rig.p.get('hand' + nm) or 'mitten')
+        if max(sh['ext'], sh['idx']) > 0.1:
+            bad.append('held: the hand round a handle has fingers of its own standing out (use the closed \'handle\' shape)')
     if held.get('kind') == 'phone':
         # the screen faces the eyes that read it
         c_, n_ = held.get('c3'), held.get('screen_normal')
@@ -1604,11 +1684,7 @@ def grips_sheet(path, brand=None, build='pop-sam', yaws=(90, 50, 15, -20, -60, -
             C.rect(ctx, x0, y0, cell, cell, _tone('wall'))
             height = cell * 1.45
             p = F.named('stand', st, yaw=yw)
-            if kind == 'phone':
-                p['armR'] = dict(flex=34, abd=10, elbow=112, twist=10)
-            else:
-                p['armR'] = dict(flex=36, abd=14, elbow=92, twist=-10, pron=0)
-            p['handR'] = 'grip'
+            p['armR'], p['handR'] = held_arm(kind, how, standing=True)
             p['pitch'] = 10
             # frame the hand: put the person so the right hand lands in the middle of the cell
             probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))

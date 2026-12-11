@@ -351,7 +351,7 @@ class Rig:
             E = v_add(S, v_scale(limb_dir(flex, abd, side), B['upper']))
             fd = forearm_dir(flex, abd, elbow, twist, side)
             W = v_add(E, v_scale(fd, B['fore']))
-            hd = forearm_dir(flex, abd, elbow + 8, twist, side)
+            hd = forearm_dir(flex, abd, elbow + 8 + arm.get('wrist', 0), twist, side)     # 'wrist': the hand bent on
             Hd = v_add(W, v_scale(hd, B['hand'] * .55))
             J['elbow' + nm], J['wrist' + nm], J['hand' + nm] = E, W, Hd
             J['angles' + 'arm' + nm] = (flex - lean, abd, elbow)
@@ -1412,6 +1412,8 @@ HAND_SHAPES = {
     'thumb': dict(ext=0.0, idx=0.0, thumb=2.0, flat=0.0, spread=0.0),
     'grip':  dict(ext=.34, idx=.34, thumb=-1.0, flat=0.0, spread=0.0),
     'flat':  dict(ext=1.0, idx=1.0, thumb=.6, flat=1.0, spread=0.0),
+    # round a mug's handle: every finger curled through the loop (drawn with the mug), only the closed hand here
+    'handle': dict(ext=0.0, idx=0.0, thumb=-1.0, flat=0.0, spread=0.0),
     # on the keys: the fingers curled down onto them, so a hand seen from behind and above lies on the keyboard
     # instead of standing up past it like a raised palm (owner, 11 Dec)
     'type':  dict(ext=.45, idx=.5, thumb=.35, flat=0.0, spread=0.0),

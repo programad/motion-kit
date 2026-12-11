@@ -670,6 +670,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   top's edge, a modesty panel between the far two, nearly flush with their outer faces, so no leg stands out in
   front of it; the legs and the panel are always drawn before the top. `check` fails a leg over the top, a leg away
   from its corner and a panel set back; `--check` proves all three. **check**
+- **A mug held by its handle: the hand lies across the handle, closed** (owner, 11 Dec, the coffee shot: "His
+  fingers are still bent outwards. That's not humanly possible"): the wrist bends (`workdesk.held_arm`,
+  `WRIST_HANDLE`) so the hand runs across the upright bar, and the hand shape is the closed `'handle'`; the fingers
+  that go through the loop are drawn with the mug. An open grip pointing up along the bar read as fingers bent back.
+  `grip_problems` fails a hand less than 55 degrees off the bar or with fingers of its own out; `--check` tests the
+  coffee shot's own frame and proves the old hand is caught. **check**
+- **No chair spoke under a shoe** (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird"): the
+  five-star base turns so one spoke points straight forward between the feet and the next two pass outside them.
+  `check` fails a spoke within half a shoe's width of a shoe on the floor; `--check` proves it. **check**
 - **Hands on keys curl onto them** (`'type'` hand shape): seen from behind and above, a flat hand stood up past the
   keyboard like a raised palm.
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
