@@ -5,6 +5,16 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 16:20 (Brasília) · Claude Code cloud thread, Opus 5.5 · Inward grips and chair layers
+- Owner review of the desk reel: the mug was held outward, and the feet showed behind the chair. Fixed in
+  `motionkit/workdesk.py`: the palm faces the body's midline, fingers round the far side, thumb on the near side; the
+  chair's base is ordered against the feet and its back against the hips, depths measured level at the floor.
+- New checks: `grip_problems` fails a thing on the outside of the hand; `check` fails furniture drawn on the wrong side
+  of the body; `--check` self-tests that both are caught. Rules in docs/RULES.md (Physical sense).
+- Looked at: `--sheet` and `--grips` for pop-sam, cute and pop-iris, the desk-reel sense crops and contact sheet.
+  `workdesk --check`, `sense` and `render --check` pass (0 findings).
+- Next: owner reviews the live preview of examples/desk-reel.
+
 ## 2026-12-11 15:10 (Brasília) · Claude Code cloud thread, Opus 5.5 · Postmortem: desk, monitor and mug
 - Did: wrote `docs/postmortems/2026-12-11-desk-monitor-grip.md`: why one film's desk shots took seven owner
   review rounds (wrong staging in late-night-desk, no shared prop camera, contact and grip rules only in prose, an

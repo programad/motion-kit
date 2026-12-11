@@ -282,11 +282,11 @@ def _desk_parts(cam, L, col):
     for fs in ((D['near'] + lt * 0.5, D['near'] + lt * 1.5), (D['far'] - lt * 1.5, D['far'] - lt * 0.5)):
         for ss in ((-D['half'] + lt * 0.5, -D['half'] + lt * 1.5), (D['half'] - lt * 1.5, D['half'] - lt * 0.5)):
             q = ((fs[0] + fs[1]) / 2, (ss[0] + ss[1]) / 2, (yb + D['floor']) / 2)
-            parts.append(('leg', cam.depth(q),
+            parts.append((f'leg{len(parts)}', cam.depth((q[0], q[1], -1.0)),
                           lambda ctx, fs=fs, ss=ss: box(ctx, cam, fs[0], fs[1], ss[0], ss[1], yb, D['floor'], leg)))
     # a modesty panel at the far side (it hides the legs from the front, never from the person's side)
     pf = D['far'] - lt * 1.5
-    q = (pf, 0.0, yb + (D['floor'] - yb) * 0.3)
+    q = (pf, 0.0, -1.0)
     parts.append(('panel', cam.depth(q), lambda ctx: box(ctx, cam, pf - lt * 0.35, pf, -D['half'] + lt * 1.5, D['half'] - lt * 1.5,
                                                          yb, yb + (D['floor'] - yb) * 0.6, C.mixc(wood, s.ink, 0.08))))
     parts.append(('top', None, lambda ctx: box(ctx, cam, D['near'], D['far'], -D['half'], D['half'], yt, yb, wood)))
@@ -310,10 +310,10 @@ def _chair_parts(cam, L, col):
             C.line(ctx, [cam.p2((cf, 0, -0.08)), cam.p2(e)], metal, max(2, 0.06 * cam.k))
             C.circle(ctx, *cam.p2((e[0], e[1], -0.03)), max(2, 0.05 * cam.k), C.mixc(metal, s.ink, 0.4))
         cylinder(ctx, cam, cf, 0.0, -0.08, 0.045, -0.08 - (Ch['top'] + th), C.mixc(_tone('metal'), s.ink, 0.15))
-    parts.append(('base', cam.depth((cf, 0, -0.3)), base))
+    parts.append(('base', cam.depth((cf, 0, -1.0)), base))
     parts.append(('seat', None, lambda ctx: box(ctx, cam, Ch['f0'], Ch['f1'], -Ch['half'], Ch['half'], Ch['top'], Ch['top'] + th, cush)))
     bf0, bf1 = Ch['f0'] - th, Ch['f0']
-    parts.append(('back', cam.depth((bf0, 0, (Ch['top'] + Ch['back_top']) / 2)),
+    parts.append(('back', cam.depth((bf0, 0, -1.0)),
                   lambda ctx: box(ctx, cam, bf0, bf1, -Ch['half'] * 0.92, Ch['half'] * 0.92, Ch['back_top'], Ch['top'] - th * 0.6, col)))
     return parts
 
@@ -542,10 +542,11 @@ def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers
     side = 1 if nm == 'R' else -1
     hd, th = rig.T[nm]
     # the palm faces across the hand, toward the thumb's side of the palm normal; the thing sits there
-    n = F.cross(hd, th)
-    n = (n[0] * side, n[1] * side, n[2] * side)
-    nh = math.hypot(n[0], n[1]) or 1.0
-    u = (n[0] / nh, n[1] / nh)                             # horizontal direction palm -> thing
+    # the thing sits on the INSIDE of the palm: toward the body's middle and a little forward (owner, 11 Dec: "It is
+    # holding the mug outwards and not inwards"); the palm's own normal from the rig pointed outward on some poses
+    u = (0.35, -side)
+    nh = math.hypot(*u)
+    u = (u[0] / nh, u[1] / nh)                             # horizontal direction palm -> thing
     s = look.S()
     skin = F.hexc(st['palette']['skin'])
     ink = s.ink
@@ -635,12 +636,12 @@ def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers
         for i in range(4):
             y_ = yb - h * (0.34 + 0.12 * i)
             sweep = math.pi * (0.66 if i in (0, 3) else 0.76)
-            pts = _ring(cam, (cx, cs), rr, y_, a_palm, a_palm + side * sweep, 20)
+            pts = _ring(cam, (cx, cs), rr, y_, a_palm, a_palm - side * sweep, 20)     # round the far side
             runs += _finger(ctx, cam, pts, skin, fw, ink)
         # the thumb round the other way, a little higher
-        pts = _ring(cam, (cx, cs), rr, yb - h * 0.76, a_palm, a_palm - side * math.pi * 0.5, 12)
+        pts = _ring(cam, (cx, cs), rr, yb - h * 0.76, a_palm, a_palm + side * math.pi * 0.5, 12)      # the near side
         runs += _finger(ctx, cam, pts, skin, fw * 1.05, ink)
-    out.update(box=info['box'], fingers=runs, palm=cam.p2(P), axis=(cx, cs, yb), r=r, h=h)
+    out.update(box=info['box'], fingers=runs, palm=cam.p2(P), axis=(cx, cs, yb), r=r, h=h, palm3=P, side=side)
     return out
 
 
@@ -657,6 +658,7 @@ class Result:
         self.L = None
         self.cam = None
         self.problems = []
+        self.depth = {}
 
     def report(self):
         """the physical-sense problems of this desk shot (empty when sound)"""
@@ -734,13 +736,23 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     hand_d = max(cam.depth(rig.J['handR']), cam.depth(rig.J['handL']))
     before, after = [], []
 
+    R.depth = {'body': body_d}
+
     def put(name, d, fn):
+        R.depth[name] = d
         (after if d is not None and d >= body_d else before).append((d if d is not None else body_d, name, fn))
+    # the chair's base is judged against the feet and its back against the hips, the parts they can hide or be
+    # hidden by (a base behind the feet drawn over them shows the feet "behind the chair")
+    J = rig.J
+    lvl = lambda f_, s_: cam.depth((f_, s_, -1.0))
+    ref = {'base': sum(lvl(J[n][0], J[n][1]) for n in ('toeR', 'toeL', 'heelR', 'heelL')) / 4,
+           'back': lvl(J['hipR'][0] * 0.5 + J['hipL'][0] * 0.5, 0.0)}
     for name, d, fn in _chair_parts(cam, L, s.col(chair_col)):
         if name == 'seat':
             before.append((-1e9, name, fn))
         else:
-            put('chair-' + name, d, fn)
+            R.depth['chair-' + name] = d
+            (after if d >= ref.get(name, body_d) else before).append((d, 'chair-' + name, fn))
     dparts = _desk_parts(cam, L, wood)
     for name, d, fn in dparts:
         if name == 'top':
@@ -921,6 +933,24 @@ def check(R, device='monitor'):
         for thing_ in ('keyboard', 'laptop', 'mug', 'phone', 'can', 'bottle', 'stand'):
             if thing_ in o and o.index(thing_) < i:
                 bad.append(f'order: {thing_} drawn before the desk top it stands on')
+    # furniture against the body part it can hide or be hidden by, from the geometry alone (not from the numbers
+    # that chose the order): the chair's base against the feet, its back against the hips (owner, 11 Dec: "I can see
+    # the feet of the character behind the chair")
+    lvl = lambda f, s_: cam.depth((f, s_, -1.0))
+    Ch = L['chair']
+    feet = sum(lvl(J[n][0], J[n][1]) for n in ('toeR', 'toeL', 'heelR', 'heelL')) / 4
+    hips = lvl(J['hipR'][0] * 0.5 + J['hipL'][0] * 0.5, 0.0)
+    cf = (Ch['f0'] + Ch['f1']) / 2
+    tests = [('chair-base', lvl(cf, 0.0), feet, 'legs' if 'legs' in o else 'body', 'the feet'),
+             ('chair-back', lvl(Ch['f0'], 0.0), hips, 'body', 'the back')]
+    for name, d, ref, who, what in tests:
+        if name not in o or who not in o:
+            continue
+        i, j = o.index(name), o.index(who)
+        if d > ref + 0.05 and i < j:
+            bad.append(f'order: {name} is nearer the lens than {what} but drawn under them')
+        if d < ref - 0.05 and i > j:
+            bad.append(f'order: {name} is behind {what} but drawn over them')
     if 'arms' in o:
         for u in ('keyboard', 'laptop'):
             if u in o and o.index(u) > o.index('arms'):
@@ -967,7 +997,17 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     R = draw(ctx, 300, 560, 420, view='three-quarter', cheat=170)
     if not any(p.startswith('screen: turned') for p in R.problems):
         bad.append('self-test: a monitor that faces the camera, not the person, was not caught')
+    R = draw(ctx, 300, 560, 420, view='over-shoulder')
+    R.order = [n for n in R.order if n != 'chair-base']
+    R.order.insert(0, 'chair-base')
+    if not any('chair-base' in p for p in check(R)):
+        bad.append('self-test: a chair base drawn under the feet it stands in front of was not caught')
     R = draw(ctx, 300, 560, 420, view='three-quarter', holding=('mug', 'body'))
+    out = dict(R.parts[0][1]) if R.parts else {}
+    if out:
+        out['axis'] = (out['axis'][0], out['palm3'][1] + 0.3 * out['side'], out['axis'][2])
+        if not any('outside of the hand' in p for p in grip_problems(R.rig, out, ('mug', 'body'))):
+            bad.append('self-test: a mug held on the outside of the hand was not caught')
     held = dict(box=(R.rig.p['x'] + 400, 0, 40, 40), palm=R.rig.screen('handR'), fingers=[])
     if not grip_problems(R.rig, held, ('mug', 'body')):
         bad.append('self-test: a mug far from the palm was not caught')
@@ -986,6 +1026,10 @@ def grip_problems(rig, held, how):
     cx, cy = x + w / 2, y + h / 2
     if math.hypot(px - cx, py - cy) > reach + max(w, h) / 2:
         bad.append(f'held: the thing is {math.hypot(px - cx, py - cy):.0f} px from the palm')
+    if 'axis' in held and 'palm3' in held:
+        # held inward: the thing's middle is on the body's side of the palm, never outside the hand
+        if (held['axis'][1] - held['palm3'][1]) * held['side'] > -0.02:
+            bad.append('held: the thing is on the outside of the hand (held outward, not inward)')
     fw = rig.st['build']['hand'] * 0.17 * rig.k
     for run in held['fingers']:
         inside = [x - fw * 1.5 <= p[0] <= x + w + fw * 1.5 and y - fw * 1.5 <= p[1] <= y + h + fw * 1.5 for p in run]

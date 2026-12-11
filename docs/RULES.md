@@ -615,6 +615,15 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Held things go through `workdesk.hold`**: placed from the palm, sized by the hand, fingers following the thing's
   surface so they come round its edge from outside and end on it; seen from behind the body, the thing is drawn before
   the person (`held_behind`). **check** (`grip_problems`, `--grips` sheet)
+- **A held thing sits on the inside of the hand** (owner, 11 Dec: "It is holding the mug outwards and not inwards"):
+  the palm faces the body's midline and a little forward, the thing lies between the palm and the midline, the
+  fingers come round its far side and the thumb stays on the near side. `grip_problems` fails a thing on the outside
+  of the hand, and `--check` proves the check catches one. **check**
+- **The chair is ordered against the body part it can hide** (owner, 11 Dec: "I can see the feet of the character
+  behind the chair. Double check every angle."): its base against the feet, its back against the hips, every depth
+  measured level at the floor, never at a height the camera's pitch can push forward or back. `check` fails a part
+  that is nearer than the body but drawn under it, or behind it but drawn over it, in every build, view and device,
+  and `--check` proves it catches a chair base drawn under the feet. **check**
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
   the props; a picture on a turned screen is one affine map (`workdesk.on_face`), exact, and never shimmers.
 
