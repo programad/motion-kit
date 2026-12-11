@@ -788,6 +788,29 @@ Space plays, arrows step a frame, `[` and `]` jump shots, L loops a shot, S slow
 The MP4 alone plays on a phone. `--fps 15 --scale 0.33` is rougher and faster still, for blocking. Iterate on
 previews; the master (`render.py --out`, every check, forensics) is rendered once, after the preview is approved.
 
+## Expectations: what each shot must do
+
+A contact sheet shows how a shot looks; it cannot say that the price lands before the button, or that the car
+really drives right. A film writes that down in `EXPECT`, and `--check` judges it on the measured trace (every
+text, and every box a film tags with `core.log_box`):
+
+```python
+from motionkit import expect
+EXPECT = [
+    expect.visible('YOUR TITLE', by=0.5, until=3.9),      # on screen by 0.5 s, still there at 3.9 s
+    expect.before('YOUR TITLE', 'drawn in code', gap=1.0),
+    expect.moves('car', 'right', 2.0, 4.0, at_least=300),  # and never steps back on the way
+    expect.still('card', 4.2, 8.0),                        # a thing at rest stays at rest
+    expect.in_frame('logo', margin=0.04),                  # whole, inside the safe area, whenever it is drawn
+    expect.at('car', 4.0, x=1500), expect.gone('YOUR TITLE', by=4.5),
+]
+```
+
+A failure says what happened and what to change (`first on screen at 1.67s, 0.67 s late: start its entrance 0.67 s
+earlier, or set by=1.67`), and a tag that never appears gets its closest names (`did you mean 'YOUR TITLE'?`).
+`python -m motionkit.expect film.py` lists every tag with when it is on screen and where it starts and ends: the
+facts to write the list from. An unknown brand colour name gets the same "did you mean".
+
 ## Checks on the rendered file
 
 `--check` looks at the film before it renders; some faults only show in the MP4. After every render,

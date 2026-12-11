@@ -18,6 +18,7 @@ A film is one Python file that defines:
     SAFE     0.04                    (optional) the safe margin as a fraction of the screen
     HOLDS    [(t0, t1, 'why'), ...]  (optional) stretches that are allowed to stand still longer than 1.5 s
     FORENSICS [(t0, t1, 'why'), ...] (optional) meant findings on the rendered file (a smash cut to black, a strobe)
+    EXPECT   [expect.visible(...), expect.moves(...), ...]  (optional) what the shots must do, judged by --check (expect.py)
 
     python -m motionkit.render film.py --check                  # hook, cuts, dead air, every frame drawn, nothing off screen
     python -m motionkit.render film.py --sheet out/sheet.png    # one frame per shot: look before you render
@@ -322,11 +323,11 @@ def _safe_part(args):
 def run_checks(path, m, every=None, jobs=None, quiet=False):
     """all the checks (hook, cuts, sound cues, every frame drawn and inside the screen); returns the number of findings"""
     n = 0
-    from . import transitions
+    from . import transitions, expect
     hook, cuts, cues, motion = check_hook(m), check_cuts(m), check_cues(m), check_motion(m)
-    seams, edges = transitions.check(m, m._seams), check_edges(m)
+    seams, edges, wants = transitions.check(m, m._seams), check_edges(m), expect.check(m, measure)
     for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues), ('MOTION CHECK', motion),
-                        ('SEAM CHECK', seams), ('EDGE CHECK', edges)):
+                        ('SEAM CHECK', seams), ('EDGE CHECK', edges), ('EXPECT CHECK', wants)):
         if lines:
             n += len(lines); print(name); print('\n'.join(lines))
     times = np.arange(0, m.DUR, every or 1.0 / C.FPS)

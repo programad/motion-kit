@@ -73,8 +73,15 @@ class Style:
             core.add_font(name, os.path.join(base, path))
 
     def col(self, c):
-        """a colour by name, or pass a tuple through"""
-        return self.colors[c] if isinstance(c, str) else c
+        """a colour by name, or pass a tuple through; an unknown name says which names are close"""
+        if not isinstance(c, str):
+            return c
+        if c not in self.colors:
+            import difflib
+            near = difflib.get_close_matches(c, self.colors, n=3, cutoff=0.4)
+            raise KeyError(f'no colour {c!r} in the brand' + (f'; did you mean {", ".join(map(repr, near))}?' if near
+                           else f'; it has {", ".join(sorted(self.colors))}'))
+        return self.colors[c]
 
     def on(self, c):
         """the name of the text colour that reads best on c: 'ink' or 'paper' (for colours that come from data)"""
