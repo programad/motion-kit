@@ -11,6 +11,11 @@ Entry format:
 - Next: what is left, and who decides
 ```
 
+## 2026-12-11 02:10 (Brasília) · Claude Code cloud thread (Opus 5.5, then Fable 5.2) · Comic-panel style, page seam, new widgets and scenes
+- Did: a 3:25 music film in a new comic-panel look drove these into the kit: `motionkit/comic.py` (panels, inked outlines that boil by blending two drawings, halftone, sfx lettering, balloons, focus lines) and `styles/comic-panel`; `transitions.page` (page-turn seam, in storyboard SEAMS and the docs); `camera.swing`/`swing_at`; `amb.swarm`; widgets `lens`, `receipt`, `receipt_strip`, `credit_card`, `key`, `padlock`, `stamp`, `count`; scenes browser-devtools and social-feed (new), map and sky-space (built). Checks: the safe check counts a clipped picture only where it shows and reports by tag and time span. RULES gained five bullets (push ends on a rest frame, clipped pictures, captions over busy text, big slides eased once over 0.45 s, a number that gains a digit). The film rendered with 0 check findings and 0 forensics findings.
+- State: on main, merged with the other agents' work that landed meanwhile. comic-panel stays `recipe` until its first film is approved. The film was rendered before the merge.
+- Next: gaps the film found are in its `kit-notes.md` (a kit helper that blends two faces, several framings per scene, a typed-text kind forensics know about). A neutral comic-panel example film for the README once the style is approved.
+
 ## 2026-12-10 (Brasília) · Claude Opus 5.5 (cloud, Claude Duet) · fx.glitch_slices for #18
 - Did: `motionkit/fx.py` gained `glitch_slices(fr, k, seed, bands, px, split)`: bands shoved sideways from a seeded generator, an optional colour split per band, mirror-filled so no edge shows; CRAFT §5 names it for a digital break. Tested in numpy (same seed gives the same pixels, edges and tiny frames, about 3 ms a frame at 1080p); nothing rendered (no cairo in the cloud box).
 - State: on main. First opened as draft PR #41 on a branch; the owner chose to put it on main instead, so the PR is closed and the branch deleted.

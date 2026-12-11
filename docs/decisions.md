@@ -7,8 +7,8 @@ Calls made for the owner, with the options that were not taken, so any of them c
 ### Transitions are drawn by cairo between two live shots
 - **Chosen:** during a seam both shots are drawn into groups (each under the camera held inside its own shot, so a
   cut in the camera never leaks into the overhang) and laid together with masks, transforms and gradients. Both keep
-  moving. Twelve kinds: dissolve, wipe, brush, iris (any shape), whip (a real box-blur smear along the move), push,
-  veil (mist, smoke, snow), flash, leak, wind, match, paint (darkest first, from the pixels). The picture laid first
+  moving. Thirteen kinds: dissolve, wipe, brush, iris (any shape), whip (a real box-blur smear along the move), push,
+  veil (mist, smoke, snow), flash, leak, wind, match, paint (darkest first, from the pixels), page (a comic page turned, its back in paper). The picture laid first
   carries its edge pixels past its edge, so a moved picture never leaves a hairline of bare canvas.
 - **Not taken:** compositing two finished frames in numpy (no safe check or containment during the seam, and twice
   the post() cost); freezing the outgoing shot on its last frame (the world would stop); a paint-in at the very start

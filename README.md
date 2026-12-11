@@ -542,10 +542,10 @@ https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f
 
 ## Seams between places
 
-A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has twelve: a brush wipe, an
+A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has thirteen: a brush wipe, an
 iris out of any shape, a whip pan with a real smear, a push through into the next place, mist, smoke and snow veils,
 a flash, a light leak, a wind wipe that carries streaks, a match cut that slides one shape onto the next, a paint-in
-(darkest first), a dissolve and a soft wipe. A film lists them by the cut they sit on:
+(darkest first), a page turn (the old picture curls away like a comic page), a dissolve and a soft wipe. A film lists them by the cut they sit on:
 
 ```python
 from motionkit import transitions as tr

@@ -339,10 +339,13 @@ def run_checks(path, m, every=None, jobs=None, quiet=False):
             seen.add(key); bad.append(b)
     if bad:
         print('SAFE CHECK')
-        for t, tag, why, box in bad[:60]:
-            print(f'  {t:7.2f}s  {why:26s} {str(tag)[:40]!r} {box or ""}')
-        if len(bad) > 60:
-            print(f'  ... and {len(bad) - 60} more')
+        runs = {}                                            # one line per thing and problem, with its time span
+        for t, tag, why, box in bad:
+            runs.setdefault((why, str(tag)), []).append((t, box))
+        for (why, tag), hits in sorted(runs.items(), key=lambda kv: kv[1][0][0]):
+            t0, t1 = hits[0][0], hits[-1][0]
+            span = f'{t0:7.2f}s' if t0 == t1 else f'{t0:7.2f}-{t1:.2f}s'
+            print(f'  {span:16s} {why:26s} {tag[:40]!r} {hits[0][1] or ""}{f"  x{len(hits)}" if len(hits) > 1 else ""}')
     n += len(bad)
     if not quiet or n:
         print(f'checks: {n} finding{"" if n == 1 else "s"} ({len(times)} frames drawn, {len(m.SHOTS)} shots, {m.DUR:.1f}s)')

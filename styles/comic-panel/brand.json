@@ -1,0 +1,38 @@
+{
+  "name": "Comic panel",
+  "colors": {
+    "bg": "#FFD21F",
+    "ink": "#15120F",
+    "paper": "#FBF4E2",
+    "primary": "#E8352B",
+    "secondary": "#1E6FD9",
+    "accent": "#FFD21F",
+    "soft": "#F4A7B3",
+    "muted": "#8E897D",
+    "night": "#1D2B4F",
+    "sky": "#7CC6EE",
+    "screen": "#1B2233",
+    "alarm": "#E8352B",
+    "ok": "#2DB56A",
+    "money": "#3FAE5A",
+    "metal": "#A9B1BD",
+    "wood": "#B9773E",
+    "skin": "#F2B48C",
+    "plant": "#3E9E4F",
+    "wall": "#F6C9A0"
+  },
+  "fonts": {
+    "display": "fonts/Bangers-Regular.ttf",
+    "text": "fonts/ComicNeue-Bold.ttf"
+  },
+  "outline": 5,
+  "bold_outline": true,
+  "shadow": [
+    0,
+    0
+  ],
+  "shadow_color": "ink",
+  "radius": 14,
+  "grain": 0.012,
+  "pattern": "none"
+}

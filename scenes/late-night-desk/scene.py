@@ -164,7 +164,7 @@ def front(ctx, t, dial=0.0, **o):
         C.rect(ctx, kx + 14 + i * (A['screen'][2] * 0.8 - 28) / 12, dy + 38, (A['screen'][2] * 0.8 - 28) / 12 - 6, 20,
                C.shade(tone('metal'), -0.15), 3)
     mxm, mym = A['mug']
-    spots = [(0, 40), (-62, 4), (62, 8), (-120, 2), (118, 30)]      # the fresh mug in front, the cold ones behind it
+    spots = [(0, 40), (-58, 4), (36, 8), (-110, 2), (-26, 24)]       # the fresh mug in front, the cold ones round it (kept off the right edge in the medium framing)
     for i in reversed(range(5)):
         k = C.clamp(4 * C.clamp(dial) - i + 1.5) if i else 1.0     # each mug fades in over a quarter of the dial
         if k <= 0.004:

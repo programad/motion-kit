@@ -18,7 +18,7 @@ nothing freezes. The film's `overlay` (lyrics, captions, logo) is drawn after th
 
 The set: plain cut (no entry), dissolve, wipe, brush, iris (any shape), whip, push (zoom through), veil (mist, smoke,
 snow), flash, leak (a light leak), wind (a wipe carrying streaks), match (a match cut), paint (B paints in, darkest
-first). Why these, and what was left out: docs/decisions.md.
+first), page (a page turn). Why these, and what was left out: docs/decisions.md.
 """
 import math
 import cairo
@@ -476,9 +476,61 @@ def paint(dur=0.9):
     return Seam('paint', dur, _paint_in)
 
 
+def _page(ctx, k, A, B, t, u, back, slant, from_right):
+    # the fold: a line that sweeps across the screen; the turned flap is A's part past the fold, mirrored over it
+    W, H = C.W, C.H
+    reach = W * (1 + abs(slant)) + 60
+    xf = C.mix(W + 40, -reach + W, k) if from_right else C.mix(-40, reach, k)
+    sl = slant * H
+
+    def fold_x(y):
+        return xf + sl * (y / H - 0.5)
+
+    def side(keep_left):
+        def path():
+            far = -4 * W if keep_left else 5 * W
+            ctx.move_to(fold_x(-10), -10); ctx.line_to(fold_x(H + 10), H + 10)
+            ctx.line_to(far, H + 10); ctx.line_to(far, -10); ctx.close_path()
+        return path
+
+    a_side, b_side = side(from_right), side(not from_right)
+    put(ctx, B, 1.0, base=True)
+    ctx.save(); a_side(); ctx.clip()
+    put(ctx, A, 1.0, base=True)
+    ctx.restore()
+    # the shadow the lifted page throws on B, next to the fold
+    sd = 1 if from_right else -1
+    g = cairo.LinearGradient(fold_x(H / 2), 0, fold_x(H / 2) + sd * 90, 0)
+    g.add_color_stop_rgba(0, 0, 0, 0, 0.35 * math.sin(math.pi * u)); g.add_color_stop_rgba(1, 0, 0, 0, 0)
+    ctx.save(); b_side(); ctx.clip(); ctx.set_source(g); ctx.paint(); ctx.restore()
+    # the flap: the back of the turned page, as wide as what has been turned, laid over A from the fold
+    wf = (W - xf) if from_right else xf
+    if wf > 1:
+        def flap():
+            ctx.move_to(fold_x(-10), -10); ctx.line_to(fold_x(H + 10), H + 10)
+            ctx.line_to(fold_x(H + 10) - sd * wf * 0.92, H + 10); ctx.line_to(fold_x(-10) - sd * wf * 0.92, -10)
+            ctx.close_path()
+        ctx.save(); a_side(); ctx.clip()
+        ctx.save(); flap(); ctx.clip()
+        put(ctx, A, 0.18)                                                   # the print shows through the paper
+        ctx.restore()
+        flap(); C.src(ctx, C.alpha(_col(back), 0.86)); ctx.fill()
+        g2 = cairo.LinearGradient(fold_x(H / 2), 0, fold_x(H / 2) - sd * wf * 0.92, 0)
+        g2.add_color_stop_rgba(0, 0, 0, 0, 0.0); g2.add_color_stop_rgba(0.75, 0, 0, 0, 0.12); g2.add_color_stop_rgba(1, 0, 0, 0, 0.3)
+        flap(); ctx.set_source(g2); ctx.fill()
+        flap(); C.src(ctx, C.alpha(_col('ink'), 0.8)); ctx.set_line_width(4); ctx.stroke()
+        ctx.restore()
+
+
+def page(dur=0.8, back='paper', slant=0.18, from_right=True):
+    """a page turn: shot A is a page that lifts from its right edge (from_right=False: its left) and turns over,
+    showing its paper back and a shadow while shot B lies underneath. slant leans the fold (a hand turns a corner first)"""
+    return Seam('page', dur, _page, back=back, slant=slant, from_right=from_right)
+
+
 KINDS = {
     'dissolve': dissolve, 'wipe': wipe, 'brush': brush, 'iris': iris, 'whip': whip, 'push': push, 'veil': veil,
-    'flash': flash, 'leak': leak, 'wind': wind, 'match': match, 'paint': paint,
+    'flash': flash, 'leak': leak, 'wind': wind, 'match': match, 'paint': paint, 'page': page,
 }
 
 
@@ -579,7 +631,7 @@ def _demo_film():
              ('iris star', iris(x=1300, y=430, shape=lambda ctx, x, y, r: C.star_path(ctx, x, y, r, r * 0.5), reach=2.1)),
              ('whip', whip()), ('push', push(x=1300, y=430, col='paper')), ('mist', veil('mist')),
              ('smoke', veil('smoke')), ('snow', veil('snow')), ('flash', flash()), ('leak', leak()),
-             ('wind', wind()), ('match', match((1300, 430), (640, 430))), ('paint', paint())]
+             ('wind', wind()), ('match', match((1300, 430), (640, 430))), ('paint', paint()), ('page', page())]
     shots, seams, t = [], {}, 0.0
     for i in range(len(kinds) + 1):
         shots.append((t, t + 1.0, pic_a if i % 2 == 0 else pic_b))

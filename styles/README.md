@@ -15,6 +15,7 @@ ready for the next one).
 | [future-interface](future-interface/style.md) | recipe | tech products, data, AI, dashboards |
 | [vintage-print](vintage-print/style.md) | recipe | heritage brands, history, food, crafts |
 | [soft-3d](soft-3d/style.md) | recipe | toys, kids, playful consumer products |
+| [comic-panel](comic-panel/style.md) | recipe | music videos with a story, a chain of disasters, a reveal |
 
 ## Add a style
 

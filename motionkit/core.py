@@ -389,6 +389,12 @@ def log_box(ctx, x, y, w, h, tag, words=False):
     if LOG is None or _BLEED:
         return
     b = _dev_box(ctx, x, y, w, h)
+    if not words:                                   # a picture cropped by a clip only shows inside the clip
+        for cx0, cy0, cx1, cy1, _, clipped in _HOLD:
+            if clipped:
+                b = (max(b[0], cx0), max(b[1], cy0), min(b[2], cx1), min(b[3], cy1))
+        if b[2] <= b[0] or b[3] <= b[1]:
+            return
     LOG.append(b + (tag,))
     tol = 2.0 * (RS if RS else 1.0)
     for cx0, cy0, cx1, cy1, ctag, clipped in _HOLD:

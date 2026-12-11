@@ -16,7 +16,7 @@ A storyboard is `films/<slug>/storyboard.csv`, one row per shot (copy `examples/
     running   the running object's size, starting with a number ('3 boxes', '40', '120 % of budget')
     hits      what lands on a beat or a word, ';' between them ('ding on "bell"; shake on the drop')
     seam      how this shot is entered: cut | smash | iris | whip | push | flash | brush | mist | leak | wind |
-              match | paint | dissolve | wipe
+              match | paint | dissolve | wipe | page
     lyric     where the words sit: left | right | top | bottom | centre | band | screen | none
     ideas     the other pictures thought of for this line and dropped, '|' between them (at least two)
     allow     (optional) a reason that lets this row break a pace or variety rule (a deadpan hold, a payoff)
@@ -33,7 +33,7 @@ COLS = ['shot', 'start', 'end', 'words', 'place', 'framing', 'cast', 'colour', '
         'seam', 'lyric', 'ideas']
 FRAMINGS = {'wide', 'medium', 'close', 'insert', 'graphic'}
 SEAMS = {'cut', 'smash', 'iris', 'whip', 'push', 'flash', 'brush', 'mist', 'leak', 'wind', 'match', 'paint',
-         'dissolve', 'wipe'}
+         'dissolve', 'wipe', 'page'}
 LYRIC = {'left', 'right', 'top', 'bottom', 'centre', 'center', 'band', 'screen', 'none'}
 VAGUE = {'', '-', 'none', 'n/a', 'na', 'tbd', 'todo', '?', 'something', 'some effect', 'effect', 'stuff'}
 

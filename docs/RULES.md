@@ -5,6 +5,13 @@ broken; the others are for whoever writes the film (you, or Claude).
 
 ## Motion
 - **Frame 1 is the hook**: a full picture, already moving across the screen. No fade from black. **check**
+- **A big thing that slides in is eased once and takes its time**: a panel, a page or a side bar that crosses a
+  third of the screen eases over at least 0.45 s, and the drawing code uses the film's eased k as given (a second
+  ease bunched `comic.panel`'s slide into four frames, which the render's forensics flag as a jump). Anything that
+  slides in brings nothing past its own edge: clip a page whose background bleeds (the desk under a browser reaches
+  300 px above it). **check** (forensics)
+- **A number that gains a digit widens smoothly**: `widgets.count` eases its width, so a centred `9%` to `10%` does
+  not shift in one frame. **check** (forensics)
 - **A body part that pushes a thing moves with it**: a foot on a pedal, a finger on a button, a hand on a lever go
   down together, on the same curve, from the same moment; draw the limb from the thing's position, never the thing
   alone (owner: "the foot pressing the gas pedal was not moving, just the pedal").
@@ -142,6 +149,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   bottom band) pass the check; a third line in the same column fails it, and moving it later fights the picture.
   Give each shot the column its action leaves free: the character stands on the other side. Cut on the beat at or
   before a line's first word, so the line never starts in one shot and ends in the next.
+- **A camera push ends on a rest frame.** The last frame of a push is checked like any still: a prop or a label
+  that sat near the edge of the scene's own framing ends past the safe area when the film pushes in or leans. Keep
+  props a margin inside the framing they are shot in (the desk's mugs cluster round their anchor), and keep a lyric
+  region inside the safe area too (top band from y 84). **check**
+- **What a clip or a lens crops is checked as it is seen.** A picture inside a panel or a clip counts only where it
+  shows; the magnified copy inside `widgets.lens` is not checked again (the picture under the glass is). Words cut by
+  a clip still count. **check**
+- **A caption over busy text sits on a dimmed patch.** When a lyric has to cross a page full of words (a browser, a
+  feed), dim that part of the page first, so the two texts never read as one ("IA ABRE O").
 
 ## Characters
 - **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's

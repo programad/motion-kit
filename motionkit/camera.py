@@ -21,6 +21,7 @@ class Camera:
         self.punches = []       # (t, amount, dur)
         self.shakes = []        # (t, amount, dur)
         self.cuts = []          # times of the camera's own cuts (a new framing inside a shot)
+        self.swings = []        # (t, ry, rx, dur): the picture swings like a page in space (post: fx.tilt)
 
     def key(self, t, zoom=1.0, x=None, y=None, ease=C.inout):
         """be at this zoom, looking at (x, y), at second t. The camera eases there from the key before"""
@@ -35,6 +36,25 @@ class Camera:
     def shake(self, t, amount=1.0, dur=0.45):
         """a sideways shake that starts at t and dies away"""
         self.shakes.append((t, amount, dur)); return self
+
+    def swing(self, t, ry=0.22, rx=0.05, dur=1.6):
+        """the whole picture swings like a page in 3-D on a hit at t: it turns by ry (and nods by rx), springs back
+        past straight once and settles. The film's post() applies it: fr = fx.tilt(fr, *CAM.swing_at(t))"""
+        self.swings.append((t, ry, rx, dur)); return self
+
+    def swing_at(self, t):
+        """(rx, ry) of the swings at t, for fx.tilt: eased in over 0.25 s, then a damped spring back to 0"""
+        rx = ry = 0.0
+        for st, a, b, dur in self.swings:
+            if st - 0.25 <= t < st + dur:
+                if t < st:
+                    k = C.smooth(C.lin(t, st - 0.25, st))
+                else:
+                    u = C.lin(t, st, st + dur)
+                    k = math.cos(u * math.pi * 1.5) * (1 - u) ** 2
+                ry += a * k
+                rx += b * k
+        return rx, ry
 
     def cut(self, t, zoom=1.0, x=None, y=None):
         """hold the previous view until t, then jump (for a cut between shots that frame differently)"""
@@ -92,4 +112,5 @@ class Camera:
     def still(self, t):
         """is the camera at rest at t (no punch, no shake in progress)?"""
         return not any(pt - 0.08 <= t < pt + dur for pt, _, dur in self.punches) and \
-               not any(st <= t < st + dur for st, _, dur in self.shakes)
+               not any(st <= t < st + dur for st, _, dur in self.shakes) and \
+               not any(st - 0.25 <= t < st + dur for st, _, _, dur in self.swings)

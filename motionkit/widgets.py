@@ -13,9 +13,12 @@ def S():
     return look.S()
 
 
+SEP = ','       # the thousands separator of every number a widget writes: a film in pt-BR or de sets widgets.SEP = '.'
+
+
 def commas(n):
-    """12345 as '12,345'"""
-    return f'{int(round(n)):,}'
+    """12345 as '12,345' (with SEP between the thousands)"""
+    return f'{int(round(n)):,}'.replace(',', SEP)
 
 
 def window(ctx, x, y, w, h, title='', fill='paper', bar='soft', tag='window'):
@@ -193,8 +196,8 @@ def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display'
     width = max(len(new), len(old))
     new, old = new.rjust(width), old.rjust(width)
     dw = max(C.text_w(d, size, fname) for d in '0123456789')
-    cw = C.text_w(',', size, fname)
-    slots = [cw if ch == ',' else dw for ch in (new if k >= 0.5 else old)]
+    cw = C.text_w(SEP, size, fname)
+    slots = [cw if ch == SEP else dw for ch in (new if k >= 0.5 else old)]
     total = sum(slots)
     x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
     e = C.inout(C.clamp(k))
@@ -214,6 +217,28 @@ def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display'
                     C.text(ctx, b, cx + w / 2, y + h * (1 - ee), size, C.alpha(col, ee), fname, 'c')
             cx += w
     C.log_box(ctx, x0, y - size, total, size, tag)
+
+
+def count(ctx, value, t, x, y, size, fill='ink', fname='display', align='c', suffix='', step=0.2, roll=0.12,
+          commas_=True, tag='count'):
+    """A number that climbs (3% to 100%, 3 to 3.000 requests): value(t) is read every `step` seconds and each new
+    reading rolls in over `roll` seconds like ticker(), so it reads between rolls and no digit pops in one frame.
+    x, y: the anchor (align 'c', 'l' or 'r') and baseline; suffix ('%', '/s') is set after the number."""
+    s = S()
+    t0 = math.floor(t / step) * step
+    cur, prev = int(round(value(t0))), int(round(value(t0 - step)))
+    k = C.clamp((t - t0) / roll)
+    new = commas(cur) if commas_ else str(cur)
+    old = commas(prev) if commas_ else str(prev)
+    dw = max(C.text_w(d, size, fname) for d in '0123456789')
+    width = lambda v: sum(C.text_w(SEP, size, fname) if ch == SEP else dw for ch in v)
+    nw = C.mix(width(old), width(new), C.smooth(k))     # a new digit widens the number smoothly, never in one frame
+    sw = C.text_w(suffix, size, fname) + size * 0.05 if suffix else 0.0
+    total = nw + sw
+    x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
+    ticker(ctx, cur, x0 + nw, y, size, k=k, prev=prev, fill=fill, fname=fname, align='r', commas_=commas_, tag=tag)
+    if suffix:
+        C.text(ctx, suffix, x0 + total, y, size, s.col(fill), fname, 'r')
 
 
 def anchor(ctx, x, y):
@@ -507,3 +532,204 @@ def steering_wheel(ctx, x, y, r, rot=0.0, sy=1.0, rim='ink', trim='secondary', m
         if glow:
             neon.line(ctx, lambda: (ctx.new_sub_path(), ctx.arc(0, 0, r, math.pi * 1.1, math.pi * 1.9)), trim, 2.2,
                       glow=1.2 * glow, a=0.55)
+
+
+def lens(ctx, x, y, r, draw, mag=1.8, k=1.0, rim='ink', handle=True, glint='paper', bg='paper', tag='lens'):
+    """A magnifying glass over (x, y): draw(ctx) (the picture under it, drawn the same way as outside) is drawn
+    again inside the glass, `mag` times bigger about the centre, with a slight bulge shading at the rim. k 0..1
+    grows the magnification in (the glass slides on at mag 1). The handle points down-right. bg: the colour laid
+    inside the glass first, so the small picture under it never shows through (None when draw paints its own ground)."""
+    s = S()
+    m = 1 + (mag - 1) * C.inout(C.clamp(k))
+    if handle:
+        hx, hy = x + r * 0.72, y + r * 0.72
+        with C.at(ctx, hx, hy, rot=-math.pi / 4):
+            look.block(ctx, lambda: C.rrect(ctx, -r * 0.13, 0, r * 0.26, r * 0.95, r * 0.1), 'ink', shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, -r * 0.16, r * 0.2, r * 0.32, r * 0.75, r * 0.12), 'primary', shadow=False)
+    with C.clip(ctx, lambda: ctx.arc(x, y, r, 0, C.TAU)):
+        if bg:
+            C.rect(ctx, x - r, y - r, 2 * r, 2 * r, s.col(bg))
+        ctx.save()
+        ctx.translate(x, y); ctx.scale(m, m); ctx.translate(-x, -y)
+        with C.bleed():                                      # a magnified copy, cropped by the glass on purpose:
+            draw(ctx)                                        # the original under it is the one the checks read
+        ctx.restore()
+        import cairo as _cairo
+        g = _cairo.RadialGradient(x, y, r * 0.55, x, y, r)
+        g.add_color_stop_rgba(0, 0, 0, 0, 0); g.add_color_stop_rgba(1, 0, 0, 0, 0.22)
+        ctx.set_source(g); ctx.paint()
+        ctx.new_path(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.42, math.pi * 1.05, math.pi * 1.45)
+        C.stroke(ctx, C.alpha(s.col(glint), 0.75), r * 0.07)
+    ctx.new_path(); ctx.arc(x, y, r, 0, C.TAU)
+    C.stroke(ctx, s.col(rim), max(6, r * 0.09))
+    C.log_box(ctx, x - r, y - r, 2 * r, 2 * r, tag)
+
+
+def receipt(ctx, x, y, w, h, title, rows, total, total_k=1.0, prev=None, fill='paper', col='ink', unit='', fname='display',
+            torn=True, k=1.0, tag='receipt'):
+    """A printed till receipt (a bill), top-left at (x, y): a title, rows of (label, amount) lines, a dashed rule and
+    a TOTAL that rolls from prev to total as total_k goes 0 to 1 (ticker). k 0..1 prints it: the paper comes out from
+    its top edge. A zig-zag torn bottom. unit is put before the total ('US$')."""
+    s = S()
+    hh = h * C.clamp(k)
+    if hh < 2:
+        return
+    zz = w / 14
+
+    def paper():
+        ctx.move_to(x, y); ctx.line_to(x + w, y); ctx.line_to(x + w, y + hh)
+        if torn:
+            for i in range(14, 0, -1):
+                ctx.line_to(x + (i - 0.5) * zz, y + hh - zz * 0.45); ctx.line_to(x + (i - 1) * zz, y + hh)
+        else:
+            ctx.line_to(x, y + hh)
+        ctx.close_path()
+    look.block(ctx, paper, fill, shadow=False, lw=4)
+    C.log_box(ctx, x, y, w, hh, tag)
+    with C.clip(ctx, paper):
+        pad = w * 0.08
+        ty = y - (h - hh)                                   # the print rides up with the paper
+        C.text_box(ctx, title, x + pad, ty + h * 0.03, w - 2 * pad, h * 0.1, h * 0.06, s.col(col), fname)
+        rh = h * 0.07
+        for i, (a, b) in enumerate(rows):
+            ry = ty + h * 0.16 + i * rh
+            C.text_box(ctx, a, x + pad, ry, (w - 2 * pad) * 0.62, rh, rh * 0.5, C.alpha(s.col(col), 0.75), 'text', align='l')
+            C.text_box(ctx, b, x + w * 0.5, ry, w * 0.5 - pad, rh, rh * 0.5, C.alpha(s.col(col), 0.75), 'text', align='r')
+        ly = ty + h * 0.16 + len(rows) * rh + rh * 0.3
+        for i in range(int((w - 2 * pad) // 18)):
+            C.rect(ctx, x + pad + i * 18, ly, 10, 3, C.alpha(s.col(col), 0.6))
+        size = min(h * 0.09, (w - 2 * pad) / max(4, len(unit) + len(commas(total)) + 1) * 1.6)
+        C.text(ctx, 'TOTAL', x + pad, ly + size * 1.5, size * 0.55, s.col(col), fname, 'l')
+        with C.inside(ctx, x + pad, ly + size * 1.7, w - 2 * pad, size * 1.5, 'receipt total'):
+            if unit:
+                C.text(ctx, unit, x + pad, ly + size * 3.0, size * 0.6, s.col(col), fname, 'l')
+            ticker(ctx, total, x + w - pad - size * 0.12, ly + size * 3.0, size, k=total_k, prev=prev, fill=col, fname=fname, align='r')
+
+
+def receipt_strip(ctx, pts, w, fill='paper', col='ink', t=0.0, folds=True, tag='receipt strip'):
+    """A long receipt paper ribbon along a path of points (it hangs, piles, flows out of a window): w wide, faint
+    print rows across it, a fold crease every so often. The film bends the path; the ribbon follows it."""
+    s = S()
+    if len(pts) < 2:
+        return
+    L = [(pts[0], (0.0, 0.0))]
+    left, right = [], []
+    for i, (px, py) in enumerate(pts):
+        a = pts[max(0, i - 1)]
+        b = pts[min(len(pts) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        d = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / d * w / 2, dx / d * w / 2
+        left.append((px + nx, py + ny)); right.append((px - nx, py - ny))
+    poly = left + right[::-1]
+    look.block(ctx, lambda: C.poly(ctx, poly), fill, shadow=False, lw=4)
+    acc = 0.0
+    for i in range(1, len(pts)):
+        (ax, ay), (bx, by) = pts[i - 1], pts[i]
+        seg = math.hypot(bx - ax, by - ay)
+        n = int((acc + seg) // 26) - int(acc // 26)
+        for j in range(n):
+            u = ((int(acc // 26) + j + 1) * 26 - acc) / max(seg, 1e-6)
+            cx, cy = C.mix(ax, bx, u), C.mix(ay, by, u)
+            lx, ly = C.mix(left[i - 1][0], left[i][0], u), C.mix(left[i - 1][1], left[i][1], u)
+            rx, ry = C.mix(right[i - 1][0], right[i][0], u), C.mix(right[i - 1][1], right[i][1], u)
+            row = int((acc + u * seg) // 26)
+            ln = 0.35 + 0.4 * ((row * 37) % 11) / 11
+            C.line(ctx, [(C.mix(lx, rx, 0.12), C.mix(ly, ry, 0.12)), (C.mix(lx, rx, 0.12 + 0.76 * ln), C.mix(ly, ry, 0.12 + 0.76 * ln))],
+                   C.alpha(s.col(col), 0.28), 4)
+            if folds and row % 9 == 0:
+                C.line(ctx, [(lx, ly), (rx, ry)], C.alpha(s.col(col), 0.35), 2)
+        acc += seg
+    C.log_box(ctx, min(p[0] for p in poly), min(p[1] for p in poly), 1, 1, tag)
+
+
+def credit_card(ctx, x, y, w, fill='secondary', col='paper', number='•••• 4242', name='', rot=0.0, tag='card'):
+    """A bank card w wide (the 85.6 x 54 shape) centred on (x, y): a chip, a contactless mark, a number and a name
+    line (the film passes the words)."""
+    s = S()
+    h = w * 0.63
+    with C.at(ctx, x, y, rot=rot):
+        look.block(ctx, lambda: C.rrect(ctx, -w / 2, -h / 2, w, h, w * 0.06), fill, shadow=False)
+        C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)
+        look.block(ctx, lambda: C.rrect(ctx, -w * 0.38, -h * 0.18, w * 0.16, h * 0.22, w * 0.02), 'accent', shadow=False, lw=3)
+        for i in range(3):
+            ctx.new_path(); ctx.arc(-w * 0.12, -h * 0.07, w * (0.03 + 0.03 * i), -0.6, 0.6)
+            C.stroke(ctx, s.col(col), max(2, w * 0.012))
+        with C.inside(ctx, -w * 0.42, h * 0.08, w * 0.84, h * 0.36, tag + ' text'):
+            C.text_box(ctx, number, -w * 0.42, h * 0.08, w * 0.84, h * 0.2, h * 0.13, s.col(col), 'display', align='l')
+            if name:
+                C.text_box(ctx, name, -w * 0.42, h * 0.28, w * 0.84, h * 0.15, h * 0.09, s.col(col), 'text', align='l')
+
+
+def key(ctx, x, y, size, rot=0.0, fill='accent', col='ink', label=None, shine=0.0, t=0.0, tag='key'):
+    """An old-fashioned key, its bow (the ring) centred on (x, y), `size` long, pointing right before rot. label is
+    written on a tag tied to the bow (an API KEY); shine 0..1 adds rays and glints round it."""
+    s = S()
+    r = size * 0.2
+    with C.at(ctx, x, y, rot=rot):
+        if shine > 0:
+            for i in range(12):
+                a = i / 12 * C.TAU + t * 0.4
+                ln = size * (0.55 + 0.2 * (i % 2)) * shine
+                C.line(ctx, [(size * 0.3 + math.cos(a) * size * 0.3, math.sin(a) * size * 0.3),
+                             (size * 0.3 + math.cos(a) * (size * 0.3 + ln), math.sin(a) * (size * 0.3 + ln))],
+                       C.alpha(s.col(fill), 0.7 * shine), max(3, size * 0.03))
+
+        def shape():
+            ctx.new_sub_path(); ctx.arc(0, 0, r, 0, C.TAU)
+            ctx.new_sub_path(); ctx.arc_negative(0, 0, r * 0.45, C.TAU, 0)
+            C.rrect(ctx, r * 0.85, -size * 0.05, size * 0.95 - r * 0.85, size * 0.1, size * 0.03)
+            ctx.rectangle(size * 0.68, size * 0.03, size * 0.07, size * 0.12)
+            ctx.rectangle(size * 0.82, size * 0.03, size * 0.07, size * 0.17)
+        ctx.set_fill_rule(1)
+        look.block(ctx, shape, fill, shadow=False, lw=max(3, size * 0.035))
+        ctx.set_fill_rule(0)
+        C.circle(ctx, -r * 0.45, -r * 0.45, r * 0.18, C.alpha(s.paper, 0.8))
+        if label:
+            tw = size * 0.62
+            th = tw * 0.42
+            C.line(ctx, [(-r * 0.6, r * 0.6), (-r * 1.1, r * 1.5)], s.col(col), max(2, size * 0.015))
+            with C.at(ctx, -r * 1.1, r * 1.5 + th / 2, rot=0.15):
+                look.block(ctx, lambda: C.rrect(ctx, -tw / 2, -th / 2, tw, th, th * 0.2), 'paper', shadow=False, lw=3)
+                with C.inside(ctx, -tw / 2, -th / 2, tw, th, tag + ' label'):
+                    C.text_box(ctx, label, -tw / 2, -th / 2, tw, th, th * 0.42, s.col(col), 'display')
+
+
+def padlock(ctx, x, y, size, open_=0.0, fill='accent', body='primary', turn=0.0, tag='lock'):
+    """A padlock centred on (x, y), its body `size` wide: the shackle lifts and swings open as open_ goes 0 to 1;
+    turn 0..1 turns the keyhole a quarter (a key turning in it)."""
+    s = S()
+    w, h = size, size * 0.8
+    lift = size * 0.22 * C.clamp(open_ * 2)
+    swing = 0.9 * C.clamp(open_ * 2 - 1)
+    with C.at(ctx, x - w * 0.3, y - h / 2 - lift, rot=-swing):
+        ctx.new_path(); ctx.arc(w * 0.3, 0, w * 0.3, math.pi, 0)
+        ctx.line_to(w * 0.6, h * 0.25); ctx.move_to(0, h * 0.25); ctx.line_to(0, 0)
+        C.stroke(ctx, s.ink, w * 0.16); C.stroke(ctx, s.col('metal') if 'metal' in s.colors else s.muted, w * 0.09)
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h / 2, w, h, w * 0.12), body, shadow=False)
+    C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)
+    with C.at(ctx, x, y + h * 0.05, rot=turn * math.pi / 2):
+        C.circle(ctx, 0, -h * 0.06, w * 0.09, s.ink)
+        C.rect(ctx, -w * 0.035, -h * 0.06, w * 0.07, h * 0.22, s.ink)
+
+
+def stamp(ctx, s_, x, y, size, k=1.0, col='primary', rot=-0.14, fname='display', tag='stamp'):
+    """A rubber stamp mark centred on (x, y) (RESOLVIDO, PAID, + 2%): a double-ruled box round the word. k 0..1
+    slams it: it drops from bigger and tilted, lands with a squash at k=0.6 and leaves the ink a little rough."""
+    if k <= 0:
+        return
+    s = S()
+    c = s.col(col)
+    e = C.clamp(k / 0.6)
+    sc = 1.7 - 0.7 * C.out_cubic(e)
+    sq = 1 - 0.08 * math.sin(math.pi * C.clamp((k - 0.6) / 0.4)) if k > 0.6 else 1.0
+    tw = C.text_w(s_, size, fname)
+    w, h = tw + size * 0.9, size * 1.55
+    with C.at(ctx, x, y, scale=sc, rot=rot - 0.2 * (1 - e), sx=1 / sq, sy=sq):
+        C.group(ctx, lambda: (
+            C.rect(ctx, -w / 2, -h / 2, w, h, C.alpha(c, 0.0)),
+            ctx.new_path(), C.rrect(ctx, -w / 2, -h / 2, w, h, size * 0.18), C.stroke(ctx, c, size * 0.1),
+            ctx.new_path(), C.rrect(ctx, -w / 2 + size * 0.16, -h / 2 + size * 0.16, w - size * 0.32, h - size * 0.32, size * 0.1),
+            C.stroke(ctx, c, size * 0.04),
+            C.text(ctx, s_, 0, size * 0.36, size, c, fname, 'c')), min(1.0, 0.4 + e))
+    C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)

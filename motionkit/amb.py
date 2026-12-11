@@ -185,3 +185,31 @@ PACKS = {
 def pack(ctx, t, kind='air', seed=1):
     """three ambient groups that suit a place, in one call: 'air', 'night', 'outdoor' or 'office'"""
     PACKS[kind](ctx, t, seed)
+
+
+def swarm(t, n, target, k, seed=1, box=None, spread=60.0, wander=40.0):
+    """A crowd that converges: n points that start scattered over the box (default the screen plus a margin) and
+    flock to `target` (x, y) as k goes 0 to 1, each on its own delay and its own curved path, never in step. At k=1
+    they mill round the target inside `spread`. Returns [(x, y, heading_radians, i)] for the film to draw its own
+    figure on (a bot, a fly, a coin); positions are a pure function of (t, k, seed)."""
+    r = C.rnd(seed)
+    x0, y0, w, h = _box(box, 120)
+    tx, ty = target
+    out = []
+    for i in range(n):
+        sx, sy = x0 + r.uniform(0, w), y0 + r.uniform(0, h)
+        d = r.uniform(0.0, 0.45)                               # each one sets off a little later
+        kk = C.inout(C.clamp((k - d) / (1 - d))) if k > d else 0.0
+        a = r.uniform(0, C.TAU)
+        ex = tx + spread * math.cos(a + 0.4 * C.noise1(t * 0.3, i)) * r.uniform(0.3, 1.0)
+        ey = ty + spread * 0.6 * math.sin(a + 0.4 * C.noise1(t * 0.3, i + 50)) * r.uniform(0.3, 1.0)
+        bend = r.uniform(-0.35, 0.35)
+        mx, my = (sx + ex) / 2 - (ey - sy) * bend, (sy + ey) / 2 + (ex - sx) * bend
+        q = 1 - kk
+        x = q * q * sx + 2 * q * kk * mx + kk * kk * ex
+        y = q * q * sy + 2 * q * kk * my + kk * kk * ey
+        x += wander * C.noise1(t * 0.7 + i * 1.7, seed + i) * (0.3 + 0.7 * (1 - kk))
+        y += wander * 0.6 * C.noise1(t * 0.6 + i * 2.3, seed + i + 99) * (0.3 + 0.7 * (1 - kk))
+        hx, hy = 2 * q * (mx - sx) + 2 * kk * (ex - mx), 2 * q * (my - sy) + 2 * kk * (ey - my)
+        out.append((x, y, math.atan2(hy, hx) if (hx or hy) else 0.0, i))
+    return out
