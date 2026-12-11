@@ -11,6 +11,22 @@ Entry format:
 - Next: what is left, and who decides
 ```
 
+## 2026-12-11 00:00 (Brasília) · Claude Fable 5.2 (cloud thread, motion area) · VFX, kinetic type, seams, easing, frame effects, camera
+- Did: six pieces, each with a named demo film whose `--check` and file forensics are clean: `motionkit/vfx.py` (21 drawn
+  effects: ring, rays, pop, sparks, puffs, dust, impact_star, bolt, glint, shine, swoosh, smoke, fire, embers, rain, snow,
+  streaks, focus_lines, ribbon, beam, spotlight; `examples/vfx-reel`), `motionkit/kinetic.py` (12 type moves;
+  `examples/type-reel`), nine shape seams in `transitions.py` (panels, slide, blinds, clock, tiles, dots, doors, spin,
+  glitch; `examples/seams-shapes`), `motionkit/ease.py` (all curve families, bezier, spring, steps, Keys, Path, arc;
+  `examples/ease-reel`), fourteen momentary frame effects in `fx.py` (zoom_blur, chroma, shockwave, bulge, ripple,
+  mosaic, blur, tilt_shift, streak, leak, letterbox, spot, grade, negative; `examples/fx-reel`), six camera moves
+  (roll, handheld, follow, crash, vertigo, orbit; `examples/camera-reel`). README, CRAFT §5, the make-video skill and
+  `site/demos.json` (a contact sheet per reel) follow. Sheets looked at; nothing watched at speed or heard.
+- State: on main. The reels' MP4s are not on the `demos` release (this box cannot upload release assets), so the site
+  shows their sheets only; the 1080p files were handed to the maintainer.
+- Next: upload the six reels to the `demos` release and switch their site entries from `still` to `video`; use the
+  new pieces in a real film (a shockwave and a crash zoom on a chorus hit, `kinetic.stack` for a title card);
+  `_sample` in `fx.py` is the slow part of bulge/ripple/shockwave (about 0.5 s a 1080p frame) if a film leans on them.
+
 ## 2026-12-10 23:55 (Brasília) · Claude Code, Claude Fable 5.2 (cloud) · Places: vehicles, buildings, props, eleven scenes
 - Did: three new modules, each with a sheet command and anchors, no words: `motionkit/vehicles.py` (five kinds of car from the side, the front and the rear, left-hand drive in every view; bus, truck, bicycle, motorbike, a plain `rider`, `roof_kit` for a taxi, a police car, an ambulance or a rack, `train` and `track`, `plane`, `car_top`), `motionkit/buildings.py` (house, shop, apartment, tower, skyline, trees, street lamp, traffic light, road signs, bus stop, bench, fences, road with a crossing), `motionkit/props.py` (living room, kitchen, shop, bedroom, office and cafe furniture; phone, laptop, monitor, whiteboard, cups). Eleven scenes made `ready` with them: street-car, living-room, coffee-kitchen, shop-shelf, doorstep, road-trip (new: the world scrolls past a car in layers), city-street (new: an avenue with traffic in both lanes and a bus), on-call-bedroom, cowork-cafe, meeting-room, open-office. Rules added in RULES (Places); README, `scenes/README.md`, the gallery (`site/demos.json`) and the sheets in `docs/img/` updated.
 - State: on main. `python -m motionkit.scenes --check`: 22 ready, 0 problems, both formats; `python -m motionkit.catalog --missing`: nothing; site check clean. Every sheet was rendered and looked at, landscape and vertical. Not checked: no film uses these parts yet, so nothing was rendered as video and no film-level `--check` ran on them; motion (wheels, traffic, paper, breathing duvet) was judged from still frames only.
