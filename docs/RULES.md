@@ -163,6 +163,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   while they touch; the sheet prints the gap and the command fails a gap over 1 px. Standing too far apart shows as a
   gap, so place the pair by `mascots.reach_of`. A hat sits at the first height wide enough to carry it and is tall
   enough to cover a pointed top (a cap perched on the tip of a drop on the first sheet). **check**
+- **A character is tried in every style before it lands.** Drawn on the eleven `styles/` brands, the first mascots
+  lost their limbs on every dark background (ink lines on a dark page) and the cloud showed its five circles in
+  every line manner (blueprint, chalk, interface). Lines that stand outside a body take `mascots.line_col()` (the
+  paper colour where the ink would vanish), and a body is ONE closed outline (`_bumps`), never a pile of
+  overlapping shapes. `python -m motionkit.mascots out/mascots.png` writes `-styles.png`: look at it.
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead

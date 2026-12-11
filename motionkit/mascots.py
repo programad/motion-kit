@@ -6,8 +6,9 @@
     mascots.mascot(ctx, x, 800, 1.0, 'bean', walk=x - x0, t=t)          # planted feet: the phase comes from distance
     mascots.mascot(ctx, 960, 800, 1.0, 'ghost', gesture=mascots.gesture_at([(0, 'idle'), (2.0, 'cheer')], t), t=t)
 
-    python -m motionkit.mascots out/mascots.png # the review sheets (shapes, expressions, gestures, accessories, gaits)
-                                                # on the flat and the sticker brand, and the checks
+    python -m motionkit.mascots out/mascots.png # the review sheets (shapes, expressions, gestures, accessories, gaits,
+                                                # pairs) on the flat and the sticker brand, one of every style in
+                                                # styles/, and the checks
 
 x, y is the ground point between the feet; s=1 is about 250 px tall. A body is one path function from SHAPES; the
 attach points (face, shoulders, hips, top, crown, ears, neck) are MEASURED on that path, so a limb, a hat or a
@@ -45,9 +46,23 @@ def _bean(ctx, t=0.0):
 def _box(ctx, t=0.0):
     C.rrect(ctx, -100, -180, 200, 180, 40)
 
+def _bumps(ctx, pts, bulge):
+    """ONE closed outline through pts with a round bump between each two (a cloud, a rosette): no inner lines"""
+    ctx.new_sub_path(); ctx.move_to(*pts[0])
+    cx, cy = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+    for i in range(len(pts)):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % len(pts)]
+        d = math.hypot(x1 - x0, y1 - y0)
+        nx, ny = (y1 - y0) / d, -(x1 - x0) / d
+        if nx * ((x0 + x1) / 2 - cx) + ny * ((y0 + y1) / 2 - cy) < 0:
+            nx, ny = -nx, -ny
+        k = bulge[i] if isinstance(bulge, (list, tuple)) else bulge
+        ctx.curve_to(x0 + nx * d * k, y0 + ny * d * k, x1 + nx * d * k, y1 + ny * d * k, x1, y1)
+    ctx.close_path()
+
 def _cloud(ctx, t=0.0):
-    for x, y, r in ((-62, -62, 56), (62, -62, 56), (-34, -122, 60), (40, -128, 64), (0, -70, 70)):
-        ctx.new_sub_path(); ctx.arc(x, y, r, 0, C.TAU); ctx.close_path()
+    _bumps(ctx, [(-96, -22), (-112, -84), (-70, -142), (-8, -178), (62, -164), (106, -106), (100, -22), (40, -4), (-36, -4)],
+           (0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.32, 0.2, 0.32))
 
 def _flame(ctx, t=0.0):
     ctx.new_sub_path(); ctx.move_to(-14, -236)
@@ -81,11 +96,7 @@ def _bolt(ctx, t=0.0):
     C.poly(ctx, [(54, -236), (-72, -112), (-14, -98), (-50, 0), (116, -134), (50, -146), (104, -236)])
 
 def _badge(ctx, t=0.0):
-    n = 10
-    for i in range(n):
-        a = i * C.TAU / n
-        ctx.new_sub_path(); ctx.arc(84 * math.cos(a), -106 + 84 * math.sin(a), 30, 0, C.TAU); ctx.close_path()
-    ctx.new_sub_path(); ctx.arc(0, -106, 90, 0, C.TAU); ctx.close_path()
+    _bumps(ctx, [(100 * math.cos(i * C.TAU / 10 + 0.314), -112 + 100 * math.sin(i * C.TAU / 10 + 0.314)) for i in range(10)], 0.42)
 
 # name: path, face (x, y, radius), shoulder y, hip y, floats (no legs)
 SHAPES = {
@@ -93,14 +104,14 @@ SHAPES = {
     'drop':  dict(path=_drop,  face=(0, -84, 72),  sh=-70,  hip=-14),
     'bean':  dict(path=_bean,  face=(-4, -150, 60), sh=-92, hip=-16),
     'box':   dict(path=_box,   face=(0, -98, 76),  sh=-84,  hip=-14),
-    'cloud': dict(path=_cloud, face=(2, -92, 70),  sh=-70,  hip=-20, floats=True),
+    'cloud': dict(path=_cloud, face=(0, -92, 70),  sh=-76,  hip=-20, floats=True),
     'flame': dict(path=_flame, face=(0, -88, 72),  sh=-72,  hip=-14),
     'star':  dict(path=_star,  face=(0, -106, 54), sh=-136, hip=-44, hip_x=44),
     'egg':   dict(path=_egg,   face=(0, -112, 70), sh=-90,  hip=-16),
     'ghost': dict(path=_ghost, face=(0, -128, 72), sh=-96,  hip=-30, floats=True),
     'leaf':  dict(path=_leaf,  face=(4, -112, 62), sh=-96,  hip=-18),
     'bolt':  dict(path=_bolt,  face=(22, -124, 40), sh=-118, hip=-30, hip_x=9, hip_cx=-26),
-    'badge': dict(path=_badge, face=(0, -106, 70), sh=-96,  hip=-16),
+    'badge': dict(path=_badge, face=(0, -112, 70), sh=-100, hip=-16),
 }
 GESTURES = ('idle', 'wave', 'point_r', 'point_l', 'cheer', 'shrug', 'think', 'facepalm', 'clap', 'hold', 'thumbs',
             'sit', 'sleep')
@@ -319,6 +330,12 @@ def scoot(x_fn, t, k=0.0006, cap=0.2):
 
 
 # ---------- drawing ----------
+def line_col():
+    """the colour of limbs and emote strokes: the ink, or the paper colour where the ink would vanish on the background"""
+    S = look.S()
+    return None if S.on('bg') == 'ink' else 'paper'
+
+
 def _bend(p0, p1, length, bias):
     """the elbow or knee between two points of a two-part limb of this length"""
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
@@ -339,7 +356,7 @@ def _limb(ctx, p0, p1, length, bias, lw, noodle):
             ctx.curve_to(p0[0] + (cx - p0[0]) * 2 / 3, p0[1] + (cy - p0[1]) * 2 / 3, p1[0] + (cx - p1[0]) * 2 / 3, p1[1] + (cy - p1[1]) * 2 / 3, *p1)
         else:
             ctx.line_to(*e); ctx.line_to(*p1)
-    look.ink(ctx, path, lw=lw)
+    look.ink(ctx, path, lw=lw, col=line_col())
     return math.atan2(p1[1] - e[1], p1[0] - e[0]) if math.hypot(p1[0] - e[0], p1[1] - e[1]) > 1 else math.pi / 2
 
 
@@ -362,8 +379,8 @@ def _emote(ctx, kind, k, t):
     s = look.S()
     def draw():
         if kind == '?':
-            look.ink(ctx, lambda: (ctx.move_to(-17, -46), ctx.curve_to(-17, -76, 22, -76, 22, -50), ctx.curve_to(22, -32, 2, -34, 2, -16)), lw=11)
-            C.circle(ctx, 2, 3, 7.5, s.ink)
+            look.ink(ctx, lambda: (ctx.move_to(-17, -46), ctx.curve_to(-17, -76, 22, -76, 22, -50), ctx.curve_to(22, -32, 2, -34, 2, -16)), lw=11, col=line_col())
+            C.circle(ctx, 2, 3, 7.5, s.col(line_col() or 'ink'))
         elif kind == '!':
             look.block(ctx, lambda: C.poly(ctx, [(-10, -70), (10, -70), (5, -18), (-5, -18)]), 'accent', shadow=False, lw=4)
             look.block(ctx, lambda: ctx.arc(0, 0, 8, 0, C.TAU), 'accent', shadow=False, lw=4)
@@ -375,7 +392,7 @@ def _emote(ctx, kind, k, t):
                 u = (t * 0.35 + i / 3) % 1.0
                 z = 9 + 9 * u
                 C.group(ctx, lambda z=z, u=u: look.ink(ctx, lambda: (ctx.move_to(14 + 46 * u - z, -10 - 62 * u - z), ctx.line_to(14 + 46 * u + z, -10 - 62 * u - z),
-                                                                     ctx.line_to(14 + 46 * u - z, -10 - 62 * u + z), ctx.line_to(14 + 46 * u + z, -10 - 62 * u + z)), lw=5.5),
+                                                                     ctx.line_to(14 + 46 * u - z, -10 - 62 * u + z), ctx.line_to(14 + 46 * u + z, -10 - 62 * u + z)), lw=5.5, col=line_col()),
                         math.sin(math.pi * u))
         elif kind == 'sweat':
             look.block(ctx, lambda: (ctx.move_to(0, -66), ctx.curve_to(8, -44, 22, -34, 22, -18), ctx.arc(0, -18, 22, 0, math.pi),
@@ -388,10 +405,10 @@ def _emote(ctx, kind, k, t):
             look.block(ctx, lambda: ctx.arc(0, -44, 28, 0, C.TAU), 'accent', shadow=False, lw=4)
         elif kind == 'note':
             with C.at(ctx, 0, 0, rot=0.1 * C.wob(t, 0.8)):
-                look.ink(ctx, lambda: (ctx.move_to(-6, -12), ctx.line_to(-6, -68), ctx.line_to(26, -76), ctx.line_to(26, -22)), lw=7)
+                look.ink(ctx, lambda: (ctx.move_to(-6, -12), ctx.line_to(-6, -68), ctx.line_to(26, -76), ctx.line_to(26, -22)), lw=7, col=line_col())
                 for x, y in ((-17, -10), (15, -20)):
                     with C.at(ctx, x, y, rot=-0.35):
-                        ctx.new_path(); C.oval(ctx, 0, 0, 14, 10); C.fill(ctx, s.ink)
+                        ctx.new_path(); C.oval(ctx, 0, 0, 14, 10); C.fill(ctx, s.col(line_col() or 'ink'))
         elif kind == 'anger':
             for i in range(4):
                 with C.at(ctx, 0, -40, rot=i * math.pi / 2):
@@ -492,7 +509,7 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                 if 'headphones' in acc:
                     el, er, ey = a['ears']
                     look.ink(ctx, lambda: (ctx.save(), ctx.translate((el + er) / 2, ey), ctx.scale((er - el) / 2 + 4, ey - a['top'][1] + 12),
-                                           ctx.arc(0, 0, 1, math.pi, C.TAU), ctx.restore()), lw=10)
+                                           ctx.arc(0, 0, 1, math.pi, C.TAU), ctx.restore()), lw=10, col=line_col())
                 if P['front'] <= 0.02:                                    # in front from the first frame of the move: no swap on the way
                     arm(0, -1); arm(1, 1)
                 look.block(ctx, lambda: SHAPES[shape]['path'](ctx, t), col)
@@ -506,6 +523,7 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                 anchors['face'] = ctx.user_to_device(fx, fy)
         if emote and emote_k > 0.01:
             tx, ty = out(a['top'])
+            ty -= 50 if any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears
             with C.at(ctx, tx * 0.6 + (34 if emote in ('sweat', 'anger') else 0), ty - 26 + (40 if emote in ('sweat', 'anger') else 0)):
                 _emote(ctx, emote, emote_k, t)
         C.log_box(ctx, -110, by - 240, 220, 240 - by, tag)
@@ -559,7 +577,7 @@ def _wear(ctx, a, shape, acc, col, t, rot, dark):
             look.block(ctx, lambda: C.poly(ctx, [(x0 - 12, ny + 8), (x0 + 12, ny + 8), (x0 + 14 + sw, ny + 62), (x0 - 12 + sw, ny + 62)]), col, shadow=False)
         elif name == 'antenna':
             sw = 14 * math.sin(C.TAU * 0.35 * (t - 0.35)) - 90 * rot
-            look.ink(ctx, lambda: (ctx.move_to(tx, ty + 6), ctx.curve_to(tx, ty - 24, tx + sw * 0.4, ty - 40, tx + sw, ty - 54)), lw=7)
+            look.ink(ctx, lambda: (ctx.move_to(tx, ty + 6), ctx.curve_to(tx, ty - 24, tx + sw * 0.4, ty - 40, tx + sw, ty - 54)), lw=7, col=line_col())
             look.block(ctx, lambda: ctx.arc(tx + sw, ty - 58, 12, 0, C.TAU), col, shadow=False)
         elif name == 'crown':
             w = min(cw, 54)
@@ -841,6 +859,24 @@ def _sheets(out):
                 cap(ctx, f't = {tt - 2.0:+.2f} s   gap {m["gap"]:.0f} px', x + 220, y + 40, 15)
             cap(ctx, kind, 960, y - 300, 18)
     page(base + '-pairs.png', 920, pairs)
+    import glob
+    found = sorted(glob.glob(os.path.join(kit, 'styles', '*', 'brand.json')))
+    if found:                                                # the same mascots in every style of the kit
+        H = 380
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1920, H * len(found))
+        ctx = cairo.Context(surf)
+        for bi, b in enumerate(found):
+            S = style.load(b)
+            ctx.save(); ctx.translate(0, bi * H); ctx.rectangle(0, 0, 1920, H); ctx.clip()
+            C.src(ctx, S.bg); ctx.paint()
+            look.label(ctx, os.path.basename(os.path.dirname(b)), 40, 44, 20, S.on('bg'), 'mono', 'l')
+            row = (('blob', 'wave', (), None), ('drop', 'think', ('glasses',), '?'), ('box', 'thumbs', ('headphones',), None), ('ghost', 'cheer', ('scarf',), 'note'),
+                   ('star', 'point_r', ('cape',), None), ('egg', 'shrug', ('hat',), 'sweat'), ('bean', 'hold', ('cap',), 'bulb'), ('cloud', 'sleep', (), 'zzz'))
+            for i, (n, g, ac, em) in enumerate(row):
+                mascot(ctx, 150 + i * 232, 340, 0.74, n, 'thinking' if g == 'think' else 'happy', g, t=0.9, color=('primary', 'secondary', 'accent', 'soft')[i % 4],
+                       acc=ac, acc_color=('accent', 'primary')[i % 4 == 2], emote=em, seed=i)
+            ctx.restore()
+        surf.write_to_png(base + '-styles.png'); made.append(base + '-styles.png')
     return made
 
 
