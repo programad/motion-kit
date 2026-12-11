@@ -66,8 +66,8 @@ def late(ctx, t):
 | [pitch-stage](pitch-stage/scene.md) | ready | demo day, the big promise, the demo that fails live |
 | [launch-button](launch-button/scene.md) | recipe | deploy on Friday, the release, the countdown |
 | [dashboard-wall](dashboard-wall/scene.md) | recipe | launch numbers, growth, the outage |
-| [investor-boardroom](investor-boardroom/scene.md) | recipe | the funding round, runway |
-| [keynote-stage](keynote-stage/scene.md) | recipe | the announcement, hype, a tech-news headline |
+| [investor-boardroom](investor-boardroom/scene.md) | ready | the funding round, runway |
+| [keynote-stage](keynote-stage/scene.md) | ready | the announcement, hype, a tech-news headline |
 | [cowork-cafe](cowork-cafe/scene.md) | ready | indie hacker, freelancer, the side project |
 | [server-room](server-room/scene.md) | ready | an outage, scale, tension |
 | [terminal](terminal/scene.md) | ready | the error message as the punchline, a deploy log |
@@ -85,7 +85,7 @@ def late(ctx, t):
 | [timeline](timeline/scene.md) | recipe | history, then and now |
 | [document](document/scene.md) | recipe | terms of service, the fine print |
 | [map](map/scene.md) | recipe | where it happens |
-| [sky-space](sky-space/scene.md) | recipe | scale, the big picture, the ending |
+| [sky-space](sky-space/scene.md) | ready | scale, the big picture, the ending |
 
 ## Which scene for which moment
 
