@@ -358,6 +358,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   rover's wheels turn by distance over radius, its tread lugs travel with the ground. A hovering bot drifts from side
   to side and leans; it never bobs up and down. `python -m motionkit.robots` fails if a planted foot slides more than
   0.5 px or a wheel's rim does not travel the distance. **check**
+- **A family is told apart by silhouette, not by colour.** Every robot kind has its own head around the same screen
+  (`head_style=`: box with ears, visor helmet, dome on a collar, hood with a brow; two kinds carry the screen on the
+  body), and long arms hang close to the body (`hang` in `robots.KINDS`): arms held out at rest read as a scarecrow.
+  A hand is stout (a palm and three short fingers, or two thick claws); thin splayed fingers read as a spider.
+- **A walk seen from the front falls near one line.** Feet that step at standing width waddle; `robots.walk_to`
+  narrows the track on the way (`track` in `robots.KINDS`, only as far as the legs reach) and opens it again on the
+  last steps. A flying thing's ground shadow shrinks and pales with height (`robots.shadow_k`) but is never lost.
 - **A walk that starts or stops is planned step by step.** A stride that only fades in or out lets a planted foot
   slide. `robots.walk_to()` puts every foot down once, from an opening step to a closing step taken standing, and
   `robot(steps=)` draws it; the sheet command stops when a planted foot moves, both feet are in the air, or a leg is
