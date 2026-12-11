@@ -5,6 +5,12 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## YYYY-MM-DD HH:MM (Brasília) · tool and model · short title
+- Did: what changed, with links
+- State: where things stand now
+- Next: what is left, and who decides
+```
+
 ## 2026-12-11 02:00 (Brasília) · Claude Fable 5.2 (cloud thread, motion area, second half)
 
 - Did: four more modules on main, each with a named demo reel whose checks and file forensics are clean:
@@ -18,12 +24,6 @@ Entry format:
   the `demos` release (an agent in this container cannot upload release assets).
 - Next: upload the reels to the `demos` release and switch their site entries to video; ideas not started:
   liquid shapes (wave fill, blobs, drips), drawn light (lens flare, god rays, long shadows), a faster `fx._sample`.
-
-## YYYY-MM-DD HH:MM (Brasília) · tool and model · short title
-- Did: what changed, with links
-- State: where things stand now
-- Next: what is left, and who decides
-```
 
 ## 2026-12-11 02:10 (Brasília) · Claude Code cloud thread (Opus 5.5, then Fable 5.2) · Comic-panel style, page seam, new widgets and scenes
 - Did: a 3:25 music film in a new comic-panel look drove these into the kit: `motionkit/comic.py` (panels, inked outlines that boil by blending two drawings, halftone, sfx lettering, balloons, focus lines) and `styles/comic-panel`; `transitions.page` (page-turn seam, in storyboard SEAMS and the docs); `camera.swing`/`swing_at`; `amb.swarm`; widgets `lens`, `receipt`, `receipt_strip`, `credit_card`, `key`, `padlock`, `stamp`, `count`; scenes browser-devtools and social-feed (new). (This session also built map and sky-space; another agent's versions landed on main first and were kept, the film keeps its own copies beside it.) Checks: the safe check counts a clipped picture only where it shows and reports by tag and time span. RULES gained five bullets (push ends on a rest frame, clipped pictures, captions over busy text, big slides eased once over 0.45 s, a number that gains a digit). The film rendered with 0 check findings and 0 forensics findings.
