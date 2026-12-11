@@ -487,6 +487,12 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A rider sits on the animal's back, from the rig.** `animals.ride(ctx, rig, height)` seats a person of the figure
   rig on `anchor(rig, 'back')`, facing the way the animal faces, with reins from the hand to the mouth; the person
   and the animal keep their real sizes (a horse of 1.55 m at the withers, a person of 1.7 m).
+- **A person who turns on the spot steps round, one foot at a time.** A yaw that changes under two planted feet
+  slides both feet sideways (the body spins like a sign). `figure.turn_step(style, u, a, b)` pivots on one planted
+  foot while the other lifts and comes round, then on that one; draw it with `yaw=p['_yaw']` and `person()` moves
+  the body by the pose's `'_shift'` so the pivot foot stays exactly where it is. Give it 0.6 s or more.
+  `turnstep_report` fails a pivot foot that moves on the screen. (`turn_yaw` alone is for a head-and-body turn of a
+  person cut off above the feet, or one who is walking.)
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

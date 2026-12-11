@@ -3283,6 +3283,76 @@ def jump_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=22
     return bad
 
 
+def turn_step(style, u, a=0.0, b=90.0):
+    """Turning on the spot from yaw a to yaw b with two small steps, u = 0..1 over 0.6 s or more: the body pivots on
+    one planted foot while the other lifts and comes round, then on that one while the first follows, so no foot
+    slides sideways under a body that spins like a sign. Returns a pose; draw it with yaw=p['_yaw'] (person() moves
+    the body by the pose's '_shift' so the planted foot stays where it is). The person ends a little to the side of
+    where they began, as a real turn does: p['_shift'] at u = 1 says how far (hu)."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    u = clamp(u)
+    first = 'L' if b >= a else 'R'                 # the pivot foot of the first half
+    mid = (a + b) / 2
+    half = 0 if u < .5 else 1
+    w = smooth(u * 2 - half)
+    yaw = lerp(a, mid, w) if half == 0 else lerp(mid, b, w)
+    drop = .02 * L
+    p = pose(drop=drop, lean=2 * math.sin(math.pi * u))
+    other = 'R' if first == 'L' else 'L'
+    piv = first if half == 0 else other
+    flat = (B['heel'] - B['foot'] * .3, -B['ankle'], 0.0)
+    # where a planted foot's ankle is under the body (f, s), from the rig itself; its screen x is
+    # f cos(yaw) - s sin(yaw), and holding it still means moving the body by what that changes
+    r0 = Rig(style, pose(drop=drop, footR=flat, footL=flat), 1.0)
+    g = lambda nm, th: r0.J['ankle' + nm][0] * math.cos(rad(th)) - r0.J['ankle' + nm][1] * math.sin(rad(th))
+    shift = g(first, a) - g(first, mid if half else yaw)
+    if half:
+        shift += g(other, mid) - g(other, yaw)
+    p['_shift'], p['_yaw'], p['_contact'] = shift, yaw, {}
+    for nm in 'RL':
+        if nm == piv:
+            p['foot' + nm] = flat
+            p['_contact'][nm] = ('flat', None)
+        else:                                       # the free foot: lifted a little, toes down, set down again
+            h = math.sin(math.pi * w) ** 1.2
+            p['foot' + nm] = (B['heel'] - B['foot'] * .3, -B['ankle'] - (.3 * B['foot'] + .03 * L) * h, -14 * h)
+            p['_contact'][nm] = ('swing' if 0 < w < 1 else 'flat', None)
+    return p
+
+
+def turnstep_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), turns=((0, 90), (90, 0), (0, 180), (90, -90)), steps=80):
+    """Problems of the turn on the spot as strings (empty when sound): a planted foot that moves on the screen, a
+    foot under the ground, a joint past its limit, a yaw that jumps."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        for a, b in turns:
+            held, py = None, None
+            for i in range(steps + 1):
+                p = turn_step(st, i / steps, a, b)
+                log = Log()
+                q = dict(p); q['yaw'] = p['_yaw']; q['x'] = p['_shift']
+                r = Rig(st, q, 1.0, log)
+                if log.clamped or log.gaps:
+                    bad.append(f'{n} turn {a} to {b} at {i}/{steps}: {(log.clamped + log.gaps)[0]}')
+                if py is not None and abs(p['_yaw'] - py) > 3.2 * abs(b - a) / steps:
+                    bad.append(f'{n} turn {a} to {b} at {i}/{steps}: the yaw jumps {p["_yaw"] - py:.1f} degrees')
+                py = p['_yaw']
+                for nm in 'RL':
+                    if max(r.J['heel' + nm][2], r.J['toe' + nm][2]) > 6e-3:
+                        bad.append(f'{n} turn {a} to {b} at {i}/{steps}: foot {nm} is under the ground')
+                piv = [nm for nm in 'RL' if p['_contact'][nm][0] == 'flat']
+                if len(piv) == 1:
+                    x = r.proj(r.J['ankle' + piv[0]])[0]
+                    if held and held[0] == piv[0] and abs(x - held[1]) > 2.5e-3:
+                        bad.append(f'{n} turn {a} to {b} at {i}/{steps}: the planted foot {piv[0]} slides {x - held[1]:.4f} hu')
+                    held = (piv[0], x)
+                else:
+                    held = None
+    return bad
+
+
 STAIR = (.56, .15, .025, 38.0)     # a foot is planted this share of the cycle; the hip's drop in rises and in leg lengths; the push-off's pitch
 
 
@@ -3384,10 +3454,11 @@ def stairs_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=
 
 def moves_sheet(path, names=('pop-sam', 'pop-iris')):
     """the review sheet of the one-off moves: a jump in twelve steps (ground line, the contact shadow shrinking
-    under the arc), a climb up a drawn flight of stairs in ten steps, and the tired and the hurried walk, on two
+    under the arc), a climb up drawn flights of stairs, a turn on the spot (half a turn, and front to back), and the
+    tired and the hurried walk, on two
     builds from the side. Prints the findings of the jump, stair and gait checks and returns their count."""
     cw, ch, lw, cols = 152, 300, 80, 12
-    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 4)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 5)
     c = cairo.Context(s)
     c.set_source_rgb(.95, .94, .9); c.paint()
     c.select_font_face('sans-serif'); c.set_font_size(13)
@@ -3433,6 +3504,17 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
                 person(c, x0 + d * k, gy, Hs, n, stairs(st, d), yaw=0)
         label(n[4:] or n, 'stairs')
         row += 1
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        k = H / stature(st)
+        for half, (ya, yb) in enumerate(((0, 180), (90, -90))):
+            for j in range(6):
+                p = turn_step(st, j / 5, ya, yb)
+                x = lw + (half * 6 + j) * cw + cw / 2
+                shadow(x + p['_shift'] * k, gy, H)
+                person(c, x, gy, H, n, p, yaw=p['_yaw'])
+        label(n[4:] or n, 'turn on the spot')
+        row += 1
         for e, nm in ((-1.0, 'tired walk'), (1.0, 'hurried walk')):
             gy = 24 + row * ch + ch - 26
             ground(gy)
@@ -3444,7 +3526,7 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
             label(n[4:] or n, nm)
             row += 1
     s.write_to_png(path)
-    bad = jump_report() + stairs_report()
+    bad = jump_report() + stairs_report() + turnstep_report()
     for kw in (dict(energy=-1.0), dict(energy=1.0), dict(energy=.5)):
         bad += gait_report(walk, **kw)
     for b in bad[:12]:
@@ -3810,8 +3892,9 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
             if p.get('reach' + side[-1]) is None:
                 p[side] = {**p[side], 'flex': p[side].get('flex', 0) + 3 * n(0.22, i), 'elbow': p[side].get('elbow', 0) + 4 * n(0.27, i + 2)}
     k = height / stature(st)
-    # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person
-    p['x'], p['y'], p['yaw'] = x, y - p.get('_lift', 0.0) * k, yaw
+    # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person;
+    # a turn on the spot pivots on one foot and then the other: '_shift' (hu) moves the body so that foot stays put
+    p['x'], p['y'], p['yaw'] = x + p.get('_shift', 0.0) * k, y - p.get('_lift', 0.0) * k, yaw
     r = Rig(st, p, k, log)
     r.lift = p.get('_lift', 0.0) * k
     face = EXPR[expr] if isinstance(expr, str) else expr
