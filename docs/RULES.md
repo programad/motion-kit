@@ -393,6 +393,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   face; the slumped body straightens) and `shutdown_at`. Never cut from an off robot to an on one inside a shot.
 - **A held thing is drawn under the claws that hold it** and the claws end on its sides: `robot(hold=)` draws the prop
   first, then the arms. Drawn on top, the box hid both hands and looked glued to the chest (first pose sheet).
+- **A character that faces left is the mirror image, drawn with a real mirror** (`ctx.scale(-u, u)`), not with
+  `core.at(sx=-u)`: `at` keeps a scale above zero, so the mirrored pet was drawn as a hairline and the sheet showed
+  empty places. Every side-view character gets a left-facing row on its sheet.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
