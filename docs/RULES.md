@@ -362,6 +362,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   slide. `robots.walk_to()` puts every foot down once, from an opening step to a closing step taken standing, and
   `robot(steps=)` draws it; the sheet command stops when a planted foot moves, both feet are in the air, or a leg is
   stretched past its length. **check**
+- **What hangs follows late.** A load under a drone or a hook is drawn with `robots.sling()` at the angle from
+  `robots.swing_at()`: it lags a start, swings on past a stop and settles, worked out from time alone so every
+  frame gives the same answer. Never rigid under its carrier, never a sine on a loop. **check**
 - **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
   line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
   While walking the hips close up under the body and the knees bend the way it goes.

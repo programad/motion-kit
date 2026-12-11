@@ -443,7 +443,7 @@ def _cable(ctx, kind, dark, joint, drop):
 
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
-          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None):
+          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None, alt=0.0):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -511,7 +511,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         tilt = 0.008 * math.sin(t * 0.9 + seed)
     drop = P['drop']
     if shadow:
-        C.soft_shadow(ctx, x + dx * u, y + 3 * u, K['shadow'] * u * (0.8 if kind == 'drone' else 1.0), 9 * u, 0.16 if kind == 'drone' else 0.24)
+        high = 1.0 / (1.0 + max(0.0, alt) / s) if kind == 'drone' else 1.0     # a drone flying higher throws a smaller, fainter shadow
+        C.soft_shadow(ctx, x + dx * u, y + 3 * u, K['shadow'] * u * (0.8 if kind == 'drone' else 1.0) * high, 9 * u * high, (0.16 if kind == 'drone' else 0.24) * high)
 
     with C.at(ctx, x, y, scale=u):
         # --- what carries it
@@ -571,7 +572,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
 
         with C.at(ctx, dx, 0):
             piv = K['hip'][1] if kind in WALKERS else dict(drone=-124, wheel=-30).get(kind, -40)
-            ctx.translate(0, piv); ctx.rotate(tilt); ctx.translate(0, -piv + (drop if kind != 'drone' else 54 * rest))
+            ctx.translate(0, piv); ctx.rotate(tilt); ctx.translate(0, -piv + (drop if kind != 'drone' else 54 * rest - alt / u))
             if state == 'charging':
                 C.group(ctx, lambda: _cable(ctx, kind, darkc, jointc, 54 * rest if kind == 'drone' else drop), sk)
             hcx, hcy, hw_, hh_ = K['head']
@@ -657,6 +658,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-15, -62), (15, -62), (26, -14), (-26, -14)]), C.fill(ctx, glowc)), (0.3 * g_ + 0.1) * (1 - rest))
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-9, -62), (9, -62), (12, -32), (-12, -32)]), C.fill(ctx, C.shade(glowc, 0.5))), (0.5 * g_ + 0.3) * (1 - rest))
                 look.block(ctx, lambda: (ctx.move_to(-16, -74), ctx.line_to(16, -74), ctx.line_to(21, -58), ctx.line_to(-21, -58), ctx.close_path()), jointc, shadow=False)
+                mark('belly', 0, -58)
                 pod = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * 66 * tc - ts * turn * 26 - 13, -138, 26, 34, 9), limbc, shadow=False)
                 for sgn in (-1, 1):
                     if not (turn > 0.5 and sgn == -facing):
@@ -1220,6 +1222,54 @@ def swarm(ctx, n, x, y, w, h, s, t=0.0, seed=0, plan=None, **kw):
     return plan
 
 
+def lag(xfn, t, freq=1.0, damp=0.3, settle=6.0, step=1 / 120.0):
+    """follow-through: where a hanging load is at time t when its anchor is at xfn(time). A damped swing is worked
+    out from `settle` seconds before t, so the same t always gives the same answer (no state between frames)."""
+    w = C.TAU * freq
+    tt = t - settle
+    d, v = 0.0, 0.0                                  # the load's place and speed relative to its anchor
+    x0, x1 = xfn(tt - step), xfn(tt)
+    for _ in range(int(round(settle / step))):
+        x2 = xfn(tt + step)
+        v += (-w * w * d - 2 * damp * w * v - (x2 - 2 * x1 + x0) / (step * step)) * step
+        d += v * step
+        x0, x1 = x1, x2
+        tt += step
+    return x1 + d
+
+
+def swing_at(xfn, t, length, freq=1.0, damp=0.3, most=0.5):
+    """the angle (radians, 0 = straight down) of a load on a cord of `length` whose anchor is at xfn(time): it lags
+    behind a start, swings on past a stop and settles; never more than `most`, and with no hard stop there"""
+    return most * math.tanh((lag(xfn, t, freq, damp) - xfn(t)) / length / most)
+
+
+def sling(ctx, ax, ay, length, swing=0.0, load=None, w=54):
+    """a load hanging on two cords from ax, ay (a drone's 'belly' anchor, a crane's hook), swung by `swing` radians
+    (from swing_at()); the cords keep their length, so the load moves on an arc. load(ctx, x, y) draws it
+    (default: a crate). Returns the load's centre."""
+    sw = swing
+    lx, ly = ax + length * math.sin(sw), ay + length * math.cos(sw)
+    with C.at(ctx, lx, ly, rot=-sw):
+        for sg in (-1, 1):
+            look.ink(ctx, lambda: (ctx.move_to(sg * 5, -length), ctx.line_to(sg * w * 0.34, -w * 0.3)), lw=2.5)
+        (load or crate)(ctx, 0, 0)
+    return lx, ly
+
+
+def check_sling():
+    """a slung load hangs straight at rest, lags behind a start, swings on past a stop and settles, without a jump"""
+    xf = lambda q: travel(q, 1.0, 4.0, 200.0, 1500.0)['x']
+    L = 150.0
+    sw = [swing_at(xf, f / 30.0, L) for f in range(0, 331)]
+    step = max(abs(a - b) for a, b in zip(sw, sw[1:]))
+    ok = abs(sw[0]) < 1e-6 and abs(sw[30]) < 1e-6 and min(sw[30:75]) < -0.05 and max(sw[75:150]) > 0.05 and abs(sw[-1]) < 0.01 and max(map(abs, sw)) <= 0.5 and step < 0.08
+    return ok, 'sling: straight at rest, lags a start (%.2f rad), swings forward on the stop (%.2f rad), settles (%.3f), at most %.3f rad a frame (limit 0.08)' % (min(sw[30:75]), max(sw[75:150]), abs(sw[-1]), step)
+
+
+CHECKS.append(check_sling)
+
+
 def check_arm():
     """the arm's parts keep their length and the gripper is on every target it can reach"""
     worst, hit = 0.0, 0.0
@@ -1655,6 +1705,22 @@ def sheet_steps(ctx, W, H):
             _label(ctx, 't %.2f' % tt, m['x'], gy + 34, 14)
 
 
+def sheet_delivery(ctx, W, H):
+    """a drone at height (alt=) carrying a slung crate through a start and a stop, ten moments drawn in place"""
+    _label(ctx, 'drone at height (alt=) with robots.sling() and swing_at(): the load lags a start, swings on at the stop', 60, 60, 20, 'l')
+    gy, s, alt, L = H - 90, 170, 190, 95
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    xf = lambda q: travel(q, 1.0, 4.0, 0.0, 1300.0)['x']
+    for i, tt in enumerate((0.8, 1.6, 2.1, 2.5, 2.8, 3.0, 3.3, 3.7, 4.2, 5.4)):
+        x = 120 + i * 186
+        m = travel(tt, 1.0, 4.0, 0.0, 1300.0)
+        a = robot(ctx, x, gy, s, 'drone', 'happy' if 1.0 < tt < 4.0 else 'neutral', 'idle', t=tt, seed=2, dist=m['dist'], walk=m['walk'], alt=alt, body='secondary')
+        sw = swing_at(xf, tt, L)
+        sling(ctx, a['belly'][0], a['belly'][1], L, sw)
+        _label(ctx, 't %.1f' % tt, x, gy + 28, 14)
+        _label(ctx, 'swing %d deg' % round(math.degrees(sw)), x, gy + 48, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -1662,7 +1728,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('turns', sheet_turns, 1920, 1090),
           ('reach', sheet_reach, 1920, 880),
           ('pet', sheet_pet, 1920, 1010),
-          ('steps', sheet_steps, 1920, 1020)]
+          ('steps', sheet_steps, 1920, 1020),
+          ('delivery', sheet_delivery, 1920, 640)]
 
 
 def main(out):
