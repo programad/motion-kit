@@ -44,7 +44,6 @@ def framings():
 
 TURN = (0.86, 0.82)      # the monitor turned to face the person at the seat (on its left), in perspective: its
                          # width on screen, and how tall its far (left) edge looks against its near (right) edge
-STRIPS = 64              # the turned picture is laid down in this many thin vertical strips, each scaled to its depth
 
 
 def _warp_params(A):
@@ -66,24 +65,19 @@ def turned(x, y, A=None):
     return ox + TURN[0] * (x - ox), cy + (y - cy) * _depth(x, A)
 
 
-def _lay(ctx, rec, A):
-    """lay a flat drawing of the monitor (a recording) onto ctx turned in perspective: strip by strip, each strip
-    narrowed by TURN[0] and scaled in height to its depth, so the far edge is shorter and the near edge full size"""
+def _quad(box, A):
+    """the four corners of a flat box of the monitor (x, y, w, h) on the turned monitor"""
+    x, y, w, h = box
+    return [turned(x, y, A), turned(x + w, y, A), turned(x + w, y + h, A), turned(x, y + h, A)]
+
+
+def _flat(A):
+    """the one smooth (affine) map that lays a flat picture on the turned screen: narrowed toward the near edge and
+    scaled in height by the screen's mean depth; the picture is clipped to the screen's true perspective outline, so
+    nothing is cut into strips and nothing shimmers when the camera moves"""
     mx, my, mw, mh, ox, cy = _warp_params(A)
-    a = TURN[0]
-    x0, x1 = mx - 60, mx + mw + 60                      # a little past the box: sticky notes hang over its sides
-    n = STRIPS
-    step = (x1 - x0) / n
-    for i in range(n):
-        sx0 = x0 + i * step
-        s = _depth(sx0 + step / 2, A)
-        X0, X1 = ox + a * (sx0 - ox), ox + a * (sx0 + step - ox)
-        ctx.save()
-        ctx.new_path(); ctx.rectangle(X0 - 0.35, -10000, X1 - X0 + 0.7, 20000); ctx.clip()
-        pat = cairo.SurfacePattern(rec)
-        pat.set_matrix(cairo.Matrix(1 / a, 0, 0, 1 / s, ox - ox / a, cy - cy / s))
-        ctx.set_source(pat); ctx.paint()
-        ctx.restore()
+    a, s = TURN[0], (TURN[1] + 1) / 2
+    return cairo.Matrix(a, 0, 0, s, ox - a * ox, cy - s * cy)
 
 
 from contextlib import contextmanager
@@ -99,14 +93,16 @@ def turn(A=None):
 @contextmanager
 def on_screen(ctx, A=None):
     """draw a film's picture on the monitor: `with DESK.on_screen(ctx) as sc:` then draw on sc in the screen anchor's
-    flat box as usual; it is laid on the turned screen, in perspective, clipped to it"""
+    flat box as usual; it is laid on the turned screen and clipped to its perspective outline"""
     A = A or layout()
-    sx, sy, sw, sh = A['screen']
-    rec = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
-    rc = cairo.Context(rec)
-    rc.new_path(); rc.rectangle(sx, sy, sw, sh); rc.clip()
-    yield rc
-    _lay(ctx, rec, A)
+    ctx.save()
+    q = _quad(A['screen'], A)
+    ctx.new_path(); ctx.move_to(*q[0]); [ctx.line_to(*p) for p in q[1:]]; ctx.close_path(); ctx.clip()
+    ctx.transform(_flat(A))
+    try:
+        yield ctx
+    finally:
+        ctx.restore()
 
 
 def _leaf(ctx, x, y, ln, wd, ang, col):
@@ -243,17 +239,15 @@ def back(ctx, t, dial=0.0, **o):
     (tx, ty), (bx_, by_) = turned(mx + mw, my + 8, A), turned(mx + mw, my + mh - 8, A)
     look.block(ctx, lambda: C.poly(ctx, [(tx - 6, ty), (tx + 20, ty + 10), (bx_ + 20, by_ - 10), (bx_ - 6, by_)]),
                C.mixc(look.S().ink, tone('metal'), 0.35))                 # its side, on the near edge
-    rec = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)    # the monitor drawn flat, then laid down turned
-    real, ctx = ctx, cairo.Context(rec)
-    look.block(ctx, lambda: C.rrect(ctx, mx, my, mw, mh, 16), look.S().ink)
+    poly = lambda q: (ctx.new_path(), ctx.move_to(*q[0]), [ctx.line_to(*p) for p in q[1:]], ctx.close_path())
+    look.block(ctx, lambda: poly(_quad((mx, my, mw, mh), A)), look.S().ink)      # the bezel, in perspective
     sx, sy, sw, sh = A['screen']
     lit = C.mixc(tone('screen'), tone('glow'), 0.15 + 0.1 * C.wob(t, 0.3))
-    C.rect(ctx, sx, sy, sw, sh, lit, 6)
+    poly(_quad((sx, sy, sw, sh), A)); C.fill(ctx, lit)
     if not o.get('blank_screen'):
-        r = C.rnd(11)
-        lh = sh / 9
-        scroll = (t * 0.6) % 1
-        with C.clip(ctx, lambda: ctx.rectangle(sx, sy, sw, sh)):
+        with on_screen(ctx, A):
+            lh = sh / 9
+            scroll = (t * 0.6) % 1
             base = int(t * 0.6)                                  # each line keeps its look as it scrolls up
             for i in range(10):
                 row = base + i
@@ -264,7 +258,7 @@ def back(ctx, t, dial=0.0, **o):
                 if row % 5 in (1, 2):                            # some lines turn red, eased over the dial
                     col = C.mixc(col, tone('alarm'), C.smooth(C.lin(dial, 0.55, 0.7)))
                 C.rect(ctx, sx + 16 + ind * 26, sy + 12 + (i - scroll) * lh, (sw - 60) * ln, lh * 0.42, C.alpha(col, 0.85), 4)
-    # sticky notes on the monitor frame: more of them as the night goes on
+    # sticky notes on the monitor frame: more of them as the night goes on (placed on the turned frame)
     r = C.rnd(5)
     for i in range(6):
         nx = mx + mw - 10 + r.uniform(-8, 18) if i % 2 else mx - 30 + r.uniform(-10, 10)
@@ -273,11 +267,11 @@ def back(ctx, t, dial=0.0, **o):
         k = C.clamp(1 + 5 * dial - i) if i else 1.0      # each note is stuck on over a fifth of the dial, never popped
         if k <= 0.004:
             continue
-        with C.at(ctx, nx + 22, ny + 22, scale=0.7 + 0.3 * C.out_back(k), rot=rot):
+        gx, gy = turned(nx + 22, ny + 22, A)
+        d = _depth(nx + 22, A)
+        with C.at(ctx, gx, gy, scale=(0.7 + 0.3 * C.out_back(k)) * d, rot=rot):
             C.group(ctx, lambda i=i: look.block(ctx, lambda: ctx.rectangle(-22, -22, 44, 44), ('accent', 'soft', 'primary')[i % 3],
                                                 shadow=False, lw=3), C.smooth(k))
-    ctx = real
-    _lay(ctx, rec, A)
     # the monitor's light on the wall at night
     glow(ctx, mx + mw / 2, my + mh / 2, max(W, H) * 0.45, tone('glow'), 0.22 * n)
 
