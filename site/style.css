@@ -76,6 +76,8 @@ a { color: var(--accent2); }
 .status { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; color: #fff; }
 .status.ready { background: var(--ready); }
 .status.recipe { background: var(--recipe); }
+.status.built { background: #2f6bff; }
+img.sample { width: 100%; height: auto; border-radius: 8px; display: block; margin: 8px 0; }
 .style p { margin: 0; font-size: 14px; color: var(--soft); }
 .style .mood { font-style: italic; }
 .style .acts { margin-top: auto; padding-top: 8px; display: flex; gap: 12px; font-size: 14px; }

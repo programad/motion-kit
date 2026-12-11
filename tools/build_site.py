@@ -32,7 +32,7 @@ def read_styles():
         about = m.group(2).strip().split('\n\n')[0].replace('\n', ' ')
         out.append(dict(id=name, name=meta.get('name', name), status=meta.get('status', 'recipe'),
                         good_for=meta.get('good_for', ''), mood=meta.get('mood', ''), about=about,
-                        source=f'styles/{name}/style.md'))
+                        source=f'styles/{name}/style.md', preview=meta.get('preview', '')))
     return out
 
 

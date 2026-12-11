@@ -1,0 +1,39 @@
+{
+  "name": "Code terminal",
+  "colors": {
+    "bg": "#07110B",
+    "ink": "#030805",
+    "paper": "#D9FFE3",
+    "primary": "#3DFF7A",
+    "secondary": "#2ED3C6",
+    "accent": "#FFB627",
+    "soft": "#1F8F4A",
+    "muted": "#4E7A5C",
+    "screen": "#0B1A11",
+    "alarm": "#FF5A4A",
+    "ok": "#3DFF7A",
+    "glow": "#3DFF7A",
+    "wall": "#0C1D13",
+    "floor": "#050C08",
+    "wood": "#14301E",
+    "metal": "#3C6B4C",
+    "night": "#040A06",
+    "sky": "#0E2617",
+    "skin": "#8FE0A6"
+  },
+  "fonts": {
+    "display": "fonts/VT323-Regular.ttf",
+    "text": "fonts/IBMPlexMono-Bold.ttf",
+    "text-medium": "fonts/IBMPlexMono-Medium.ttf",
+    "mono": "fonts/IBMPlexMono-Medium.ttf"
+  },
+  "outline": 0,
+  "shadow": [0, 0],
+  "radius": 4,
+  "grain": 0.012,
+  "pattern": "rows",
+  "manner": "terminal",
+  "finish": [["glow", {"threshold": 0.55, "strength": 0.55, "radius": 18}],
+             ["scanlines", {"strength": 0.14, "period": 4, "roll": 14}],
+             ["vignette", {"strength": 0.3}]]
+}

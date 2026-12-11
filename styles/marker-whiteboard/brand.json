@@ -1,0 +1,15 @@
+{
+  "name": "Marker whiteboard",
+  "colors": {
+    "bg": "#F7F8F6", "ink": "#1C1F26", "paper": "#FFFFFF", "primary": "#E5352B", "secondary": "#1E63D6",
+    "accent": "#1F9D55", "soft": "#F2A922", "muted": "#8B93A1",
+    "wall": "#DCE3EA", "floor": "#C3CBD6", "wood": "#B9772F", "metal": "#8B93A1", "screen": "#2B3340",
+    "night": "#3B4658", "sky": "#9CC4F2", "skin": "#F0B48A", "alarm": "#E5352B", "ok": "#1F9D55", "glow": "#F2A922", "plant": "#1F9D55"
+  },
+  "fonts": {"display": "fonts/PermanentMarker-Regular.ttf", "text": "fonts/PatrickHand-Regular.ttf",
+            "text-medium": "fonts/PatrickHand-Regular.ttf", "hand": "fonts/PermanentMarker-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 14, "grain": 0.006, "pattern": "smears",
+  "manner": "marker",
+  "hand": {"wobble": 2.2, "boil": 6, "misreg": [0, 0], "text": 0.35},
+  "finish": [["gloss", {"strength": 0.05}], ["vignette", {"strength": 0.1}]]
+}

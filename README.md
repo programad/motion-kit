@@ -475,8 +475,8 @@ The style is code, not a setting, so a look can be anything you can describe. It
 | Layer | Where | Decides |
 |---|---|---|
 | tokens | `brand.json` | colours, fonts, line weight (flat by default; a heavy line needs `"bold_outline": true`), corner radius, shadow offset, grain, the hand-drawn line (`"hand"`) |
-| drawing manner | `motionkit/look.py`, or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
-| finish | the film's `post()`, built from `motionkit/fx.py` | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
+| drawing manner | `motionkit/look.py`, a named manner of `motionkit/manners.py` chosen in the brand (`"manner": "marker"`, `hud`, `terminal`, `blueprint`, `cutout`, `wash`, `crayon`, `glass`), or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
+| finish | the film's `post()`, built from `motionkit/fx.py`, or the brand's own list (`"finish"` in `brand.json`, applied with `finish.apply`: big pixels on a palette, chalk dust, a tube screen, two inks, an engraving) | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
 | motion | `core.py` easing and acting, `camera.py`, `amb.py`, `depth.py` | how things arrive, wind up, squash, swing after and blur; how the camera pushes and shakes; the world that keeps moving; layers that slide at their own depth |
 | cast | the film's `cast.py` | who and what appears |
 
@@ -487,14 +487,15 @@ next. The recipes so far:
 
 - **80s synthwave**: neon on near-black, a perspective grid floor, chrome lettering with a gradient, glow and
   scanlines in the finish.
-- **Future interface**: thin lines and few fills, a mono font, HUD brackets, numbers that count up, a short
-  glitch on cuts.
 - **Vintage print**: paper texture, three or four inks, halftone shading, colour plates a little out of register,
   a slight film weave.
 - **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
 - **Soft 3D**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
   example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,
   pair it with a 3D tool.
+
+Built styles (the kit draws them today; each has a sample sheet in `docs/img/style-<name>.jpg` and waits for its
+first film): the list is in [styles/README.md](styles/README.md).
 
 Glow, scanlines, halftone, a risograph print and paper are in `fx.py` now; a grid floor is not in the kit yet. Pick a recipe in the guided skill, or ask with
 prompt 10 ("same kit, new look"), and they join the kit for every later film. A look of your own becomes a new
@@ -623,7 +624,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
-| `styles/` | every look the kit can make, ready or as a recipe |
+| `styles/` | every look the kit can make: ready (a film was approved in it), built (the kit draws it, with a sample sheet) or a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |
 | `CLAUDE.md` | the standing rules Claude follows when it works in this repo |

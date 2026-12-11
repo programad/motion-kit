@@ -1,0 +1,15 @@
+{
+  "name": "Chalkboard",
+  "colors": {
+    "bg": "#1F3B33", "ink": "#F4F1E6", "paper": "#17302A", "primary": "#FFD166", "secondary": "#7FD6E8",
+    "accent": "#FF8FA3", "soft": "#B8E986", "muted": "#8FA69C",
+    "wall": "#2A4A40", "floor": "#17302A", "wood": "#C99A5B", "metal": "#A9B8B0", "screen": "#132822",
+    "night": "#10221D", "sky": "#3E6F66", "skin": "#F2C9A0", "alarm": "#FF6B5E", "ok": "#B8E986", "glow": "#FFD166", "plant": "#B8E986"
+  },
+  "fonts": {"display": "fonts/FrederickatheGreat-Regular.ttf", "text": "fonts/PatrickHand-Regular.ttf",
+            "text-medium": "fonts/PatrickHand-Regular.ttf", "hand": "fonts/PatrickHand-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 10, "grain": 0.02, "pattern": "smears",
+  "manner": "marker", "manner_opts": {"gap": 10, "stroke": 5, "line": 5.5, "solid": 0.06},
+  "hand": {"wobble": 2.6, "boil": 5, "misreg": [0, 0], "text": 0.4},
+  "finish": [["dust", {"board": "bg", "amount": 0.55, "haze": 0.05}], ["vignette", {"strength": 0.22}]]
+}
