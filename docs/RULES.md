@@ -354,6 +354,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   and background, and lifts the LED colour until it contrasts 3:1. Feet, tracks and bases drawn near the ink get the
   trim colour instead when the ink would vanish into the background. Check a new character on a dark look and on a
   light-ink look (`-looks.png`), not only on the two example brands.
+- **A robot turns with `turn=`** (0 front, 0.5 three-quarter, 1 side, towards `facing`), eased over 0.3 s or more,
+  never by swapping two drawings. What sits on the front (screen, panel) slides to the leading side and narrows;
+  the far arm, ear or pod is drawn behind the body, the near one over it, placed behind the screen so the face is
+  never covered (on the first sheet the ear sat under the screen). A walk across the frame reads best at `turn=1`.
+  **check** (a turn to the left mirrors a turn to the right; no jump along the turn)
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and

@@ -302,12 +302,13 @@ def gait(kind, dist):
     return out
 
 
-def feet(kind, x, s, dist, walk=1.0):
+def feet(kind, x, s, dist, walk=1.0, turn=0.0):
     """the screen x and lift of both feet of a walker of height s standing at x after `dist` pixels of walking"""
+    tc = math.cos(C.clamp(turn) * math.pi / 2)
     K = KINDS[kind]
     u = s / 200.0
     g = gait(kind, dist / u)
-    return [(x + u * C.mix(side * K['hip'][0], side * K['hip'][0] * 0.3 + gx, walk), u * gl * walk) for side, (gx, gl) in zip((-1, 1), g)]
+    return [(x + u * C.mix(side * K['hip'][0] * tc, side * K['hip'][0] * 0.3 * tc + gx, walk), u * gl * walk) for side, (gx, gl) in zip((-1, 1), g)]
 
 
 def wheel_angle(kind, s, dist):
@@ -408,7 +409,7 @@ def _cable(ctx, kind, dark, joint, drop):
 
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
-          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0):
+          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'android' (tall, humanoid), 'chat' (a small companion).
     expr: any name in SCREENS (or expr_mix=expr_at(plan, t)); pose: a name in POSES or a dict from blend_pose() /
@@ -416,7 +417,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     0..1 eases a walker from standing into the stride); facing: 1 right, -1 left. hold(ctx, gx, gy): draws a prop
     between the claws. state: 'damaged' (head knocked askew and twitching, one arm limp, sparks, smoke), 'charging'
     (on its cable, a battery filling, at rest; the drone lands) or 'sleep', eased in by state_k 0..1; with
-    expr='neutral' the screen follows the state. Colours are brand names. Returns the anchors (hand_l, hand_r, head, top, feet) in the
+    expr='neutral' the screen follows the state. turn: 0 = seen from the front, 0.5 = three-quarter, 1 = from the
+    side, turned towards `facing` (ease it over 0.3 s or more): the face and chest slide round, the far arm goes
+    behind the body, the hips close up, and positive shoulder angles reach forward. Colours are brand names. Returns the anchors (hand_l, hand_r, head, top, feet) in the
     caller's coordinates."""
     K = KINDS[kind]
     S_ = look.S()
@@ -439,11 +442,17 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     if state and expr == 'neutral' and expr_mix is None:
         expr_mix = ('neutral', {'damaged': 'error', 'charging': 'sleepy', 'sleep': 'sleepy'}[state], C.clamp(state_k))
     rest = sk if state in ('sleep', 'charging') else 0.0
+    turn = C.clamp(turn)
+    tc, ts = math.cos(turn * math.pi / 2), math.sin(turn * math.pi / 2) * facing
+
+    def front(halfw):
+        """what sits on the front of the body slides towards the side it is turned to, and narrows"""
+        ctx.save(); ctx.translate(ts * halfw * 0.42, 0); ctx.scale(1 - 0.45 * turn, 1)
     bodyc, trimc = S_.col(body), S_.col(trim)
     limbc, jointc, darkc = C.shade(trimc, 0.25), C.shade(trimc, -0.35), _dark(trimc)
     moving = dist is not None and walk > 0
     if look_at is None:
-        look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * 0.5 + seed), 0.0)
+        look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * 0.5 + seed) * (1 - turn) + 0.5 * ts, 0.0)
     inv = ctx.get_matrix(); inv.invert()
     anchors = {}
 
@@ -475,13 +484,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             fpos = {}
             for i in (0, 1):
                 side = (-1, 1)[i]
-                fpos[i] = (C.mix(side * hx, side * hx * 0.3 + g[i][0], w_), -g[i][1] * w_)
+                fpos[i] = (C.mix(side * hx * tc, side * hx * 0.3 * tc + g[i][0], w_), -g[i][1] * w_)
             for i in order:
                 side = (-1, 1)[i]
                 fx, fy = fpos[i]
                 bend = facing if w_ > 0.5 else side
-                _leg(ctx, (side * hx * C.mix(1.0, 0.3, w_), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
-                look.block(ctx, lambda: C.rrect(ctx, fx - fw / 2 + facing * 3 * w_, fy - fh, fw, fh, fh * 0.45), darkc, shadow=False)
+                _leg(ctx, (side * hx * tc * C.mix(1.0, 0.3, w_), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
+                look.block(ctx, lambda: C.rrect(ctx, fx - fw / 2 + facing * 3 * max(w_, turn) - (fw * 0.12 * turn if facing < 0 else 0), fy - fh, fw * (1 + 0.12 * turn), fh, fh * 0.45), darkc, shadow=False)
             mark('feet', 0, 0)
         elif kind == 'rover':
             wr = K['wheel']
@@ -511,36 +520,66 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             if state == 'charging':
                 C.group(ctx, lambda: _cable(ctx, kind, darkc, jointc, 54 * rest if kind == 'drone' else drop), sk)
             hcx, hcy, hw_, hh_ = K['head']
+            sxx, syy = K['sho']
+            L1, L2 = K['arm']
+            hands = {}
+
+            def draw_arm(key, side):
+                sh, el = P[key]
+                nm, nk = live
+                if nm == 'wave' and key == 'r':
+                    el += nk * 26 * math.sin(C.TAU * 1.6 * t)
+                elif nm == 'type':
+                    el += nk * 7 * math.sin(C.TAU * 3.1 * t + (0 if key == 'l' else 2.1))
+                elif nm in ('idle', None):
+                    sh += 1.5 * math.sin(t * 1.1 + seed + side)
+                if moving and kind in WALKERS:                              # seen from the side, the arms swing with the stride
+                    sh += turn * walk * 20 * side * facing * math.sin(C.TAU * dist / u / K['stride'])
+                reach = side * (1 - turn) + facing * turn                    # turned, a raised arm reaches forward
+                pts = arm_points(side * sxx * tc, syy, reach, sh, el, L1, L2)
+                gx, gy = _arm(ctx, pts, K['limb'], limbc, jointc, P['claw'])
+                hands[key] = (gx, gy)
+                mark('hand_' + key, gx, gy)
+
+            if turn > 0.5:                                                   # the far arm, behind the body
+                draw_arm('l' if facing < 0 else 'r', facing)
             # --- body
             if kind == 'desk':
                 look.block(ctx, lambda: C.rrect(ctx, -10, -134, 20, 16, 4), jointc, shadow=False)
                 look.block(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), bodyc)
+                front(50)
                 if panel:
                     look.block(ctx, lambda: C.rrect(ctx, -30, -92, 60, 30, 7), C.shade(bodyc, 0.3), shadow=False)
                     for i, cn in enumerate(('accent', 'secondary', 'paper')):
                         C.circle(ctx, -17 + i * 17, -77, 5, S_.col(cn))
                 if rivets:
                     _rivets(ctx, [(-41, -115), (41, -115), (-41, -55), (41, -55)], jointc)
+                ctx.restore()
                 head = lambda: C.rrect(ctx, -46, -198, 92, 68, 16)
                 top = (0, -198)
             elif kind == 'android':
                 look.block(ctx, lambda: C.rrect(ctx, -6, -172, 12, 12, 3), jointc, shadow=False)
                 look.block(ctx, lambda: C.rrect(ctx, -21, -112, 42, 20, 9), limbc, shadow=False)
-                look.block(ctx, lambda: (ctx.move_to(-28, -166), ctx.line_to(28, -166), ctx.curve_to(36, -166, 36, -158, 34, -150),
-                                         ctx.line_to(22, -108), ctx.line_to(-22, -108), ctx.line_to(-34, -150),
-                                         ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), bodyc)
+                with C.at(ctx, 0, 0, sx=1 - 0.28 * turn, sy=1.0):             # a chest is narrower seen from the side
+                    look.block(ctx, lambda: (ctx.move_to(-28, -166), ctx.line_to(28, -166), ctx.curve_to(36, -166, 36, -158, 34, -150),
+                                             ctx.line_to(22, -108), ctx.line_to(-22, -108), ctx.line_to(-34, -150),
+                                             ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), bodyc)
+                front(28)
                 if panel:
                     look.block(ctx, lambda: ctx.arc(0, -146, 8, 0, C.TAU), C.shade(bodyc, 0.3), shadow=False)
                     C.circle(ctx, 0, -146, 3.6, S_.col('accent'))
                 if rivets:
                     _rivets(ctx, [(-14, -118), (14, -118)], jointc, 1.8)
+                ctx.restore()
                 head = lambda: C.rrect(ctx, -27, -203, 54, 40, 15)
                 top = (0, -203)
             elif kind == 'chat':
                 look.block(ctx, lambda: C.rrect(ctx, -64, -180, 128, 152, 58), bodyc)
+                front(64)
                 if panel:
                     for i in (-1, 0, 1):
                         C.circle(ctx, i * 14, -50, 4, C.shade(bodyc, 0.35))
+                ctx.restore()
                 head = None
                 top = (0, -180)
             elif kind == 'drone':
@@ -549,25 +588,33 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-15, -62), (15, -62), (26, -14), (-26, -14)]), C.fill(ctx, glowc)), (0.3 * g_ + 0.1) * (1 - rest))
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-9, -62), (9, -62), (12, -32), (-12, -32)]), C.fill(ctx, C.shade(glowc, 0.5))), (0.5 * g_ + 0.3) * (1 - rest))
                 look.block(ctx, lambda: (ctx.move_to(-16, -74), ctx.line_to(16, -74), ctx.line_to(21, -58), ctx.line_to(-21, -58), ctx.close_path()), jointc, shadow=False)
+                pod = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * 66 * tc - ts * turn * 26 - 13, -138, 26, 34, 9), limbc, shadow=False)
                 for sgn in (-1, 1):
-                    look.block(ctx, lambda: C.rrect(ctx, sgn * 66 - 13, -138, 26, 34, 9), limbc, shadow=False)
+                    if not (turn > 0.5 and sgn == -facing):
+                        pod(sgn)
                 look.block(ctx, lambda: ctx.arc(0, -124, 58, 0, C.TAU), bodyc)
+                if turn > 0.5:                                           # the near pod comes round to the front
+                    pod(-facing)
+                front(58)
                 if panel:
                     look.ink(ctx, lambda: ctx.arc(0, -124, 58, math.pi * 0.2, math.pi * 0.8), lw=3, col=C.shade(bodyc, -0.25))
                 if rivets:
                     _rivets(ctx, [(-30, -80), (30, -80), (0, -73)], jointc)
+                ctx.restore()
                 head = None
                 top = (0, -182)
             else:                                                            # rover
                 look.block(ctx, lambda: C.rrect(ctx, -7, -132, 14, 32, 3), jointc, shadow=False)
                 look.block(ctx, lambda: (ctx.move_to(-52, -42), ctx.line_to(52, -42), ctx.line_to(38, -100), ctx.curve_to(36, -108, 30, -108, 26, -108),
                                          ctx.line_to(-26, -108), ctx.curve_to(-30, -108, -36, -108, -38, -100), ctx.close_path()), bodyc)
+                front(40)
                 if panel:
                     look.block(ctx, lambda: C.rrect(ctx, -22, -92, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
                     look.block(ctx, lambda: C.rrect(ctx, -22, -72, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
                     C.circle(ctx, 14, -86, 3.4, S_.col('accent'))
                 if rivets:
                     _rivets(ctx, [(-42, -50), (42, -50)], jointc)
+                ctx.restore()
                 head = lambda: C.rrect(ctx, -48, -196, 96, 66, 18)
                 top = (0, -196)
 
@@ -583,32 +630,24 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         tip = top[1] - 16 + 9 * droop
                         look.ink(ctx, lambda: (ctx.move_to(ax, top[1] + 4), ctx.curve_to(ax, top[1] - 8, ax + sway * 0.4, top[1] - 13, ax + sway, tip)), lw=4)
                         look.block(ctx, lambda: ctx.arc(ax + sway, tip - 3, 5.5, 0, C.TAU), C.mixc(S_.col('accent'), trimc, 0.6 * droop), shadow=False)
+                    ear = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * (hw_ / 2 + 10) * tc - ts * hw_ * 0.2 * turn - 4 - 3 * turn, hcy - 9 - 2 * turn, 8 + 6 * turn, 18 + 4 * turn, 3 + 4 * turn), jointc, shadow=False)
+                    ears = head and kind in ('desk', 'rover')
+                    if ears and turn > 0.5:
+                        ear(facing)                                          # the far ear, behind the head
                     if head:
                         look.block(ctx, head, C.shade(bodyc, 0.12) if kind != 'android' else bodyc)
-                        if kind in ('desk', 'rover'):
-                            for sgn in (-1, 1):
-                                look.block(ctx, lambda: C.rrect(ctx, sgn * (hw_ / 2 + 10) - 4, hcy - 9, 8, 18, 3), jointc, shadow=False)
-                    screen_face(ctx, hcx, hcy, hw_, hh_, expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led)
+                    if ears:
+                        for sgn in ((-1, 1) if turn <= 0.5 else (-facing,)):
+                            ear(sgn)
+                    fw_ = hw_ * (1 - 0.4 * turn)
+                    screen_face(ctx, hcx + ts * ((hw_ - fw_) * 0.5 + hw_ * 0.06 * turn), hcy, fw_, hh_, expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led)
                     mark('head', hcx, hcy)
                     mark('top', top[0], top[1])
 
             # --- arms, always from the shoulder joint on the body
-            sxx, syy = K['sho']
-            L1, L2 = K['arm']
-            hands = {}
             for key, side in (('l', -1), ('r', 1)):
-                sh, el = P[key]
-                nm, nk = live
-                if nm == 'wave' and key == 'r':
-                    el += nk * 26 * math.sin(C.TAU * 1.6 * t)
-                elif nm == 'type':
-                    el += nk * 7 * math.sin(C.TAU * 3.1 * t + (0 if key == 'l' else 2.1))
-                elif nm in ('idle', None):
-                    sh += 1.5 * math.sin(t * 1.1 + seed + side)
-                pts = arm_points(side * sxx, syy, side, sh, el, L1, L2)
-                gx, gy = _arm(ctx, pts, K['limb'], limbc, jointc, P['claw'])
-                hands[key] = (gx, gy)
-                mark('hand_' + key, gx, gy)
+                if not (turn > 0.5 and side == facing):
+                    draw_arm(key, side)
             if hold:
                 hold(ctx, (hands['l'][0] + hands['r'][0]) / 2, (hands['l'][1] + hands['r'][1]) / 2)
             if state == 'damaged':
@@ -845,7 +884,29 @@ def check_states():
     return worst < 0.3, 'states: the glitch twitch moves at most %.2f of its swing per frame (limit 0.3)' % worst
 
 
-CHECKS += [check_arm, check_swarm, check_states]
+def check_turn():
+    """turn=0 is the front view unchanged; a turn to the left mirrors a turn to the right; no jump along the turn"""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    worst_m, worst_j = 0.0, 0.0
+    for kind in KINDS:
+        kw = dict(kind=kind, pose='cheer', t=0.0, shadow=False, antenna=False)
+        if kind == 'drone':
+            kw['state'] = 'sleep'                                # landed: its hover drift and lean are not part of the turn
+        prev = None
+        for i in range(21):
+            tn = i / 20
+            a = robot(ctx, 0, 0, 200, turn=tn, facing=1, **kw)
+            b = robot(ctx, 0, 0, 200, turn=tn, facing=-1, **kw)
+            ax, bx = a['head'][0] - a['feet'][0], b['head'][0] - b['feet'][0]          # the drone's hover drift is not part of the turn
+            worst_m = max(worst_m, abs(a['hand_l'][0] - a['feet'][0] + b['hand_r'][0] - b['feet'][0]), abs(a['hand_r'][0] - a['feet'][0] + b['hand_l'][0] - b['feet'][0]), abs(a['hand_l'][1] - b['hand_r'][1]), abs(ax + bx))
+            if prev:
+                worst_j = max(worst_j, max(math.dist(a[k], prev[k]) for k in ('hand_l', 'hand_r', 'head')))
+            prev = a
+    return worst_m < 0.05 and worst_j < 12, 'turn: left mirrors right (%.3f px), hands move at most %.1f px per 1/20 of a turn (limit 12)' % (worst_m, worst_j)
+
+
+CHECKS += [check_arm, check_swarm, check_states, check_turn]
 
 
 # ---------- the review sheets ----------
@@ -1008,10 +1069,40 @@ def sheet_states(ctx, W, H):
         battery(ctx, 1450 + i * 110, gy, 80, lv)
 
 
+def sheet_turns(ctx, W, H):
+    """every kind from the front, three-quarter and side, both ways, and a walk seen from the side"""
+    _label(ctx, 'robots.robot(turn=): 0 front, 0.5 three-quarter, 1 side, towards facing; last row: a side-view walk', 60, 60, 22, 'l')
+    cols = ((0.0, 1), (0.5, 1), (1.0, 1), (0.5, -1), (1.0, -1))
+    sizes = dict(desk=190, android=250, chat=150, drone=170, rover=200)
+    gy = 330
+    for r_, pair in enumerate((('desk', 'chat', 'drone'), ('android', 'rover'))):
+        gy = 340 + r_ * 340
+        look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+        x = 110
+        for kind in pair:
+            for tn, fc in cols:
+                robot(ctx, x, gy, sizes[kind], kind, 'happy', 'idle', t=1.0, turn=tn, facing=fc, body=dict(desk='primary', android='soft', chat='secondary', drone='accent', rover='primary')[kind])
+                _label(ctx, '%.1f %s' % (tn, '>' if fc > 0 else '<'), x, gy + 32, 14)
+                x += sizes[kind] * dict(android=0.5, rover=0.75).get(kind, 0.66)
+            x += 40
+        if r_ == 1:
+            for i, (pz, e) in enumerate((('point', 'happy'), ('carry', 'proud'))):
+                robot(ctx, x + 60 + i * 170, gy, 190, 'desk', e, pz, t=1.0, turn=1.0, facing=1, body='secondary', hold=(lambda c, gx, gy_: crate(c, gx, gy_)) if pz == 'carry' else None)
+                _label(ctx, 'side, ' + pz, x + 60 + i * 170, gy + 32, 14)
+    gy = 340 + 2 * 340 + 10
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i in range(10):
+        s_ = 250
+        d = KINDS['android']['stride'] * s_ / 200 * i / 10
+        robot(ctx, 120 + i * 186, gy, s_, 'android', 'happy', 'idle', t=i * 0.1, dist=d, turn=1.0, body='soft')
+        _label(ctx, 'phase %.1f' % (i / 10), 120 + i * 186, gy + 32, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1300), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1300),
           ('gaits', sheet_gaits, 1920, 1690),
           ('work', sheet_work, 1920, 1060),
-          ('states', sheet_states, 1920, 1340)]
+          ('states', sheet_states, 1920, 1340),
+          ('turns', sheet_turns, 1920, 1090)]
 
 
 def main(out):
