@@ -367,10 +367,11 @@ def car_rear(ctx, x, y, w, kind='hatch', col='primary', driver=True, brake=0.0, 
             'roof': (x, roof - lift), 'tails': [(lx, ly - lift) for lx, ly in tails]}
 
 
-def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=None, door=0.0, shadow=True):
+def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=None, door=0.0, shadow=True, side='kerb'):
     """A city bus from the side, on the ground at (x, y), L its length: a row of windows, two doors on the kerb side,
     a blank route box over the windshield. riders: a function (ctx, i, x, y, r) called for each window (the film's
-    heads), True for plain busts, None for empty seats. door 0..1 slides the front door open. Returns anchors:
+    heads), True for plain busts, None for empty seats. door 0..1 slides the front door open. side='street' shows the
+    side without doors (what the camera sees of a bus on the far side of the road, where traffic keeps right). Returns anchors:
     route (box), panel (the blank side under the windows), windows [(x, y, w, h)], door (box), roof, top."""
     s = look.S()
     f = 1 if facing >= 0 else -1
@@ -399,7 +400,7 @@ def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=No
     inside = C.mixc(s.ink, body_col, 0.22)
     glass = C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.2)
     wins = []
-    us = (-0.46, -0.355, -0.25, -0.02, 0.085, 0.19)
+    us = (-0.46, -0.355, -0.25, -0.02, 0.085, 0.19) + ((-0.143, 0.287) if side == 'street' else ())
     for i, u0 in enumerate(us):
         b = box(u0, 0.285, 0.09, 0.115)
         wins.append(b)
@@ -426,6 +427,8 @@ def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=No
     for di, u0 in enumerate((-0.135, 0.295)):
         b = box(u0, 0.285, 0.075, 0.235)
         doors.append(b)
+        if side == 'street':
+            continue
         C.rect(ctx, *b, C.mixc(body_col, s.ink, 0.5), L * 0.006)
         op = C.smooth(C.clamp(door)) if di == 1 else 0.0
         for leaf in (0, 1):

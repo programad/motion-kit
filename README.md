@@ -542,7 +542,7 @@ carries which moment: song sections, kinds of joke, explainer beats.
 
 ![Every ready scene, each at dial 0 and dial 1](docs/img/scenes.jpg)
 
-`python -m motionkit.scenes` lists them; 17 are ready and 15 more are written down as recipes, built by the first
+`python -m motionkit.scenes` lists them; 18 are ready and 15 more are written down as recipes, built by the first
 film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people:
 
 https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f

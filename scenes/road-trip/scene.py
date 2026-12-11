@@ -161,7 +161,7 @@ def back(ctx, t, dial=0.0, **o):
         fy = ry + rh * 0.36
         gap = L * 1.7
         for i, x in _slots(dist * 1.0 + t * 380, 1.0, gap, L * 1.5):
-            a = C.clamp((d - 0.15 - 0.75 * _h(i, 7)) * 6)
+            a = C.smooth(C.clamp((d - 0.15 - 0.75 * (int(_h(i, 7) * 10) + 0.5) / 10) * 40))
             if a > 0.01:
                 kind = vehicles.KINDS[i % 5]
                 col = ('secondary', 'soft', 'paper', 'accent', 'muted')[i % 5]
