@@ -844,7 +844,10 @@ python -m motionkit.sense films/<slug>/film.py          # before every preview: 
 `motionkit.sense` is the step before every preview: it crops every hand, held thing, screen and desk item at 100 %
 from three moments of every shot, runs the staging checks, and fails until `sense.md` beside the film answers, for
 every shot, who uses what, what stands on what, what each hand holds, the layer order, the camera and sizes, and the
-cause of every move. `examples/desk-reel` is the test bench (it passes).
+cause of every move. `examples/desk-reel` is the test bench (it passes). The rules behind it are in
+[`docs/postmortems/2026-12-11-desk-reel-3d-order.md`](docs/postmortems/2026-12-11-desk-reel-3d-order.md). They cover
+order from one 3D model, grips, furniture built as one object, hair and sleeve layers, and the seam between
+same-coloured parts.
 
 ## Checks on the rendered file
 

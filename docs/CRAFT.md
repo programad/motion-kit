@@ -136,7 +136,11 @@ Aim for one visible effect every one to two seconds, and never an effect that me
 5. **An outside review** ([`REVIEW.md`](REVIEW.md)): a reviewer that did not write the film scores the storyboard
    before you build and the contact sheet before you render, out of 30. Below 22, or any score under 3, fix the
    weakest shots and review again.
-6. Say plainly that you have not watched or heard the result.
+6. **People with things** (desks, screens, held things): draw them with `motionkit.workdesk`, and look at every
+   hand and every joint between objects in a 4x crop. Before you call a remark fixed, test it on the frame where it
+   was seen. What we learned over many review rounds is in
+   [`postmortems/2026-12-11-desk-reel-3d-order.md`](postmortems/2026-12-11-desk-reel-3d-order.md).
+7. Say plainly that you have not watched or heard the result.
 
 ## 7. Flat by default
 

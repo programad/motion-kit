@@ -5,6 +5,12 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 22:50 UTC · Claude Code cloud thread, Opus 5.5 · Desk reel approved; lessons written down
+- The owner approved the desk reel after seven review rounds. Lessons are in
+  `docs/postmortems/2026-12-11-desk-reel-3d-order.md` and linked from `docs/CRAFT.md` (section 6) and the README's
+  workdesk section. Each remark's rule is in `docs/RULES.md`, with its check in `workdesk.check`/`check_all`.
+- Next: films with people at desks use `motionkit.workdesk`. The reel needs no master render (it is a test bench).
+
 ## 2026-12-11 22:10 UTC · Claude Code cloud thread, Opus 5.5 · Arm seam: straight sides only, folded arms
 - Owner: the seam went round the whole arm. Now `figure.seamed` strokes only the two long sides of each arm part
   (outer tangents of its end circles, `_sides`), clipped to the torso or, for a forearm folded over its own upper
