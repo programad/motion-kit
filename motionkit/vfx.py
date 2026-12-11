@@ -14,6 +14,11 @@ Two families:
         vfx.glint(ctx, t, hit, x, y)                   # a four-point glint that opens, turns and closes
         vfx.shine(ctx, t, hit, path_fn, box)           # a band of light crossing a shape (a logo, a coin, glass)
         vfx.swoosh(ctx, t, hit, x, y, r, a0, a1)       # the arc a fast swing leaves behind
+        vfx.explosion(ctx, t, hit, x, y)               # a fireball in three tones, a ring, debris and its smoke
+        vfx.firework(ctx, t, hit, x, y)                # a rocket climbs, then BURSTS on the hit and droops away
+        vfx.confetti(ctx, t, hit, x, y)                # a cannon of paper bits that flutter down
+        vfx.splash(ctx, t, hit, x, y)                  # a crown of drops and a ripple on the water
+        vfx.emote(ctx, t, hit, x, y, 'question')       # the mark over a head: ! ? heart, anger, sweat, zzz, note, idea ...
 
     continuous, endless and never a loop (already going at t = 0, so a hook can start on them):
         vfx.smoke(ctx, t, x, y)                        # a column of smoke rising from a point
@@ -26,6 +31,8 @@ Two families:
         vfx.ribbon(ctx, fn, t)                         # the tapering trail behind a moving point
         vfx.beam(ctx, a, b, k)                         # a ray of light or a laser, with a soft halo
         vfx.spotlight(ctx, x, y, tx, ty)               # a cone of light and its pool on the floor
+        vfx.arc(ctx, t, a, b)                          # electricity crawling between two points
+        vfx.bubbles(ctx, t, x, y)                      # bubbles rising from a place
 
 Rules they keep (docs/RULES.md, Motion): a one-shot grows from nothing on its hit and eases away, so nothing pops;
 the same seed draws the same pixels; nothing bounces or loops. Colours are brand names. Everything is drawn under
@@ -517,3 +524,259 @@ def spotlight(ctx, x, y, tx, ty, spread=0.22, col='paper', a=0.32, pool=True):
             ctx.new_path(); C.oval(ctx, tx, ty, half * 1.02, half * 0.28)
             C.fill(ctx, C.alpha(c, a * 0.35))
             ctx.restore()
+
+
+# ---------- round two: bigger events, water, electricity, feelings ----------
+
+def explosion(ctx, t, t0, x, y, r=260, cols=('paper', 'accent', 'primary'), smoke_col='muted', dur=1.4, seed=1, debris=14):
+    """a flat cartoon explosion: a fireball of lobes that swells in three tones, a ring, debris, and the smoke it leaves"""
+    if not _live(t, t0, dur):
+        return
+    d = t - t0
+    rn = C.rnd(seed * 97 + 5)
+    ring(ctx, t, t0 + 0.04, x, y, r * 2.1, cols[0], lw=r * 0.07, dur=0.55)
+    with C.bleed():
+        lobes = [(rn.uniform(0, C.TAU), rn.uniform(0.35, 0.75), rn.uniform(0.42, 0.62), rn.uniform(0.0, 0.08)) for _ in range(9)]
+        for a, dist, sz, late in lobes:                    # the smoke: what each lobe turns into
+            k = C.lin(d, 0.25 + late, dur * rn.uniform(0.85, 1.0))
+            if 0 < k < 1:
+                s = r * sz * (0.8 + 0.5 * C.out_cubic(k)) * C.out_cubic(C.lin(k, 0, 0.25)) * (1 - C.in_cubic(C.lin(k, 0.45, 1.0)))
+                C.circle(ctx, x + math.cos(a) * r * dist * (1 + 0.35 * k), y + math.sin(a) * r * dist * (1 + 0.2 * k) - 90 * k * k, s,
+                         C.alpha(_col(smoke_col), 0.9))
+        grow = C.out_back(C.lin(d, 0.0, 0.22), 1.4)
+        gone = C.in_cubic(C.lin(d, 0.3, 0.75))
+        for j, (cname, scale) in enumerate(zip(reversed(cols), (1.0, 0.72, 0.42))):   # outer tone first, the hot core last
+            c = _col(cname)
+            sh = max(0.0, grow - gone * (1.0 + 0.25 * j))
+            if sh <= 0.01:
+                continue
+            for a, dist, sz, late in lobes:
+                C.circle(ctx, x + math.cos(a) * r * dist * scale * grow, y + math.sin(a) * r * dist * scale * grow, r * sz * scale * sh, c)
+            C.circle(ctx, x, y, r * 0.62 * scale * sh, c)
+    sparks(ctx, t, t0, x, y, n=debris, col=cols[1], speed=(r * 2.5, r * 5.5), spread=C.TAU, gravity=1700, dur=min(dur, 1.1), lw=r * 0.035, seed=seed + 1)
+
+
+def firework(ctx, t, t0, x, y, r=300, col='accent', n=26, rise=420, dur=1.9, seed=1, core='paper'):
+    """one firework that BURSTS at t0 over (x, y): the rocket climbs to it before, the stars fly out, hang, droop and go"""
+    lead = 0.6
+    if not (t0 - lead <= t < t0 + dur):
+        return
+    c, cc = _col(col), _col(core)
+    rn = C.rnd(seed * 131 + 9)
+    with C.bleed():
+        if t < t0:                                         # the rocket: a thin tapering trail up to the burst
+            k = C.out_cubic(C.lin(t, t0 - lead, t0))
+            sway = lambda u: 14 * math.sin(u * 7 + seed)
+            pts = [(x + sway(u), y + rise * (1 - u)) for u in [max(0.0, k - 0.22) + 0.22 * j / 8 for j in range(9)] if u <= k]
+            for j in range(len(pts) - 1):
+                C.line(ctx, pts[j:j + 2], C.alpha(cc, 0.9 * (j + 1) / len(pts)), 2 + 5 * (j + 1) / len(pts))
+            return
+        d = t - t0
+        ease_in = C.smooth(C.lin(d, 0.0, 0.1))
+        for i in range(n):
+            a = (i + rn.uniform(-0.35, 0.35)) * C.TAU / n
+            v = rn.uniform(0.72, 1.0) if i % 3 else rn.uniform(0.35, 0.55)      # every third star stays inside: a filled ball
+            life = dur * rn.uniform(0.7, 1.0)
+            tw = rn.uniform(0, C.TAU)
+
+            def at(dd, a=a, v=v):
+                q = 1 - math.exp(-3.4 * max(0.0, dd))       # thrown hard, then it hangs
+                return x + math.cos(a) * r * v * q, y + math.sin(a) * r * v * q + 120 * dd * dd
+
+            k = d / life
+            if k >= 1:
+                continue
+            fade = (1 - C.smooth(C.lin(k, 0.55, 1.0))) * ease_in
+            flick = 0.75 + 0.25 * math.sin(d * 9 + tw) if k > 0.5 else 1.0
+            for j in range(6):                             # a short tail of thinning dots
+                px, py = at(d - j * 0.035)
+                C.circle(ctx, px, py, max(0.5, (7 - j) * (1 - 0.5 * k)), C.alpha(c if j else cc, fade * flick * (1 - j / 7)))
+        fl = C.smooth(C.lin(d, 0.0, 0.08)) * (1 - C.smooth(C.lin(d, 0.08, 0.4)))
+        if fl > 0.01:
+            C.circle(ctx, x, y, r * 0.22 * (0.6 + fl), C.alpha(cc, 0.8 * fl))
+
+
+def confetti(ctx, t, t0, x, y, n=60, cols=('primary', 'secondary', 'accent', 'paper'), speed=(500, 1500), angle=-math.pi / 2,
+             spread=1.5, gravity=900, dur=3.0, size=(12, 26), seed=1):
+    """a confetti cannon fired from (x, y): paper bits fly out, then flutter down turning, each on its own way"""
+    if not _live(t, t0, dur):
+        return
+    d = t - t0
+    rn = C.rnd(seed * 173 + 1)
+    drag = 2.6
+    q = (1 - math.exp(-drag * d)) / drag
+    with C.bleed():
+        for i in range(n):
+            a = angle + rn.uniform(-0.5, 0.5) * spread
+            v = rn.uniform(*speed)
+            s = rn.uniform(*size)
+            ph, spin, flut = rn.uniform(0, C.TAU), rn.uniform(-5, 5), rn.uniform(2.5, 5.0)
+            c = _col(cols[i % len(cols)])
+            life = dur * rn.uniform(0.7, 1.0)
+            k = d / life
+            if k >= 1:
+                continue
+            fall = min(0.5 * gravity * d * d, 0.0) + 230 * max(0.0, d - 0.25) + 60 * (1 - math.exp(-4 * d))   # paper: it soon falls at one speed
+            px = x + math.cos(a) * v * q + 36 * math.sin(d * flut + ph) * C.smooth(C.lin(d, 0.3, 1.0))
+            py = y + math.sin(a) * v * q + fall
+            al = C.smooth(C.lin(d, 0.0, 0.08)) * (1 - C.smooth(C.lin(k, 0.75, 1.0)))
+            with C.at(ctx, px, py, rot=ph + spin * d, sy=max(0.1, abs(math.cos(d * flut * 1.7 + ph)))):      # the flip is the flutter
+                C.rect(ctx, -s / 2, -s * 0.3, s, s * 0.6, C.alpha(c, al), s * 0.12)
+
+
+def splash(ctx, t, t0, x, y, w=260, h=260, col='secondary', n=12, dur=0.9, seed=1, core='paper'):
+    """something drops into water at (x, y): a crown of drops is thrown up and falls back, and a ripple runs out on the surface"""
+    if not _live(t, t0, dur):
+        return
+    d = t - t0
+    c = _col(col)
+    rn = C.rnd(seed * 211 + 7)
+    with C.bleed():
+        for j in range(2):                                  # ripples: flat ovals on the surface
+            k = C.lin(d, j * 0.18, dur)
+            if 0 < k < 1:
+                ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.22)
+                ctx.new_path(); ctx.arc(0, 0, w * (0.25 + 0.9 * C.out_cubic(k)), 0, C.TAU); ctx.restore()
+                C.stroke(ctx, C.alpha(c, (1 - C.smooth(k)) * C.smooth(C.lin(k, 0, 0.15))), max(1.0, 9 * (1 - k)))
+        g = 2 * h / (dur * 0.42) ** 2                       # so the highest drop tops out at h
+        for i in range(n):
+            u = (i + 0.5) / n * 2 - 1 + rn.uniform(-0.06, 0.06)
+            vx = u * w * 1.5
+            vy = -g * dur * 0.42 * (1 - 0.45 * abs(u)) * rn.uniform(0.8, 1.0)
+            px, py = x + vx * d, y + vy * d + 0.5 * g * d * d
+            if py > y + 6:
+                continue
+            ang = math.atan2(vy + g * d, vx)
+            s = rn.uniform(9, 17) * C.smooth(C.lin(d, 0.0, 0.08)) * (1 - 0.5 * C.lin(d, 0, dur))
+            with C.at(ctx, px, py, rot=ang):                # a drop, stretched along its way
+                C.oval(ctx, 0, 0, s * 1.5, s * 0.8); C.fill(ctx, c)
+        col_k = math.sin(math.pi * C.lin(d, 0.0, 0.5)) ** 0.8     # the column in the middle
+        if col_k > 0.01:
+            C.poly(ctx, [(x - w * 0.09, y), (x - 6, y - h * 0.75 * col_k), (x + 6, y - h * 0.75 * col_k), (x + w * 0.09, y)]); C.fill(ctx, c)
+            C.circle(ctx, x, y - h * 0.78 * col_k, 15 * col_k, _col(core))
+
+
+def arc(ctx, t, a, b, col='accent', lw=7, amp=0.16, seed=1, strands=2, core='paper', k=1.0):
+    """electricity held between two points: jagged strands that crawl and reroute smoothly, with a halo. k fades it in or out"""
+    if k <= 0.01:
+        return
+    c, cc = _col(col), _col(core)
+    L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    nx, ny = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
+    with C.bleed():
+        for s in range(strands):
+            pts = []
+            n = 14
+            for i in range(n + 1):
+                u = i / n
+                env = math.sin(math.pi * u)                 # pinned at both ends
+                off = (C.noise1(u * 5 + t * 2.2, seed * 31 + s) - 0.5) * 2 + (C.noise1(u * 17 - t * 5.0, seed * 57 + s) - 0.5) * 0.9
+                o = off * amp * L * env * (1.0 if s == 0 else 1.6)
+                pts.append((C.mix(a[0], b[0], u) + nx * o, C.mix(a[1], b[1], u) + ny * o))
+            ctx.new_path(); ctx.move_to(*pts[0])
+            for p in pts[1:]:
+                ctx.line_to(*p)
+            if s == 0:
+                _halo(ctx, C.alpha(c, k), lw, glow=3.4)
+                ctx.new_path(); ctx.move_to(*pts[0])
+                for p in pts[1:]:
+                    ctx.line_to(*p)
+                C.stroke(ctx, C.alpha(cc, k), lw * 0.4)
+            else:
+                C.stroke(ctx, C.alpha(c, 0.55 * k), lw * 0.45)
+        for p in (a, b):
+            C.circle(ctx, p[0], p[1], lw * 1.5, C.alpha(cc, k))
+
+
+def bubbles(ctx, t, x, y, w=200, rise=700, col='paper', rate=5.0, life=3.2, size=(8, 30), seed=1, a=0.8, sway=26):
+    """bubbles leaving a place (a drink, a pot, a diver): outlines with a highlight that rise, wobble and are gone at the top"""
+    c = _col(col)
+    with C.bleed():
+        for i in _births(t, rate, life):
+            rn = C.rnd(seed * 4099 + i)
+            k = (t - i / rate) / life
+            r = rn.uniform(*size)
+            px = x + rn.uniform(-0.5, 0.5) * w + sway * math.sin(t * rn.uniform(1.5, 3.0) + rn.uniform(0, 9)) * k
+            py = y - rise * k ** 1.15 * (0.6 + 0.4 * r / size[1])
+            s = r * C.out_cubic(C.lin(k, 0.0, 0.1))
+            al = a * (1 - C.smooth(C.lin(k, 0.8, 1.0)))
+            ctx.new_path(); ctx.arc(px, py, s, 0, C.TAU)
+            C.stroke(ctx, C.alpha(c, al), max(1.5, s * 0.14))
+            ctx.new_path(); ctx.arc(px, py, s * 0.62, math.pi * 1.1, math.pi * 1.45)
+            C.stroke(ctx, C.alpha(c, al * 0.9), max(1.2, s * 0.12))
+
+
+EMOTES = ('exclaim', 'question', 'heart', 'anger', 'sweat', 'zzz', 'note', 'idea', 'dizzy', 'shock')
+
+
+def _mark(ctx, kind, s, c, c2, d):
+    """draw one emote mark about (0, 0), s = its size; d = seconds since it appeared (for the small life inside it)"""
+    if kind == 'exclaim':
+        C.poly(ctx, [(-s * 0.14, -s * 0.5), (s * 0.14, -s * 0.5), (s * 0.07, s * 0.16), (-s * 0.07, s * 0.16)]); C.fill(ctx, c)
+        C.circle(ctx, 0, s * 0.4, s * 0.11, c)
+    elif kind == 'question':
+        ctx.new_path(); ctx.arc(0, -s * 0.22, s * 0.24, math.pi, math.pi * 2.5)
+        ctx.line_to(0, s * 0.14)
+        C.stroke(ctx, c, s * 0.15)
+        C.circle(ctx, 0, s * 0.4, s * 0.1, c)
+    elif kind == 'heart':
+        b = 1 + 0.08 * math.sin(d * 5.0)
+        C.heart_path(ctx, 0, 0, s * 0.5 * b); C.fill(ctx, c)
+    elif kind == 'anger':                                  # the four-cornered vein
+        for q in range(4):
+            with C.at(ctx, 0, 0, rot=q * math.pi / 2):
+                ctx.new_path(); ctx.arc(s * 0.36, s * 0.36, s * 0.24, math.pi, math.pi * 1.5)
+                C.stroke(ctx, c, s * 0.13)
+    elif kind == 'sweat':
+        for j, (ox, oy, sz) in enumerate(((-0.2, -0.1, 0.34), (0.22, 0.12, 0.26))):
+            fall = s * 0.12 * C.smooth(C.clamp(d * 0.8 - j * 0.2))
+            px, py, r = s * ox, s * oy + fall, s * sz
+            ctx.new_path(); ctx.move_to(px, py - r * 1.25); ctx.curve_to(px + r * 0.9, py - r * 0.1, px + r * 0.75, py + r * 0.75, px, py + r * 0.75)
+            ctx.curve_to(px - r * 0.75, py + r * 0.75, px - r * 0.9, py - r * 0.1, px, py - r * 1.25)
+            C.fill(ctx, c)
+    elif kind == 'zzz':
+        for j in range(3):
+            u = C.smooth(C.clamp(d * 1.6 - j * 0.35))
+            z = s * (0.2 + 0.11 * j)
+            px, py = -s * 0.35 + j * s * 0.3, s * 0.3 - j * s * 0.34
+            C.line(ctx, [(px - z / 2, py - z / 2), (px + z / 2, py - z / 2), (px - z / 2, py + z / 2), (px + z / 2, py + z / 2)], C.alpha(c, u), s * 0.075)
+    elif kind == 'note':
+        sway = 0.12 * math.sin(d * 3.0)
+        with C.at(ctx, 0, 0, rot=sway):
+            for ox in (-s * 0.22, s * 0.3):
+                with C.at(ctx, ox, s * 0.3, rot=-0.4):
+                    C.oval(ctx, 0, 0, s * 0.17, s * 0.12); C.fill(ctx, c)
+            C.line(ctx, [(-s * 0.08, s * 0.28), (-s * 0.08, -s * 0.36), (s * 0.44, -s * 0.46), (s * 0.44, s * 0.28)], c, s * 0.08)
+            C.line(ctx, [(-s * 0.08, -s * 0.2), (s * 0.44, -s * 0.3)], c, s * 0.08)
+    elif kind == 'idea':                                   # a bulb and its rays
+        C.circle(ctx, 0, -s * 0.08, s * 0.26, c)
+        C.rect(ctx, -s * 0.13, s * 0.14, s * 0.26, s * 0.2, c2, s * 0.05)
+        for j in range(5):
+            a = math.pi + (j + 0.5) * math.pi / 5
+            g = 0.46 + 0.06 * math.sin(d * 4.0 + j)
+            C.line(ctx, [(math.cos(a) * s * 0.36, -s * 0.08 + math.sin(a) * s * 0.36), (math.cos(a) * s * g * 1.15, -s * 0.08 + math.sin(a) * s * g * 1.15)], c, s * 0.06)
+    elif kind == 'dizzy':                                  # stars going round on a flat ring
+        for j in range(3):
+            a = d * 2.4 + j * C.TAU / 3
+            sc = 0.75 + 0.25 * math.sin(a)
+            C.star_path(ctx, math.cos(a) * s * 0.5, math.sin(a) * s * 0.16, s * 0.17 * sc, s * 0.08 * sc, 5, rot=a); C.fill(ctx, c)
+    elif kind == 'shock':                                  # short lines springing up off the head
+        for j in range(5):
+            a = -math.pi / 2 + (j - 2) * 0.42
+            C.line(ctx, [(math.cos(a) * s * 0.3, s * 0.4 + math.sin(a) * s * 0.3), (math.cos(a) * s * 0.78, s * 0.4 + math.sin(a) * s * 0.78)], c, s * 0.08)
+
+
+def emote(ctx, t, t0, x, y, kind='exclaim', size=90, col='accent', hold=1.0, col2='paper', rot=0.0):
+    """the mark over a head that says what it feels (EMOTES): it pops in ON t0, lives a little for `hold`, and shrinks away.
+    (x, y) is the middle of the mark: put it up and to the side of the head"""
+    assert kind in EMOTES, f'emote {kind!r}: one of {EMOTES}'
+    t_in, t_out = max(0.25, C.MIN_EASE), max(0.25, C.MIN_EASE)
+    if not (t0 - t_in <= t < t0 + hold + t_out):
+        return
+    k = C.out_back(C.lin(t, t0 - t_in, t0), 2.0) * (1 - C.in_cubic(C.lin(t, t0 + hold, t0 + hold + t_out)))
+    if k <= 0.01:
+        return
+    lift = 14 * (1 - C.out_cubic(C.lin(t, t0 - t_in, t0)))
+    with C.bleed():
+        with C.at(ctx, x, y + lift, scale=k, rot=rot):
+            _mark(ctx, kind, size, _col(col), _col(col2), max(0.0, t - t0))

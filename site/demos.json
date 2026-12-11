@@ -20,6 +20,18 @@
    "image": "img/docs/moves-reel.jpg",
    "blurb": "Fourteen entrances, eleven exits and twelve emphasis moves on the same card, one call each.",
    "source": "examples/moves-reel"
+  },
+  {
+   "id": "vfx-reel-2-sheet",
+   "title": "VFX reel, part two",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/vfx-reel-2.jpg",
+   "blurb": "Explosion, firework, confetti, splash, bubbles, an electric arc, and ten emote marks over a head.",
+   "source": "examples/vfx-reel-2"
   }
  ],
  "situations": [

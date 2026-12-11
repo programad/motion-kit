@@ -111,6 +111,8 @@ Aim for one visible effect every one to two seconds, and never an effect that me
 - **The camera is an actor** (`camera.py`): a slow push or pull on every shot is the floor. On top of it, by
   meaning: `crash` on the reveal, `follow` when a thing travels, `handheld` when it gets personal or tense, `roll`
   when something is wrong, `vertigo` for the moment of realisation (once a film), `orbit` to keep a long hold alive.
+- **Feelings without a face change** (`vfx.emote`): one mark over a head on the word (`question`, `sweat`, `idea`,
+  `anger`, `zzz`) reads faster than any expression at phone size. One at a time, and never on every line.
 - **Things arrive, ask and go** (`moves.py`): nothing is simply there. Pick the entrance by what the thing is: a
   sign `swing`s, a note `unfold`s, a card `flip`s, a weight `drop`s, a badge `pop`s. Point with one `emphasis` on the
   word (`nod` yes, `shake` no, `tada` the win, `heartbeat` the worry), and take a thing away with the exit that fits

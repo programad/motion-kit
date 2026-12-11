@@ -599,6 +599,13 @@ screen:
 
 ![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
 
+A second round covers the bigger events and feelings: `vfx.explosion`, `vfx.firework` (it bursts ON the hit, the
+rocket climbs before), `vfx.confetti`, `vfx.splash`, `vfx.bubbles`, `vfx.arc` (electricity held between two points)
+and `vfx.emote` (ten marks over a head: `exclaim`, `question`, `heart`, `anger`, `sweat`, `zzz`, `note`, `idea`,
+`dizzy`, `shock`). [examples/vfx-reel-2](examples/vfx-reel-2/film.py) shows them:
+
+![The VFX reel, part two: explosion, firework, confetti, splash, bubbles, arc, emotes](docs/img/vfx-reel-2.jpg)
+
 ## Moves: entrances, exits, emphasis
 
 Anything you already draw can arrive, leave or ask for a look with one `with` round it (`motionkit/moves.py`). The
@@ -733,6 +740,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
 | `examples/camera-reel/` | a 42 s demo: one place in depth and seven camera moves (keys, roll, handheld, follow, crash zoom, vertigo, orbit) |
 | `examples/moves-reel/` | a 24 s demo: every entrance, exit and emphasis of `moves.py` on the same card, and a small scene made of `moves.life` |
+| `examples/vfx-reel-2/` | an 18 s demo: explosion, firework, confetti, splash, bubbles, electric arc and the ten emote marks |
 | `examples/fx-reel/` | a 33 s demo: the fourteen momentary frame effects of `fx.py`, one per place, eased in and out |
 | `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
 | `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |
