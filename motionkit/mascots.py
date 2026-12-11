@@ -763,6 +763,37 @@ def sign(ctx, text, anchors, s=1.0, w=280, h=90, size=40, k=1.0, fill='paper', c
             C.text_box(ctx, text, -w / 2, -h, w, h, size, look.S().col(col), fname)
 
 
+def peek(ctx, x, y_edge, s=1.0, k=1.0, shape='blob', t=0.0, show=0.78, **kw):
+    """a mascot looking over an edge (the top of a card, a wall, the bottom of the frame): it rises from behind the
+    line y_edge, k 0..1 eased by the caller, until `show` of its body stands above it, and both hands hold the edge.
+    Everything under the edge is cut away, so draw the thing it hides behind FIRST. Returns the anchors."""
+    a = attach(shape)
+    base = 34 if a['floats'] else LEG
+    up = C.clamp(k) * (show * -a['top'][1] + 12) - 12                    # how much of the body is above the edge (hidden whole at k=0)
+    return _peek(ctx, x, y_edge, s, up, shape, t, a, base, kw)
+
+
+def _peek(ctx, x, y_edge, s, up, shape, t, a, base, kw):
+    top_h = -a['top'][1]
+    y = y_edge + s * (base + top_h - up)                                 # the top of the body is `up` above the edge
+    P = dict(pose(shape, 'idle', t))
+    ey = -(top_h - up)                                                   # the edge, in the body's own frame
+    g = C.clamp(max(up, 0) / (0.3 * top_h))                                      # the hands come up first and take hold
+    gx = min(a['w'] * 0.8, a['sh'][1][0] + a['arm'] * 0.5)
+    P['L'], P['R'] = (C.mix(P['L'][0], -gx, g), C.mix(ey + 40, ey, g)), (C.mix(P['R'][0], gx, g), C.mix(ey + 40, ey, g))
+    P['front'] = 1.0
+    ctx.save()
+    ctx.rectangle(x - 400 * s, y_edge - 900 * s, 800 * s, 900 * s); ctx.clip()
+    an = mascot(ctx, x, y, s, shape, gesture=P, t=t, **kw)
+    ctx.restore()
+    col = look.S().col(kw.get('color', 'primary'))
+    for key in ('hand_l', 'hand_r'):                                     # the mittens lie over the edge, in front of it
+        if key in an and g > 0.5:
+            with C.at(ctx, an[key][0], y_edge, scale=s):
+                look.block(ctx, lambda: C.rrect(ctx, -HAND - 2, -HAND * 0.9, 2 * HAND + 4, HAND * 1.7, HAND * 0.8), C.shade(col, -0.24), shadow=False, lw=4)
+    return an
+
+
 # ---------- one film's mascot, defined once ----------
 class Mascot:
     """a film's own mascot, defined once in cast.py and drawn everywhere the same: `BLOOP = Mascot(shape='drop',
@@ -1162,6 +1193,12 @@ def _sheets(out):
                         look.block(ctx, lambda: C.star_path(ctx, 0, 0, 24, 12), 'soft' if bi == 0 else 'primary', shadow=False, lw=4)
                 cap(ctx, f't = {tt - 2.0:+.2f} s   gap {m["gap"]:.0f} px', x + 220, y + 40, 15)
             cap(ctx, kind, 960, y - 300, 18)
+        for i, kk in enumerate((0.0, 0.25, 0.5, 0.8, 1.0)):   # peeking over a card
+            x = 250 + i * 355
+            look.card(ctx, x - 150, 1560, 300, 110, 'paper')
+            peek(ctx, x, 1560, 0.6, C.smooth(kk), ('egg', 'cloud', 'drop', 'star', 'box')[(i + bi) % 5], t=1.0, color=('secondary', 'soft', 'primary')[i % 3],
+                 expr='surprised' if kk < 0.9 else 'joy', look_at=(0, -0.6 if kk < 0.9 else 0), top='tuft' if i == 4 else None)
+            cap(ctx, f'peek k={kk}', x, 1625, 15)
         y = 1300
         ground(ctx, y)
         for i, ch in enumerate((0.0, 1.0)):
@@ -1169,7 +1206,7 @@ def _sheets(out):
             cap(ctx, f'crowd(n=9, cheer={ch}): no twins, neighbours differ', 480 + i * 960, y + 36, 15)
         look.block(ctx, lambda: C.star_path(ctx, 960, y - 420, 22, 10), 'accent', shadow=False, lw=4)
         cap(ctx, 'look_to: every eye on the star', 960, y - 380, 14)
-    page(base + '-pairs.png', 1380, pairs)
+    page(base + '-pairs.png', 1720, pairs)
     def feats(ctx, bi):
         look.label(ctx, 'MASCOTS: tops and marks (cut by the body), and the face turning from -1 to 1', 50, 52, 24, 'ink', 'display', 'l')
         sh = ('blob', 'egg', 'drop', 'box', 'bean', 'ghost', 'leaf', 'badge') if bi == 0 else ('egg', 'box', 'cloud', 'blob', 'flame', 'bean', 'star', 'drop')

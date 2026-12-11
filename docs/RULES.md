@@ -196,6 +196,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   of 'hold_up', tilts with them, is sized by the mascot's `s` and grows in with `k` once the hands are up (sized by
   the gap between the hands, it filled the picture while the arms were still rising). An expression may be a plan
   too (`expr=[(0, 'surprised'), (1.1, 'joy')]`, eased by `faces.acting`).
+- **A mascot that peeks holds the edge.** `mascots.peek` raises it from behind a line (a card's top, a wall), cuts
+  away everything under the line and lays both mittens over the edge, in front of it; draw the thing it hides
+  behind first (drawn after, the card covered the hands on the first sheet).
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
