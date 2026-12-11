@@ -1,0 +1,14 @@
+{
+  "name": "Notebook sketch",
+  "colors": {
+    "bg": "#FBFAF3", "ink": "#2B3A67", "paper": "#FFFFFF", "primary": "#D64545", "secondary": "#5B8DEF",
+    "accent": "#F2C94C", "soft": "#9BD1A5", "muted": "#9AA0AE",
+    "wall": "#EEF0E8", "floor": "#D8DBD0", "wood": "#C49A6C", "metal": "#A9AFBC", "screen": "#3D4763",
+    "night": "#3D4763", "sky": "#C9DEF7", "skin": "#F1C6A4", "alarm": "#D64545", "ok": "#5DAE6E", "glow": "#F2C94C", "plant": "#5DAE6E"
+  },
+  "fonts": {"display": "fonts/ShadowsIntoLight.ttf", "text": "fonts/IndieFlower-Regular.ttf", "text-medium": "fonts/IndieFlower-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 10, "grain": 0.01, "pattern": "ruled",
+  "manner": "notebook", "manner_opts": {"gap": 7, "stroke": 2.2, "line": 3, "solid": 0.06},
+  "hand": {"wobble": 1.8, "boil": 6, "misreg": [0, 0], "text": 0.3},
+  "finish": [["paper", {"amount": 0.06}]]
+}

@@ -255,7 +255,7 @@
   },
   {
    "id": "scenes-sheet",
-   "title": "Eight ready scenes",
+   "title": "Every ready scene",
    "kind": "still",
    "style": "plain",
    "situations": [
@@ -264,6 +264,42 @@
    "image": "img/docs/scenes.jpg",
    "blurb": "Each ready place at dial 0 (calm) and dial 1 (chaos).",
    "source": "scenes"
+  },
+  {
+   "id": "vehicles-sheet",
+   "title": "Vehicles from every side",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/vehicles.jpg",
+   "blurb": "Five kinds of car from the side, the front and the rear, a bus, a truck, a motorbike and a bicycle, all in the film's brand.",
+   "source": "motionkit/vehicles.py"
+  },
+  {
+   "id": "buildings-sheet",
+   "title": "Buildings and streets, day and night",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/buildings.jpg",
+   "blurb": "Houses, a shop, apartment blocks, a tower, a skyline, trees, lamps, lights, signs, a bus stop and a road, each by day and by night.",
+   "source": "motionkit/buildings.py"
+  },
+  {
+   "id": "props-sheet",
+   "title": "Furniture and everyday things",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/props.jpg",
+   "blurb": "A sofa, a TV, a window by day and night, a fridge with notes, coffee machines, shop shelves from full to bare, a bookcase, plants, parcels and mailboxes.",
+   "source": "motionkit/props.py"
   },
   {
    "id": "figure-faces",
@@ -338,6 +374,54 @@
    "image": "img/figure-scenes.jpg",
    "blurb": "Every skin tone stays readable on dark and light places.",
    "source": "motionkit/figure.py"
+  },
+  {
+   "id": "vfx-reel-sheet",
+   "title": "VFX reel, every effect",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/vfx-reel.jpg",
+   "blurb": "The 21 drawn effects of the kit, named: hits, sparks, dust, lightning, smoke, fire, rain, snow, light.",
+   "source": "examples/vfx-reel"
+  },
+  {
+   "id": "type-reel-sheet",
+   "title": "Type reel, every move",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/type-reel.jpg",
+   "blurb": "Twelve ways to move type: letters that cascade, a typed line, a decode, a poster that builds, a word that slams.",
+   "source": "examples/type-reel"
+  },
+  {
+   "id": "seams-shapes-sheet",
+   "title": "Nine shape seams",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/seams-shapes.jpg",
+   "blurb": "Colour panels, slide, blinds, clock wipe, tiles, halftone dots, doors, spin and glitch, each across five frames.",
+   "source": "examples/seams-shapes"
+  },
+  {
+   "id": "ease-reel-sheet",
+   "title": "Ease reel, every curve",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/ease-reel.jpg",
+   "blurb": "Eighteen easing curves on the same trip, each with its graph; a route, an arc and keyed values.",
+   "source": "examples/ease-reel"
   }
  ]
 }

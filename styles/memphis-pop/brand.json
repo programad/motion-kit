@@ -1,0 +1,13 @@
+{
+  "name": "Memphis pop",
+  "colors": {
+    "bg": "#FFF4E0", "ink": "#1A1A2E", "paper": "#FFFFFF", "primary": "#FF5D8F", "secondary": "#00B8A9",
+    "accent": "#FFD23F", "soft": "#9D8DF1", "muted": "#8E8E9E",
+    "wall": "#FFE3EC", "floor": "#BDEDE6", "wood": "#F6A76B", "metal": "#C9CCD9", "screen": "#2B2B4A",
+    "night": "#2B2B4A", "sky": "#B8E6FF", "skin": "#F5C3A2", "alarm": "#FF4D4D", "ok": "#00B8A9", "glow": "#FFD23F", "plant": "#3DBE6C"
+  },
+  "fonts": {"display": "fonts/Righteous-Regular.ttf", "text": "fonts/Poppins-SemiBold.ttf", "text-medium": "fonts/Poppins-SemiBold.ttf"},
+  "outline": 5, "bold_outline": true, "shadow": [9, 9], "shadow_color": "ink", "radius": 18, "grain": 0.01, "pattern": "confetti",
+  "manner": "memphis",
+  "finish": []
+}

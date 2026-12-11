@@ -71,6 +71,9 @@ joke on its word. Create `films/<slug>/` by copying `examples/blank/`, and start
 Run `python -m motionkit.styles` and offer the styles that fit, 3 or 4 at most:
 
 - a **ready** style: show its preview picture (the `preview` path in its `style.md`) and its example film;
+- a **built** style: show its sample sheet (the `preview` path); the kit draws it today, and this would be its
+  first film. Copy its `brand.json` and `fonts/`, and give the film `def post(fr, t): return finish.apply(fr, t)`
+  (`from motionkit import finish`) so the style's finish lies over every frame;
 - a **recipe** style: say plainly that the first film in it builds its drawing manner and finish, so it takes
   longer, and that the style is ready for every film after;
 - **their own**: they describe it, or give reference pictures or a brand guide.
@@ -189,7 +192,8 @@ have had goes in `kit-notes.md` as you go.
 sheet with the score.
 
 Between places, design the seams: a change of scene sits on a bar line and gets a transition that belongs to the
-story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, page, dissolve, wipe),
+story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, page, dissolve, wipe, panels, slide, blinds, clock, tiles,
+dots, doors, spin, glitch),
 listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a deliberate smash cut. Look at
 `--seams out/seams.png` (five frames across every seam) before the render.
 

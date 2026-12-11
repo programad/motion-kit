@@ -1,0 +1,13 @@
+{
+  "name": "Glass",
+  "colors": {
+    "bg": "#0D1030", "ink": "#070818", "paper": "#F4F6FF", "primary": "#7C5CFF", "secondary": "#22D3EE",
+    "accent": "#FF7AB6", "soft": "#5EEAD4", "muted": "#8B93C7",
+    "wall": "#1A1F52", "floor": "#0A0C26", "wood": "#3A2F6B", "metal": "#A5B0E0", "screen": "#12163D",
+    "night": "#0A0C26", "sky": "#2B3A8C", "skin": "#F1C3A6", "alarm": "#FF5C7A", "ok": "#5EEAD4", "glow": "#22D3EE", "plant": "#5EEAD4"
+  },
+  "fonts": {"display": "fonts/Poppins-Bold.ttf", "text": "fonts/Poppins-Medium.ttf", "text-medium": "fonts/Poppins-Medium.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 30, "grain": 0.014, "pattern": "lights",
+  "manner": "glass",
+  "finish": [["glow", {"threshold": 0.8, "strength": 0.3, "radius": 30}], ["vignette", {"strength": 0.2}]]
+}

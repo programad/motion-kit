@@ -475,8 +475,8 @@ The style is code, not a setting, so a look can be anything you can describe. It
 | Layer | Where | Decides |
 |---|---|---|
 | tokens | `brand.json` | colours, fonts, line weight (flat by default; a heavy line needs `"bold_outline": true`), corner radius, shadow offset, grain, the hand-drawn line (`"hand"`) |
-| drawing manner | `motionkit/look.py`, or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
-| finish | the film's `post()`, built from `motionkit/fx.py` | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
+| drawing manner | `motionkit/look.py`, a named manner of `motionkit/manners.py` chosen in the brand (`"manner": "marker"`, `hud`, `terminal`, `blueprint`, `cutout`, `wash`, `crayon`, `glass`), or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
+| finish | the film's `post()`, built from `motionkit/fx.py`, or the brand's own list (`"finish"` in `brand.json`, applied with `finish.apply`: big pixels on a palette, chalk dust, a tube screen, two inks, an engraving) | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
 | motion | `core.py` easing and acting, `camera.py`, `amb.py`, `depth.py` | how things arrive, wind up, squash, swing after and blur; how the camera pushes and shakes; the world that keeps moving; layers that slide at their own depth |
 | cast | the film's `cast.py` | who and what appears |
 
@@ -487,14 +487,10 @@ next. The recipes so far:
 
 - **80s synthwave**: neon on near-black, a perspective grid floor, chrome lettering with a gradient, glow and
   scanlines in the finish.
-- **Future interface**: thin lines and few fills, a mono font, HUD brackets, numbers that count up, a short
-  glitch on cuts.
-- **Vintage print**: paper texture, three or four inks, halftone shading, colour plates a little out of register,
-  a slight film weave.
 - **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
-- **Soft 3D**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
-  example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,
-  pair it with a 3D tool.
+
+Built styles (the kit draws them today; each has a sample sheet in `docs/img/style-<name>.jpg` and waits for its
+first film): the list is in [styles/README.md](styles/README.md).
 
 Glow, scanlines, halftone, a risograph print and paper are in `fx.py` now; a grid floor is not in the kit yet. Pick a recipe in the guided skill, or ask with
 prompt 10 ("same kit, new look"), and they join the kit for every later film. A look of your own becomes a new
@@ -513,13 +509,23 @@ https://github.com/user-attachments/assets/8d4f4647-60d0-4482-811b-20108cca353c
 | a hand-drawn line | `"hand"` in `brand.json`, or `with core.hand():` | every outline wobbles and boils 8 to 12 times a second; the colour slips off its line; `fx.paper` under it |
 | acting | `core.anticipate`, `squash`, `follow`, `stagger`, `motion_blur` | a wind-up before the move, a soft landing that keeps its volume, loose parts that swing after, a blur on fast things |
 | depth | `with depth.layer(ctx, 0.2):`, `depth.blurred`, `depth.haze` | far, mid, subject and near layers slide at their own speed under the camera, hazed and out of focus |
+| effects with a reason | `vfx.pop`, `vfx.dust`, `vfx.sparks`, `vfx.smoke`, `vfx.fire`, `vfx.rain`, `vfx.bolt` ... | what a hit, a landing, a fire or a storm leaves in the air: 21 drawn effects, each one call ([below](#effects-hits-fire-weather-light)) |
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
 | a music bed | `BED = dict(mood='cozy')` in the film | a light, low background score made in code (keys, pad, bass, brushes): every demo has one, no service, MIT; `music.grid` gives its exact beats and bars to cut on |
 | beat hits you can see | `T.contact(t, hit)`, `T.ripple(t, hit, dist)` | a pose that winds up, strikes on the hit frame and rebounds; the same hit reaching the far parts of a place later |
 | interface motion | `widgets.ticker`, `widgets.connector`, `core.grow_from`, `core.stagger_by`, `core.morph` | digits that roll to a new value, an arrow that stays attached to two moving things, a menu that grows from its button, a stagger by importance, one outline turning into another |
 | handmade timing | `ON = 2` in the film, or `core.on_twos(t)` | the drawing steps on twos or threes while the camera stays smooth |
 | faces that change | `faces.acting(ctx, x, y, r, [(0, 'neutral'), (2.0, 'happy')], t)` | expression changes eased over 0.2 s, never in one frame |
-| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of 19 people of many backgrounds and ten body types (very strong to very skinny), twelve hairstyles with or without a fringe, nine outfits (tee, tank, long sleeve, sweater, hoodie, a tee over a long sleeve, an open shirt or a jacket over a tee, a suit and tie), a sash of office in any stripe colours (`sash=`), period hats (`hat=`: a Panama with its brim turned down, a bowler, a top hat) and a high stiff collar (`collar='high'`), five kinds of facial hair (stubble, mustache, goatee, beard, long beard), eye shapes (round, almond, monolid, hooded) and face features (brows, cheekbones, nose, lips, freckles), 23 eased expressions, lip sync from timed words (`speech.lipsync`, nine mouth shapes), a rim light that keeps every skin tone readable on dark scenes, head turns where every face mark turns with the head, a walk with planted feet; `python -m motionkit.figure out/figures.png` draws the cast, expression, head-turn, mouth, side-by-side, outfit, facial-hair and scene sheets, and checks hips, turns, faces and readability |
+| vehicles | `vehicles.car(ctx, x, y, 620, 'hatch', 'primary', roll=d)`, `car_front`, `car_rear`, `bus`, `truck`, `motorbike`, `bicycle` | five kinds of car (hatch, sedan, suv, pickup, van) that stay the same car from the side, the front and the rear, with the driver on the left of the car in every view; wheels turn with the distance travelled, the body brakes on its springs, headlights and brake lights fade up; each returns anchors (driver, roof, plate, a blank panel) so the film places its cast and words; `python -m motionkit.vehicles --sheet out/vehicles.png` |
+| furniture and things | `props.sofa`, `tv`, `window`, `floor_lamp`, `bookshelf`, `picture`, `rug`, `table`, `chair`, `counter`, `fridge`, `coffee_machine`, `shelf_unit`, `wall_clock`, `plant`, `parcel`, `bin`, `mailbox` | rooms, kitchens, shops and doorsteps in the film's brand: each thing is one colour, shaded; screens, notes, price tags and labels come back as blank boxes for the film's words; a window shows the sky of the hour; shop shelves empty with one `stock` number; `python -m motionkit.props --sheet out/props.png` |
+| buildings and streets | `buildings.house`, `shop`, `apartment`, `tower`, `skyline`, `tree`, `street_lamp`, `traffic_light`, `road_sign`, `bus_stop`, `bench`, `fence`, `road` | a town in the film's brand: windows and lamps come on with one `lit` number (day to night), each on its own clock; a shop's awning clears the head of the tallest person; signs, boards and posters are blank boxes returned as anchors for the film's own words; `python -m motionkit.buildings --sheet out/buildings.png` |
+| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of 19 people of many backgrounds and ten body types (very strong to very skinny), twelve hairstyles with or without a fringe, nine outfits (tee, tank, long sleeve, sweater, hoodie, a tee over a long sleeve, an open shirt or a jacket over a tee, a suit and tie), a sash of office in any stripe colours (`sash=`), period hats (`hat=`: a Panama with its brim turned down, a bowler, a top hat) and a high stiff collar (`collar='high'`), five kinds of facial hair (stubble, mustache, goatee, beard, long beard), eye shapes (round, almond, monolid, hooded) and face features (brows, cheekbones, nose, lips, freckles), 23 eased expressions, lip sync from timed words (`speech.lipsync`, nine mouth shapes), a rim light that keeps every skin tone readable on dark scenes, head turns where every face mark turns with the head, a walk and a run with planted feet (`figure.walk`, `figure.run`: driven by the distance covered, the hip level, both feet in the air between a run's steps; `walk(..., energy=-1..1)` from a tired shuffle to a hurry, `run(..., speed=)`), one jump with its crouch and landing (`figure.jump(style, u)`) and a climb with the feet planted on the steps (`figure.stairs(style, dist)`), everyday poses fitted to the build (`'sit-chair'`, `'sit-type'`, `'kneel'`, `'lean'`, `'carry'`, `'phone-ear'`, `'phone-look'`, `'arms-crossed'`, `'hands-on-hips'`, `'point-up'`, `'point-at'`, `'thumbs-up'`), hand shapes per hand (`handR='point'`: open, fist, point, thumb, grip, flat; the mitten stays the default) with the thumb on the anatomically right side at every angle, and props placed FROM the body (`seat_y`, `grip`, `hand_over`, `held_between`, `pedal_foot` with `sole`); `python -m motionkit.figure out/figures.png` draws the cast, expression, head-turn, mouth, side-by-side, outfit, facial-hair, scene, run, moves (jump, stairs, tired and hurried walk), everyday-pose and hand sheets, and checks hips, turns, faces, readability, both gaits (`gait_report`: no sliding foot, no joint past its limit, the cycle closes), every pose's joint limits and feet, thumbs (`hand_report`) and the pedal foot (`pedal_report`) |
+| animals | `animals.animal(ctx, x, y, 220, 'dog', dist=d, gait='trot', expr='happy', t=t)` | one quadruped skeleton (spine, neck, head, four IK legs, a tail chain with follow-through, ears) and ten animals as parameter sets (dog, cat, horse, cow, sheep, goat, pig, fox, bear, deer) drawn to scale with `animals.SCALE`; a four-beat walk, a trot and a level gallop whose feet stay planted (phase from the distance covered), a halt that steps into the stand (`settle=`), six poses eased with `animals.blend` (stand, sit, lie, eat, look_up, alert), eight named expressions with ears and tail that act, `talk=` and `chew=`, markings (`markings=('stripes', 'socks', 'patches')`), a collar and `animals.leash`, attach points (`animals.anchor`: back, mouth, collar); birds too (`animals.bird`: songbird, duck, crow; stand, perch, a walk with planted feet and a head thrust, a wing beat with `animals.glide` for the path and `animals.flock` for a loose V, a duck that swims); `animals.fish` swims by a body wave, `animals.herd` places many without twinning, `animals.acting` eases from one expression to the next; `animals.front` sits the animal facing the camera with the whole `faces.EXPRESSIONS` menu and a head tilt; `python -m motionkit.animals out/animals.png` draws the family, pose, expression and gait sheets on two brands and checks sliding feet, looping cycles and grounded poses |
+| robots and bots | `robots.robot(ctx, x, y, height, kind='desk', expr='joy', pose='wave', t=t)` | six original kinds in one function (a boxy desk bot on two legs, a round hovering drone, a tracked rover, a bot balancing on one wheel, a tall android, a small chat companion), coloured by brand names (`body=`, `trim=`, `screen=`, `led=`), with antenna, panel and rivets as options; a screen face for machines (`robots.screen_face`: the 16 expression names of `faces` as LED eyes and mouth, plus `loading`, `error`, `offline`, `scan` and `speak`, voice bars driven by `talk`; `robots.talk_level(speech.lipsync(words), t)` opens a robot's mouth on the same timed words as a person's; a change shuts the old face to a line and opens the new one, `robots.expr_at`); thirteen poses (idle, wave, point, think, cheer, shrug, carry, type, slump, present, hips, salute, open) on segmented arms with shoulder, elbow, wrist and claw, eased with `robots.blend_pose` / `robots.pose_at`; movement from the distance covered (`dist=`): a walk with planted feet, wheels that turn by distance over radius, a hover that drifts sideways and never bobs; an industrial arm solved to a target (`robots.arm`, `arm_path`: pick and place with the prop at the returned grip point) and `robots.swarm` (many small bots, each on its own clock, no twins side by side); states eased in with `state=` and `state_k=` (`damaged`: head askew and twitching, a limp arm, `robots.sparks`, `robots.smoke`; `charging`: cable, `robots.battery`, the drone lands; `sleep`); `turn=` from the front through three-quarter to the side, both ways (the face and chest slide round, the far arm goes behind the body, a side-view walk swings the arms); `python -m motionkit.robots out/robots.png` draws the screen, family, pose, gait, work, state and turn sheets on two brands, and one sheet of eight other looks and checks foot slide, wheel travel, arm joints, hover, the arm's reach and the swarm |
+| people | `figure.person(ctx, x, y, height, 'pop', 'wave', t=t)` | a skeleton with human joint limits, five builds, a cast of 19 people of many backgrounds and ten body types (very strong to very skinny), twelve hairstyles with or without a fringe, nine outfits (tee, tank, long sleeve, sweater, hoodie, a tee over a long sleeve, an open shirt or a jacket over a tee, a suit and tie), a sash of office in any stripe colours (`sash=`), period hats (`hat=`: a Panama with its brim turned down, a bowler, a top hat) and a high stiff collar (`collar='high'`), five kinds of facial hair (stubble, mustache, goatee, beard, long beard), eye shapes (round, almond, monolid, hooded) and face features (brows, cheekbones, nose, lips, freckles), 23 eased expressions, lip sync from timed words (`speech.lipsync`, nine mouth shapes), a rim light that keeps every skin tone readable on dark scenes, head turns where every face mark turns with the head, a walk and a run with planted feet (`figure.walk`, `figure.run`: driven by the distance covered, the hip level, both feet in the air between a run's steps), everyday poses fitted to the build (`'sit-chair'`, `'sit-type'`, `'kneel'`, `'lean'`, `'carry'`, `'phone-ear'`, `'phone-look'`, `'arms-crossed'`, `'hands-on-hips'`, `'point-up'`, `'point-at'`, `'thumbs-up'`), hand shapes per hand (`handR='point'`: open, fist, point, thumb, grip, flat; the mitten stays the default) with the thumb on the anatomically right side at every angle, and props placed FROM the body (`seat_y`, `grip`, `hand_over`, `held_between`, `pedal_foot` with `sole`); `python -m motionkit.figure out/figures.png` draws the cast, expression, head-turn, mouth, side-by-side, outfit, facial-hair, scene, run, everyday-pose and hand sheets, and checks hips, turns, faces, readability, both gaits (`gait_report`: no sliding foot, no joint past its limit, the cycle closes), every pose's joint limits and feet, thumbs (`hand_report`) and the pedal foot (`pedal_report`) |
+| mascots | `mascots.mascot(ctx, x, y, 1.0, shape='drop', expr='happy', gesture='wave', t=t)` | an original brand mascot in one call, or defined once with `mascots.Mascot(...)` and reviewed on its own sheet (`.sheet(path)`): twelve plain bodies (blob, drop, bean, box, cloud, flame, star, egg, ghost, leaf, bolt, badge) whose attach points are measured on the body's own path, the 16 faces of `faces`, noodle or stick limbs with mitten hands, eighteen gestures by name eased with `gesture_at` (idle, wave, point, cheer, shrug, think, facepalm, clap, hold with a `hand` anchor for a prop, thumbs, sit, sleep, dance, hold_up, push, hips, cover), a walk and a run with planted feet (`walk=`, `run=` px covered), a legless `scoot`, a one-arc `jump`, `drop_in` and `pop_in` entrances, nine accessories (hat, cap, headphones, glasses, bow tie, scarf, antenna, crown, cape), tops (tuft, sprout, ears, horns) and marks (belly, spots, stripes, cheeks) cut by the body, a face that turns (`turn=`), eight emotes drawn as shapes (`pulse` eases them), `from_seed` for a crowd without twins, `meet` for two mascots whose hands really touch (a high-five, a prop handed over), `reach_to=` to send a hand and `look_to=` the eyes to any point, `crowd` (no twins, a cheer that runs through it), `say` (a speech bubble from the mascot's anchors, kept in the frame), `sign` (a card on the raised hands) and `peek` (over an edge, hands on it); `python -m motionkit.mascots out/mascots.png` draws the sheets on the flat and the sticker brand and in every style of `styles/`, and checks attach points, reach, the mouth, pops between gestures, foot drift, the jump and the meeting hands |
+| animals | `animals.animal(ctx, x, y, 220, 'dog', dist=d, gait='trot', expr='happy', t=t)` | one quadruped skeleton (spine, neck, head, four IK legs, a tail chain with follow-through, ears) and ten animals as parameter sets (dog, cat, horse, cow, sheep, goat, pig, fox, bear, deer) drawn to scale with `animals.SCALE`; a four-beat walk and a trot whose feet stay planted (phase from the distance covered), a halt that steps into the stand (`settle=`), six poses eased with `animals.blend` (stand, sit, lie, eat, look_up, alert), eight named expressions with ears and tail that act, `talk=` and `chew=`, attach points (`animals.anchor`: back, mouth, collar); birds too (`animals.bird`: songbird, duck, crow; stand, perch, a walk with planted feet and a head thrust, a wing beat with `animals.glide` for the path, a duck that swims); `animals.fish` swims by a body wave, `animals.herd` places many without twinning, `animals.acting` eases from one expression to the next; `animals.front` sits the animal facing the camera with the whole `faces.EXPRESSIONS` menu and a head tilt; `python -m motionkit.animals out/animals.png` draws the family, pose, expression and gait sheets on two brands and checks sliding feet, looping cycles and grounded poses |
+| robots and bots | `robots.robot(ctx, x, y, height, kind='desk', expr='joy', pose='wave', t=t)` | six original kinds in one function (a boxy desk bot on two legs, a round hovering drone, a tracked rover, a bot balancing on one wheel, a tall android, a small chat companion), coloured by brand names (`body=`, `trim=`, `screen=`, `led=`), with antenna, panel and rivets as options; a screen face for machines (`robots.screen_face`: the 16 expression names of `faces` as LED eyes and mouth, plus `loading`, `error`, `offline`, `scan` and `speak`, voice bars driven by `talk`; a change shuts the old face to a line and opens the new one, `robots.expr_at`); thirteen poses (idle, wave, point, think, cheer, shrug, carry, type, slump, present, hips, salute, open) on segmented arms with shoulder, elbow, wrist and claw, eased with `robots.blend_pose` / `robots.pose_at`; movement from the distance covered (`dist=`): a walk with planted feet, wheels that turn by distance over radius, a hover that drifts sideways and never bobs; an industrial arm solved to a target (`robots.arm`, `arm_path`: pick and place with the prop at the returned grip point) and `robots.swarm` (many small bots, each on its own clock, no twins side by side); states eased in with `state=` and `state_k=` (`damaged`: head askew and twitching, a limp arm, `robots.sparks`, `robots.smoke`; `charging`: cable, `robots.battery`, the drone lands; `sleep`); `turn=` from the front through three-quarter to the side, both ways (the face and chest slide round, the far arm goes behind the body, a side-view walk swings the arms); `python -m motionkit.robots out/robots.png` draws the screen, family, pose, gait, work, state and turn sheets on two brands, and one sheet of eight other looks and checks foot slide, wheel travel, arm joints, hover, the arm's reach and the swarm |
 
 [examples/emotion-reel](examples/emotion-reel/film.py) shows all 23 expressions, each named on screen, acted by pairs from the cast:
 
@@ -533,16 +539,16 @@ goes), ready framings for 16:9 and 9:16, and one **dial** from calm to chaos tha
 escalates. Scenes draw with the style layer, so each one takes on every look. The registry also says which place
 carries which moment: song sections, kinds of joke, explainer beats.
 
-![Eight ready scenes, each at dial 0 and dial 1](docs/img/scenes.jpg)
+![Every ready scene, each at dial 0 and dial 1](docs/img/scenes.jpg)
 
-`python -m motionkit.scenes` lists them; 8 are ready and 20 more are written down as recipes, built by the first
+`python -m motionkit.scenes` lists them; 18 are ready and 15 more are written down as recipes, built by the first
 film that needs one. [examples/scene-tour/film.py](examples/scene-tour/film.py) uses five of them with people:
 
 https://github.com/user-attachments/assets/8fa8a65e-3f33-4cef-be36-1bc235705e7f
 
 ## Seams between places
 
-A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has thirteen: a brush wipe, an
+A change of place is a designed moment, not only a cut. `motionkit/transitions.py` has twenty-two. The first twelve: a brush wipe, an
 iris out of any shape, a whip pan with a real smear, a push through into the next place, mist, smoke and snow veils,
 a flash, a light leak, a wind wipe that carries streaks, a match cut that slides one shape onto the next, a paint-in
 (darkest first), a page turn (the old picture curls away like a comic page), a dissolve and a soft wipe. A film lists them by the cut they sit on:
@@ -560,6 +566,80 @@ check stops a seam that is off its bar line or one that shows bare canvas at an 
 places with ten of them, each named on screen:
 
 ![Every seam of the Seams demo: before, a quarter, the middle, three quarters, after](docs/img/seams.jpg)
+
+Nine more carry the cut on a shape: `panels` (flat brand-colour panels sweep across, the motion-graphics wipe),
+`slide` (B shoves A out, with a gutter if you want one), `blinds`, `clock` (a radial wipe round a dial of the
+picture), `tiles`, `dots` (a halftone wipe), `doors`, `spin` and `glitch` (the signal tears, for a digital break
+only). [examples/seams-shapes](examples/seams-shapes/film.py) joins the same eleven places with them:
+
+![Every seam of the second seams demo](docs/img/seams-shapes.jpg)
+
+## Effects: hits, fire, weather, light
+
+`motionkit/vfx.py` draws what happens around a hit, a fast move, a fire or a storm, each as one call that is a pure
+function of time. A one-shot is fired at a moment and is gone when it ends; a continuous one is endless, never a
+loop, and already going on the first frame:
+
+```python
+from motionkit import vfx
+vfx.pop(ctx, t, hit, x, y)                         # ring + rays + dots behind the thing that lands
+vfx.dust(ctx, t, hit, x, ground_y)                 # low clouds skidding away from a landing
+vfx.sparks(ctx, t, hit, x, y)                      # streaks that arc under gravity and burn out
+vfx.smoke(ctx, t, x, y); vfx.fire(ctx, t, x, y)    # a chimney, a campfire: no t0, they are always going
+vfx.rain(ctx, t, ground=900)                       # slanted rain with splashes on the ground line
+```
+
+| When | Calls |
+|---|---|
+| on a hit | `ring`, `rays`, `pop`, `sparks`, `puffs`, `dust`, `impact_star`, `bolt` |
+| on something shiny or fast | `glint`, `shine` (a band of light across any shape), `swoosh` (the arc of a swing), `ribbon` (the trail of a moving point), `streaks`, `focus_lines` |
+| fire and light | `smoke`, `fire`, `embers`, `beam`, `spotlight` |
+| weather | `rain`, `snow` |
+
+Every one grows from nothing and eases away (the file check finds no pop in the demo), takes brand colour names, and
+draws the same pixels for the same seed. [examples/vfx-reel](examples/vfx-reel/film.py) shows them all, named on
+screen:
+
+![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
+
+## Easing, paths and keys
+
+`motionkit/ease.py` is how a thing gets from here to there: every curve family (`in_`, `out_`, `inout_` of quad,
+cubic, quart, quint, expo, circ, sine, back), `out_elastic`, `out_bounce`, `spring(f, damping)`, `steps(n)`, any CSS
+`bezier(x1, y1, x2, y2)` with five named interface curves (`STANDARD`, `ENTER`, `EXIT`, `SNAP`, `SWIFT`), and
+`reverse`, `mirror`, `mixed`, `chain` to build curves from curves. On top of them:
+
+```python
+from motionkit import ease
+size = ease.Keys([(0.3, 18), (1.6, 46, ease.out_back), (3.2, 24)]).at(t)      # a number, a point or a colour, keyed in time
+x, y, angle = ease.Path([(240, 760), (520, 330), (860, 640)]).at(k)            # a smooth route, walked at an even speed
+x, y = ease.arc(a, b, k, lift=170)                                             # from a to b on an arc, not a line
+```
+
+The module's docstring says which curve for what (arrive on an `out_`, leave on an `in_`, cross on an `inout_`,
+never linear). [examples/ease-reel](examples/ease-reel/film.py) runs them side by side, each with its graph:
+
+![The ease reel: every dot makes the same trip, only the curve differs](docs/img/ease-reel.jpg)
+
+## Kinetic type
+
+`lyrics.Block` sets sung lines on their syllables; `motionkit/kinetic.py` moves everything else that is type: a
+title card, a headline, one word that must land. Each call draws one line at second `t`, eased in, and out with `t1=`:
+
+```python
+from motionkit import kinetic
+kinetic.cascade(ctx, 'HELLO', x, y, 120, t, t0, way='spin', order='centre')   # letters, one after another
+kinetic.stack(ctx, ['SHIP', 'IT ON', 'FRIDAY'], box, t, t0)                    # a poster: lines set to one width
+kinetic.swap(ctx, ['FAST', 'CHEAP', 'GOOD'], x, y, 96, t, [1.0, 2.0, 3.0])     # one slot, the word rolls over
+kinetic.slam(ctx, 'DONE', x, y, 250, t, hit)                                   # lands ON the hit and rings
+```
+
+Also `typewriter` (with a cursor), `scramble` (a decode that settles from the left), `tracking` (a film title
+closing its letter-spacing), `mask_rise` (words from behind their own baseline), `highlight`, `underline`,
+`fill_up` (type that fills like a glass) and `wave`. [examples/type-reel](examples/type-reel/film.py) shows all
+twelve, named on screen:
+
+![The type reel: fifteen frames, every move named](docs/img/type-reel.jpg)
 
 ## Checks on the rendered file
 
@@ -587,7 +667,11 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
-| `styles/` | every look the kit can make, ready or as a recipe |
+| `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
+| `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
+| `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
+| `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |
+| `styles/` | every look the kit can make: ready (a film was approved in it), built (the kit draws it, with a sample sheet) or a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |
 | `CLAUDE.md` | the standing rules Claude follows when it works in this repo |

@@ -1,0 +1,12 @@
+{
+  "name": "Swiss poster",
+  "colors": {
+    "bg": "#F5F5F2", "ink": "#111111", "paper": "#FFFFFF", "primary": "#E30613", "secondary": "#111111",
+    "accent": "#E30613", "soft": "#D9D9D4", "muted": "#8A8A86",
+    "wall": "#E9E9E5", "floor": "#CFCFCA", "wood": "#B8B8B2", "metal": "#A0A09C", "screen": "#111111",
+    "night": "#1C1C1C", "sky": "#E3E3DF", "skin": "#E6C3A5", "alarm": "#E30613", "ok": "#111111", "glow": "#E30613", "plant": "#8A8A86"
+  },
+  "fonts": {"display": "fonts/IBMPlexSansCondensed-Bold.ttf", "text": "fonts/IBMPlexSansCondensed-Medium.ttf", "text-medium": "fonts/IBMPlexSansCondensed-Medium.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 0, "grain": 0.012, "pattern": "grid",
+  "finish": []
+}

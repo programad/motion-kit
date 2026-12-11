@@ -1,0 +1,13 @@
+{
+  "name": "Worn tape",
+  "colors": {
+    "bg": "#1A1438", "ink": "#0B0820", "paper": "#F4F0FF", "primary": "#FF3D7F", "secondary": "#3DDCFF",
+    "accent": "#FFE14D", "soft": "#9B6BFF", "muted": "#7A74A8",
+    "wall": "#2A2158", "floor": "#120E2A", "wood": "#5A3A6E", "metal": "#A29CCF", "screen": "#130F2E",
+    "night": "#0E0A24", "sky": "#3A2E7A", "skin": "#F0B8A0", "alarm": "#FF3D5A", "ok": "#4DFFB8", "glow": "#3DDCFF", "plant": "#4DFFB8"
+  },
+  "fonts": {"display": "fonts/Anton-Regular.ttf", "mono": "fonts/VT323-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 14, "grain": 0.02, "pattern": "grid",
+  "finish": [["crt", {"split": 3.0, "scan": 0.18, "roll": 22, "bleed": 2.5, "noise": 0.035, "track": 0.6, "curve": 0.3}],
+             ["glow", {"threshold": 0.7, "strength": 0.35, "radius": 20}]]
+}

@@ -1,0 +1,55 @@
+{
+  "name": "Film noir",
+  "colors": {
+    "bg": "#16161A",
+    "ink": "#060608",
+    "paper": "#F2EFE6",
+    "primary": "#D7263D",
+    "secondary": "#9A9AA2",
+    "accent": "#E8E4D8",
+    "soft": "#5C5C66",
+    "muted": "#74747E",
+    "wall": "#2A2A30",
+    "floor": "#0E0E11",
+    "wood": "#3A3A40",
+    "metal": "#8A8A92",
+    "screen": "#101014",
+    "night": "#0A0A0D",
+    "sky": "#3A3A44",
+    "skin": "#C9C4BA",
+    "alarm": "#D7263D",
+    "ok": "#B8B8C0",
+    "glow": "#F2EFE6",
+    "plant": "#5C5C66"
+  },
+  "fonts": {
+    "display": "fonts/BebasNeue-Regular.ttf",
+    "text": "fonts/CourierPrime-Bold.ttf",
+    "text-medium": "fonts/CourierPrime-Bold.ttf"
+  },
+  "outline": 0,
+  "shadow": [
+    0,
+    0
+  ],
+  "radius": 4,
+  "grain": 0.05,
+  "pattern": "none",
+  "finish": [
+    [
+      "duotone",
+      {
+        "dark": "ink",
+        "light": "paper",
+        "keep": "primary",
+        "reach": 0.3
+      }
+    ],
+    [
+      "vignette",
+      {
+        "strength": 0.45
+      }
+    ]
+  ]
+}

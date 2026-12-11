@@ -1,0 +1,55 @@
+{
+  "name": "Newsprint",
+  "colors": {
+    "bg": "#E9E4D6",
+    "ink": "#16161A",
+    "paper": "#F4F0E4",
+    "primary": "#3A3A3E",
+    "secondary": "#77777B",
+    "accent": "#9C9C98",
+    "soft": "#C4C0B4",
+    "muted": "#8E8A80",
+    "alarm": "#3A3A3E",
+    "wall": "#D2CDBE",
+    "floor": "#A8A498",
+    "wood": "#6A6862",
+    "metal": "#9A9892",
+    "screen": "#222226",
+    "night": "#2A2A2E",
+    "sky": "#DAD6CA",
+    "skin": "#C2BDB0",
+    "ok": "#77777B",
+    "glow": "#F4F0E4",
+    "plant": "#77777B"
+  },
+  "fonts": {
+    "display": "fonts/AbrilFatface-Regular.ttf",
+    "text": "fonts/OldStandard-Bold.ttf",
+    "text-medium": "fonts/OldStandard-Regular.ttf"
+  },
+  "outline": 2,
+  "shadow": [
+    0,
+    0
+  ],
+  "radius": 0,
+  "grain": 0.03,
+  "pattern": "none",
+  "finish": [
+    [
+      "halftone",
+      {
+        "cell": 6,
+        "angle": 0.785,
+        "ink": "ink",
+        "paper": "bg"
+      }
+    ],
+    [
+      "paper",
+      {
+        "amount": 0.08
+      }
+    ]
+  ]
+}

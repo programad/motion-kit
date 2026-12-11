@@ -1,0 +1,14 @@
+{
+  "name": "Watercolour",
+  "colors": {
+    "bg": "#F6F1E7", "ink": "#3A3A46", "paper": "#FCFAF4", "primary": "#D9605A", "secondary": "#4F9BB8",
+    "accent": "#E9B44C", "soft": "#B7A6D9", "muted": "#9AA1A6",
+    "wall": "#E4DCCB", "floor": "#C9BFA8", "wood": "#B58355", "metal": "#AEB8BF", "screen": "#4A5568",
+    "night": "#56607A", "sky": "#B9DCEB", "skin": "#EDBE9C", "alarm": "#D9605A", "ok": "#7FB77E", "glow": "#E9B44C", "plant": "#7FB77E"
+  },
+  "fonts": {"display": "fonts/CaveatBrush-Regular.ttf", "text": "fonts/Kalam-Bold.ttf", "text-medium": "fonts/Kalam-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 18, "grain": 0.014, "pattern": "none",
+  "manner": "wash", "manner_opts": {"line": 2.0},
+  "hand": {"wobble": 1.8, "boil": 0, "misreg": [0, 0], "text": 0.2, "paper": 0.2},
+  "finish": [["paper", {"amount": 0.1}], ["vignette", {"strength": 0.1}]]
+}

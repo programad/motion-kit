@@ -22,6 +22,9 @@ DEFAULTS = {
     'radius': 28,           # px, corner radius of cards
     'grain': 0.02,          # 0..0.06, film grain laid over the finished frame
     'pattern': 'dots',      # backdrop texture: dots, grid, none
+    'manner': None,         # how shapes are drawn, when not flat: a name from motionkit/manners.py (marker, hud, terminal...)
+    'manner_opts': {},      # numbers the manner reads (hatch gap, line weight...); see the manner's docstring
+    'finish': [],           # what lies over the finished frame: steps of motionkit/finish.py, e.g. [["scanlines", {"strength": 0.1}]]
     'hand': None,           # the hand-drawn line: {"wobble": 1.6, "boil": 8, "misreg": [3, 2], "text": 0.5, "paper": 0.12}
 }
 
@@ -58,7 +61,10 @@ class Style:
         self.radius = float(d['radius'])
         self.grain = float(d['grain'])
         self.pattern = d['pattern']
-        h = dict(wobble=0.0, boil=8, misreg=(0.0, 0.0), text=0.5, paper=0.0, **(d.get('hand') or {}))
+        self.manner = d.get('manner')
+        self.manner_opts = dict(d.get('manner_opts') or {})
+        self.finish = list(d.get('finish') or [])
+        h = {**dict(wobble=0.0, boil=8, misreg=(0.0, 0.0), text=0.5, paper=0.0), **(d.get('hand') or {})}
         h['misreg'] = tuple(h['misreg'])
         self.hand = h                              # 'paper' is for the film's post(): fx.paper(fr, S.hand['paper'])
         core.HAND.update({k: h[k] for k in ('wobble', 'boil', 'misreg', 'text')})

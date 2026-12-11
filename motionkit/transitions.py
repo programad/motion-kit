@@ -18,7 +18,8 @@ nothing freezes. The film's `overlay` (lyrics, captions, logo) is drawn after th
 
 The set: plain cut (no entry), dissolve, wipe, brush, iris (any shape), whip, push (zoom through), veil (mist, smoke,
 snow), flash, leak (a light leak), wind (a wipe carrying streaks), match (a match cut), paint (B paints in, darkest
-first), page (a page turn). Why these, and what was left out: docs/decisions.md.
+first), page (a page turn), slide (B shoves A out), blinds, clock (a radial wipe), tiles, dots (a halftone wipe), doors, spin, panels
+(flat colour panels sweep across), glitch (the signal tears). Why these, and what was left out: docs/decisions.md.
 """
 import math
 import cairo
@@ -534,6 +535,241 @@ KINDS = {
 }
 
 
+# ---------- more seams: shapes that carry the cut (slide, blinds, clock, tiles, dots, doors, spin, panels, glitch) ----------
+def _slide(ctx, k, A, B, t, u, angle, gap, col):
+    dx, dy = _dir(angle)
+    ext = abs(dx) * C.W + abs(dy) * C.H + gap
+    if gap > 0 and col is not None:
+        ctx.save(); C.src(ctx, _col(col)); ctx.paint(); ctx.restore()
+    else:
+        put(ctx, A, base=True)                      # under both: no hairline where the two pictures meet
+    put(ctx, A, dx=-dx * ext * k, dy=-dy * ext * k)
+    put(ctx, B, dx=dx * ext * (1 - k), dy=dy * ext * (1 - k))
+
+
+def slide(dur=0.6, angle=0, gap=0, col=None):
+    """B shoves A out of the frame: both travel together along `angle` (0: A leaves to the left and B follows from
+    the right; 90: A leaves upward; 180: to the right). gap = px of the colour `col` between them (a gutter, like
+    two pages). For "meanwhile, next door" and for a list of places"""
+    return Seam('slide', dur, _slide, angle=angle, gap=gap, col=col)
+
+
+def _blinds(ctx, k, A, B, t, u, n, vertical, lag):
+    put(ctx, A, base=True)
+    span = (C.W if vertical else C.H) / n
+    ctx.save(); ctx.new_path()
+    for i in range(n):
+        ki = C.inout(C.clamp((u - lag * i / max(1, n - 1)) / (1 - lag)))
+        if ki <= 0:
+            continue
+        w = span * ki + (1.0 if ki >= 1 else 0.0)
+        if vertical:
+            ctx.rectangle(i * span, 0, w, C.H)
+        else:
+            ctx.rectangle(0, i * span, C.W, w)
+    ctx.clip(); put(ctx, B); ctx.restore()
+
+
+def blinds(dur=0.7, n=9, vertical=False, lag=0.45):
+    """B opens in strips like a blind, one strip after another (lag 0: all together). A window, a new day, a list"""
+    return Seam('blinds', dur, _blinds, ease=lambda v: v, n=n, vertical=vertical, lag=lag)
+
+
+def _clock(ctx, k, A, B, t, u, x, y, start, hand, hand_w, ccw):
+    put(ctx, A, base=True)
+    if k <= 0:
+        return
+    R = _reach(x, y) + 20
+    a0 = math.radians(start)
+    a1 = a0 + (-1 if ccw else 1) * C.TAU * k
+    ctx.save(); ctx.new_path(); ctx.move_to(x, y)
+    (ctx.arc_negative if ccw else ctx.arc)(x, y, R, a0, a1)
+    ctx.close_path(); ctx.clip(); put(ctx, B); ctx.restore()
+    if hand is not None and k < 1:
+        w = hand_w * math.sin(math.pi * min(1.0, k * 6)) ** 0.5 if k < 1 / 12 else hand_w * (1 - C.in_cubic(C.lin(k, 0.85, 1.0)))
+        if w > 0.4:
+            ctx.save()
+            C.line(ctx, [(x, y), (x + math.cos(a1) * R, y + math.sin(a1) * R)], _col(hand), w)
+            ctx.restore()
+
+
+def clock(dur=0.8, x=None, y=None, start=-90, hand='paper', hand_w=14, ccw=False):
+    """a clock wipe: B is swept in round (x, y) by a hand that starts at `start` degrees (-90: twelve o'clock).
+    Time passing, a deadline, a radar. Put (x, y) on a clock or a dial of A when there is one"""
+    return Seam('clock', dur, _clock, x=C.W / 2 if x is None else x, y=C.H / 2 if y is None else y, start=start,
+                hand=hand, hand_w=hand_w, ccw=ccw)
+
+
+def _tiles(ctx, k, A, B, t, u, cols, lag, angle, round_):
+    put(ctx, A, base=True)
+    size = C.W / cols
+    rows = int(math.ceil(C.H / size))
+    dx, dy = _dir(angle)
+    vals = [(i + 0.5) * dx + (j + 0.5) * dy for i in (0, cols - 1) for j in (0, rows - 1)]
+    lo, hi = min(vals), max(vals)
+    ctx.save(); ctx.new_path()
+    for j in range(rows):
+        for i in range(cols):
+            d = (((i + 0.5) * dx + (j + 0.5) * dy) - lo) / max(1e-6, hi - lo)
+            ki = C.out_cubic(C.clamp((u - lag * d) / (1 - lag)))
+            if ki <= 0:
+                continue
+            h = size * ki / 2 + (0.6 if ki >= 1 else 0.0)
+            cx, cy = (i + 0.5) * size, (j + 0.5) * size
+            if round_ and ki < 1:
+                C.rrect(ctx, cx - h, cy - h, 2 * h, 2 * h, size * 0.5 * (1 - ki))
+            else:
+                ctx.rectangle(cx - h, cy - h, 2 * h, 2 * h)
+    ctx.clip(); put(ctx, B); ctx.restore()
+
+
+def tiles(dur=0.8, cols=12, lag=0.6, angle=35, round_=True):
+    """B grows in as a grid of tiles, a wave of them travelling along `angle`. A dashboard, pixels, a board game,
+    anything built from parts"""
+    return Seam('tiles', dur, _tiles, ease=lambda v: v, cols=cols, lag=lag, angle=angle, round_=round_)
+
+
+def _dots(ctx, k, A, B, t, u, cell, lag, angle):
+    put(ctx, A, base=True)
+    dx, dy, lo, hi = _project(angle)
+    rmax = cell * 0.75                                   # at this radius the dots of a staggered grid cover it all
+    ctx.save(); ctx.new_path()
+    j = 0
+    y = -cell / 2
+    while y < C.H + cell:
+        x = -cell / 2 + (cell / 2 if j % 2 else 0)
+        while x < C.W + cell:
+            d = ((x * dx + y * dy) - lo) / (hi - lo)
+            ki = C.inout(C.clamp((u - lag * d) / (1 - lag)))
+            if ki > 0:
+                ctx.new_sub_path(); ctx.arc(x, y, rmax * ki, 0, C.TAU)
+            x += cell
+        y += cell * 0.866
+        j += 1
+    ctx.clip(); put(ctx, B); ctx.restore()
+
+
+def dots(dur=0.8, cell=120, lag=0.55, angle=0):
+    """a halftone wipe: B grows in as rows of dots that swell until they join, a wave of them travelling along
+    `angle`. Print, comics, pop: the playful one"""
+    return Seam('dots', dur, _dots, ease=lambda v: v, cell=cell, lag=lag, angle=angle)
+
+
+def _doors(ctx, k, A, B, t, u, vertical, close, edge, edge_w):
+    # opening: A's halves leave over B; closing: B's halves arrive over A
+    kk = k if not close else 1 - k
+    put(ctx, B if not close else A, base=True)
+    half = (C.H if vertical else C.W) / 2
+    off = (half + edge_w) * kk
+    moving = A if not close else B
+    for sgn in (-1, 1):
+        ctx.save(); ctx.new_path()
+        if vertical:
+            ctx.rectangle(0, (0 if sgn < 0 else half) + sgn * off, C.W, half)
+        else:
+            ctx.rectangle((0 if sgn < 0 else half) + sgn * off, 0, half, C.H)
+        ctx.clip()
+        put(ctx, moving, dx=0 if vertical else sgn * off, dy=sgn * off if vertical else 0)
+        ctx.restore()
+        if edge is not None and 0 < kk < 1:
+            c = _col(edge)
+            if vertical:
+                C.rect(ctx, 0, half + sgn * off - (edge_w if sgn > 0 else 0), C.W, edge_w, c)
+            else:
+                C.rect(ctx, half + sgn * off - (edge_w if sgn > 0 else 0), 0, edge_w, C.H, c)
+
+
+def doors(dur=0.7, vertical=False, close=False, edge=None, edge_w=10):
+    """A parts in the middle like sliding doors and B is behind it (close=True: B's two halves shut over A).
+    vertical=True parts it up and down. A lift, a shop, a reveal; `edge` gives the doors a rim of that colour"""
+    return Seam('doors', dur, _doors, vertical=vertical, close=close, edge=edge, edge_w=edge_w)
+
+
+def _turned(ctx, pat, a, rot, s, base=False):
+    if a <= 0.002:
+        return
+    ctx.save()
+    ctx.translate(C.W / 2, C.H / 2); ctx.rotate(rot); ctx.scale(s, s); ctx.translate(-C.W / 2, -C.H / 2)
+    ctx.set_source(pat)
+    pat.set_filter(cairo.FILTER_GOOD)
+    pat.set_extend(cairo.EXTEND_PAD if base else cairo.EXTEND_NONE)
+    ctx.paint_with_alpha(min(1.0, a))
+    ctx.restore()
+
+
+def _spin(ctx, k, A, B, t, u, turn, zoom):
+    cover = lambda r: abs(math.cos(r)) + (C.W / C.H) * abs(math.sin(r))      # the scale that hides the corners at angle r
+    ra = turn * C.in_cubic(u)
+    rb = -turn * (1 - C.out_cubic(u))
+    _turned(ctx, A, 1.0, ra, max(cover(ra), 1 + zoom * C.in_cubic(u)), base=True)
+    _turned(ctx, B, C.smooth(C.lin(u, 0.3, 0.7)), rb, max(cover(rb), 1 + zoom * (1 - C.out_cubic(u))))
+
+
+def spin(dur=0.6, turn=0.5, zoom=0.5):
+    """the picture twists away and the next one untwists into place (turn in radians, kept small): a dizzy cut, a
+    plot twist, "meanwhile". Both pictures are scaled just enough that no corner shows"""
+    return Seam('spin', dur, _spin, ease=lambda v: v, turn=turn, zoom=zoom)
+
+
+def _panels(ctx, k, A, B, t, u, cols, angle, lag):
+    dx, dy, lo, hi = _project(angle)
+    n = len(cols)
+    span = hi - lo
+    put(ctx, A, base=True)
+
+    def front(i):                                        # panel i's leading edge along the axis, 0..1 of the screen
+        return C.inout(C.clamp((u - lag * i) / (1 - lag * n)))
+
+    def half_plane(f):
+        pos = lo + span * f
+        px, py = dx * pos, dy * pos
+        R = C.W + C.H
+        ctx.new_path()
+        C.poly(ctx, [(px - dy * R, py + dx * R), (px + dy * R, py - dx * R),
+                     (px + dy * R - dx * 2 * R, py - dx * R - dy * 2 * R), (px - dy * R - dx * 2 * R, py + dx * R - dy * 2 * R)])
+
+    for i, c in enumerate(cols):
+        f = front(i)
+        if f > 0:
+            ctx.save(); half_plane(f); C.fill(ctx, _col(c)); ctx.restore()
+    f = front(n)
+    if f > 0:
+        ctx.save(); half_plane(f); ctx.clip(); put(ctx, B); ctx.restore()
+
+
+def panels(dur=0.9, cols=('primary', 'accent', 'paper'), angle=0, lag=0.12):
+    """flat colour panels sweep across one after another and the last one uncovers B: the motion-graphics wipe.
+    Brand colours, so the seam belongs to the film; for a new chapter, a title, a change of subject"""
+    return Seam('panels', dur, _panels, ease=lambda v: v, cols=tuple(cols), angle=angle, lag=lag)
+
+
+def _glitch(ctx, k, A, B, t, u, seed, bands, px, tint):
+    rn = C.rnd(seed * 97 + int(u * 9))                   # the tear changes nine times across the seam
+    amt = math.sin(math.pi * u) ** 1.5
+    put(ctx, A if u < 0.5 else B, base=True)
+    y = 0.0
+    while y < C.H:
+        h = rn.uniform(0.4, 1.6) * C.H / bands
+        shift = rn.uniform(-1, 1) * px * amt * (1.0 if rn.random() < 0.6 else 0.15)
+        swap = rn.random() < C.smooth(C.lin(u, 0.2, 0.8))         # more and more bands already show B
+        ctx.save(); ctx.new_path(); ctx.rectangle(0, y, C.W, h + 1); ctx.clip()
+        pat = B if swap else A
+        pat.set_extend(cairo.EXTEND_REFLECT)
+        ctx.translate(shift, 0); ctx.set_source(pat); pat.set_filter(cairo.FILTER_GOOD); ctx.paint()
+        if tint is not None and abs(shift) > px * 0.35 * amt and amt > 0.05:
+            c = _col(tint)
+            ctx.set_source_rgba(c[0], c[1], c[2], 0.22 * amt); ctx.paint()
+        ctx.restore()
+        pat.set_extend(cairo.EXTEND_NONE)
+        y += h
+
+
+def glitch(dur=0.4, seed=1, bands=9, px=140, tint='primary'):
+    """the signal tears: bands of the picture are shoved sideways, more of them already showing B, until B holds.
+    For a digital break only (a crash, a dropped call, a hack), one seed per seam"""
+    return Seam('glitch', dur, _glitch, ease=lambda v: v, seed=seed, bands=bands, px=px, tint=tint)
+
+
 # ---------- in the renderer ----------
 class _Held:
     """the camera as it was inside one shot: the outgoing shot keeps its last view, the incoming one its first"""
@@ -631,7 +867,9 @@ def _demo_film():
              ('iris star', iris(x=1300, y=430, shape=lambda ctx, x, y, r: C.star_path(ctx, x, y, r, r * 0.5), reach=2.1)),
              ('whip', whip()), ('push', push(x=1300, y=430, col='paper')), ('mist', veil('mist')),
              ('smoke', veil('smoke')), ('snow', veil('snow')), ('flash', flash()), ('leak', leak()),
-             ('wind', wind()), ('match', match((1300, 430), (640, 430))), ('paint', paint()), ('page', page())]
+             ('wind', wind()), ('match', match((1300, 430), (640, 430))), ('paint', paint()), ('page', page()),
+             ('slide', slide(gap=60, col='ink')), ('blinds', blinds()), ('clock', clock(x=1300, y=430)), ('tiles', tiles()),
+             ('dots', dots()), ('doors', doors(edge='ink')), ('spin', spin()), ('panels', panels()), ('glitch', glitch())]
     shots, seams, t = [], {}, 0.0
     for i in range(len(kinds) + 1):
         shots.append((t, t + 1.0, pic_a if i % 2 == 0 else pic_b))

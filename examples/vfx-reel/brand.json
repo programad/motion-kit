@@ -1,0 +1,21 @@
+{
+  "name": "VFX Reel",
+  "colors": {
+    "bg": "#14172B",
+    "ink": "#0B0D1A",
+    "paper": "#FFFFFF",
+    "primary": "#FF5A4E",
+    "secondary": "#22C7B8",
+    "accent": "#FFC531",
+    "soft": "#8F7CFF",
+    "muted": "#6E7391",
+    "panel": "#202542"
+  },
+  "fonts": {},
+  "outline": 0,
+  "shadow": [0, 0],
+  "shadow_color": "ink",
+  "radius": 28,
+  "grain": 0.0,
+  "pattern": "dots"
+}

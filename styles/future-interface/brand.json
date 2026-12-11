@@ -1,0 +1,15 @@
+{
+  "name": "Future interface",
+  "colors": {
+    "bg": "#050B18", "ink": "#02050C", "paper": "#E6F7FF", "primary": "#35E0FF", "secondary": "#4D8DFF",
+    "accent": "#FFB23E", "soft": "#7CF7C9", "muted": "#51688C",
+    "wall": "#091428", "floor": "#040912", "wood": "#1B2C4A", "metal": "#6F88AD", "screen": "#071226",
+    "night": "#030712", "sky": "#0C2142", "skin": "#9FD9F2", "alarm": "#FF4D5E", "ok": "#7CF7C9", "glow": "#35E0FF", "plant": "#7CF7C9"
+  },
+  "fonts": {"display": "fonts/Rajdhani-Bold.ttf", "text": "fonts/Rajdhani-SemiBold.ttf",
+            "text-medium": "fonts/Rajdhani-SemiBold.ttf", "mono": "fonts/ShareTechMono-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 6, "grain": 0.01, "pattern": "marks",
+  "manner": "hud",
+  "finish": [["glow", {"threshold": 0.6, "strength": 0.5, "radius": 22}], ["scanlines", {"strength": 0.05, "period": 3}],
+             ["vignette", {"strength": 0.28}]]
+}

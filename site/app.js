@@ -62,12 +62,14 @@ function card(d) {
 
 function emptyCard() {
   const st = STYLES.find(s => s.id === state.style);
-  if (st && st.status === 'recipe') {
+  if (st && st.status !== 'ready') {
     return el('div', { class: 'empty' },
-      el('h3', {}, `${st.name}: a recipe, no film yet`),
+      el('h3', {}, st.status === 'built' ? `${st.name}: built, no film yet` : `${st.name}: a recipe, no film yet`),
+      st.preview && st.preview.startsWith('docs/img/style-')
+        ? el('img', { class: 'sample', src: 'img/docs/' + st.preview.split('/').pop(), alt: st.name + ': sample sheet' }) : null,
       el('p', {}, st.about || ''),
       el('p', {}, 'Good for: ' + st.good_for),
-      el('a', { href: srcUrl(st.source) }, 'Read the recipe'));
+      el('a', { href: srcUrl(st.source) }, st.status === 'built' ? 'How it is drawn' : 'Read the recipe'));
   }
   return el('div', { class: 'empty' }, el('h3', {}, 'Nothing here yet'),
     el('p', {}, 'No demo matches all three filters. Try another one.'));
@@ -103,6 +105,8 @@ function styleList() {
   const ready = [...STYLES].sort((a, b) => (a.status === 'ready' ? 0 : 1) - (b.status === 'ready' ? 0 : 1));
   document.getElementById('style-list').replaceChildren(...ready.map(s => el('article', { class: 'style' },
     el('h3', {}, s.name, el('span', { class: 'status ' + s.status }, s.status)),
+    s.preview && s.preview.startsWith('docs/img/style-')
+      ? el('img', { class: 'sample', src: 'img/docs/' + s.preview.split('/').pop(), loading: 'lazy', alt: s.name + ': sample sheet' }) : null,
     s.about ? el('p', {}, s.about) : null,
     s.mood ? el('p', { class: 'mood' }, s.mood) : null,
     el('p', {}, 'Good for: ' + s.good_for),
@@ -111,7 +115,7 @@ function styleList() {
         Object.assign(state, { style: s.id, sit: 'all', kind: 'all' }); writeHash(); render();
         document.getElementById('demos').scrollIntoView({ behavior: 'smooth' });
       } }, `See ${count(s.id)} demo${count(s.id) === 1 ? '' : 's'}`) : null,
-      el('a', { href: srcUrl(s.source) }, s.status === 'ready' ? 'How it is drawn' : 'Read the recipe')))));
+      el('a', { href: srcUrl(s.source) }, s.status === 'recipe' ? 'Read the recipe' : 'How it is drawn')))));
 }
 
 const dlg = document.getElementById('viewer');

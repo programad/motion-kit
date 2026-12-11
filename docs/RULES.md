@@ -160,6 +160,69 @@ broken; the others are for whoever writes the film (you, or Claude).
   feed), dim that part of the page first, so the two texts never read as one ("IA ABRE O").
 
 ## Characters
+- **A mascot comes from the builder** (`motionkit.mascots.mascot`), not from a new drawing in every `cast.py`: a body
+  from `SHAPES`, a face from `faces`, a gesture by name. Its attach points (face, shoulders, hips, top, crown) are
+  MEASURED on the body's path (`mascots.attach`), so a limb, a hat or a scarf lands on the body of every shape; a new
+  shape is one path function and one `SHAPES` entry, and `python -m motionkit.mascots out/mascots.png` fails an attach
+  point that is off the body, a hand beyond its arm's reach, and a hand over the mouth. **check**
+- **A hand on the face stays off the mouth, and an arm is long enough for its gestures.** 'think' puts the hand
+  beside the chin on the arm's own side, 'facepalm' over the eyes, a clap meets under the mouth; the arm's length is
+  taken from the farthest of those points, and a long arm rests bent with its hand above the ground (the first sheet
+  had hands lying on the ground line and claps over the mouth).
+- **Front-on walkers keep a gap between the feet.** A walk seen from the front crosses its legs unless each foot
+  keeps to its own side (`FOOT_GAP`) and the stride is short; the phase still comes from the distance walked
+  (`walk=`), and the same command fails a planted foot that drifts 0.5 px a frame. **check**
+- **Mirror with a real flip.** `core.at` never scales below zero, so `sx=-1` draws nothing but a hairline; a
+  left-facing character flips with `ctx.scale(-s, s)` (`facing=-1`), and the sheet shows left-facing ones.
+- **Two characters that touch share ONE point.** A high-five or a hand-over is aimed at a point both arms can reach
+  (`mascots.meet`), each hand stops a palm short of it so the mittens meet edge to edge, and a prop changes hands only
+  while they touch; the sheet prints the gap and the command fails a gap over 1 px. Standing too far apart shows as a
+  gap, so place the pair by `mascots.reach_of`. A hat sits at the first height wide enough to carry it and is tall
+  enough to cover a pointed top (a cap perched on the tip of a drop on the first sheet). **check**
+- **A character is tried in every style before it lands.** Drawn on every `styles/` brand, the first mascots
+  lost their limbs on every dark background (ink lines on a dark page) and the cloud showed its five circles in
+  every line manner (blueprint, chalk, interface). Lines that stand outside a body take `mascots.line_col()` (the
+  paper colour where the ink would vanish), and a body is ONE closed outline (`_bumps`), never a pile of
+  overlapping shapes. `python -m motionkit.mascots out/mascots.png` writes `-styles.png`: look at it.
+- **What a mascot wears or grows is placed from its measured points and cut by its body.** Tops (`top=`: tuft,
+  sprout, ears, horns) stand on the measured top or crown; marks (`mark=`: belly, spots, stripes) are clipped by the
+  body's own path, so none can stand off it; the face slides only as far as both eyes stay on the body (`turn=`,
+  the limit is measured per shape and checked). An emote rises above a hat instead of sitting in it.
+- **Mascots run, enter and carry by name too.** `run=` px gives a run with planted feet (both in the air between
+  steps, the body level, checked like the walk); `drop_in` lands ON its time and `pop_in` grows out of the ground
+  point, both with squash and never a one-frame appearance; a thing carried overhead rests on `hand_l` and `hand_r`
+  ('hold_up'), a thing pushed stands against `hand_r` ('push') and moves by what the feet walk; 'dance' is a
+  side-to-side sway with the arms trading places, never a bounce.
+- **A film's mascot is defined once and reviewed on its own sheet.** `BLOOP = mascots.Mascot(shape=..., color=...,
+  top=..., mark=..., acc=...)` in the film's `cast.py`, drawn with `BLOOP(ctx, x, y, s, expr, gesture, t=t)` in
+  every shot, and `BLOOP.sheet('out/mascot.png')` before the first shot: every expression, every gesture, the walk,
+  a jump, facing left, asleep, five sizes down to 50 px and two of them meeting. The first such sheet showed a
+  scarf tail hanging under the body and an emote inside the sprout: both are fixed in the builder, not in a film.
+- **A crowd has no twins and stands on the ground.** `mascots.crowd` picks different mascots (no shape and colour
+  twice, neighbours differ in both: checked), puts the back row smaller and only a little higher, in the gaps of
+  the front row (a back row lifted clear of the front one floated in the air on the first sheet), and raises a
+  cheer as a wave through the crowd, eased, with nobody bouncing. `look_to=` turns every eye to one point.
+- **Look at a character at twice its film size before it lands.** The contact sheets passed; close-ups at 290 px
+  showed a facepalm whose forearm ran across the smile (the elbow now goes out to the side: a pose can set its own
+  elbow, `ebx`, `eby`), headphones and a cape in the body's own colour (what a mascot wears now takes a darker
+  shade when its colour equals the body's), and sitting hands lying on the feet.
+- **A mascot's words come from its anchors.** `mascots.say` grows a bubble out of the point above the head (above
+  a hat or a tuft, never through it), opens it toward the middle of the picture, keeps it inside the frame and fits
+  the words (`core.inside`, so the containment check sees it); `mascots.sign` rests a card on `hand_l` and `hand_r`
+  of 'hold_up', tilts with them, is sized by the mascot's `s` and grows in with `k` once the hands are up (sized by
+  the gap between the hands, it filled the picture while the arms were still rising). An expression may be a plan
+  too (`expr=[(0, 'surprised'), (1.1, 'joy')]`, eased by `faces.acting`).
+- **A mascot that peeks holds the edge.** `mascots.peek` raises it from behind a line (a card's top, a wall), cuts
+  away everything under the line and lays both mittens over the edge, in front of it; draw the thing it hides
+  behind first (drawn after, the card covered the hands on the first sheet).
+- **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
+  straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
+  check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
+  of flipping, arms that will cross the body are drawn in front from the first frame of the move, and a sitting
+  mascot's legs leave from its sides so no limb changes layer on the way. The command plays every gesture after
+  every other at 60 fps and fails a hand or an elbow that moves more than 24 px in one frame. **check**
+- **A gesture change is a blend of hand positions** (`mascots.gesture_at`, 0.45 s), never a swap of poses; a jump is
+  ONE arc with a crouch before and a squash after (`mascots.jump`), never a loop; legless bodies `scoot` with a lean.
 - **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's
   edge (its sleeve crosses the edge), and its hand reaches what it works (the knob, the button), never a bar that ends
   mid-frame (owner: "the arm is connected to nothing").
@@ -299,7 +362,140 @@ broken; the others are for whoever writes the film (you, or Claude).
   letters) into shapes, and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so
   the eyes keep acting. M, B and P always close the lips; a pause hands the mouth back to the expression; nothing
   pops. `-mouths.png` shows every shape on several builds, expressions and head turns.
+- **A machine's face is a screen** (`robots.screen_face`): the same expression names as people's faces, drawn as lit
+  shapes on a dark screen, so a cast of people and bots acts with one vocabulary. A screen never swaps in one frame:
+  pass `expr_mix=robots.expr_at(plan, t)` (the old face shuts to a line, the new one opens, 0.3 s); switching off
+  (`'offline'`) is eased the same way. Lit shapes are strokes at least a tenth of the screen's half-height wide, or
+  they vanish at 60 px.
+- **Robots come from the robot family** (`motionkit.robots.robot`), never drawn by hand in a film: one function, a
+  `kind`, a pose NAME and an expression NAME, colours by brand name. An arm is always shoulder, elbow, wrist and claw
+  from two angles (the joints cannot part), and a change of pose goes through `blend_pose` / `pose_at` (0.45 s).
+- **A robot moves by the distance it has covered**: pass `dist=` (pixels) and the walkers step with planted feet, the
+  rover's wheels turn by distance over radius, its tread lugs travel with the ground. A hovering bot drifts from side
+  to side and leans; it never bobs up and down. `python -m motionkit.robots` fails if a planted foot slides more than
+  0.5 px or a wheel's rim does not travel the distance. **check**
+- **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
+  line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
+  While walking the hips close up under the body and the knees bend the way it goes.
+- **What a machine carries is drawn where its gripper is**, not where it was told to go: `robots.arm` returns the grip
+  point (it stops short of a target out of reach) and the prop hangs there (`hold=`). An arm keeps its elbow on one
+  side for a whole move (`elbow=`); switching sides between two frames is a jump. **check** (parts keep their length,
+  the gripper is on every reachable target)
+- **A crowd of bots has no twins**: `robots.swarm` gives every bot its own seed and clock and steps kind, colour,
+  expression and pose by different amounts, so no two neighbours look or blink alike. **check**
+- **A broken, charging or sleeping robot is a state, eased in** (`robots.robot(state=, state_k=)`): the head goes
+  askew, the screen changes through its own shut-and-open, sparks and smoke swell and fade (0.45 s a spark), a
+  glitch is a twitch of half a second, never a one-frame jump. A hovering bot that rests lands first, and its arms
+  rest out to the sides: hanging arms went through the floor on the first sheet. **check** (the twitch per frame)
+- **A screen stays dark and its lights stay bright in every look.** In a look whose ink is light (chalk, blueprint)
+  a screen filled with `'ink'` turns pale and the face is lost; `robots.screen_face` then takes the darkest of ink
+  and background, and lifts the LED colour until it contrasts 3:1. Feet, tracks and bases drawn near the ink get the
+  trim colour instead when the ink would vanish into the background. Check a new character on a dark look and on a
+  light-ink look (`-looks.png`), not only on the two example brands.
+- **A robot turns with `turn=`** (0 front, 0.5 three-quarter, 1 side, towards `facing`), eased over 0.3 s or more,
+  never by swapping two drawings. What sits on the front (screen, panel) slides to the leading side and narrows;
+  the far arm, ear or pod is drawn behind the body, the near one over it, placed behind the screen so the face is
+  never covered (on the first sheet the ear sat under the screen). A walk across the frame reads best at `turn=1`.
+  **check** (a turn to the left mirrors a turn to the right; no jump along the turn)
+- **A robot that talks follows the words**, like a person: `talk=robots.talk_level(speech.lipsync(words), t)` on its
+  face, or on the `'speak'` screen (voice bars). The mouth is shut before, between and after the words. **check**
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
+- **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
+  covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
+  the hip height is constant, so the flight shows in the legs (the heel kicks up behind, the knee drives forward)
+  and never as a bob of the head. The foot comes down already moving back at the ground's speed, so it lands
+  without a skid; the trunk leans in and the bent arms pump opposite the legs, the hands below the chin so a front
+  view keeps the face clear. Move the person by the same `dist` (px = dist x height / `height_of(build)`), or the
+  feet slide. `gait_report(run)` and `gait_report(walk)` fail a foot on the ground that moves more than a quarter
+  pixel, a foot under the ground, a joint past its limit, a hip that changes height and a cycle that does not
+  close; `-run.png` shows twelve phases from three angles on three builds.
+- **Animals are drawn by the animal rig** (`motionkit.animals.animal`), never by hand: one quadruped skeleton, each
+  animal a parameter set in `KINDS`, sized by its height at the withers (`SCALE` for a cast to scale). The hind leg
+  bends backward (the hock), the foreleg forward; a standing leg is straight. A leg starts inside the body and the
+  body is drawn over it, so no pose opens a gap; the far legs are darker. A walking animal gets `dist=` (the px it
+  has covered) and its feet stay planted; it idles by breathing (the chest widens), ears and tail, never by bobbing.
+  A change of pose goes through `animals.blend`. `python -m motionkit.animals out/animals.png` fails on a sliding
+  foot, a cycle that does not loop, a foot off the ground or a joint under it. **check**
+- **Measure a standing leg from where it really starts.** A leg bone length taken from another height than the
+  joint it hangs from stood every animal on bent zig-zag legs; the rest length is the standing distance from joint
+  to ankle, and reach for a stride comes from a few percent of stretch, not from slack.
+- **An ear never covers the eye, and face marks flip colour on a dark face.** A wide hanging ear set near the eye hid
+  every expression; a dark-faced sheep lost its ink eye (the marks are drawn in the paper colour there).
+- **A bird walks or flies, it does not hop.** Hops read as the bouncing the owner turned down: a bird on the ground
+  walks with planted feet and thrusts its head forward (`animals.bird(mode='walk', dist=)`), and a bird in the air
+  beats its wings while its body follows one eased arc (`animals.glide`), never a sine bob. A stride longer than
+  the leg can reach fails the check (it did for the first crow) instead of lifting the foot off the ground. **check**
+- **A limb is one outline, not discs and strips.** A body built from overlapping circles looks whole in a flat or
+  sticker brand, and shows every construction circle in a manner that draws each outline (hatch, chalk, marker).
+  Rump, back, neck, throat, chest and belly are one path (`animals._chain`), and so is a leg with its paw and a
+  tail; test a new character on a hand-drawn style from `styles/` as well as on the flat and the sticker brand.
+- **A prop is placed from the body that holds it, never the body from a guess.** A seat's top comes from
+  `figure.seat_y(build, y, height)` so the hips rest ON it; a thing in a hand is drawn at `figure.grip(rig, 'R')`
+  (the palm's middle and the direction of a bar held across it) and `figure.hand_over(ctx, rig, 'R')` then closes
+  the fingers over it, the thumb staying behind (a wheel's rim, a mug's handle, a phone); a box carried in both
+  hands is centred on `figure.held_between(rig)`; a desk or a counter's top sits under the wrists of `'sit-type'`
+  and `'lean'`. A seated person uses `'sit-chair'` or `'sit-type'`: both feet are solved flat onto the floor on
+  every build (the older `'sit'` keeps fixed angles, which leave the soles about 0.03 heads off the floor).
+- **A foot that pushes a pedal and the pedal are one curve.** `figure.pedal_foot(style, press)` turns the foot
+  about its heel, which stays on its spot on the floor, for press 0 to 1; the pedal is drawn at
+  `figure.sole(rig, 'R')` (the ball of the foot and the sole's angle), so the two cannot come apart.
+  `pedal_report` fails a heel that moves, a toe that rises while the pedal goes down and an ankle past its limit
+  (a short-legged build releases less far instead of breaking its ankle).
+- **Hands have a shape only where the shape says something.** The default hand is the mitten. A pose names a shape
+  per hand (`handR='point'`: `open`, `fist`, `point`, `thumb`, `grip`, `flat`), drawn in one colour as a palm, four
+  fingers side by side and a thumb, chunky enough for phone size; `blend()` (or `('open', 'fist', u)`) closes a
+  hand over time, never in one frame. The thumb's side comes from the arm, not from the facing: forward on a
+  hanging arm, on top of a level forearm, toward the back on a raised arm, turned by the arm's `pron` (90 = palm
+  down, for typing or a counter), and the left hand mirrors the right; a hand seen edge-on narrows instead of
+  flipping. `hand_report` checks the sides; `-hands.png` shows every shape at four arm angles from four views.
+- **A named pose that puts a hand at the head says so.** `'phone-ear'` and `'point-up'` are in `HANDS_UP`; every
+  other pose must keep both hands off the face from yaw 0 to 180 (`pose_report`), which is why the thumbs-up sits
+  at chest height. `-poses.png` fails a pose that asks a joint past its limit or leaves a foot off the ground.
+- **A herd is never one animal copied.** `animals.herd` gives uneven gaps, sizes, tints, poses and idle timing, turns
+  a few round and draws the far ones first, higher and smaller. An animal changes expression through
+  `animals.acting` (ears, tail and mouth ease; the eye changes behind a blink), and carries things at
+  `animals.anchor(rig, 'mouth' | 'back' | 'collar')` so they move with the body part that holds them.
+- **A pet that looks at the camera is `animals.front`**, not the side view turned: it sits facing us with two eyes from
+  the `faces` menu, a head tilt and ears that hang beside the face (ears hung from the top of the head covered both
+  eyes on the first sheet).
+- **To sit, an animal keeps its hind feet where they are.** The hips come down over the hind feet, the shoulders
+  come back and the forefeet STEP back under them (lift, go, land, the near one first: `animals.blend` does it);
+  the first sit slid all four feet forward along the ground. The hind leg changes its fold early, while it is
+  still straight, and the check fails a joint that jumps in one frame of a one-second sit. **check**
+- **A walk ends in a halt, not in a cut to the stand.** When an animal stops, keep passing its last `dist` and run
+  `settle=` from 0 to 1 over about half a second: every foot steps to where it stands. Switching from the walk
+  to the standing pose in one frame moved all four feet at once (seen on a test strip, 11 Dec). **check**
+- **Parts of one shape are wound the same way.** A leg traced one way round and its hoof the other punched a white
+  band where they overlapped (cairo's winding fill); every path helper of a character goes the way `ctx.arc` goes.
+- **A collar, a lead and a thing in the mouth come from the rig.** `collar=` sits on the neck at every pose,
+  `animals.leash(ctx, hand, animals.anchor(rig, 'collar'))` hangs between two moving ends, and two animals of a kind
+  in one shot get different `markings=` or `tint=`. A gallop keeps the back level: speed shows in the legs and the
+  ground covered, not in a bounce.
+- **A jump is one arc with a cause and a consequence, and it leaves the ground at the arc's own speed.**
+  `figure.jump(style, u)` is a pose for u = 0..1 over about 1.1 s, never looped: the crouch gathers (arms back),
+  the legs push through the toes, the body flies one parabola with the knees a little tucked, lands on the toes and
+  the knees absorb it. The push speeds up into the take-off and the landing slows out of it (eased to a stop at
+  both ends, the body halted on its toes before it flew); the arms swing on one slower curve across the phases
+  (inside the push alone they moved faster than an arm can) and clear of the trunk. The body's height is the pose's
+  `'_lift'`, which `person()` applies itself: keep drawing the person on the same ground point and shrink the
+  contact shadow there by `rig.lift`. `jump_report` fails a foot off the ground before take-off or after landing,
+  a joint past its limit and any joint whose speed jumps from one step to the next.
+- **On stairs the feet land on the steps and the path goes up before it goes forward.** `figure.stairs(style, dist)`
+  is driven by the distance along the floor: each foot lands flat in the middle of a step, two steps above where
+  it left, and stays until it pushes off its toe; in the air the foot rises first and only then moves on (the toe
+  leaves right under the next step's edge), on a path laid in the world, not relative to the moving body. The body
+  rides the slope steadily (`'_lift'` again), which is travel, not a bounce. Draw the steps with the pose's own
+  `'_stairs'` (tread, rise). `stairs_report` fails a planted foot that moves or is off its step, a foot through a
+  step, a joint past its limit. Only the climb is built: the first step from the floor, the last onto the
+  landing and the way down are not.
+- **A mood changes the walk by one number, and stays inside the joints.** `walk(..., energy=)`: -1 shortens the
+  step, barely lifts the feet, hangs the trunk and head and stills the arms; +1 lengthens the step, leans in, bends
+  and pumps the elbows and pushes off sooner (a longer step with the old timing asked the ankle for more than 40
+  degrees). 0 is the walk as it was, to the pixel. Move the person by the same `dist`; the stride is the pose's
+  `'_stride'`.
+- **A sitting or lying animal shows its haunch and hind paw.** With the hind leg only folded away behind the body, a
+  sit read as a plank leaning on two legs; the haunch (a round thigh over the hip) and the paw in front of it grow
+  in with the pose (`h_fold`), inside the body's outline.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

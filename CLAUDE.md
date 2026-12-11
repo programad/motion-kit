@@ -25,8 +25,9 @@ scene variety, effects) before you write a film.
   After a film is approved, move what another film could use out of the film into `cast.py` or `motionkit/`,
   each with a one-line docstring (`python -m motionkit.catalog --missing` must list nothing), and check that the
   film's contact sheet is unchanged.
-- The look is the whole style, not only colours and fonts: `brand.json` (tokens), the look module (how shapes
-  are drawn), `post()` with `motionkit/fx.py` (the finish over the frame). A new look adds to these; films keep
+- The look is the whole style, not only colours and fonts: `brand.json` (tokens), the drawing manner (how shapes
+  are drawn: `"manner"` in the brand, `motionkit/manners.py`), the finish over the frame (`"finish"` in the brand,
+  `motionkit/finish.py` and `fx.py`, applied in `post()` with `finish.apply`). A new look adds to these; films keep
   calling `look.*`.
 - New characters and props go into the film's `cast.py`, with a line on the review sheet. Original designs only.
 - A video made in many versions is a template: its fields in `template.json`, its versions rendered only with
@@ -35,8 +36,8 @@ scene variety, effects) before you write a film.
 ## The guided skill and the styles
 - `.claude/skills/make-video/SKILL.md` is the guided path (`/make-video` here, `/motionkit:make-video` as a
   plugin). Keep it in step with the README and with the kit's commands: a change to one is checked in the other.
-- Every look is a folder in `styles/` (`python -m motionkit.styles`). A new look gets a folder; a recipe becomes
-  `status: ready` when its first film is approved.
+- Every look is a folder in `styles/` (`python -m motionkit.styles`). A new look gets a folder; a style is `built` when its brand, manner, finish and sample sheet
+  (`python -m motionkit.styles --sheet`) are in the repo, and `ready` when its first film is approved.
 - Every place is a folder in `scenes/` (`python -m motionkit.scenes`). A place a film draws that another film could
   use moves there; a recipe scene becomes `status: ready` when it is built and `python -m motionkit.scenes --check`
   passes. A scene writes no words and draws only with `look.*`, brand colour names and `scenes.tone()`.

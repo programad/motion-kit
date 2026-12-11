@@ -16,6 +16,28 @@ def S():
     return style.CURRENT
 
 
+_PLAIN = 0
+
+
+def _manner(part):
+    """the brand's own way to draw `part` ('block', 'title', 'backdrop', 'ink'), or None for the kit's default"""
+    name = getattr(S(), 'manner', None)
+    if not name or _PLAIN:
+        return None
+    from . import manners
+    return manners.MANNERS.get(name, {}).get(part)
+
+
+def plain(fn, *a, **kw):
+    """call a look function the default way from inside a manner (a manner that only adds to the kit's drawing)"""
+    global _PLAIN
+    _PLAIN += 1
+    try:
+        return fn(*a, **kw)
+    finally:
+        _PLAIN -= 1
+
+
 def _k(ctx):
     """how much the current transform enlarges things, apart from the render scale"""
     m = ctx.get_matrix()
@@ -31,7 +53,11 @@ def line_w(ctx, lw=None):
 def block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
     """THE primitive of the look: a shape with its hard shadow, its fill and its outline.
     path_fn() adds the shape to the current path (use the *_path functions of core, or ctx calls).
-    With a hand-drawn brand ("hand" in brand.json) the line wobbles and boils, and the fill slips off its outline."""
+    With a hand-drawn brand ("hand" in brand.json) the line wobbles and boils, and the fill slips off its outline.
+    A brand with a "manner" (motionkit/manners.py: marker, hud, terminal, cutout, wash...) draws it its own way."""
+    m = _manner('block')
+    if m:
+        return m(ctx, path_fn, fill, shadow=shadow, outline=outline, lw=lw, shadow_k=shadow_k)
     s = S()
     fill = s.col(fill)
     hand = C.hand_on()
@@ -71,6 +97,9 @@ def block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
 
 def ink(ctx, path_fn, lw=None, col=None):
     """a detail line in the outline colour (a mouth, a crease, a tail); it wobbles too in a hand-drawn brand"""
+    m = _manner('ink')
+    if m:
+        return m(ctx, path_fn, lw=lw, col=col)
     ctx.new_path(); path_fn()
     if C.hand_on():
         C.wobble_path(ctx)
@@ -86,6 +115,9 @@ def card(ctx, x, y, w, h, fill='paper', r=None, tag='card', shadow=True):
 
 def title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
     """display type in the look: outlined, with the hard shadow. size = cap height, y = baseline."""
+    m = _manner('title')
+    if m:
+        return m(ctx, s, x, y, size, fill=fill, fname=fname, align=align, shadow=shadow, per_char=per_char, lw=lw, track=track)
     st = S()
     k = _k(ctx)
     o = (st.outline if lw is None else lw) * 1.2 * k ** -0.5
@@ -142,6 +174,9 @@ def burst(ctx, x, y, r0, r1, n, col, rot=0.0, width=0.5):
 
 def backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
     """the whole screen: a flat colour with the brand's slow-drifting texture. Always the first call of a shot."""
+    m = _manner('backdrop')
+    if m:
+        return m(ctx, t, col=col, pattern=pattern, tint=tint, drift=drift)
     s = S()
     base = s.col(col)
     with C.bleed():

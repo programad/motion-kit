@@ -1,0 +1,13 @@
+{
+  "name": "Soft 3D",
+  "colors": {
+    "bg": "#E9E4F5", "ink": "#3A3157", "paper": "#FFFFFF", "primary": "#FF6F91", "secondary": "#4FC3C8",
+    "accent": "#FFC75F", "soft": "#B39CD0", "muted": "#A7A3B8",
+    "wall": "#DCD4F0", "floor": "#C3B8E0", "wood": "#D99A6C", "metal": "#C5CAD6", "screen": "#4A4170",
+    "night": "#4A4170", "sky": "#BFE6F2", "skin": "#F3C1A0", "alarm": "#FF5A5F", "ok": "#6FD08C", "glow": "#FFC75F", "plant": "#6FD08C"
+  },
+  "fonts": {"display": "fonts/TitanOne-Regular.ttf", "text": "fonts/Poppins-SemiBold.ttf", "text-medium": "fonts/Poppins-SemiBold.ttf"},
+  "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 36, "grain": 0.008, "pattern": "none",
+  "manner": "soft3d",
+  "finish": [["vignette", {"strength": 0.1}]]
+}

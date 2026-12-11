@@ -1,0 +1,13 @@
+{
+  "name": "Pixel art",
+  "colors": {
+    "bg": "#2B2D5B", "ink": "#16132B", "paper": "#F6F1D8", "primary": "#EF4B5A", "secondary": "#38B8A8",
+    "accent": "#FFCB3D", "soft": "#8E7CE0", "muted": "#7C86A8",
+    "wall": "#4A4F8F", "floor": "#1F2147", "wood": "#A8623A", "metal": "#9AA6C4", "screen": "#1B1E40",
+    "night": "#191A3A", "sky": "#6FB7F0", "skin": "#F2B58C", "alarm": "#EF4B5A", "ok": "#5BD46A", "glow": "#FFCB3D", "plant": "#3FA95B"
+  },
+  "fonts": {"display": "fonts/PressStart2P-Regular.ttf", "text": "fonts/Silkscreen-Bold.ttf",
+            "text-medium": "fonts/Silkscreen-Regular.ttf", "mono": "fonts/Silkscreen-Regular.ttf"},
+  "outline": 4, "bold_outline": true, "shadow": [0, 0], "radius": 0, "grain": 0, "pattern": "dots",
+  "finish": [["pixelate", {"cell": 4, "colors": "brand", "dither": 0.14}]]
+}

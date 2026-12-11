@@ -1,0 +1,13 @@
+{
+  "name": "Neon sign",
+  "colors": {
+    "bg": "#120B1E", "ink": "#08040F", "paper": "#FFF3FB", "primary": "#FF3EA5", "secondary": "#35F2FF",
+    "accent": "#FFE34D", "soft": "#B66BFF", "muted": "#6D5A8C",
+    "wall": "#1C1230", "floor": "#0C0716", "wood": "#3A2450", "metal": "#8E7CB8", "screen": "#150D26",
+    "night": "#0A0612", "sky": "#24143F", "skin": "#FFB199", "alarm": "#FF4D4D", "ok": "#5CFF9D", "glow": "#35F2FF", "plant": "#5CFF9D"
+  },
+  "fonts": {"display": "fonts/Pacifico-Regular.ttf", "text": "fonts/Poppins-Medium.ttf", "text-medium": "fonts/Poppins-Medium.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 20, "grain": 0.014, "pattern": "bricks",
+  "manner": "neon",
+  "finish": [["glow", {"threshold": 0.6, "strength": 0.7, "radius": 28}], ["vignette", {"strength": 0.35}]]
+}

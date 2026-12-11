@@ -1,0 +1,62 @@
+{
+  "name": "Engraving",
+  "colors": {
+    "bg": "#F1E8D3",
+    "ink": "#1F2A3A",
+    "paper": "#FAF4E4",
+    "primary": "#7A2E2E",
+    "secondary": "#2F5D62",
+    "accent": "#B8863B",
+    "soft": "#C9B79C",
+    "muted": "#8C8474",
+    "wall": "#E2D5B8",
+    "floor": "#B9A88A",
+    "wood": "#7B5A3A",
+    "metal": "#8F9499",
+    "screen": "#2B3442",
+    "night": "#2B3442",
+    "sky": "#D6DCD2",
+    "skin": "#DDBB98",
+    "alarm": "#7A2E2E",
+    "ok": "#2F5D62",
+    "glow": "#B8863B",
+    "plant": "#4F6F52"
+  },
+  "fonts": {
+    "display": "fonts/PlayfairDisplaySC-Bold.ttf",
+    "text": "fonts/OldStandard-Bold.ttf",
+    "text-medium": "fonts/OldStandard-Regular.ttf"
+  },
+  "outline": 2.5,
+  "shadow": [
+    0,
+    0
+  ],
+  "radius": 4,
+  "grain": 0.02,
+  "pattern": "none",
+  "finish": [
+    [
+      "engrave",
+      {
+        "ink": "ink",
+        "paper": "bg",
+        "pitch": 6.5,
+        "angle": 0.6,
+        "cross": 0.55
+      }
+    ],
+    [
+      "paper",
+      {
+        "amount": 0.1
+      }
+    ],
+    [
+      "vignette",
+      {
+        "strength": 0.18
+      }
+    ]
+  ]
+}

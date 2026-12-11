@@ -1,9 +1,14 @@
 # Styles
 
 Every look the kit can make, one folder each. The `make-video` skill offers them; `python -m motionkit.styles`
-lists them. A style is **ready** when the kit can draw it today, and a **recipe** when it is written down but the
-first film in it still has to build its drawing manner and finish (that film takes longer, and leaves the style
-ready for the next one).
+lists them. A style is **ready** when a film made in it was approved, **built** when the kit draws it today (its
+tokens, its drawing manner, its finish and a sample sheet are in the repo) but no film in it was approved yet, and
+a **recipe** when it is written down and the first film in it still has to build its manner and finish.
+
+Every built style has a sample sheet: the same two style frames, four people and six ready scenes, drawn at full size with the
+style's manner and finish (`python -m motionkit.styles --sheet out/sheet.jpg <name>`; `--frame out/one.png <name>
+--shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). Its style page
+says palette, line, type, texture, motion and what to watch for.
 
 | Style | Status | Good for |
 |---|---|---|
@@ -11,10 +16,34 @@ ready for the next one).
 | [midnight-pop](midnight-pop/style.md) | ready | songs, bold statements, startup and internet humour |
 | [lit-cartoon](lit-cartoon/style.md) | ready | stories with characters and places, music videos |
 | [flat-vector](flat-vector/style.md) | ready | explainers, onboarding, story music videos (flat, no shadow) |
+| [code-terminal](code-terminal/style.md) | built | developer tools, release notes, error stories, songs about code |
+| [marker-whiteboard](marker-whiteboard/style.md) | built | explainers, lessons, product walkthroughs |
+| [chalkboard](chalkboard/style.md) | built | lessons, recipes, menus, origin stories |
+| [pixel-art](pixel-art/style.md) | built | game launches, retro jokes, chiptune songs |
+| [future-interface](future-interface/style.md) | built | tech products, data, AI, dashboards |
+| [blueprint](blueprint/style.md) | built | how it is built, architecture, plans |
+| [paper-cutout](paper-cutout/style.md) | built | explainers, children's stories, public-interest films |
+| [watercolour](watercolour/style.md) | built | gentle stories, wellbeing, travel, food |
+| [crayon](crayon/style.md) | built | children's content, family stories, playful promos |
+| [glass](glass/style.md) | built | SaaS launches, app promos, keynote openers |
+| [vintage-print](vintage-print/style.md) | built | heritage brands, history, food, crafts |
+| [engraving](engraving/style.md) | built | history, finance, institutions, a mock-serious joke |
+| [film-noir](film-noir/style.md) | built | mysteries, post-mortems, confessions |
+| [one-bit](one-bit/style.md) | built | nostalgia, computing history, lo-fi jokes |
+| [worn-tape](worn-tape/style.md) | built | throwbacks, music, found-footage jokes |
+| [duotone-poster](duotone-poster/style.md) | built | music, events, campaigns, opening titles |
+| [newsprint](newsprint/style.md) | built | news parodies, announcements, satire |
+| [soft-3d](soft-3d/style.md) | built | toys, kids, playful consumer products |
+| [neon-sign](neon-sign/style.md) | built | night life, music, a single big word |
+| [stained-glass](stained-glass/style.md) | built | legends, holidays, origin myths |
+| [notebook-sketch](notebook-sketch/style.md) | built | study notes, founder diaries, to-do humour |
+| [memphis-pop](memphis-pop/style.md) | built | launches, sales, upbeat songs |
+| [neo-brutal](neo-brutal/style.md) | built | developer products, changelogs, statements |
+| [bauhaus](bauhaus/style.md) | built | design stories, education, title sequences |
+| [swiss-poster](swiss-poster/style.md) | built | corporate statements, typography-led films |
+| [kawaii](kawaii/style.md) | built | cute mascots, self-care, gentle onboarding |
+| [ink-wash](ink-wash/style.md) | built | reflective pieces, poetry, a quiet ending |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
-| [future-interface](future-interface/style.md) | recipe | tech products, data, AI, dashboards |
-| [vintage-print](vintage-print/style.md) | recipe | heritage brands, history, food, crafts |
-| [soft-3d](soft-3d/style.md) | recipe | toys, kids, playful consumer products |
 | [comic-panel](comic-panel/style.md) | recipe | music videos with a story, a chain of disasters, a reveal |
 
 ## Add a style
@@ -22,9 +51,14 @@ ready for the next one).
 1. Describe it in words, and gather what defines it: a palette, two open-licence fonts, the way shapes are drawn
    (outline, shading, light), what lies over the frame (grain, glow, scanlines, halftone), how things move.
 2. Draw 3 style frames of the same scene (a title, a character, a card with text) and pick one.
-3. Build it in the kit's three layers: tokens in a `brand.json`, the drawing manner in a look module, the finish
-   in `post()` with `motionkit/fx.py`. Anything new goes into `motionkit/` with a one-line description.
-4. Write `styles/<name>/style.md` (copy a ready one) with `status: ready`, its brand file, an example film and a
-   preview picture, and add its row above.
+3. Build it in the kit's three layers, all named in its `brand.json`: the tokens (colours, fonts, radius), the
+   drawing manner (`"manner"`: a name from `motionkit/manners.py`, where a new one is a few functions with the
+   signatures of `look.block`, `look.title` and `look.backdrop`; `"manner_opts"` for its numbers) and the finish
+   (`"finish"`: steps from `motionkit/finish.py` and `motionkit/fx.py`; a film applies them with
+   `def post(fr, t): return finish.apply(fr, t)`). Anything new goes into `motionkit/` with a one-line description.
+   Fonts are open-licence files in the style's `fonts/` with their licence text beside them.
+4. Draw its sample sheet, look at it at full size, and save it as `docs/img/style-<name>.jpg` (the `preview`).
+5. Write `styles/<name>/style.md` (copy a built one) with `status: built`, its brand file and its preview, and add
+   its row above. It becomes `ready`, with an example film, when the first film made in it is approved.
 
-A recipe becomes ready the same way: the first film made in it finishes steps 2 to 4.
+A recipe becomes built the same way (steps 2 to 5), by a film or on its own.

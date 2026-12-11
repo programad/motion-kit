@@ -1,0 +1,13 @@
+{
+  "name": "Blueprint",
+  "colors": {
+    "bg": "#1B4F9C", "ink": "#0C2A5A", "paper": "#F2F7FF", "primary": "#FFD84A", "secondary": "#9BD0FF",
+    "accent": "#FF8A5B", "soft": "#6FA4E8", "muted": "#8DB4EA",
+    "alarm": "#FF8A5B", "ok": "#9BD0FF", "glow": "#FFD84A"
+  },
+  "fonts": {"display": "fonts/ArchitectsDaughter-Regular.ttf", "text": "fonts/ArchitectsDaughter-Regular.ttf",
+            "text-medium": "fonts/ArchitectsDaughter-Regular.ttf", "mono": "fonts/ShareTechMono-Regular.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 2, "grain": 0.02, "pattern": "sheet",
+  "manner": "blueprint",
+  "finish": [["paper", {"amount": 0.1}], ["vignette", {"strength": 0.2}]]
+}
