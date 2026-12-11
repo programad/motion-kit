@@ -362,6 +362,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   walks with planted feet and thrusts its head forward (`animals.bird(mode='walk', dist=)`), and a bird in the air
   beats its wings while its body follows one eased arc (`animals.glide`), never a sine bob. A stride longer than
   the leg can reach fails the check (it did for the first crow) instead of lifting the foot off the ground. **check**
+- **A limb is one outline, not discs and strips.** A body built from overlapping circles looks whole in a flat or
+  sticker brand, and shows every construction circle in a manner that draws each outline (hatch, chalk, marker).
+  Rump, back, neck, throat, chest and belly are one path (`animals._chain`), and so is a leg with its paw and a
+  tail; test a new character on a hand-drawn style from `styles/` as well as on the flat and the sticker brand.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

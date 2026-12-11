@@ -59,16 +59,16 @@ SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goa
 
 # sh, hip: how far the shoulders / the hips drop to the ground (0..1); f_foot, h_foot: the feet move forward
 # (0..1 of what the leg can reach along the ground); h_fold 1 = the hind leg folds under the body; neck, head: radians (neck + lifts, head
-# + lowers the nose); neck_down 0..1 lowers the neck to graze; ear -1 up .. +1 back; tail: radians up
+# + lowers the nose); tuck 0..1 brings the hips under the body (a sitting back is steep); neck_down 0..1 lowers the neck to graze; ear -1 up .. +1 back; tail: radians up
 POSES = {
     'stand':   {},
-    'sit':     dict(sh=0.08, hip=1.0, h_fold=1.0, h_foot=0.5, neck=0.16, head=-0.05, tail=-0.5),
+    'sit':     dict(sh=0.06, tuck=0.32, hip=1.0, h_fold=1.0, h_foot=0.5, neck=0.16, head=-0.05, tail=-0.5),
     'lie':     dict(sh=1.0, hip=1.0, h_fold=1.0, f_foot=1.0, h_foot=0.97, neck=-0.25, tail=-0.7),
     'eat':     dict(sh=0.1, neck_down=1.0, tail=-0.1),
     'look_up': dict(neck=0.22, head=-0.65, ear=0.5),
     'alert':   dict(neck=0.26, head=-0.12, ear=-1.0, tail=0.45),
 }
-_POSE_KEYS = ('sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head', 'neck_down', 'ear', 'tail')
+_POSE_KEYS = ('tuck', 'sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head', 'neck_down', 'ear', 'tail')
 
 # phase offsets of (near hind, near fore, far hind, far fore) and the share of a cycle a foot is on the ground
 GAITS = {
@@ -134,11 +134,13 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     ex = EXPRESSIONS[expr]
     L = lambda v: v * U
     chest, rump, body = L(p['chest']), L(p['rump']), L(p['body'])
+    spine = body * (1 - po['tuck'])
     breath = 1 + 0.022 * math.sin(t * 1.7 + seed)               # breathing widens the chest; nothing bobs
     sh_y = C.mix(-(U - chest), -chest, po['sh'])
     hip_y = C.mix(-(U - L(0.03) - rump), -rump, po['hip'])
     sh = (body / 2, sh_y)
-    hip = (sh[0] - math.sqrt(max(body ** 2 - (hip_y - sh_y) ** 2, 1.0)), hip_y)
+    spine = max(spine, abs(hip_y - sh_y) * 1.2)                # a sitting back leans, it never stands upright
+    hip = (sh[0] - math.sqrt(max(spine ** 2 - (hip_y - sh_y) ** 2, 1.0)), hip_y)
     ph_h = L(p['paw'][1])
     f_top = (sh[0], sh[1] + chest * 0.2)
     h_top = (hip[0], hip[1] + rump * 0.2)
@@ -147,8 +149,8 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     Ls = stride_of(kind, U, gait)
     cyc = (dist / Ls) if dist is not None else 0.0
     feet = []
-    for i, (name, top, home) in enumerate((('nh', h_top, -body / 2 - L(0.02)), ('nf', f_top, body / 2 + L(0.015)),
-                                           ('fh', h_top, -body / 2 + L(0.05)), ('ff', f_top, body / 2 - L(0.05)))):
+    for i, (name, top, home) in enumerate((('nh', h_top, hip[0] - L(0.02)), ('nf', f_top, sh[0] + L(0.015)),
+                                           ('fh', h_top, hip[0] + L(0.05)), ('ff', f_top, sh[0] - L(0.05)))):
         fwd = po['h_foot'] if i % 2 == 0 else po['f_foot']
         leg = legs[i % 2]
         if fwd:                                                 # the foot goes forward along the ground, within reach
@@ -213,16 +215,55 @@ def _pos(v):
 
 
 def _cap(ctx, a, b, ra, rb):
-    """adds a tapered capsule (two discs and the strip between them) to the path, all wound the same way"""
-    ctx.new_sub_path(); ctx.arc(a[0], a[1], ra, 0, TAU); ctx.close_path()
-    ctx.new_sub_path(); ctx.arc(b[0], b[1], rb, 0, TAU); ctx.close_path()
+    """adds a tapered capsule to the path as ONE outline (two arcs and their tangents), so a manner that draws
+    every outline (a hatch, a sketch) shows a limb and not two discs and a strip"""
     dx, dy = b[0] - a[0], b[1] - a[1]
     d = math.hypot(dx, dy)
-    if d < 1e-6:
+    ctx.new_sub_path()
+    if d <= abs(ra - rb) + 1e-6:                                # one end swallows the other
+        c, r = (a, ra) if ra >= rb else (b, rb)
+        ctx.arc(c[0], c[1], r, 0, TAU); ctx.close_path()
         return
-    nx, ny = -dy / d, dx / d
-    C.poly(ctx, _pos([(a[0] + nx * ra, a[1] + ny * ra), (b[0] + nx * rb, b[1] + ny * rb),
-                      (b[0] - nx * rb, b[1] - ny * rb), (a[0] - nx * ra, a[1] - ny * ra)]))
+    th = math.atan2(dy, dx)
+    be = math.acos(C.clamp((ra - rb) / d, -1.0, 1.0))
+    ctx.arc(a[0], a[1], ra, th + be, th + TAU - be)
+    ctx.arc(b[0], b[1], rb, th - be, th + be)
+    ctx.close_path()
+
+
+def _chain(ctx, pts, radii):
+    """adds a limb through several joints to the path as ONE outline: round where it bends outward, a clean corner
+    where it bends inward, round ends. radii: the half width at every joint."""
+    pts = [p for i, p in enumerate(pts) if i == 0 or math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1e-4]
+    radii = list(radii)[:len(pts)]
+    if len(pts) < 2:
+        ctx.new_sub_path(); ctx.arc(pts[0][0], pts[0][1], radii[0], 0, TAU); ctx.close_path()
+        return
+    th = [math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) for i in range(len(pts) - 1)]
+    n = len(th)
+    def off(i, a, side):
+        return (pts[i][0] + radii[i] * math.cos(a + side * math.pi / 2), pts[i][1] + radii[i] * math.sin(a + side * math.pi / 2))
+    def turn(i):
+        return (th[i] - th[i - 1] + math.pi) % TAU - math.pi
+    def corner(i, side):
+        d = turn(i)
+        m = (th[i - 1] + d / 2) + side * math.pi / 2
+        r = radii[i] / max(math.cos(d / 2), 0.4)
+        return (pts[i][0] + r * math.cos(m), pts[i][1] + r * math.sin(m))
+    ctx.new_sub_path(); ctx.move_to(*off(0, th[0], 1))
+    for i in range(1, n):                                         # out along one side
+        if turn(i) < 0:
+            ctx.arc_negative(pts[i][0], pts[i][1], radii[i], th[i - 1] + math.pi / 2, th[i - 1] + turn(i) + math.pi / 2)
+        else:
+            ctx.line_to(*corner(i, 1))
+    ctx.arc_negative(pts[-1][0], pts[-1][1], radii[-1], th[-1] + math.pi / 2, th[-1] - math.pi / 2)
+    for i in range(n - 1, 0, -1):                                 # and back along the other
+        if turn(i) > 0:
+            ctx.arc_negative(pts[i][0], pts[i][1], radii[i], th[i - 1] + turn(i) - math.pi / 2, th[i - 1] - math.pi / 2)
+        else:
+            ctx.line_to(*corner(i, -1))
+    ctx.arc_negative(pts[0][0], pts[0][1], radii[0], th[0] - math.pi / 2, th[0] - 3 * math.pi / 2)
+    ctx.close_path()
 
 
 def _line(ctx, fn, w, col=None):
@@ -311,11 +352,11 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     def leg(f, col):
         a, j, e = f['top'], f['joint'], f['ankle']
         def path():
-            _cap(ctx, a, j, w0 * (1.35 if f['hind'] else 1.15), (w0 + w1) / 2)
-            _cap(ctx, j, e, (w0 + w1) / 2, w1)
             if not p.get('hoof'):
-                C.oval(ctx, e[0] + pl * 0.22, e[1] + phh - phh * 0.62, pl / 2, phh * 0.62)
+                pr = phh * 0.62
+                _chain(ctx, [a, j, e, (e[0] + pl * 0.62, e[1] + phh - pr)], [w0 * (1.35 if f['hind'] else 1.15), (w0 + w1) / 2, w1, pr])
             else:
+                _chain(ctx, [a, j, e], [w0 * (1.35 if f['hind'] else 1.15), (w0 + w1) / 2, w1])
                 C.poly(ctx, _pos([(e[0] - w1, e[1] - 2), (e[0] + w1, e[1] - 2), (e[0] + w1 * 1.25 + pl * 0.12, e[1] + phh),
                                   (e[0] - w1 * 1.15, e[1] + phh)]))
         look.block(ctx, path, col, shadow=False)
@@ -331,8 +372,7 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     tl = p['tail']; ch = g['tail']; n = len(ch) - 1
     tcol = dark if p.get('dark_tail') else (far if not p.get('wool') else coat)
     def tail_path():
-        for j in range(n):
-            _cap(ctx, ch[j], ch[j + 1], C.mix(L(tl[3]), L(tl[4]), j / n), C.mix(L(tl[3]), L(tl[4]), (j + 1) / n))
+        _chain(ctx, ch, [C.mix(L(tl[3]), L(tl[4]), j / n) for j in range(n + 1)])
         if p.get('tuft'):
             ctx.new_sub_path(); ctx.arc(ch[-1][0], ch[-1][1] + L(0.03), L(0.045), 0, TAU)
     look.block(ctx, tail_path, tcol, shadow=False)
@@ -347,10 +387,10 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     # ---- the body and the neck: one shape, one outline
     sh, hip = g['sh'], g['hip']
     def body_path():
-        _cap(ctx, sh, hip, g['chest'], g['rump'])
-        if not p.get('wool'):
-            _cap(ctx, g['neck_base'], g['head'], L(p['neck_r'][0]), L(p['neck_r'][1]))
+        if not p.get('wool'):                                     # rump, back, withers, neck, throat, chest, belly: one line
+            _chain(ctx, [hip, sh, g['head']], [g['rump'], g['chest'], L(p['neck_r'][1])])
         else:
+            _cap(ctx, sh, hip, g['chest'], g['rump'])
             mx, my = (sh[0] + hip[0]) / 2, (sh[1] + hip[1]) / 2
             rot = math.atan2(sh[1] - hip[1], sh[0] - hip[0])
             for i in range(16):
@@ -388,8 +428,8 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
                                       et == 'point'), C.shade(ecol, -0.15), shadow=False)
     if p.get('horns'):
         hn = L(p['horns'])
-        look.block(ctx, lambda: (_cap(ctx, (-hr * 0.15, -hr * 0.8), (-hr * 0.35, -hr * 0.8 - hn * 0.7), hn * 0.2, hn * 0.13),
-                                 _cap(ctx, (-hr * 0.35, -hr * 0.8 - hn * 0.7), (-hr * 0.35 - hn * 0.45, -hr * 0.8 - hn), hn * 0.13, hn * 0.05)),
+        look.block(ctx, lambda: _chain(ctx, [(-hr * 0.15, -hr * 0.8), (-hr * 0.35, -hr * 0.8 - hn * 0.7), (-hr * 0.35 - hn * 0.45, -hr * 0.8 - hn)],
+                                       [hn * 0.2, hn * 0.13, hn * 0.05]),
                    C.mixc(s.paper, s.col('muted'), 0.25), shadow=False)
     jaw_open = max(jaw, talk) * 0.5 + chew * 0.12 * (0.5 + 0.5 * math.sin(t * 10.5 + seed))
     jx = chew * mr * 0.12 * math.sin(t * 10.5 + seed + 1.2)
@@ -409,8 +449,7 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         look.block(ctx, lambda: _leaf(ctx, (hr * 0.45 + ml * 0.35, my + mr * 0.7), math.pi - 0.15 + jaw_open, L(0.13), L(0.07), True),
                    C.shade(head_col, -0.18), shadow=False)
     def head_path():
-        ctx.new_sub_path(); ctx.arc(0, 0, hr, 0, TAU); ctx.close_path()
-        _cap(ctx, (hr * 0.45, my * 0.6), (hr * 0.5 + ml, my), min(hr * 0.8, mr * 1.5), mr)
+        _cap(ctx, (0, 0), (hr * 0.5 + ml, my), hr, mr)
     look.block(ctx, head_path, head_col, shadow=False)
     tip = (hr * 0.5 + ml, my)
     if p.get('snout'):
@@ -650,8 +689,8 @@ def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr=
             a, j, e = f['top'], f['joint'], f['ground']
             e = (e[0], e[1] - 5)
             def path():
-                _cap(ctx, a, j, 6, 5); _cap(ctx, j, e, 5, 4.5)
-                _cap(ctx, e, (e[0] + p['toe'], e[1] + 0.5), 4.5, 4.5); _cap(ctx, e, (e[0] - p['toe'] * 0.4, e[1] + 0.5), 4.5, 4)
+                _chain(ctx, [a, j, e, (e[0] + p['toe'], e[1] + 0.5)], [6, 5, 4.5, 4.5])
+                _cap(ctx, e, (e[0] - p['toe'] * 0.4, e[1] + 0.5), 4.5, 4)
             look.block(ctx, path, col, shadow=False)
 
     tl, tw, ta = p['tail']
