@@ -2855,6 +2855,186 @@ def walk(style, dist, yaw=0.0, t=0.0):
     return p
 
 
+# ------------------------------------------------------------------------------------------- the run
+RUN_STEP = .95       # a running step (one foot's landing to the other's), as a fraction of the leg
+RUN_STANCE = .34     # the share of the cycle a foot is on the ground: under one half, so both feet are in the air between
+RUN_DROP = .07       # the hip rides this much lower than a straight leg, and stays there (no vertical bob)
+RUN_LEAN = 16.0      # the trunk leans into the run, degrees
+
+
+def _run_foot(B, c, L):
+    """One foot of the run at its own phase c (0 = landing): ((ankle f, ankle y), pitch or None in the air, pivot)."""
+    legLen = B['thigh'] + B['shin']
+    a = RUN_STANCE * L                    # the flat ankle lands this far ahead of the hip and leaves this far behind
+    if c < RUN_STANCE:                    # on the ground: the foot stays where it landed, the body passes over it
+        fa = a - 2 * L * c
+        u = c / RUN_STANCE
+        if u < .16:                       # lands nearly flat, a little on the heel
+            pitch, piv = lerp(7, 0, smooth(u / .16)), 'heel'
+        elif u > .52:                     # pushes off the toe
+            pitch, piv = lerp(0, -38, smooth((u - .52) / .48)), 'toe'
+        else:
+            pitch, piv = 0.0, 'flat'
+        return _ankle(B, fa, pitch, piv), pitch, piv, fa
+    u = (c - RUN_STANCE) / (1 - RUN_STANCE)
+    a0 = _ankle(B, -a, -38, 'toe')
+    a1 = _ankle(B, a, 7, 'heel')
+    # in the air: the foot follows through behind and the heel kicks up, the knee drives forward, and the foot comes
+    # down already moving back at the ground's speed, so it lands without a skid. One smooth curve through six
+    # points (a spline), entered and left at the speed the planted foot has.
+    v = 2 * L * (1 - RUN_STANCE) * .2
+    keys = [(a0[0] + v, a0[1]), a0,
+            (-a - .10 * legLen, a0[1] - .15 * legLen), (-.05 * legLen, a1[1] - .36 * legLen),
+            (.20 * legLen, a1[1] - .30 * legLen), (a + .10 * legLen, a1[1] - .11 * legLen),
+            a1, (a1[0] - v, a1[1])]
+    i = min(int(u * 5), 4)
+    w = u * 5 - i
+    p0, p1, p2, p3 = keys[i], keys[i + 1], keys[i + 2], keys[i + 3]
+    cr = lambda k: .5 * (2 * p1[k] + (p2[k] - p0[k]) * w + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * w * w
+                         + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * w ** 3)
+    return (cr(0), min(cr(1), -B['ankle'] * 1.02)), None, 'swing', None
+
+
+def _shin_angle(B, hipY, ankle):
+    """the shin's angle (hip flex minus knee bend) for an ankle at (f, y) under a hip at height hipY"""
+    flex, knee = ik2((0.0, 0.0, hipY), (ankle[0], 0, ankle[1]), B['thigh'], B['shin'], +1)
+    return flex - knee
+
+
+def run(style, dist, yaw=0.0, t=0.0, speed=1.0):
+    """Distance-driven run (dist in hu). The foot on the ground is planted (its contact point does not move in the
+    world), both feet are off the ground between steps, and the hip height is constant: the flight shows in the
+    legs, never as a bounce of the head. The trunk leans in, bent arms pump opposite the legs.
+    speed 0.8..1.25 shortens or lengthens the step (a jog to a sprint)."""
+    B = style['build']
+    legLen = B['thigh'] + B['shin']
+    L = RUN_STEP * legLen * clamp(speed, .8, 1.25)
+    drop = RUN_DROP * legLen
+    hipY = -(B['ankle'] + legLen) + drop
+    c0 = dist / (2 * L)
+    p = pose(lean=RUN_LEAN, drop=drop, yaw=yaw, nod=-6)
+    p['_contact'] = {}
+    lo, hi = LIMITS['ankle']
+    # the ankle's own angle where the foot leaves the ground and where it lands: the swing eases between the two
+    rel0 = -38 - _shin_angle(B, hipY, _run_foot(B, RUN_STANCE - 1e-9, L)[0])
+    rel1 = 7 - _shin_angle(B, hipY, _run_foot(B, 0.0, L)[0])
+    for nm, off in (('R', 0.0), ('L', .5)):
+        c = (c0 + off) % 1.0
+        (af, ay), pitch, piv, fa = _run_foot(B, c, L)
+        if piv == 'swing':
+            u = (c - RUN_STANCE) / (1 - RUN_STANCE)
+            rel = clamp(lerp(rel0, rel1, smooth(u)), lo + 1, hi - 1)
+            pitch = _shin_angle(B, hipY, (af, ay)) + rel
+            p['_contact'][nm] = ('swing', None)
+        else:
+            p['_contact'][nm] = (piv, fa - B['heel'] if piv in ('heel', 'flat') else fa + B['foot'] - B['heel'])
+        p['foot' + nm] = (af, ay, pitch)
+        # the arm opposite this leg is forward while the leg is forward: elbows bent near a right angle, the hand
+        # comes up to the chest in front and passes the hip behind
+        sw = math.cos(2 * math.pi * (c - RUN_STANCE * .25))
+        p['arm' + ('L' if nm == 'R' else 'R')] = dict(flex=-10 + 27 * sw, abd=9, elbow=94 + 8 * sw, twist=10)
+    return p
+
+
+def gait_report(fn=None, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=96, tol=2.5e-3, lift=6e-3, **kw):
+    """Problems of a distance-driven cycle (walk or run) as a list of strings, empty when it is sound: a foot on
+    the ground whose contact point moves in the world or leaves the ground line, a foot in the air below the ground,
+    a joint asked past its limit, a leg stretched past its reach, a hip that changes height, a cycle that does not
+    close (the pose one stride later is not the same pose). tol and lift are in hu: under a quarter and half a
+    pixel on a person 600 px tall (the legs' 3 degree spread alone moves a foot that much)."""
+    fn = fn or walk
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        B = st['build']
+        stride = 2 * (RUN_STEP if fn is run else STEP) * (B['thigh'] + B['shin']) * (clamp(kw.get('speed', 1.0), .8, 1.25) if fn is run else 1.0)
+        held, hips = {}, []
+        for i in range(steps * 2 + 1):
+            d = stride * i / steps
+            log = Log()
+            p = fn(st, d, **kw)
+            r = Rig(st, p, 1.0, log)
+            hips.append(r.J['hipR'][2])
+            if log.clamped:
+                bad.append(f'{n} {fn.__name__} at {i}/{steps}: joint past its limit {log.clamped[0]}')
+            if log.gaps:
+                bad.append(f'{n} {fn.__name__} at {i}/{steps}: leg cannot reach its foot {log.gaps[0]}')
+            for nm in 'RL':
+                piv = p['_contact'][nm][0]
+                heel, toe = r.J['heel' + nm], r.J['toe' + nm]
+                if piv == 'swing':
+                    held.pop(nm, None)
+                    if max(heel[2], toe[2]) > lift:
+                        bad.append(f'{n} {fn.__name__} at {i}/{steps}: foot {nm} in the air goes {max(heel[2], toe[2]):.3f} hu under the ground')
+                    continue
+                pts = {'heel': [heel], 'toe': [toe], 'flat': [heel, toe]}[piv]
+                for q in pts:
+                    if abs(q[2]) > lift:
+                        bad.append(f'{n} {fn.__name__} at {i}/{steps}: foot {nm} on its {piv} is {q[2]:.4f} hu off the ground')
+                key = d + pts[0][0]
+                prev = held.get(nm)
+                if prev and prev[0] == piv and abs(prev[1] - key) > tol:
+                    bad.append(f'{n} {fn.__name__} at {i}/{steps}: foot {nm} slides {abs(prev[1] - key):.4f} hu on its {piv}')
+                # a change of pivot (heel to flat to toe) keeps the flat foot where it is
+                if prev and prev[0] != piv and 'flat' in (prev[0], piv):
+                    here = d + (heel[0] if 'heel' in (prev[0], piv) else toe[0])
+                    there = prev[2] if 'heel' in (prev[0], piv) else prev[3]
+                    if abs(here - there) > tol:
+                        bad.append(f'{n} {fn.__name__} at {i}/{steps}: foot {nm} jumps {abs(here - there):.4f} hu from {prev[0]} to {piv}')
+                held[nm] = (piv, key, d + heel[0], d + toe[0])
+            if i == 0:
+                first = r.J
+            if i == steps:
+                gap = max(abs(a - b) for kk in first if kk[:5] != 'angle' and kk[:5] != 'pitch' for a, b in zip(first[kk], r.J[kk]))
+                if gap > 1e-6:
+                    bad.append(f'{n} {fn.__name__}: the cycle does not close ({gap:.5f} hu after one stride)')
+        if max(hips) - min(hips) > 1e-9:
+            bad.append(f'{n} {fn.__name__}: the hip bobs {max(hips) - min(hips):.4f} hu')
+    return bad
+
+
+def gait_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(0, 35, 90), phases=12, fn=None, **kw):
+    """the run review sheet (or the walk's, fn=walk): twelve phases of one stride on a ground line, from the side,
+    three-quarter and the front, on three builds, each with a contact shadow; a dot marks a foot that is planted.
+    Prints the gait check's findings and returns their count."""
+    fn = fn or run
+    cw, ch, lw = 152, 250, 80
+    rows = [(n, y) for n in names for y in yaws]
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * phases, 24 + ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    for i, (n, y) in enumerate(rows):
+        st = STYLES[n]
+        B = st['build']
+        H = 172 * height_of(n) / height_of('pop')
+        stride = 2 * (RUN_STEP if fn is run else STEP) * (B['thigh'] + B['shin'])
+        gy = 24 + i * ch + ch - 28
+        c.set_source_rgb(.72, .7, .64); c.set_line_width(2); c.move_to(lw, gy + 1); c.line_to(lw + cw * phases, gy + 1); c.stroke()
+        for j in range(phases):
+            x0 = lw + j * cw
+            p = fn(st, stride * j / phases, **kw)
+            c.save(); c.rectangle(x0, 24 + i * ch, cw, ch); c.clip()
+            c.save(); c.translate(x0 + cw / 2, gy + 2); c.scale(H * .2, H * .028)
+            c.set_source_rgba(0, 0, 0, .16); c.arc(0, 0, 1, 0, 2 * math.pi); c.fill(); c.restore()
+            r = person(c, x0 + cw / 2, gy, H, n, p, yaw=y, expr='determined' if 'determined' in EXPR else 'neutral')
+            for nm in 'RL':
+                piv = p['_contact'][nm][0]
+                if piv != 'swing':
+                    q = r.screen(('toe' if piv == 'toe' else 'heel') + nm)
+                    c.set_source_rgb(.85, .25, .2); c.arc(q[0], gy + 9, 3, 0, 2 * math.pi); c.fill()
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.move_to(6, 24 + i * ch + ch / 2); c.show_text(f'{n[4:] or n}')
+        c.move_to(6, 24 + i * ch + ch / 2 + 16); c.show_text(f'yaw {y}')
+    for j in range(phases):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 16); c.show_text(f'{j}/{phases}')
+    s.write_to_png(path)
+    bad = gait_report(fn, **kw)
+    for b in bad[:12]:
+        print('GAIT CHECK', b)
+    return len(bad)
+
+
 # ================================================================ builds: bone lengths, torso, face, palette
 
 INK = '#1D2033'
@@ -3170,7 +3350,7 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
              'pop-nana', 'pop-leo'); a dict from pop_variant(...) for a person of your own
     pose     a name from POSES ('stand', 'contra', 'wave', 'cheer', 'crouch', 'sit', 'shrug', 'point') or a pose dict
-             (pose(...), walk(...), blend(...))
+             (pose(...), walk(...), run(...), blend(...))
     yaw      90 faces the camera, 0 is a side view facing right, 180 facing left, -90 from behind; turn with
              turn_yaw(t, t0, a, b) over at least 0.3 s
     expr     a name from EXPR, or a dict from expr_at([(t, name), ...], t) for an eased change
@@ -3758,10 +3938,12 @@ if __name__ == '__main__':
     outfits_sheet(stem + '-outfits.png')
     facial_sheet(stem + '-facial.png')
     o = scene_sheet(stem + '-scenes.png')
+    g = gait_sheet(stem + '-run.png') + len(gait_report(walk))
+    print(stem + '-run.png', f'{g} gait check failure{"s" if g != 1 else ""}')
     hands = pose_report()
     for b in hands:
         print('POSE CHECK %s %s at yaw %d: a hand over the face' % b)
     print(f'{len(hands)} pose check failure{"s" if len(hands) != 1 else ""}')
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
-    sys.exit(1 if n or m or q or o or hands else 0)
+    sys.exit(1 if n or m or q or o or hands or g else 0)

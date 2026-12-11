@@ -289,6 +289,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   (`'offline'`) is eased the same way. Lit shapes are strokes at least a tenth of the screen's half-height wide, or
   they vanish at 60 px.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
+- **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
+  covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
+  the hip height is constant, so the flight shows in the legs (the heel kicks up behind, the knee drives forward)
+  and never as a bob of the head. The foot comes down already moving back at the ground's speed, so it lands
+  without a skid; the trunk leans in and the bent arms pump opposite the legs, the hands below the chin so a front
+  view keeps the face clear. Move the person by the same `dist` (px = dist x height / `height_of(build)`), or the
+  feet slide. `gait_report(run)` and `gait_report(walk)` fail a foot on the ground that moves more than a quarter
+  pixel, a foot under the ground, a joint past its limit, a hip that changes height and a cycle that does not
+  close; `-run.png` shows twelve phases from three angles on three builds.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
