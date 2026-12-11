@@ -1,0 +1,52 @@
+{
+ "name": "Heat camera",
+ "colors": {
+  "bg": "#2A2A2A",
+  "ink": "#F5F5F5",
+  "paper": "#3C3C3C",
+  "primary": "#E8E8E8",
+  "secondary": "#9A9A9A",
+  "accent": "#FFFFFF",
+  "soft": "#6E6E6E",
+  "muted": "#808080",
+  "wall": "#383838",
+  "floor": "#1E1E1E",
+  "wood": "#555555",
+  "metal": "#707070",
+  "screen": "#C8C8C8",
+  "night": "#141414",
+  "sky": "#303030",
+  "skin": "#E0E0E0",
+  "alarm": "#FFFFFF",
+  "ok": "#B0B0B0",
+  "glow": "#FFFFFF",
+  "plant": "#4A4A4A"
+ },
+ "fonts": {
+  "display": "fonts/Rajdhani-Bold.ttf",
+  "text": "fonts/ShareTechMono-Regular.ttf",
+  "text-medium": "fonts/ShareTechMono-Regular.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 6,
+ "grain": 0.03,
+ "pattern": "none",
+ "finish": [
+  [
+   "false_colour",
+   {
+    "soft": 5
+   }
+  ],
+  [
+   "scanlines",
+   {
+    "strength": 0.06
+   }
+  ]
+ ]
+}

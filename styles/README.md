@@ -49,6 +49,14 @@ says palette, line, type, texture, motion and what to watch for.
 | [typed-characters](typed-characters/style.md) | built | hacker jokes, developer songs, a glitch or dream sequence |
 | [cross-stitch](cross-stitch/style.md) | built | home and craft, holiday greetings, a proverb, folk songs |
 | [silent-film](silent-film/style.md) | built | slapstick, stories told with title cards, flashbacks |
+| [mosaic](mosaic/style.md) | built | travel, history, food, a word revealed tile by tile |
+| [led-board](led-board/style.md) | built | scores, countdowns, concerts, big announcements |
+| [heat-camera](heat-camera/style.md) | built | energy, servers running hot, science explainers |
+| [night-vision](night-vision/style.md) | built | night scenes, on-call stories, found-footage moments |
+| [letterpress](letterpress/style.md) | built | invitations, premium brands, a quiet title, credits |
+| [street-stencil](street-stencil/style.md) | built | manifestos, music, street brands, slogans |
+| [vaporwave](vaporwave/style.md) | built | internet nostalgia, lo-fi music, dream sequences |
+| [kraft-paper](kraft-paper/style.md) | built | coffee and food, small shops, handmade products |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 
 ## Add a style

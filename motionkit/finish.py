@@ -317,10 +317,145 @@ def old_film(fr, t=0.0, flicker=0.07, scratches=0.6, dust=0.6, weave=2.0, fps=16
             o[y0:y1, x0:x1, :3] = np.where(d[..., None], o[y0:y1, x0:x1, :3] * 0.25, o[y0:y1, x0:x1, :3])
     return np.clip(o, 0, 255).astype(np.uint8)
 
+def _cells(fr, c):
+    """the frame as one median colour per c-px cell: (hh, ww, 3) float BGR"""
+    h, w = fr.shape[:2]
+    hh, ww = h // c, w // c
+    return np.median(fr[:hh * c, :ww * c].reshape(hh, c, ww, c, 4).transpose(0, 2, 1, 3, 4).reshape(hh, ww, c * c, 4), axis=2).astype(np.float32)[..., :3]
+
+
+def _paste(fr, res, back):
+    out = fr.copy()
+    out[..., :3] = np.asarray(back, np.float32).astype(np.uint8)
+    out[:res.shape[0], :res.shape[1], :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+
+def mosaic(fr, t=0.0, cell=18, grout=(0.85, 0.82, 0.76), vary=0.09, gap=0.14):
+    """the picture laid in small square tiles: each tile one colour, a little lighter or darker than its neighbour,
+    slightly bevelled, with grout between them. cell = px per tile at 1080p; gap = share of a tile that is grout."""
+    h, w = fr.shape[:2]
+    c = max(5, int(round(cell * h / 1080)))
+    sm = _cells(fr, c)
+    hh, ww = sm.shape[:2]
+    sm = sm * (1 + (_static(hh, ww, 41)[..., None] - 0.5) * 2 * vary)
+    key = ('tile', c, gap)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        edge = np.minimum(np.minimum(x, y), np.minimum(c - x, c - y))
+        g = max(1.0, c * gap / 2)
+        cov = np.clip(edge - g + 0.5, 0, 1)                                       # 1 on the tile, 0 in the grout
+        bevel = 1 + 0.1 * np.clip(1 - (np.minimum(x, y) - g) / (c * 0.18), 0, 1) - 0.13 * np.clip(1 - (np.minimum(c - x, c - y) - g) / (c * 0.18), 0, 1)
+        _masks[key] = (cov, bevel)
+    cov, bevel = (np.tile(a, (hh, ww))[..., None] for a in _masks[key])
+    col = np.repeat(np.repeat(sm, c, 0), c, 1)
+    gr = _bgr(grout)
+    return _paste(fr, gr * (1 - cov) + col * bevel * cov, gr)
+
+
+def led(fr, t=0.0, cell=14, back=(0.03, 0.03, 0.04), off=0.07, gain=1.25):
+    """the picture on a board of round lamps: one lamp per cell, lit in the cell's colour, unlit lamps faintly
+    visible. cell = px per lamp at 1080p (14 gives 137 by 77 lamps). Follow it with glow."""
+    h, w = fr.shape[:2]
+    c = max(4, int(round(cell * h / 1080)))
+    sm = np.clip(_cells(fr, c) * gain, 0, 255)
+    hh, ww = sm.shape[:2]
+    key = ('lamp', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        d = np.hypot(x - c / 2, y - c / 2)
+        _masks[key] = np.clip((c * 0.4 - d) / 1.2 + 0.5, 0, 1) * (1 - 0.25 * d / (c * 0.4))
+    m = np.tile(_masks[key], (hh, ww))[..., None]
+    col = np.maximum(np.repeat(np.repeat(sm, c, 0), c, 1), 255 * off)
+    b = _bgr(back)
+    return _paste(fr, b + (col - b) * m, b)
+
+
+def false_colour(fr, t=0.0, colors=((0.02, 0.0, 0.15), (0.45, 0.0, 0.6), (0.95, 0.2, 0.25), (1.0, 0.75, 0.1), (1.0, 1.0, 0.9)), soft=0.0):
+    """brightness read as colour along a ramp of colours, dark to light: a heat camera, night vision, an X-ray, a
+    sunset poster. soft: px of blur at 1080p before the reading (a heat camera sees no sharp edge)."""
+    h, w = fr.shape[:2]
+    lum = _lum(fr)
+    if soft:
+        from .depth import blur_array
+        f = 4
+        sm = fx._small(fr, f)
+        lum = fx._upscale(blur_array(sm, soft * h / 1080 / f), h, w)
+        lum = (lum[..., 2] * 0.299 + lum[..., 1] * 0.587 + lum[..., 0] * 0.114) / 255
+    pal = np.array([_bgr(c) for c in colors], np.float32)
+    x = np.clip(lum, 0, 1) * (len(pal) - 1)
+    i = np.clip(x.astype(int), 0, len(pal) - 2)
+    k = (x - i)[..., None]
+    out = fr.copy()
+    out[..., :3] = (pal[i] * (1 - k) + pal[i + 1] * k).astype(np.uint8)
+    return out
+
+
+def letterpress(fr, t=0.0, paper=(0.96, 0.95, 0.92), depth=1.0, keep=0.0, light=-0.8):
+    """the picture pressed into thick paper with no ink: dark shapes sink, light ones stand, and only the light
+    from one side shows them. keep: 0..1 of the picture's own colour left in the hollows (0: blind, paper only)."""
+    h, w = fr.shape[:2]
+    from .depth import blur_array
+    k = h / 1080
+    f = 2
+    sm = fx._small(fr, f)
+    hgt = blur_array(sm, 1.2 * k)                                                  # the pressed surface, edges eased
+    z = (hgt[..., 2] * 0.299 + hgt[..., 1] * 0.587 + hgt[..., 0] * 0.114) / 255
+    dx, dy = np.cos(light), np.sin(light)
+    sh = int(max(1, round(2 * k)))
+    rel = (z - np.roll(np.roll(z, int(round(dx * sh)), 1), int(round(dy * sh)), 0)) * 4.0 * depth
+    wide = blur_array(np.repeat(rel[..., None], 4, 2), 3 * k)[..., 0]
+    up = fx._upscale(np.repeat(((rel * 0.7 + wide * 0.6) * 127 + 127)[..., None], 4, 2), h, w)[..., 0] / 127 - 1
+    p = _bgr(paper)
+    base = p * (1 - keep) + fr[..., :3].astype(np.float32) * keep if keep else np.broadcast_to(p, (h, w, 3))
+    tooth = 1 + (_static(h, w, 23, soft=1)[..., None] - 0.5) * 0.035
+    out = fr.copy()
+    out[..., :3] = np.clip(base * tooth * (1 + np.clip(up, -1, 1)[..., None] * 0.22), 0, 255).astype(np.uint8)
+    return out
+
+
+def spray(fr, t=0.0, levels=3, wall=None, speck=0.5, bleed=5.0, seed=5, colors=None):
+    """the picture sprayed through stencils: each colour flattened to a few tones, edges fuzzed with overspray
+    and specks of paint thrown past them. colors: the cans of paint (every pixel takes the nearest; 'brand' in a
+    brand file), else `levels` tones a channel. wall: a colour multiplied in as the concrete behind (None: the picture's own)."""
+    h, w = fr.shape[:2]
+    k = h / 1080
+    n1 = _static(h // 4 + 1, w // 4 + 1, seed, soft=2)
+    n = fx._upscale(np.repeat((n1 * 255)[..., None], 4, 2), h, w)[..., 0] / 255 - 0.5
+    fine = _static(h, w, seed + 1) - 0.5
+    d = bleed * k
+    ys, xs = np.mgrid[0:h, 0:w]
+    sx = np.clip(xs + (n * 6 + fine * 2.2) * d, 0, w - 1).astype(np.int32)        # ragged, dusty edges
+    sy = np.clip(ys + (np.roll(n, 97, 1) * 6 + np.roll(fine, 31, 0) * 2.2) * d, 0, h - 1).astype(np.int32)
+    src = fr
+    if colors:                                              # one can of paint per colour: the nearest one wins
+        pal = np.array([_bgr(p) for p in ramp(colors, shades=(0.6, 1.0), tint=0.5)], np.float32)
+        f = 3
+        sm = fr[::f, ::f, :3].astype(np.float32)
+        flat = sm.reshape(-1, 3)
+        idx = np.empty(len(flat), np.int32)
+        for i in range(0, len(flat), 65536):
+            idx[i:i + 65536] = ((flat[i:i + 65536, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+        src = fr.copy()
+        src[..., :3] = pal[idx].reshape(sm.shape).repeat(f, 0).repeat(f, 1)[:h, :w].astype(np.uint8)
+    o = src[sy, sx].astype(np.float32)
+    q = 255 / levels
+    if not colors:
+        o[..., :3] = np.round(o[..., :3] / q) * q
+    if speck:
+        far = src[np.clip(sy + int(14 * k), 0, h - 1), np.clip(sx - int(22 * k), 0, w - 1)].astype(np.float32)
+        dots = (_static(h // 2 + 1, w // 2 + 1, seed + 2).repeat(2, 0).repeat(2, 1)[:h, :w] > 1 - 0.012 * speck)[..., None]
+        o[..., :3] = np.where(dots, far[..., :3], o[..., :3])
+    if wall is not None:
+        tex = 0.86 + 0.14 * _static(h // 2 + 1, w // 2 + 1, seed + 3, soft=3).repeat(2, 0).repeat(2, 1)[:h, :w]
+        o[..., :3] *= (_bgr(wall) / 255) * tex[..., None]
+    return np.clip(o, 0, 255).astype(np.uint8)
+
 
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
+    'mosaic': mosaic, 'led': led, 'false_colour': false_colour, 'letterpress': letterpress, 'spray': spray,
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

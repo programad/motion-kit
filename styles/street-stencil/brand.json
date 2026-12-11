@@ -1,0 +1,52 @@
+{
+ "name": "Street stencil",
+ "colors": {
+  "bg": "#C9C5BC",
+  "ink": "#141414",
+  "paper": "#F2F0EA",
+  "primary": "#E4002B",
+  "secondary": "#141414",
+  "accent": "#FFD100",
+  "soft": "#00A3AD",
+  "muted": "#77736B",
+  "wall": "#B5B0A6",
+  "floor": "#8C877D",
+  "wood": "#7A5A3A",
+  "metal": "#8E8E8E",
+  "screen": "#141414",
+  "night": "#2A2A2A",
+  "sky": "#D8D5CC",
+  "skin": "#E8C3A0",
+  "alarm": "#E4002B",
+  "ok": "#00A3AD",
+  "glow": "#FFD100",
+  "plant": "#3F8F4F"
+ },
+ "fonts": {
+  "display": "fonts/SairaStencilOne-Regular.ttf",
+  "text": "fonts/StardosStencil-Bold.ttf",
+  "text-medium": "fonts/StardosStencil-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 2,
+ "grain": 0.05,
+ "pattern": "none",
+ "finish": [
+  [
+   "spray",
+   {
+    "colors": "brand",
+    "bleed": 2.6,
+    "wall": [
+     0.96,
+     0.95,
+     0.92
+    ]
+   }
+  ]
+ ]
+}

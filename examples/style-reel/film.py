@@ -13,7 +13,9 @@ from motionkit import core as C, look, style, styles, scenes, faces, widgets, fi
 ORDER = ['marker-whiteboard', 'code-terminal', 'paper-cutout', 'neon-sign', 'watercolour', 'future-interface',
          'memphis-pop', 'chalkboard', 'soft-3d', 'pixel-art', 'bauhaus', 'glass', 'crayon', 'blueprint',
          'neo-brutal', 'stained-glass', 'vintage-print', 'worn-tape', 'kawaii', 'film-noir', 'notebook-sketch',
-         'one-bit', 'swiss-poster', 'engraving', 'duotone-poster', 'ink-wash', 'newsprint']
+         'one-bit', 'swiss-poster', 'engraving', 'duotone-poster', 'ink-wash', 'newsprint', 'grainy-gradient',
+         'led-board', 'cross-stitch', 'art-deco', 'heat-camera', 'retro-rainbow', 'typed-characters', 'letterpress',
+         'vaporwave', 'mosaic', 'street-stencil', 'kraft-paper', 'night-vision', 'silent-film']
 BUILT = {s: f for s, f, _ in styles.all_styles() if f.get('status') == 'built'}
 SLUGS = [s for s in ORDER if s in BUILT] + sorted(set(BUILT) - set(ORDER))
 BRANDS = {s: style.load(styles.brand_of(s)) for s in SLUGS}
@@ -51,7 +53,7 @@ def title_shot(slug, i):
         bob = C.wob(u, 0.9) * 10
         with C.at(ctx, W * 0.82, H * 0.5 + bob, scale=0.6 + 0.4 * C.land(u, 0.55)):
             look.block(ctx, lambda: ctx.arc(0, 0, r, 0, C.TAU), 'accent')
-            faces.face(ctx, 0, 0, r, 'surprised' if u < 0.9 else 'happy', u, seed=i)
+            faces.face(ctx, 0, 0, r, 'happy', u, seed=i)
     fn.__name__ = f'{slug} title'
     return fn
 
@@ -92,4 +94,6 @@ def post(fr, t):
     return finish.apply(fr, t, S)
 
 
+_T = SLUGS.index('code-terminal') * EACH
+FORENSICS = [(_T, _T + A, "the terminal title's block cursor blinks, as a cursor does")]
 BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

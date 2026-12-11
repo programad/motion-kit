@@ -1,0 +1,53 @@
+{
+ "name": "Mosaic",
+ "colors": {
+  "bg": "#E9DFC8",
+  "ink": "#2A2A3A",
+  "paper": "#F6F0E0",
+  "primary": "#1F6FA8",
+  "secondary": "#C8553D",
+  "accent": "#E3B23C",
+  "soft": "#7FB7A4",
+  "muted": "#8A8478",
+  "wall": "#D9C9A3",
+  "floor": "#A9744F",
+  "wood": "#8A5A3A",
+  "metal": "#9AA3AD",
+  "screen": "#24364D",
+  "night": "#1C2A44",
+  "sky": "#9CCBE0",
+  "skin": "#E6B48E",
+  "alarm": "#C8553D",
+  "ok": "#4E9A6A",
+  "glow": "#F3D27A",
+  "plant": "#4E9A6A"
+ },
+ "fonts": {
+  "display": "fonts/TitanOne-Regular.ttf",
+  "text": "fonts/Poppins-Bold.ttf",
+  "text-medium": "fonts/Poppins-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 10,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "mosaic",
+   {
+    "cell": 18,
+    "grout": "paper"
+   }
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.2
+   }
+  ]
+ ]
+}

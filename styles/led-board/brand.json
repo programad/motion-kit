@@ -1,0 +1,54 @@
+{
+ "name": "LED board",
+ "colors": {
+  "bg": "#0A0A0E",
+  "ink": "#FFF3D6",
+  "paper": "#17171F",
+  "primary": "#FF3B30",
+  "secondary": "#34C8FF",
+  "accent": "#FFD60A",
+  "soft": "#FF9F0A",
+  "muted": "#5C5C6E",
+  "wall": "#15151E",
+  "floor": "#0D0D12",
+  "wood": "#8A5A2B",
+  "metal": "#8E8EA0",
+  "screen": "#060609",
+  "night": "#050508",
+  "sky": "#0E2A4A",
+  "skin": "#FFB98A",
+  "alarm": "#FF3B30",
+  "ok": "#30D158",
+  "glow": "#FFF3D6",
+  "plant": "#30D158"
+ },
+ "fonts": {
+  "display": "fonts/PressStart2P-Regular.ttf",
+  "text": "fonts/Silkscreen-Bold.ttf",
+  "text-medium": "fonts/Silkscreen-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "led",
+   {
+    "cell": 14
+   }
+  ],
+  [
+   "glow",
+   {
+    "threshold": 0.55,
+    "strength": 0.5,
+    "radius": 18
+   }
+  ]
+ ]
+}
