@@ -599,6 +599,29 @@ screen:
 
 ![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
 
+## Moves: entrances, exits, emphasis
+
+Anything you already draw can arrive, leave or ask for a look with one `with` round it (`motionkit/moves.py`). The
+block is drawn as one thing about a pivot, so a fade fades the whole object and a swing hangs from its nail:
+
+```python
+with moves.enter(ctx, x, y, t, hit, 'drop', land=True):      # it LANDS on the hit
+    look.card(ctx, x - 150, y - 100, 300, 200)
+with moves.emphasis(ctx, x, y, t, T.at('this one'), 'tada'):  # once, then it rests
+    draw_badge(ctx, x, y)
+with moves.leave(ctx, x, y, t, t1, 'fall'):                  # it tips over and drops out
+    draw_sign(ctx, x, y)
+with moves.life(ctx, x, y, t, t0, t1, 'rise', 'shrink'):     # in at t0, gone at t1
+    draw_note(ctx, x, y)
+```
+
+Fourteen entrances (`moves.ENTER`), eleven exits (`moves.LEAVE`) and twelve emphasis moves (`moves.EMPHASIS`): pop,
+drop, swing, flip, roll, unfold; shrink, fly, fall, squeeze; pulse, wiggle, shake, nod, tada, jello, heartbeat, hop.
+Every one is eased, happens once and settles. [examples/moves-reel](examples/moves-reel/film.py) shows them all on
+the same card, each named:
+
+![The moves reel: every entrance, exit and emphasis named](docs/img/moves-reel.jpg)
+
 ## Camera moves
 
 One `Camera` moves every shot: eased keys, a punch and a shake on a hit, cuts. Six more moves are one call each:
@@ -709,6 +732,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
 | `examples/camera-reel/` | a 42 s demo: one place in depth and seven camera moves (keys, roll, handheld, follow, crash zoom, vertigo, orbit) |
+| `examples/moves-reel/` | a 24 s demo: every entrance, exit and emphasis of `moves.py` on the same card, and a small scene made of `moves.life` |
 | `examples/fx-reel/` | a 33 s demo: the fourteen momentary frame effects of `fx.py`, one per place, eased in and out |
 | `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
 | `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |

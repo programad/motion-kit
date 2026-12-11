@@ -8,6 +8,18 @@
    "mood": "clean, friendly, quiet",
    "about": "The kit's own look as it ships: flat fills, light lines at most, a warm paper page. The tour and review films use it.",
    "source": "examples/blank/brand.json"
+  },
+  {
+   "id": "moves-reel-sheet",
+   "title": "Moves reel, every preset",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/moves-reel.jpg",
+   "blurb": "Fourteen entrances, eleven exits and twelve emphasis moves on the same card, one call each.",
+   "source": "examples/moves-reel"
   }
  ],
  "situations": [
