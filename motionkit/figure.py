@@ -2857,7 +2857,7 @@ POSES = {
                           handR='fist', handL='fist'),
     'point-up': dict(armR=dict(flex=172, abd=14, elbow=6), armL=dict(flex=-4, abd=8, elbow=16), handR='point'),
     'point-at': dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20), handR='point'),
-    'thumbs-up': dict(armR=dict(flex=14, abd=26, elbow=98, twist=-20), armL=dict(flex=0, abd=8, elbow=10), handR='thumb'),
+    'thumbs-up': dict(armR=dict(flex=35, abd=20, elbow=80, twist=-40), armL=dict(flex=0, abd=8, elbow=10), handR='thumb'),
 }
 HANDS_UP = ('cheer', 'wave', 'phone-ear', 'point-up')   # the poses whose hands are meant to be at the head's height
 SEATED = ('sit', 'sit-chair', 'sit-type')
