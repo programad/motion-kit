@@ -164,7 +164,7 @@ def attach(shape):
     a = dict(face=(fx, fy, fr), top=(fx, top), floats=d.get('floats', False),
              sh=((l + 9, d['sh']), (r - 9, d['sh'])), hips=((hcx - hx, d['hip']), (hcx + hx, d['hip'])),
              crown=((cl + cr) / 2, yc, max(30, (cr - cl) / 2)), ears=(el, er, fy), neck=(nl, nr, ny))
-    reach = [(fx + 0.36 * fr, fy - 0.5 * fr), (fx - 0.36 * fr, fy - 0.5 * fr), (r + 2, d['hip'] - 16), (l - 2, d['hip'] - 16), (fx + 0.12 * fr, fy - 0.3 * fr), (fx + fr, fy + 0.62 * fr), (fx - HAND - 2, _clap_y(fx, fy, fr)), (fx + HAND + 2, _clap_y(fx, fy, fr))]
+    reach = [(fx + 0.36 * fr, fy - 0.5 * fr), (fx - 0.36 * fr, fy - 0.5 * fr), (r + 2, d['hip'] - 16), (l - 2, d['hip'] - 16), (max(-hl, hr) + 14, -46), (-max(-hl, hr) - 14, -46), (fx + 0.12 * fr, fy - 0.3 * fr), (fx + fr, fy + 0.62 * fr), (fx - HAND - 2, _clap_y(fx, fy, fr)), (fx + HAND + 2, _clap_y(fx, fy, fr))]
     a['hipw'] = max(-hl, hr)
     a['turn'] = 0.0                                      # how far the face can slide sideways and keep both eyes on the body
     for dd in range(1, int(0.26 * fr)):
@@ -194,7 +194,7 @@ def pose(shape, name, t=0.0):
     fx, fy, fr = a['face']
     rest = min(0.96, 98 / a['arm'])                                      # a long arm hangs bent, its hand above the ground
     low = (34 if a['floats'] else LEG) - 20                               # a resting hand never hangs to the ground
-    p = dict(L=_polar(a, -1, 24, rest), R=_polar(a, 1, 24, rest), lean=0.0, sit=0.0, hl='mitt', hr='mitt', front=0.0, name=name, shape=shape)
+    p = dict(L=_polar(a, -1, 24, rest), R=_polar(a, 1, 24, rest), lean=0.0, sit=0.0, hl='mitt', hr='mitt', front=0.0, name=name, shape=shape, ebx=0.7, eby=1.0)
     p['L'], p['R'] = (p['L'][0], min(p['L'][1], low)), (p['R'][0], min(p['R'][1], low))
     if name == 'wave':
         p['R'] = _polar(a, 1, 148 + 20 * C.wob(t, 2.2), 0.97)
@@ -215,6 +215,7 @@ def pose(shape, name, t=0.0):
     elif name == 'facepalm':
         p['R'] = (fx + 0.12 * fr, fy - max(0.16 * fr, HAND + 3 - 0.06 * fr))                                   # over the eyes, never the mouth
         p['front'] = 1.0; p['lean'] = -0.05; p['hr'] = 'big'
+        p['ebx'], p['eby'] = 1.0, -0.35                                  # the elbow out to the side: the forearm stays off the mouth
     elif name == 'clap':
         g = HAND + 2 + 20 * (0.5 + 0.5 * C.wob(t, 3.0))
         y = _clap_y(fx, fy, fr)
@@ -226,7 +227,7 @@ def pose(shape, name, t=0.0):
         p['R'] = _polar(a, 1, 104, 0.74); p['hr'] = 'thumb'
     elif name in ('sit', 'sleep'):
         p['sit'] = 1.0
-        p['L'], p['R'] = (a['sh'][0][0] - 26, min(a['sh'][0][1] + 60, -14)), (a['sh'][1][0] + 26, min(a['sh'][1][1] + 60, -14))
+        p['L'], p['R'] = (-a['hipw'] - 14, -46), (a['hipw'] + 14, -46)   # the hands rest beside the body, above the feet
         if name == 'sleep':
             p['lean'] = 0.1 + 0.015 * C.wob(t, 0.25)
     elif name == 'dance':                                                # a side-to-side sway, the arms trading places: never a bounce
@@ -266,7 +267,7 @@ def blend(a, b, k):
         da = (a1 - a0 + math.pi) % C.TAU - math.pi
         an, r = a0 + da * k, C.mix(r0, r1, k)
         o[key] = (sx + side * r * math.sin(an), sy + r * math.cos(an))
-    for key in ('lean', 'sit', 'front'):
+    for key in ('lean', 'sit', 'front', 'ebx', 'eby'):
         o[key] = C.mix(a[key], b[key], k)
     return o
 
@@ -293,7 +294,7 @@ def pulse(t, t0, t1, ease=0.3):
 def limb_points(shape, gesture, t):
     """[(elbow, hand)] of the left and the right arm for a gesture at time t, in body coordinates (for checks)"""
     a, P = attach(shape), _pose_of(shape, gesture, t)
-    return [(_bend(a['sh'][i], P[k], a['arm'], (side * 0.7, 1.0)), P[k]) for i, (k, side) in enumerate((('L', -1), ('R', 1)))]
+    return [(_bend(a['sh'][i], P[k], a['arm'], (side * P['ebx'], P['eby'])), P[k]) for i, (k, side) in enumerate((('L', -1), ('R', 1)))]
 
 
 def _pose_of(shape, g, t):
@@ -483,6 +484,8 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
     P = _pose_of(shape, gesture, t)
     col = look.S().col(color)
     dark = C.shade(col, -0.24)
+    if look.S().col(acc_color) == col:                                   # what it wears never vanishes into its own colour
+        acc_color = dark
     fx, fy, fr = a['face']
     floats = a['floats']
     sit = P['sit']
@@ -559,7 +562,7 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
             d = math.hypot(hand[0] - sh[0], hand[1] - sh[1])
             if d > a['arm']:                                             # a hand never leaves its arm
                 hand = (sh[0] + (hand[0] - sh[0]) * a['arm'] / d, sh[1] + (hand[1] - sh[1]) * a['arm'] / d)
-            ang = _limb(ctx, sh, hand, a['arm'], (side * 0.7, 1.0), 10, limbs == 'noodle')
+            ang = _limb(ctx, sh, hand, a['arm'], (side * P['ebx'], P['eby']), 10, limbs == 'noodle')
             _hand(ctx, hand, P['hl' if side < 0 else 'hr'], ang, side, dark)
             anchors['hand_l' if side < 0 else 'hand_r'] = ctx.user_to_device(*hand)
 

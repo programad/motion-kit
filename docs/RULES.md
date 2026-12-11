@@ -186,6 +186,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   twice, neighbours differ in both: checked), puts the back row smaller and only a little higher, in the gaps of
   the front row (a back row lifted clear of the front one floated in the air on the first sheet), and raises a
   cheer as a wave through the crowd, eased, with nobody bouncing. `look_to=` turns every eye to one point.
+- **Look at a character at twice its film size before it lands.** The contact sheets passed; close-ups at 290 px
+  showed a facepalm whose forearm ran across the smile (the elbow now goes out to the side: a pose can set its own
+  elbow, `ebx`, `eby`), headphones and a cape in the body's own colour (what a mascot wears now takes a darker
+  shade when its colour equals the body's), and sitting hands lying on the feet.
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
