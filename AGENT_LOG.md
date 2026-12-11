@@ -11,6 +11,28 @@ Entry format:
 - Next: what is left, and who decides
 ```
 
+## 2026-12-11 00:05 (Brasília) · Claude Fable 5.2 (cloud thread, styles area) · Visual styles: manners, finishes, 54 built looks
+- Did: a brand now picks its drawing manner and its finish. `motionkit/manners.py` (23 manners: marker, crayon, hud,
+  blueprint, terminal, cutout, wash, glass, soft3d, neon, leaded, notebook, shapes, memphis, gradient, deco, retro,
+  shadow, outline, terrazzo ...; `look.block/ink/title/backdrop` ask the manner first), `motionkit/finish.py` (steps
+  applied by `finish.apply` in a film's `post()`: pixelate, one_bit, duotone, engrave, dust, crt, gloss, tint,
+  ascii_art, stitch, old_film, mosaic, led, false_colour, letterpress, spray, photocopy, facets, knit, studs, felt,
+  plus the fx ones). New status `built` (brand + manner + finish + sample sheet in the repo, no approved film yet).
+  54 built styles in `styles/`, each with `brand.json`, `style.md` (palette, line, type, texture, motion, watch for),
+  open-licence fonts with their licence text, and a sample sheet `docs/img/style-<name>.jpg`; all of them together
+  in `docs/img/styles-built.jpg`. `python -m motionkit.styles --sheet|--frame|--check` draw and check them.
+  `style.use(S)` makes a loaded brand current again (one film, many looks: `examples/style-reel`). The site lists
+  them with their sheets. Every sheet was looked at; pixel art, chalk, typed characters and cross-stitch also at
+  full size.
+- State: on main, `styles --check`, `catalog --missing`, `build_site` and `check_history` clean. Known limits: people
+  (`figure.py`) are drawn with their own flat colours in every style, they do not take the manner (in line manners
+  and palette finishes they stand out; dark trousers vanish on dark pages); the grid finishes (typed characters,
+  cross-stitch, mosaic, LED board, knitted, toy bricks, low poly) only carry display-size type; the style reel's
+  MP4 was handed to the maintainer, not uploaded.
+- Next: let `figure.py` and `faces.py` fill and stroke through `look._manner('block')` so characters join a style;
+  a first real film in any built style makes it `ready`; a 5-second demo per style for the site needs the
+  maintainer's OK and an upload; `synthwave-80s` is still a recipe (its manner is `neon.py`).
+
 ## 2026-12-11 00:00 (Brasília) · Claude Fable 5.2 (cloud thread, motion area) · VFX, kinetic type, seams, easing, frame effects, camera
 - Did: six pieces, each with a named demo film whose `--check` and file forensics are clean: `motionkit/vfx.py` (21 drawn
   effects: ring, rays, pop, sparks, puffs, dust, impact_star, bolt, glint, shine, swoosh, smoke, fire, embers, rain, snow,
