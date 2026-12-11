@@ -4264,6 +4264,40 @@ def hand_over(ctx, rig, nm='R', part='fingers', shape=None):
                     rig.st['skin_set'], part=part)
 
 
+def wrap(ctx, rig, box, nm='R', n=4, reach=0.55, ink=(0.08, 0.08, 0.1, 1.0)):
+    """A hand wrapped round a thing held by its body (a mug, a can, a bottle), drawn over that thing: the palm stays
+    hidden behind it and `n` fingers cross its front from the side the wrist is on, each ending inside the thing's
+    outline (clipped to box = (x, y, w, h), the body's box on the screen). Draw the thing centred on
+    grip(rig, nm) first, over the person, then call this."""
+    if nm not in rig.hands:
+        return
+    wr, hd, size, col = rig.hands[nm]
+    x, y, w, h = box
+    left = wr[0] <= x + w / 2                              # the fingers come round from the wrist's side
+    fh = min(h * 0.8 / n, size * 0.26)                     # one finger's thickness
+    top = hd[1] - fh * n / 2                               # the fingers centred on the palm's height
+    top = min(max(top, y + fh * 0.4), y + h - fh * (n + 0.2))
+    ln = w * reach
+    ctx.save()
+    ctx.new_path(); ctx.rectangle(x, y, w, h); ctx.clip()
+    for i in range(n):
+        fy = top + i * fh * 1.02
+        l = ln * (0.86 if i in (0, n - 1) else 1.0)        # the outer fingers a little shorter
+        x0 = x - fh if left else x + w - l
+        r = fh * 0.48
+        ctx.new_path()
+        ctx.arc(x0 + l - r if left else x0 + r, fy + fh / 2, r, -math.pi / 2 if left else math.pi / 2,
+                math.pi / 2 if left else 3 * math.pi / 2)
+        if left:
+            ctx.line_to(x0, fy + fh / 2 + r); ctx.line_to(x0, fy + fh / 2 - r)
+        else:
+            ctx.line_to(x0 + l + fh, fy + fh / 2 - r); ctx.line_to(x0 + l + fh, fy + fh / 2 + r)
+        ctx.close_path()
+        ctx.set_source_rgba(*(tuple(col) + (1.0,))[:4]); ctx.fill_preserve()
+        ctx.set_source_rgba(*ink); ctx.set_line_width(max(1.5, fh * 0.12)); ctx.stroke()
+    ctx.restore()
+
+
 def held_between(rig):
     """A thing carried in both hands, from the hands: (x, y, w) on the screen, the middle between the two palms and
     the distance between them (0 in a side view, where one hand hides the other). Draw the box centred here, at

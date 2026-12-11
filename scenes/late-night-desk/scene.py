@@ -112,7 +112,9 @@ def back(ctx, t, dial=0.0, **o):
     C.circle(ctx, cx, cy, 6, look.S().ink)
     # the monitor on its stand
     mx, my, mw, mh = A['monitor']
-    # (its stand is drawn by front(), standing on the desk top)
+    # the stand's neck rises from the desk behind the screen (drawn before it, so the screen hides its top end);
+    # front() draws the foot and the bit of neck in front of the desk's back edge
+    look.block(ctx, lambda: C.poly(ctx, _neck(A)), tone('metal'))
     look.block(ctx, lambda: C.rrect(ctx, mx, my, mw, mh, 16), look.S().ink)
     sx, sy, sw, sh = A['screen']
     lit = C.mixc(tone('screen'), tone('glow'), 0.15 + 0.1 * C.wob(t, 0.3))
@@ -148,6 +150,13 @@ def back(ctx, t, dial=0.0, **o):
     glow(ctx, mx + mw / 2, my + mh / 2, max(W, H) * 0.45, tone('glow'), 0.22 * n)
 
 
+def _neck(A):
+    """the monitor stand's neck: from behind the screen's middle down to the foot on the desk top"""
+    mx, my, mw, mh = A['monitor']
+    cx, fy = mx + mw / 2, A['desk_y'] + A['top'] * 0.24
+    return [(cx - 20, my + mh * 0.6), (cx + 20, my + mh * 0.6), (cx + 26, fy), (cx - 26, fy)]
+
+
 def front(ctx, t, dial=0.0, **o):
     """the desk top across the bottom, the keyboard, the mugs (one, up to four, in a row) with steam, a desk lamp"""
     A = layout()
@@ -160,16 +169,16 @@ def front(ctx, t, dial=0.0, **o):
         look.block(ctx, lambda: ctx.rectangle(-300, dy + top, W + 600, H - dy - top + 300), C.shade(wood, 0.12), shadow=False)
         look.block(ctx, lambda: ctx.rectangle(-300, dy, W + 600, top), C.mixc(wood, tone('paper'), 0.12), shadow=False)
         C.rect(ctx, -300, dy + top, W + 600, 16, C.shade(wood, 0.3))
-    # the monitor's stand: a neck from the screen's bottom edge to a foot that stands on the desk top
+    # the monitor's foot: a flat rounded plate with a front edge, on the desk top, the neck coming down into it
     mx, my, mw, mh = A['monitor']
-    cx, fy = mx + mw / 2, dy + top * 0.3
+    cx, fy = mx + mw / 2, dy + top * 0.24
     metal = tone('metal')
-    # the neck goes behind the screen: it is clipped to below the monitor's bottom edge (drawn after the screen, it
-    # would otherwise lie over it)
-    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, my + mh, 400, fy - my - mh + 60)):
-        look.block(ctx, lambda: C.poly(ctx, [(cx - 22, my + mh - 30), (cx + 22, my + mh - 30), (cx + 30, fy), (cx - 30, fy)]), metal)
-    look.block(ctx, lambda: (ctx.save(), ctx.translate(cx, fy), ctx.scale(1, 0.22), ctx.arc(0, 0, mw * 0.16, 0, C.TAU), ctx.restore()),
-               C.shade(metal, 0.1))
+    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, dy, 400, fy - dy)):     # the neck between the desk's back edge and the foot
+        look.block(ctx, lambda: C.poly(ctx, _neck(A)), metal, shadow=False)
+    bw, bd, th = mw * 0.34, top * 0.22, max(8, top * 0.1)
+    look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2 + th, bw, bd, bd * 0.5), C.shade(metal, 0.3), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2, bw, bd, bd * 0.5), C.shade(metal, 0.06))
+    look.block(ctx, lambda: C.rrect(ctx, cx - 34, fy - bd * 0.28, 68, bd * 0.42, bd * 0.2), C.shade(metal, 0.18), shadow=False)
     kw, kh = A['screen'][2] * 0.8, top * 0.34
     kx, ky = A['screen'][0] + A['screen'][2] * 0.1, dy + top * 0.52
     look.block(ctx, lambda: C.rrect(ctx, kx, ky, kw, kh, 10), metal)
