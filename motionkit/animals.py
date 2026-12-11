@@ -267,7 +267,7 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
         q = chain[-1]
         chain.append((q[0] - L(tl[0]) / n * math.cos(a), min(q[1] - L(tl[0]) / n * math.sin(a), -L(tl[3]))))   # it lies on the ground, never in it
     return dict(kind=kind, p=p, sh=sh, hip=hip, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd,
-                a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, back=((sh[0] + hip[0]) / 2,
+                a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], back=((sh[0] + hip[0]) / 2,
                 (sh[1] + hip[1]) / 2 - (chest + rump) / 2), paw_h=ph_h)
 
 
@@ -497,6 +497,17 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         ctx.new_path(); C.oval(ctx, (sh[0] + hip[0]) / 2, max(sh[1], hip[1]) + g['chest'] * 1.05, L(p['body']) * 0.55, g['chest'] * 0.55)
         C.fill(ctx, C.alpha(light, 0.55))                         # a lighter belly
     ctx.restore()
+    hk = C.smooth(C.clamp((g['fold'] - 0.35) / 0.6))
+    if hk > 0.01 and not p.get('wool'):                           # sitting or lying: the haunch and the hind paw show in front
+        nh = g['feet'][0]
+        rr = g['rump'] * 1.08 * hk
+        look.block(ctx, lambda: C.oval(ctx, hip[0] + g['rump'] * 0.3, min(hip[1] + g['rump'] * 0.02, -rr), rr * 1.12, rr), coat, shadow=False)
+        pr = phh * 0.7 * hk
+        px_ = max(nh['ankle'][0], hip[0] + g['rump'] * 0.75)
+        if p.get('hoof'):
+            look.block(ctx, lambda: C.rrect(ctx, px_ - pl * 0.3, -pr * 2, pl * 1.1 * hk + 2, pr * 2, pr * 0.5), C.mixc(s.ink, legc, 0.3), shadow=False)
+        else:
+            look.block(ctx, lambda: C.oval(ctx, px_ + pl * 0.3, -pr, pl * 0.62 * hk + 1, pr), legc if 'socks' not in markings else light, shadow=False)
     if collar:                                                    # round the neck, a third of the way up, with its tag
         c0 = C_mid(g['neck_base'], g['head'], 0.42 if not p.get('wool') else 0.6)
         ux, uy = g['head'][0] - g['neck_base'][0], g['head'][1] - g['neck_base'][1]; d_ = math.hypot(ux, uy) or 1
@@ -991,6 +1002,19 @@ def leash(ctx, hand, collar_pt, slack=0.18, col='ink', lw=5.0):
     _line(ctx, path, lw, look.S().col(col))
 
 
+def flock(n, x, y, size, seed=1, spread=1.0):
+    """n flying birds in a loose V behind the leader at x, y (facing right; mirror the x offsets for left), no two
+    beating in step: `for b in animals.flock(7, x, y, 60): animals.bird(ctx, mode='fly', t=t, **b)`"""
+    r = C.rnd(seed)
+    out = [dict(x=x, y=y, size=size, seed=seed * 13)]
+    for i in range(1, n):
+        row, side = (i + 1) // 2, (1 if i % 2 else -1)
+        out.append(dict(x=x - row * size * 1.15 * spread + r.uniform(-0.15, 0.15) * size,
+                        y=y + side * row * size * 0.62 * spread + r.uniform(-0.12, 0.12) * size,
+                        size=size * r.uniform(0.9, 1.05), seed=seed * 13 + i * 5 + r.randint(0, 9)))
+    return sorted(out, key=lambda b: b['y'])
+
+
 def herd(kind, n, x0, x1, y, size, seed=1, depth=0.12, poses=('stand', 'stand', 'eat', 'look_up', 'stand', 'eat')):
     """n animals between x0 and x1 that do not look copied: uneven gaps, sizes, tints, poses and idle timing, a few
     turned round, the far ones higher, smaller and first. Returns keyword sets, back to front:
@@ -1139,12 +1163,14 @@ def _sheets(out):
                     bird(ctx, i * cw + cw / 2, y0 + chh * 0.5, 90, ('songbird', 'crow')[i >= 6], mode='fly', flap=(i % 6) / 5, t=0.5, seed=1)
                 look.label(ctx, 'fly: the wing beat, flap = 0 .. 1 (songbird, crow)', 12, y0 + chh - 12, 14, align='l')
             else:
-                a_, b_ = (90, y0 + chh - 75), (cw * n - 90, y0 + 75)
+                a_, b_ = (90, y0 + chh - 75), (cw * n - 900, y0 + 75)
                 for i in range(9):
                     tt = i / 8 * 2.0
                     gx, gyy, tl_ = glide(tt, 0.0, 2.0, a_, b_)
                     bird(ctx, gx, gyy, 70, 'songbird', mode='fly', t=tt, tilt=tl_, seed=2)
-                look.label(ctx, 'glide(t, t0, dur, a, b): one eased arc, the body follows the path', 12, y0 + chh - 12, 14, align='l')
+                for b_ in flock(7, cw * n - 520, y0 + 60, 46, seed=3):
+                    bird(ctx, mode='fly', t=0.3, kind='crow', **b_)
+                look.label(ctx, 'glide(t, t0, dur, a, b): one eased arc, the body follows the path          flock(7, ...): a loose V, no two beating in step', 12, y0 + chh - 12, 14, align='l')
     s.write_to_png(base + '-birds.png'); made.append(base + '-birds.png')
     # 6. in use: a herd that is not copied, things attached with anchor(), an expression eased, fish
     W_, H_ = 1920, 650

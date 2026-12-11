@@ -474,6 +474,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   and pumps the elbows and pushes off sooner (a longer step with the old timing asked the ankle for more than 40
   degrees). 0 is the walk as it was, to the pixel. Move the person by the same `dist`; the stride is the pose's
   `'_stride'`.
+- **A sitting or lying animal shows its haunch and hind paw.** With the hind leg only folded away behind the body, a
+  sit read as a plank leaning on two legs; the haunch (a round thigh over the hip) and the paw in front of it grow
+  in with the pose (`h_fold`), inside the body's outline.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
