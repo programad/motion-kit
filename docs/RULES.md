@@ -499,6 +499,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   the body by the pose's `'_shift'` so the pivot foot stays exactly where it is. Give it 0.6 s or more.
   `turnstep_report` fails a pivot foot that moves on the screen. (`turn_yaw` alone is for a head-and-body turn of a
   person cut off above the feet, or one who is walking.)
+- **Sitting down, the feet stay where the person stood and the hips go back to the seat.** A blend from standing to
+  a seated pose slides the feet forward under a body that sinks on the spot. `figure.sit_down(style, u)` keeps
+  both feet on their spots: the trunk leans forward, the hips travel back and down, the trunk comes up; standing
+  up is `1 - u`. `person()` moves the body back by the pose's `'_fwd'`, so the film keeps the standing ground point
+  and puts the seat at `seat_x(build, x, height, yaw)`, `seat_y(build, y, height)`. `sit_report` fails a foot that
+  moves and an end that is not `'sit-chair'`. (`blend()` does not ease `foot` or `reach` targets: a pose blended
+  from planted feet keeps the first pose's feet.)
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

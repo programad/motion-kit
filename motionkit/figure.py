@@ -3353,6 +3353,69 @@ def turnstep_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), turn
     return bad
 
 
+def sit_down(style, u, pose_to='sit-chair'):
+    """Sitting down as a pose, u = 0 (standing) to 1 (seated), over 0.7 s or more; standing up is the same run
+    backward (1 - u). The feet stay planted where the person stood: the trunk leans forward, the hips go back and
+    down to the seat, and the trunk comes up again. person() moves the body back by the pose's '_fwd' itself, so
+    the film keeps one ground point (the standing one) from start to end and goes on drawing sit_down(st, 1.0) while
+    the person sits. The seat is behind that point: seat_x(build, x, height, yaw) and seat_y(build, y, height)."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    u = clamp(u)
+    w = smooth(u)
+    end = named(pose_to, style)
+    back = B['thigh'] * .96                                # how far the hips end up behind the standing point
+    stand = pose(drop=.02 * L)
+    p = blend(stand, {kk: v for kk, v in end.items() if kk[:4] != 'foot'}, w)
+    for kk in ('handR', 'handL'):
+        if end.get(kk) is not None:
+            p[kk] = hand_shape((None, end[kk], w))
+    # the hips come down a little ahead of going back, on one curve; the lean peaks in the middle (the head stays
+    # over the feet while the weight is on them)
+    p['drop'] = lerp(.02 * L, end['drop'], smooth(clamp(u * 1.08)))
+    p['lean'] = end['lean'] * w + 30 * math.sin(math.pi * u) ** 1.3
+    p['_fwd'] = -back * w
+    p['_contact'] = {}
+    for nm in 'RL':
+        f_end = end['foot' + nm][0]
+        p['foot' + nm] = (f_end - back * (1 - w), -B['ankle'], 0.0)     # the same spot on the floor all the way
+        p['_contact'][nm] = ('flat', None)
+    return p
+
+
+def seat_x(build, x, height, yaw=0.0):
+    """the screen x of the middle of the seat for sit_down(): behind the point the person stood on, by the hips'
+    travel (use with seat_y for its top)"""
+    st = STYLES[build] if isinstance(build, str) else build
+    return x - st['build']['thigh'] * .96 * math.cos(rad(yaw)) * height / stature(st)
+
+
+def sit_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=80):
+    """Problems of sitting down as strings (empty when sound): a foot that moves on the floor or leaves it, a joint
+    past its limit, a leg past its reach, an end that is not the seated pose."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        first = None
+        for i in range(steps + 1):
+            p = sit_down(st, i / steps)
+            log = Log()
+            r = Rig(st, p, 1.0, log)
+            if log.clamped or log.gaps:
+                bad.append(f'{n} sit at {i}/{steps}: {(log.clamped + log.gaps)[0]}')
+            spots = [(r.J[q + nm][0] + p['_fwd'], r.J[q + nm][2]) for nm in 'RL' for q in ('heel', 'toe')]
+            first = first or spots
+            for (x, y), (x0, y0) in zip(spots, first):
+                if abs(x - x0) > 4e-3 or abs(y) > 6e-3:      # under half a pixel on a person 600 px tall
+                    bad.append(f'{n} sit at {i}/{steps}: a foot moves {x - x0:.4f} hu or is {y:.4f} hu off the floor')
+                    break
+        end, want = Rig(st, sit_down(st, 1.0), 1.0), Rig(st, named('sit-chair', st), 1.0)
+        gap = max(abs(a - b) for kk in want.J if kk[:5] not in ('angle', 'pitch') for a, b in zip(end.J[kk], want.J[kk]))
+        if gap > 1e-6:
+            bad.append(f'{n} sit: ends {gap:.4f} hu away from the seated pose')
+    return bad
+
+
 STAIR = (.56, .15, .025, 38.0)     # a foot is planted this share of the cycle; the hip's drop in rises and in leg lengths; the push-off's pitch
 
 
@@ -3454,11 +3517,11 @@ def stairs_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=
 
 def moves_sheet(path, names=('pop-sam', 'pop-iris')):
     """the review sheet of the one-off moves: a jump in twelve steps (ground line, the contact shadow shrinking
-    under the arc), a climb up drawn flights of stairs, a turn on the spot (half a turn, and front to back), and the
-    tired and the hurried walk, on two
+    under the arc), a climb up drawn flights of stairs, a turn on the spot (half a turn, and front to back), sitting
+    down on a stool placed from the body, and the tired and the hurried walk, on two
     builds from the side. Prints the findings of the jump, stair and gait checks and returns their count."""
     cw, ch, lw, cols = 152, 300, 80, 12
-    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 5)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 6)
     c = cairo.Context(s)
     c.set_source_rgb(.95, .94, .9); c.paint()
     c.select_font_face('sans-serif'); c.set_font_size(13)
@@ -3515,6 +3578,17 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
                 person(c, x, gy, H, n, p, yaw=p['_yaw'])
         label(n[4:] or n, 'turn on the spot')
         row += 1
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        for half, yw in enumerate((0, 60)):
+            for j in range(6):
+                x = lw + (half * 6 + j) * cw + cw / 2 + 24
+                sx_, sy_ = seat_x(n, x, H, yw), seat_y(n, gy, H, 'sit-chair')
+                _prop(c, sx_ - H * .12, sy_, sx_ + H * .1, sy_ + 8, (.62, .5, .4, 1))
+                _prop(c, sx_ - H * .02, sy_ + 6, sx_ + H * .02, gy, (.62, .5, .4, 1), 1)
+                person(c, x, gy, H, n, sit_down(st, j / 5), yaw=yw)
+        label(n[4:] or n, 'sit down')
+        row += 1
         for e, nm in ((-1.0, 'tired walk'), (1.0, 'hurried walk')):
             gy = 24 + row * ch + ch - 26
             ground(gy)
@@ -3526,7 +3600,7 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
             label(n[4:] or n, nm)
             row += 1
     s.write_to_png(path)
-    bad = jump_report() + stairs_report() + turnstep_report()
+    bad = jump_report() + stairs_report() + turnstep_report() + sit_report()
     for kw in (dict(energy=-1.0), dict(energy=1.0), dict(energy=.5)):
         bad += gait_report(walk, **kw)
     for b in bad[:12]:
@@ -3894,7 +3968,9 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     k = height / stature(st)
     # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person;
     # a turn on the spot pivots on one foot and then the other: '_shift' (hu) moves the body so that foot stays put
-    p['x'], p['y'], p['yaw'] = x + p.get('_shift', 0.0) * k, y - p.get('_lift', 0.0) * k, yaw
+    # sitting down takes the hips back over planted feet: '_fwd' (hu) moves the body along its own facing
+    p['x'], p['y'], p['yaw'] = (x + (p.get('_shift', 0.0) + p.get('_fwd', 0.0) * math.cos(rad(yaw))) * k,
+                                y - p.get('_lift', 0.0) * k, yaw)
     r = Rig(st, p, k, log)
     r.lift = p.get('_lift', 0.0) * k
     face = EXPR[expr] if isinstance(expr, str) else expr
