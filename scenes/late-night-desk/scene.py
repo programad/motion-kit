@@ -173,8 +173,9 @@ def front(ctx, t, dial=0.0, **o):
     mx, my, mw, mh = A['monitor']
     cx, fy = mx + mw / 2, dy + top * 0.24
     metal = tone('metal')
-    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, dy, 400, fy - dy)):     # the neck between the desk's back edge and the foot
-        look.block(ctx, lambda: C.poly(ctx, _neck(A)), metal, shadow=False)
+    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, dy - 8, 400, fy - dy + 8)):     # from just above the edge line, so the line goes behind it     # the neck between the desk's back edge and the foot
+        look.block(ctx, lambda: C.poly(ctx, _neck(A)), metal, shadow=False, outline=False)
+        look.ink(ctx, lambda: (ctx.new_path(), [ctx.move_to(*p0) or ctx.line_to(*p1) for p0, p1 in ((_neck(A)[0], _neck(A)[3]), (_neck(A)[1], _neck(A)[2]))]))
     bw, bd, th = mw * 0.34, top * 0.22, max(8, top * 0.1)
     look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2 + th, bw, bd, bd * 0.5), C.shade(metal, 0.3), shadow=False)
     look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2, bw, bd, bd * 0.5), C.shade(metal, 0.06))
