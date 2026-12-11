@@ -172,6 +172,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   sprout, ears, horns) stand on the measured top or crown; marks (`mark=`: belly, spots, stripes) are clipped by the
   body's own path, so none can stand off it; the face slides only as far as both eyes stay on the body (`turn=`,
   the limit is measured per shape and checked). An emote rises above a hat instead of sitting in it.
+- **Mascots run, enter and carry by name too.** `run=` px gives a run with planted feet (both in the air between
+  steps, the body level, checked like the walk); `drop_in` lands ON its time and `pop_in` grows out of the ground
+  point, both with squash and never a one-frame appearance; a thing carried overhead rests on `hand_l` and `hand_r`
+  ('hold_up'), a thing pushed stands against `hand_r` ('push') and moves by what the feet walk; 'dance' is a
+  side-to-side sway with the arms trading places, never a bounce.
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
