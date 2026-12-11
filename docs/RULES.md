@@ -177,6 +177,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   point, both with squash and never a one-frame appearance; a thing carried overhead rests on `hand_l` and `hand_r`
   ('hold_up'), a thing pushed stands against `hand_r` ('push') and moves by what the feet walk; 'dance' is a
   side-to-side sway with the arms trading places, never a bounce.
+- **A film's mascot is defined once and reviewed on its own sheet.** `BLOOP = mascots.Mascot(shape=..., color=...,
+  top=..., mark=..., acc=...)` in the film's `cast.py`, drawn with `BLOOP(ctx, x, y, s, expr, gesture, t=t)` in
+  every shot, and `BLOOP.sheet('out/mascot.png')` before the first shot: every expression, every gesture, the walk,
+  a jump, facing left, asleep, five sizes down to 50 px and two of them meeting. The first such sheet showed a
+  scarf tail hanging under the body and an emote inside the sprout: both are fixed in the builder, not in a film.
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead

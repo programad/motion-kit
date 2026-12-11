@@ -585,7 +585,7 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                 anchors['face'] = ctx.user_to_device(fx, fy)
         if emote and emote_k > 0.01:
             tx, ty = out(a['top'])
-            ty -= 50 if any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears
+            ty -= 50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears or grows
             with C.at(ctx, tx * 0.6 + (34 if emote in ('sweat', 'anger') else 0), ty - 26 + (40 if emote in ('sweat', 'anger') else 0)):
                 _emote(ctx, emote, emote_k, t)
         C.log_box(ctx, -110, by - 240, 220, 240 - by, tag)
@@ -629,7 +629,7 @@ def _mark(ctx, a, shape, kind, col, fx, t):
     _, fy, fr = a['face']
     if kind == 'cheeks':
         for sg in (-1, 1):
-            look.block(ctx, lambda sg=sg: C.oval(ctx, fx + sg * fr * 0.6, fy + fr * 0.2, fr * 0.15, fr * 0.1), C.mixc(col, look.S().col('primary'), 0.45) if col != look.S().col('primary') else C.shade(col, 0.4), shadow=False, outline=False)
+            look.block(ctx, lambda sg=sg: C.oval(ctx, fx + sg * fr * 0.6, fy + fr * 0.2, fr * 0.15, fr * 0.1), C.shade(col, 0.4), shadow=False, outline=False)
         return
     if kind not in MARKS:
         raise KeyError(f'no mark {kind!r}: one of {MARKS}')
@@ -684,7 +684,7 @@ def _wear(ctx, a, shape, acc, col, t, rot, dark):
                 look.block(ctx, lambda: C.rrect(ctx, -180, ny - 13, 360, 28, 0), col, shadow=False)
             sw = 10 * math.sin(C.TAU * 0.35 * (t - 0.3)) - 60 * rot                    # the tail hangs, a beat behind
             x0 = _span(shape, ny)[0] + 22
-            look.block(ctx, lambda: C.poly(ctx, [(x0 - 12, ny + 8), (x0 + 12, ny + 8), (x0 + 14 + sw, ny + 62), (x0 - 12 + sw, ny + 62)]), col, shadow=False)
+            look.block(ctx, lambda: C.poly(ctx, [(x0 - 12, ny + 8), (x0 + 12, ny + 8), (x0 + 14 + sw, min(ny + 62, -2)), (x0 - 12 + sw, min(ny + 62, -2))]), col, shadow=False)
         elif name == 'antenna':
             sw = 14 * math.sin(C.TAU * 0.35 * (t - 0.35)) - 90 * rot
             look.ink(ctx, lambda: (ctx.move_to(tx, ty + 6), ctx.curve_to(tx, ty - 24, tx + sw * 0.4, ty - 40, tx + sw, ty - 54)), lw=7, col=line_col())
@@ -707,6 +707,61 @@ def _wear(ctx, a, shape, acc, col, t, rot, dark):
                 C.rrect(ctx, cx + w * 0.2, cy - 12, w * 1.35, 14, 7)
             look.block(ctx, dome, col, shadow=False)
             look.block(ctx, lambda: ctx.arc(cx, cy - hh, 6, 0, C.TAU), col, shadow=False)
+
+
+# ---------- one film's mascot, defined once ----------
+class Mascot:
+    """a film's own mascot, defined once in cast.py and drawn everywhere the same: `BLOOP = Mascot(shape='drop',
+    color='primary', top='sprout', mark='cheeks')`, then `BLOOP(ctx, x, y, 1.0, 'joy', 'wave', t=t)`."""
+
+    def __init__(self, shape='blob', color='primary', **look_kw):
+        if shape not in SHAPES:
+            raise KeyError(f'no shape {shape!r}: one of {tuple(SHAPES)}')
+        self.kw = dict(shape=shape, color=color, **look_kw)
+
+    def __call__(self, ctx, x, y, s=1.0, expr='happy', gesture='idle', t=0.0, **kw):
+        """draw it: the same arguments as `mascot`, with this mascot's look filled in; returns the anchors"""
+        return mascot(ctx, x, y, s, expr=expr, gesture=gesture, t=t, **dict(self.kw, **kw))
+
+    def sheet(self, path, title='MASCOT'):
+        """the review sheet of this one mascot on the current brand: every expression, every gesture, a walk strip,
+        and the small size. Look at it before the mascot goes into a shot."""
+        S = look.S()
+        ex = list(faces.EXPRESSIONS)
+        W, H = 1920, 1680
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+        ctx = cairo.Context(surf)
+        C.src(ctx, S.bg); ctx.paint()
+        fg = S.on('bg')
+        look.label(ctx, title, 50, 56, 26, fg, 'display', 'l')
+        for i, e in enumerate(ex):
+            x, y = 110 + (i % 16) * 114, 250
+            self(ctx, x, y, 0.42, e, t=1.0)
+            look.label(ctx, e, x, y + 30, 12, fg, 'mono')
+        for i, g in enumerate(GESTURES):
+            x, y = 130 + (i % 9) * 207, 560 + (i // 9) * 300
+            look.ink(ctx, lambda: (ctx.move_to(x - 80, y), ctx.line_to(x + 80, y)), lw=3, col='muted')
+            self(ctx, x, y, 0.62, 'thinking' if g == 'think' else 'happy', g, t=0.4)
+            look.label(ctx, g, x, y + 34, 15, fg, 'mono')
+        y = 1180
+        look.ink(ctx, lambda: (ctx.move_to(40, y), ctx.line_to(1880, y)), lw=3, col='muted')
+        for i in range(8):
+            d = i * STRIDE / 8 * 0.6
+            self(ctx, 110 + i * 150, y, 0.6, t=i * 0.1, **({'walk': d} if not attach(self.kw['shape'])['floats'] else {'lean': 0.12}))
+        lf, sq = jump(1.35, 1.0)
+        self(ctx, 1400, y, 0.6, 'joy', 'cheer', t=1.35, lift=lf * 0.6, squash=sq)
+        self(ctx, 1560, y, 0.6, 'surprised', t=1.0, facing=-1, emote='!')
+        self(ctx, 1730, y, 0.6, 'sleepy', 'sleep', t=1.0, emote='zzz')
+        look.label(ctx, 'walk (or drift), a jump, facing left, asleep', 960, y + 40, 15, fg, 'mono')
+        y = 1590
+        look.ink(ctx, lambda: (ctx.move_to(40, y), ctx.line_to(1880, y)), lw=3, col='muted')
+        for i, sc in enumerate((1.0, 0.7, 0.48, 0.32, 0.2)):
+            self(ctx, 180 + i * 260 - i * i * 18, y, sc, 'joy' if i % 2 else 'happy', 'wave' if i == 0 else 'idle', t=0.6)
+        m = meet(ctx, 1330, 1560, y, 2.0, 2.0, self.kw, self.kw, s=0.6)
+        look.label(ctx, f'sizes 250 to 50 px; two of them meeting (gap {m["gap"]:.0f} px)', 960, y + 40, 15, fg, 'mono')
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        surf.write_to_png(path)
+        return path
 
 
 # ---------- crowds and pairs ----------
@@ -1017,6 +1072,9 @@ def _sheets(out):
                 mascot(ctx, x, 660, 0.72, n, 'neutral', 'idle', t=1.1, color=('secondary', 'accent')[r], turn=tn, top='tuft' if r else None, mark='belly' if r == 0 else 'cheeks', acc=('glasses',) if r else (), seed=2)
                 cap(ctx, f'turn {tn:+.1f}', x, 696, 15)
     page(base + '-features.png', 740, feats)
+
+    style.load(brands[1])                                    # one film's mascot, defined once, on its own review sheet
+    made.append(Mascot('drop', 'secondary', top='sprout', mark='cheeks', acc=('scarf',)).sheet(base + '-one.png', 'ONE MASCOT, DEFINED ONCE: mascots.Mascot(...).sheet(path)'))
 
     import glob
     found = sorted(glob.glob(os.path.join(kit, 'styles', '*', 'brand.json')))
