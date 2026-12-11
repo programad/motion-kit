@@ -319,6 +319,12 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
   line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
   While walking the hips close up under the body and the knees bend the way it goes.
+- **What a machine carries is drawn where its gripper is**, not where it was told to go: `robots.arm` returns the grip
+  point (it stops short of a target out of reach) and the prop hangs there (`hold=`). An arm keeps its elbow on one
+  side for a whole move (`elbow=`); switching sides between two frames is a jump. **check** (parts keep their length,
+  the gripper is on every reachable target)
+- **A crowd of bots has no twins**: `robots.swarm` gives every bot its own seed and clock and steps kind, colour,
+  expression and pose by different amounts, so no two neighbours look or blink alike. **check**
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and

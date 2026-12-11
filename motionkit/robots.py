@@ -514,8 +514,10 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     return anchors
 
 
-def crate(ctx, x, y, w=54, col='accent'):
-    """a small box a robot can carry; x, y is its centre"""
+def crate(ctx, x, y, w=54, col='accent', handle=False):
+    """a small box a robot can carry; x, y is its centre. handle: a grip on top for a robot arm (w * 0.5 above y)"""
+    if handle:
+        look.block(ctx, lambda: C.rrect(ctx, x - w * 0.13, y - w * 0.5, w * 0.26, w * 0.2, 3), C.shade(look.S().col(col), -0.25), shadow=False)
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - w * 0.36, w, w * 0.72, 5), col, shadow=False)
     look.ink(ctx, lambda: (ctx.move_to(x - w / 2, y - w * 0.1), ctx.line_to(x + w / 2, y - w * 0.1)), lw=3)
 
@@ -582,6 +584,152 @@ def check_hover():
 
 
 CHECKS = [check_feet, check_wheels, check_joints, check_hover]
+
+
+# ---------- the industrial arm ----------
+ARM = dict(base=(0, -46), L=(84, 74), wrist=26)         # design units: the arm at full stretch stands 230 high
+
+
+def arm_solve(x, y, s, target, wrist_angle=math.pi / 2, elbow=1):
+    """the joints of a robot arm based at x, y that puts its gripper on `target`: (shoulder, elbow, wrist, grip).
+    If the target is out of reach the arm stretches towards it and the grip stops short: always draw what it
+    holds at the returned grip point, never at the target. elbow: 1 or -1, the side the elbow bends to (1 = up
+    for work on the right of the base, -1 for work on the left); keep it for a whole move, a flip is a jump."""
+    u = s / 200.0
+    L1, L2, L3 = ARM['L'][0] * u, ARM['L'][1] * u, ARM['wrist'] * u
+    sx, sy = x + ARM['base'][0] * u, y + ARM['base'][1] * u
+    wx, wy = target[0] - L3 * math.cos(wrist_angle), target[1] - L3 * math.sin(wrist_angle)
+    dx, dy = wx - sx, wy - sy
+    d = math.hypot(dx, dy)
+    lo, hi = abs(L1 - L2) + 1e-3, L1 + L2 - 1e-3
+    if d < 1e-6:
+        dx, dy, d = 0.0, -1.0, 1.0
+    dd = min(max(d, lo), hi)
+    wx, wy = sx + dx / d * dd, sy + dy / d * dd
+    a = math.atan2(wy - sy, wx - sx)
+    ca = C.clamp((L1 * L1 + dd * dd - L2 * L2) / (2 * L1 * dd), -1, 1)
+    ea = a - elbow * math.acos(ca)
+    ex, ey = sx + L1 * math.cos(ea), sy + L1 * math.sin(ea)
+    return (sx, sy), (ex, ey), (wx, wy), (wx + L3 * math.cos(wrist_angle), wy + L3 * math.sin(wrist_angle))
+
+
+def arm_path(p0, p1, k, lift=120.0):
+    """the point a gripper passes at k 0..1 on its way from p0 to p1: eased, and lifted over what lies between"""
+    e = C.inout(k)
+    return C.mix(p0[0], p1[0], e), C.mix(p0[1], p1[1], e) - lift * math.sin(math.pi * e)
+
+
+def arm(ctx, x, y, s, target, grip=1.0, hold=None, t=0.0, wrist_angle=math.pi / 2, elbow=1, body='accent', trim='muted', shadow=True):
+    """an industrial robot arm bolted down at x, y (the middle of its base on the floor); s sizes it (its shoulder
+    is 0.23 s above the floor and it reaches 0.92 s from there). It puts its gripper on `target` (solved, so every
+    part keeps its length); grip: 1 open .. 0 shut on the prop; hold(ctx, gx, gy) draws the prop under the
+    gripper; elbow as arm_solve(). Returns the grip point: draw what it carries there."""
+    S_ = look.S()
+    u = s / 200.0
+    bodyc, trimc = S_.col(body), S_.col(trim)
+    jointc, darkc = C.shade(trimc, -0.35), C.mixc(S_.col('ink'), trimc, 0.25)
+    sh, el, wr, gp = arm_solve(x, y, s, target, wrist_angle, elbow)
+    if shadow:
+        C.soft_shadow(ctx, x, y + 3 * u, 62 * u, 9 * u, 0.24)
+    loc = lambda p: ((p[0] - x) / u, (p[1] - y) / u)
+    sh, el, wr, gp_ = loc(sh), loc(el), loc(wr), loc(gp)
+    with C.at(ctx, x, y, scale=u):
+        look.block(ctx, lambda: C.rrect(ctx, -56, -14, 112, 14, 5), darkc)
+        look.block(ctx, lambda: (ctx.move_to(-34, -14), ctx.line_to(34, -14), ctx.line_to(22, -46), ctx.line_to(-22, -46), ctx.close_path()), bodyc)
+        _rivets(ctx, [(-46, -7), (46, -7), (-26, -7), (26, -7)], jointc)
+        look.block(ctx, lambda: _cap(ctx, sh[0], sh[1], el[0], el[1], 26), bodyc, shadow=False)
+        look.block(ctx, lambda: _cap(ctx, sh[0] + (el[0] - sh[0]) * 0.25, sh[1] + (el[1] - sh[1]) * 0.25, sh[0] + (el[0] - sh[0]) * 0.75, sh[1] + (el[1] - sh[1]) * 0.75, 9), C.shade(bodyc, 0.3), shadow=False)
+        look.block(ctx, lambda: _cap(ctx, el[0], el[1], wr[0], wr[1], 20), bodyc, shadow=False)
+        if hold:
+            hold(ctx, gp_[0], gp_[1])
+        with C.at(ctx, wr[0], wr[1], rot=wrist_angle):
+            L3 = ARM['wrist']
+            look.block(ctx, lambda: C.rrect(ctx, 0, -6, L3 * 0.5, 12, 3), jointc, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, L3 * 0.42, -20, 8, 40, 3), darkc, shadow=False)
+            for sgn in (-1, 1):
+                off = sgn * (8 + 10 * C.clamp(grip))
+                look.block(ctx, lambda: C.rrect(ctx, L3 * 0.5, off - 3.5, L3 * 0.62, 7, 3), darkc, shadow=False)
+        for (jx, jy), jr in ((sh, 17), (el, 13), (wr, 10)):
+            look.block(ctx, lambda: ctx.arc(jx, jy, jr, 0, C.TAU), jointc, shadow=False)
+            C.circle(ctx, jx, jy, jr * 0.35, C.shade(trimc, 0.3))
+    C.log_box(ctx, x - 56 * u, y - 46 * u, 112 * u, 46 * u, 'robot arm')
+    return gp
+
+
+# ---------- many small bots ----------
+_SWARM_EXPR = ('happy', 'neutral', 'joy', 'surprised', 'thinking', 'proud', 'wink', 'smug', 'loading', 'deadpan')
+_SWARM_POSE = ('idle', 'idle', 'wave', 'idle', 'cheer', 'think', 'idle', 'shrug', 'point')
+
+
+def swarm_plan(n, x, y, w, h, s, seed=0, kinds=('chat', 'drone', 'desk'), colors=('primary', 'secondary', 'accent', 'soft', 'paper')):
+    """where and how n small bots stand in the area x, y, w, h (y = their ground lines): a list of dicts, back
+    row first. No two neighbours share a look: kind, colour, expression, pose and clock all step by different
+    amounts, and each bot gets its own seed (blink, drift, sway)."""
+    r = C.rnd(seed * 7919 + 13)
+    rows = max(1, int(round(math.sqrt(n * max(h, 1.0) * 2.2 / max(w, 1.0)))))
+    cols = int(math.ceil(n / rows))
+    bots = []
+    o1, o2, o3, o4 = r.randrange(50), r.randrange(50), r.randrange(50), r.randrange(50)
+    for i in range(n):
+        row, col = divmod(i, cols)
+        inrow = min(cols, n - row * cols)
+        cw = w / cols
+        cw = w / inrow                                     # a short last row spreads over the whole width
+        bx = x + (col + 0.5 + ((0.2 if row % 2 else -0.2) if inrow == cols else 0.0) + r.uniform(-0.15, 0.15)) * cw
+        by = y + (h * (row + r.uniform(-0.12, 0.12)) / max(1, rows - 1) if rows > 1 else h / 2)
+        depth = (by - y) / max(h, 1.0)
+        j = i + row                                        # shifts every row, so columns do not repeat either
+        bots.append(dict(x=bx, y=by, s=s * (0.82 + 0.18 * depth) * r.uniform(0.94, 1.06), kind=kinds[(j * 2 + o1) % len(kinds)],
+                         body=colors[(j * 3 + o2) % len(colors)] if len(colors) % 3 else colors[(j + o2) % len(colors)],
+                         expr=_SWARM_EXPR[(j * 3 + o3) % len(_SWARM_EXPR)], pose=_SWARM_POSE[(j * 4 + o4) % len(_SWARM_POSE)],
+                         seed=seed * 100 + i * 7 + 1, phase=(i * 0.6180339887 * 9.0 + o1) % 9.0, facing=1 if r.random() < 0.5 else -1))
+    bots.sort(key=lambda b: b['y'])
+    return bots
+
+
+def swarm(ctx, n, x, y, w, h, s, t=0.0, seed=0, plan=None, **kw):
+    """draw n small bots spread over an area, each on its own clock (t + its phase), back row first; kw as
+    swarm_plan(). Pass plan= (a swarm_plan you edited) to direct single bots. Returns the plan."""
+    plan = plan or swarm_plan(n, x, y, w, h, s, seed, **kw)
+    for b in plan:
+        robot(ctx, b['x'], b['y'], b['s'], b['kind'], b['expr'], b['pose'], t=t + b['phase'], seed=b['seed'], facing=b['facing'], body=b['body'])
+    return plan
+
+
+def check_arm():
+    """the arm's parts keep their length and the gripper is on every target it can reach"""
+    worst, hit = 0.0, 0.0
+    u = 300 / 200.0
+    for i in range(-12, 13):
+        for j in range(0, 10):
+            tg = (500 + i * 30.0, 600 - j * 40.0)
+            sh, el, wr, gp = arm_solve(500, 600, 300, tg, elbow=1 if i >= 0 else -1)
+            worst = max(worst, abs(math.dist(sh, el) - ARM['L'][0] * u), abs(math.dist(el, wr) - ARM['L'][1] * u), abs(math.dist(wr, gp) - ARM['wrist'] * u))
+            w0 = (tg[0], tg[1] - ARM['wrist'] * u)
+            if abs(ARM['L'][0] - ARM['L'][1]) * u + 1 < math.dist(sh, w0) < sum(ARM['L']) * u - 1:
+                hit = max(hit, math.dist(gp, tg))
+    return worst < 1e-6 and hit < 1e-6, 'robot arm: parts keep their length (%.1g px), gripper on every reachable target (%.1g px)' % (worst, hit)
+
+
+def check_swarm():
+    """no two bots that stand next to each other look or move alike"""
+    twins, close = 0, 0
+    for seed in range(6):
+        for n in (8, 14, 24):
+            p = swarm_plan(n, 0, 0, 1600, 300, 110, seed)
+            for i, a in enumerate(p):
+                for b in p[i + 1:]:
+                    d = math.hypot(a['x'] - b['x'], a['y'] - b['y'])
+                    if d < 40:
+                        close += 1
+                    if d < 330 and (a['kind'], a['body'], a['expr'], a['pose']) == (b['kind'], b['body'], b['expr'], b['pose']):
+                        twins += 1
+                    if d < 330 and a['kind'] == b['kind'] and a['body'] == b['body'] and abs(a['phase'] - b['phase']) < 0.15:
+                        twins += 1
+    return twins == 0 and close == 0, 'swarm: %d twins among neighbours, %d bots on top of each other (18 plans)' % (twins, close)
+
+
+CHECKS += [check_arm, check_swarm]
 
 
 # ---------- the review sheets ----------
@@ -693,8 +841,38 @@ def sheet_gaits(ctx, W, H):
                 _label(ctx, 't %.1f' % tt, x, gy + 36, 14)
 
 
+def sheet_work(ctx, W, H):
+    """the industrial arm picking and placing a crate, its reach, and two swarms"""
+    _label(ctx, 'robots.arm: pick and place along arm_path; the crate hangs from the returned grip point', 60, 60, 22, 'l')
+    gy = 420
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    cw = 60.0
+    box = lambda c, gx, gy_: crate(c, gx, gy_ + cw * 0.42, cw, 'primary', handle=True)      # hangs from its handle
+    for i, k in enumerate((0.0, 0.2, 0.5, 0.8, 1.0)):
+        x = 130 + i * 320
+        a, b = (x + 110, gy - cw * 0.78), (x + 205, gy - 70 - cw * 0.78)
+        home = (x + 60, gy - 200)
+        look.block(ctx, lambda: C.rrect(ctx, x + 165, gy - 70, 80, 70, 6), 'muted')
+        if k <= 0.2:
+            box(ctx, a[0], a[1])
+            tg, g, h_ = arm_path(home, a, k / 0.2, 0), 1.0 - (k >= 0.2), None
+        elif k < 0.8:
+            tg, g, h_ = arm_path(a, b, (k - 0.2) / 0.6, 90), 0.0, box
+        else:
+            box(ctx, b[0], b[1])
+            tg, g, h_ = arm_path(b, home, (k - 0.8) / 0.2, 0), 1.0, None
+        arm(ctx, x, gy, 280, tg, grip=g, hold=h_)
+        _label(ctx, 'k %.1f' % k, x, gy + 36)
+    arm(ctx, 1790, gy, 280, (1540, gy - 470), grip=1.0, body='secondary', elbow=-1)
+    _label(ctx, 'elbow=-1, too far', 1760, gy + 36)
+    _label(ctx, 'robots.swarm: 14 and 24 small bots, every one on its own clock, no twins side by side', 60, gy + 110, 22, 'l')
+    for y0, n, s_, sd in ((gy + 270, 14, 150, 1), (gy + 480, 24, 110, 4)):
+        swarm(ctx, n, 80, y0, W - 160, 110, s_, t=1.0, seed=sd)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1300), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1300),
-          ('gaits', sheet_gaits, 1920, 1690)]
+          ('gaits', sheet_gaits, 1920, 1690),
+          ('work', sheet_work, 1920, 1060)]
 
 
 def main(out):
