@@ -602,6 +602,7 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     ctx.restore()
     inv = ctx.get_matrix(); inv.invert()
     g['screen'] = {name: inv.transform_point(*q) for name, q in g['screen'].items()}
+    g['flip'], g['size'] = bool(flip), size
     return g
 
 
@@ -990,6 +991,29 @@ def front(ctx, x, y, size, kind='dog', expr='neutral', t=0.0, look_at=(0.0, 0.0)
     ctx.restore()
 
 
+def ride(ctx, rig_, height, build='pop', t=0.0, reins=True, **person):
+    """a person from `motionkit.figure` in the saddle of the animal `animal(...)` just drew (pass what it returned):
+    the hips rest on its back at every pose and phase, the person faces the way it faces, the hands hold reins that
+    run to its mouth. height: the person's standing height in px (a horse at 1.55 m carries a person of 1.7 m)."""
+    from . import figure
+    bx, by = anchor(rig_, 'back')
+    fl = -1 if rig_['flip'] else 1
+    y0 = by + height * 0.03
+    gy = y0 + (1000.0 - figure.seat_y(build, 1000.0, height, 'sit'))
+    kw = dict(legR=dict(flex=42, knee=50, ankle=0), legL=dict(flex=42, knee=50, ankle=0), armR=dict(flex=42, elbow=38),
+              armL=dict(flex=42, elbow=38))
+    kw.update(person)
+    pr = figure.person(ctx, bx + fl * rig_['size'] * 0.06, gy, height, build, 'sit', yaw=0.0 if fl == 1 else 180.0, t=t, **kw)
+    if reins:
+        try:
+            hand = pr.screen('handR')
+        except Exception:
+            hand = None
+        if hand:
+            leash(ctx, hand, anchor(rig_, 'mouth'), slack=0.06, lw=max(2.5, height * 0.012))
+    return pr
+
+
 def leash(ctx, hand, collar_pt, slack=0.18, col='ink', lw=5.0):
     """a lead from a hand to a collar (`anchor(rig, 'collar')`): it hangs in a curve, more with more slack, and
     follows both ends, so the dog and its person stay tied together whatever they do"""
@@ -1190,14 +1214,16 @@ def _sheets(out):
         look.label(ctx, "herd('sheep', 7, ...): uneven gaps, sizes, tints, poses; far ones first      anchor(rig, 'mouth' | 'back' | 'collar')", 16, y0 + 384, 14, align='l')
         y1 = y0 + 400
         _band(ctx, 0, y1, W_, 250, y1 + 190)
-        d2 = animal(ctx, 1010, y1 + 190, 92, 'dog', pose='sit', collar='primary', markings=('socks', 'patches'), expr='happy', t=0.6, seed=4)
+        d2 = animal(ctx, 1040, y1 + 190, 92, 'dog', pose='sit', collar='primary', markings=('socks', 'patches'), expr='happy', t=0.6, seed=4)
         leash(ctx, (1180, y1 + 40), anchor(d2, 'collar'))
         C.rect(ctx, 1174, y1 + 30, 12, 160, look.S().col('muted'))
-        animal(ctx, 800, y1 + 190, 84, 'cat', markings=('stripes', 'socks'), coat='accent', t=0.2, seed=8)
+        animal(ctx, 880, y1 + 190, 70, 'cat', markings=('stripes', 'socks'), coat='accent', t=0.2, seed=8)
+        hs = animal(ctx, 680, y1 + 190, 104, 'horse', dist=40, gait='trot', t=0.4, seed=6)
+        ride(ctx, hs, 112, 'pop', t=0.4)
         for i in range(3):
             tt = i * 0.14
-            animal(ctx, 110 + i * 200, y1 + 190, 84, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt * 2.4, dur=0.5), t=0.3, seed=2)
-        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t): eases, eye changes behind a blink      markings=('stripes', 'socks')      collar=, leash(...)", 16, y1 + 222, 14, align='l')
+            animal(ctx, 100 + i * 170, y1 + 190, 76, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt * 2.4, dur=0.5), t=0.3, seed=2)
+        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t): eased           ride(ctx, rig, height)       markings=('stripes', 'socks')    collar=, leash(...)", 16, y1 + 222, 14, align='l')
         C.rect(ctx, 1240, y1, W_ - 1240, 250, look.S().col('secondary'))
         for i in range(4):
             fish(ctx, 1340 + i * 165, y1 + 70, 130, t=i * 0.3, coat='accent', seed=1)

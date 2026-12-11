@@ -480,6 +480,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A sitting or lying animal shows its haunch and hind paw.** With the hind leg only folded away behind the body, a
   sit read as a plank leaning on two legs; the haunch (a round thigh over the hip) and the paw in front of it grow
   in with the pose (`h_fold`), inside the body's outline.
+- **A rider sits on the animal's back, from the rig.** `animals.ride(ctx, rig, height)` seats a person of the figure
+  rig on `anchor(rig, 'back')`, facing the way the animal faces, with reins from the hand to the mouth; the person
+  and the animal keep their real sizes (a horse of 1.55 m at the withers, a person of 1.7 m).
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
