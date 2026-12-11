@@ -7,6 +7,7 @@ desk_y + top), window (box), clock, mug.
 """
 import math
 from motionkit import widgets as Wd
+import cairo
 from motionkit import core as C, look
 from motionkit.scenes import tone, fit as _fit, landscape as _land, glow
 
@@ -20,12 +21,12 @@ def layout():
         mon = (W * 0.50, H * 0.30, W * 0.30, H * 0.30)
         return {'desk_y': desk_y, 'seat': (W * 0.33, desk_y + 10), 'screen': (mon[0] + 22, mon[1] + 22, mon[2] - 44, mon[3] - 44),
                 'monitor': mon, 'window': (W * 0.06, H * 0.10, W * 0.24, H * 0.34), 'clock': (W * 0.88, H * 0.17),
-                'mug': (W * 0.86, desk_y), 'person_h': H * 0.46, 'top': H * 0.1}
+                'mug': (W * 0.86, desk_y), 'person_h': H * 0.46, 'top': H * 0.1, '_': {'desk_x': (W * 0.12, W * 0.94), 'floor': H * 0.985}}
     desk_y = H * 0.72
     mon = (W * 0.42, H * 0.37, W * 0.52, H * 0.20)
     return {'desk_y': desk_y, 'seat': (W * 0.30, desk_y + 10), 'screen': (mon[0] + 20, mon[1] + 20, mon[2] - 40, mon[3] - 40),
             'monitor': mon, 'window': (W * 0.08, H * 0.08, W * 0.50, H * 0.17), 'clock': (W * 0.80, H * 0.14),
-            'mug': (W * 0.30, desk_y), 'person_h': H * 0.34, 'top': H * 0.06}
+            'mug': (W * 0.30, desk_y), 'person_h': H * 0.34, 'top': H * 0.06, '_': {'desk_x': (W * 0.03, W * 0.985), 'floor': H * 0.93}}
 
 
 def framings():
@@ -41,6 +42,102 @@ def framings():
             'insert': _fit(z_ins, sx + sw / 2, sy + sh / 2)}
 
 
+TURN = (0.84, -0.10)     # the monitor turned toward the seat: its width on screen, and how much its far (right) side rises
+
+
+def turn(A=None):
+    """the cairo matrix that turns the flat monitor box toward the person at the seat (its left edge stays put)"""
+    A = A or layout()
+    a, b = TURN
+    ox = A['monitor'][0]
+    return cairo.Matrix(a, b, 0, 1, ox - a * ox, -b * ox)
+
+
+def turned(x, y, A=None):
+    """a point of the flat monitor box (the screen anchor's coordinates) where it is drawn on the turned monitor"""
+    return turn(A).transform_point(x, y)
+
+
+from contextlib import contextmanager
+
+
+@contextmanager
+def on_screen(ctx, A=None):
+    """draw a film's picture on the monitor: inside, draw in the screen anchor's flat box as usual; it lands on the
+    turned screen, clipped to it"""
+    A = A or layout()
+    sx, sy, sw, sh = A['screen']
+    ctx.save()
+    ctx.transform(turn(A))
+    ctx.new_path(); ctx.rectangle(sx, sy, sw, sh); ctx.clip()
+    try:
+        yield
+    finally:
+        ctx.restore()
+
+
+def _leaf(ctx, x, y, ln, wd, ang, col):
+    """one pointed leaf from (x, y), ln long, wd wide, pointing at ang (radians), with a midrib"""
+    with C.at(ctx, x, y, rot=ang):
+        look.block(ctx, lambda: (ctx.new_path(), ctx.move_to(0, 0), ctx.curve_to(wd, -ln * 0.25, wd * 0.7, -ln * 0.8, 0, -ln),
+                                 ctx.curve_to(-wd * 0.7, -ln * 0.8, -wd, -ln * 0.25, 0, 0), ctx.close_path()), col, shadow=False)
+        C.line(ctx, [(0, -2), (0, -ln * 0.85)], C.shade(col, 0.25), max(2, wd * 0.12))
+
+
+def _plant(ctx, x, y, h, t):
+    """a potted plant standing on (x, y), h tall: a terracotta pot with a rim and soil, leaves that sway slowly"""
+    pw = h * 0.42
+    pot = C.mixc(look.S().primary, tone('wood'), 0.55)
+    with C.at(ctx, x, y - h * 0.32, rot=0.035 * C.wob(t, 0.21)):
+        for i, a in enumerate((-1.1, -0.7, -0.35, 0.0, 0.35, 0.7, 1.1)):
+            ln = h * (0.55 + 0.18 * math.cos(a * 1.4))
+            _leaf(ctx, 0, 0, ln, h * 0.13, a, C.shade(tone('plant'), (0.12 if i % 2 else -0.05)))
+    look.block(ctx, lambda: C.poly(ctx, [(x - pw / 2, y - h * 0.34), (x + pw / 2, y - h * 0.34), (x + pw * 0.38, y), (x - pw * 0.38, y)]), pot)
+    look.block(ctx, lambda: C.rrect(ctx, x - pw * 0.56, y - h * 0.4, pw * 1.12, h * 0.09, 3), C.shade(pot, -0.08))
+
+
+def _books(ctx, x, y, w):
+    """books standing on a shelf from x along w at y: different heights and spines with bands and a label, the last
+    one leaning, and a short stack lying flat"""
+    r = C.rnd(3)
+    cols = ('primary', 'secondary', 'accent', 'soft', 'muted', 'paper', 'secondary')
+    bx = x + 8
+    end = x + w * 0.62
+    i = 0
+    while bx < end:
+        bw, bh = r.uniform(18, 30), r.uniform(62, 98)
+        col = look.S().col(cols[i % len(cols)])
+        look.block(ctx, lambda bx=bx, bw=bw, bh=bh, col=col: C.rrect(ctx, bx, y - bh, bw, bh, 3), col, shadow=False)
+        band = C.shade(col, 0.28)
+        C.rect(ctx, bx + 2, y - bh + 8, bw - 4, 4, band)
+        C.rect(ctx, bx + 2, y - 14, bw - 4, 4, band)
+        C.rect(ctx, bx + bw * 0.25, y - bh * 0.62, bw * 0.5, bh * 0.22, C.mixc(col, look.S().paper, 0.55), 2)
+        bx += bw + 3
+        i += 1
+    lw_, lh = 24, 86                                     # the last book leans on the others
+    with C.at(ctx, bx + 2, y, rot=0.32):
+        look.block(ctx, lambda: C.rrect(ctx, 0, -lh, lw_, lh, 3), 'accent', shadow=False)
+        C.rect(ctx, 2, -lh + 8, lw_ - 4, 4, C.shade(look.S().accent, 0.28))
+    sx = x + w * 0.72                                    # a short stack lying flat
+    for j, (sw_, col) in enumerate(((w * 0.2, 'secondary'), (w * 0.17, 'soft'), (w * 0.19, 'primary'))):
+        yy = y - (j + 1) * 16
+        look.block(ctx, lambda sw_=sw_, yy=yy, col=col, j=j: C.rrect(ctx, sx + j * 4 - 6, yy, sw_, 15, 3), col, shadow=False)
+    return sx + w * 0.1, y - 48                         # where the plant stands: on the stack
+
+
+def _chair(ctx, A, n):
+    """the office chair's backrest behind the person (they face the monitor, so it is at their back), on a post"""
+    x, _ = A['seat']
+    ph = A['person_h']
+    dy = A['desk_y']
+    cw, ch = ph * 0.34, ph * 0.5
+    cx = x - ph * 0.22
+    col = C.mixc(tone('night'), look.S().ink, 0.35 + 0.2 * n)
+    look.block(ctx, lambda: ctx.rectangle(cx - 8, dy - ph * 0.1, 16, ph * 0.3), C.shade(tone('metal'), 0.2))
+    look.block(ctx, lambda: C.rrect(ctx, cx - cw / 2, dy - ch - ph * 0.08, cw, ch, cw * 0.3), col)
+    C.rrect(ctx, cx - cw * 0.36, dy - ch - ph * 0.08 + ch * 0.12, cw * 0.72, ch * 0.7, cw * 0.22); C.fill(ctx, C.alpha(look.S().paper, 0.08))
+
+
 def _night(dial):
     return C.smooth(C.clamp(dial * 1.4))
 
@@ -53,6 +150,9 @@ def back(ctx, t, dial=0.0, **o):
     dark = C.mixc(tone('wall'), tone('night'), 0.75 * n)
     with C.bleed():
         C.rect(ctx, -300, -300, W + 600, H + 600, dark)
+        fl = A['_']['floor']                                  # the floor, with a skirting board along the wall
+        C.rect(ctx, -300, fl, W + 600, H - fl + 300, C.mixc(C.shade(tone('wood'), 0.2), tone('night'), 0.5 * n))
+        C.rect(ctx, -300, fl - 18, W + 600, 18, C.shade(dark, 0.15))
     # window: sky from day to night, stars that come out, city lights that go off one by one
     x, y, w, h = A['window']
     sky = C.mixc(tone('sky'), C.shade(tone('night'), -0.35), n)
@@ -84,24 +184,17 @@ def back(ctx, t, dial=0.0, **o):
             bx += bw
         C.rect(ctx, x + w / 2 - 4, y, 8, h, C.mixc(tone('wood'), tone('night'), 0.5 * n))
         C.rect(ctx, x, y + h / 2 - 4, w, 8, C.mixc(tone('wood'), tone('night'), 0.5 * n))
-    # a shelf with books and a plant that sways
+    # a shelf on two brackets with books (bands, labels, one leaning, a stack lying flat) and a plant on the stack
     if _land():
         shx, shy, shw = W * 0.60, H * 0.22, W * 0.20
     else:
         shx, shy, shw = W * 0.62, H * 0.24, W * 0.32
+    for bxk in (0.15, 0.85):
+        look.block(ctx, lambda bxk=bxk: C.poly(ctx, [(shx + shw * bxk - 5, shy + 14), (shx + shw * bxk + 5, shy + 14),
+                                                    (shx + shw * bxk + 5, shy + 44), (shx + shw * bxk - 5, shy + 24)]), tone('metal'), shadow=False)
+    px_, py_ = _books(ctx, shx, shy, shw)
+    _plant(ctx, px_, py_, 110 if _land() else 90, t)
     look.block(ctx, lambda: ctx.rectangle(shx, shy, shw, 14), tone('wood'))
-    r = C.rnd(3)
-    bx = shx + 12
-    for i in range(6):
-        bw, bh = r.uniform(18, 30), r.uniform(60, 96)
-        look.block(ctx, lambda bx=bx, bw=bw, bh=bh: C.rrect(ctx, bx, shy - bh, bw, bh, 4),
-                   ('primary', 'secondary', 'accent', 'soft', 'muted', 'paper')[i % 6], shadow=False)
-        bx += bw + 4
-    px_ = shx + shw - 60
-    with C.at(ctx, px_, shy, rot=0.04 * C.wob(t, 0.21)):
-        for a in (-0.7, -0.25, 0.25, 0.7):
-            look.block(ctx, lambda a=a: C.oval(ctx, 70 * math.sin(a), -90 - 30 * math.cos(a), 18, 46), tone('plant'), shadow=False)
-        look.block(ctx, lambda: C.poly(ctx, [(-36, -60), (36, -60), (28, 0), (-28, 0)]), 'primary')
     # the clock: 10 PM at dial 0, past 3 AM at dial 1
     cx, cy = A['clock']
     cr = min(W, H) * 0.06
@@ -110,11 +203,14 @@ def back(ctx, t, dial=0.0, **o):
     for ang, ln, lw in ((hours / 12 * C.TAU, 0.5, 8), (hours * C.TAU + t * C.TAU / 60, 0.78, 5)):
         C.line(ctx, [(cx, cy), (cx + cr * ln * math.sin(ang), cy - cr * ln * math.cos(ang))], look.S().ink, lw)
     C.circle(ctx, cx, cy, 6, look.S().ink)
-    # the monitor on its stand
+    _chair(ctx, A, n)
+    # the monitor on its stand, turned toward the seat: the person faces it and the camera still sees the screen
     mx, my, mw, mh = A['monitor']
-    # the stand's neck rises from the desk behind the screen (drawn before it, so the screen hides its top end);
-    # front() draws the foot and the bit of neck in front of the desk's back edge
-    look.block(ctx, lambda: C.poly(ctx, _neck(A)), tone('metal'))
+    look.block(ctx, lambda: C.poly(ctx, _neck(A)), tone('metal'))        # behind the screen: the screen hides its top
+    (tx, ty), (bx_, by_) = turned(mx + mw, my, A), turned(mx + mw, my + mh, A)
+    look.block(ctx, lambda: C.poly(ctx, [(tx - 4, ty + 6), (tx + 22, ty + 16), (bx_ + 22, by_ - 10), (bx_ - 4, by_ - 6)]),
+               C.mixc(look.S().ink, tone('metal'), 0.35))                 # its back, seen past its far edge
+    ctx.save(); ctx.transform(turn(A))
     look.block(ctx, lambda: C.rrect(ctx, mx, my, mw, mh, 16), look.S().ink)
     sx, sy, sw, sh = A['screen']
     lit = C.mixc(tone('screen'), tone('glow'), 0.15 + 0.1 * C.wob(t, 0.3))
@@ -146,15 +242,18 @@ def back(ctx, t, dial=0.0, **o):
         with C.at(ctx, nx + 22, ny + 22, scale=0.7 + 0.3 * C.out_back(k), rot=rot):
             C.group(ctx, lambda i=i: look.block(ctx, lambda: ctx.rectangle(-22, -22, 44, 44), ('accent', 'soft', 'primary')[i % 3],
                                                 shadow=False, lw=3), C.smooth(k))
+    ctx.restore()
     # the monitor's light on the wall at night
     glow(ctx, mx + mw / 2, my + mh / 2, max(W, H) * 0.45, tone('glow'), 0.22 * n)
 
 
 def _neck(A):
-    """the monitor stand's neck: from behind the screen's middle down to the foot on the desk top"""
+    """the monitor stand's neck: from behind the turned screen's middle down to the foot on the desk top"""
     mx, my, mw, mh = A['monitor']
-    cx, fy = mx + mw / 2, A['desk_y'] + A['top'] * 0.24
-    return [(cx - 20, my + mh * 0.6), (cx + 20, my + mh * 0.6), (cx + 26, fy), (cx - 26, fy)]
+    cx, _ = turned(mx + mw / 2, my + mh, A)
+    _, cy = turned(mx + mw / 2, my + mh * 0.6, A)
+    fy = A['desk_y'] + A['top'] * 0.24
+    return [(cx - 20, cy), (cx + 20, cy), (cx + 26, fy), (cx - 26, fy)]
 
 
 def front(ctx, t, dial=0.0, **o):
@@ -165,27 +264,56 @@ def front(ctx, t, dial=0.0, **o):
     dy = A['desk_y']
     wood = C.mixc(tone('wood'), tone('night'), 0.45 * n)
     top = A['top']                                       # the desk top seen from a little above: a lighter plane
-    with C.bleed():                                      # back edge at dy, front edge at dy + top, then the front
-        look.block(ctx, lambda: ctx.rectangle(-300, dy + top, W + 600, H - dy - top + 300), C.shade(wood, 0.12), shadow=False)
-        look.block(ctx, lambda: ctx.rectangle(-300, dy, W + 600, top), C.mixc(wood, tone('paper'), 0.12), shadow=False)
-        C.rect(ctx, -300, dy + top, W + 600, 16, C.shade(wood, 0.3))
+    x0, x1 = A['_']['desk_x']
+    fl = A['_']['floor']
+    edge = max(14, top * 0.2)
+    fy0 = dy + top + edge                                # the front panel's top
+    side = top * 0.5                                     # the right end shows its side, going back
+    body = C.shade(wood, 0.12)
+    # the right end of the desk: its side panel, going back from the front corner
+    look.block(ctx, lambda: C.poly(ctx, [(x1, dy + top), (x1 + side * 0.35, dy), (x1 + side * 0.35, fl - top - 8), (x1, fl - 8)]),
+               C.shade(wood, 0.3), shadow=False)
+    # the front: a closed panel (it hides the person's legs), a pedestal of drawers on the right, a plinth
+    look.block(ctx, lambda: ctx.rectangle(x0, fy0, x1 - x0, fl - 8 - fy0), body, shadow=False)
+    pw = (x1 - x0) * 0.3
+    for j in range(3):
+        dh = (fl - 8 - fy0 - 24) / 3
+        yy = fy0 + 12 + j * dh
+        look.block(ctx, lambda yy=yy, dh=dh: C.rrect(ctx, x1 - pw + 12, yy, pw - 24, dh - 10, 6), C.shade(wood, 0.04), shadow=False, lw=3)
+        C.rrect(ctx, x1 - pw / 2 - 30, yy + dh * 0.35, 60, 10, 5); C.fill(ctx, C.shade(tone('metal'), 0.1))
+    C.line(ctx, [(x1 - pw, fy0), (x1 - pw, fl - 8)], C.shade(wood, 0.35), 4)
+    look.block(ctx, lambda: ctx.rectangle(x0 + 10, fl - 14, x1 - x0 - 20, 14), C.shade(wood, 0.4), shadow=False)
+    # the desk top, then its front edge
+    look.block(ctx, lambda: C.poly(ctx, [(x0, dy + top), (x0 + side * 0.35, dy), (x1 + side * 0.35, dy), (x1, dy + top)]),
+               C.mixc(wood, tone('paper'), 0.12), shadow=False)
+    look.block(ctx, lambda: ctx.rectangle(x0 - 6, dy + top, x1 - x0 + 12, edge), C.shade(wood, 0.25), shadow=False)
     # the monitor's foot: a flat rounded plate with a front edge, on the desk top, the neck coming down into it
     mx, my, mw, mh = A['monitor']
-    cx, fy = mx + mw / 2, dy + top * 0.24
+    nk = _neck(A)
+    cx, fy = (nk[2][0] + nk[3][0]) / 2, nk[2][1]
     metal = tone('metal')
-    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, dy - 8, 400, fy - dy + 8)):     # from just above the edge line, so the line goes behind it     # the neck between the desk's back edge and the foot
-        look.block(ctx, lambda: C.poly(ctx, _neck(A)), metal, shadow=False, outline=False)
-        look.ink(ctx, lambda: (ctx.new_path(), [ctx.move_to(*p0) or ctx.line_to(*p1) for p0, p1 in ((_neck(A)[0], _neck(A)[3]), (_neck(A)[1], _neck(A)[2]))]))
-    bw, bd, th = mw * 0.34, top * 0.22, max(8, top * 0.1)
+    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, dy - 8, 400, fy - dy + 8)):     # the neck in front of the desk's back edge
+        look.block(ctx, lambda: C.poly(ctx, nk), metal, shadow=False, outline=False)
+        look.ink(ctx, lambda: (ctx.new_path(), [ctx.move_to(*p0) or ctx.line_to(*p1) for p0, p1 in ((nk[0], nk[3]), (nk[1], nk[2]))]))
+    bw, bd, th = mw * 0.3, top * 0.22, max(8, top * 0.1)
     look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2 + th, bw, bd, bd * 0.5), C.shade(metal, 0.3), shadow=False)
     look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2, bw, bd, bd * 0.5), C.shade(metal, 0.06))
-    look.block(ctx, lambda: C.rrect(ctx, cx - 34, fy - bd * 0.28, 68, bd * 0.42, bd * 0.2), C.shade(metal, 0.18), shadow=False)
-    kw, kh = A['screen'][2] * 0.8, top * 0.34
-    kx, ky = A['screen'][0] + A['screen'][2] * 0.1, dy + top * 0.52
-    look.block(ctx, lambda: C.rrect(ctx, kx, ky, kw, kh, 10), metal)
-    for i in range(12):
-        C.rect(ctx, kx + 14 + i * (kw - 28) / 12, ky + kh * 0.25, (kw - 28) / 12 - 6, kh * 0.45,
-               C.shade(metal, -0.15), 3)
+    # the keyboard in front of the person, turned like the monitor, between them and the screen (keyboard=False
+    # leaves its place free for a film's own thing on the desk)
+    px, _ = A['seat']
+    if o.get('keyboard', True):
+        kw, kh = A['person_h'] * 0.55, top * 0.3
+        kx, ky = px + A['person_h'] * 0.3, dy + top * 0.38
+        a_, b_ = TURN
+        quad = [(kx, ky), (kx + kw, ky + b_ * kw * 0.6), (kx + kw - 10, ky + kh + b_ * kw * 0.6), (kx - 10, ky + kh)]
+        look.block(ctx, lambda: (C.poly(ctx, [(p[0], p[1] + 7) for p in quad])), C.shade(metal, 0.3), shadow=False)
+        look.block(ctx, lambda: C.poly(ctx, quad), metal)
+        for i in range(10):
+            for j in range(2):
+                u, v = (i + 0.5) / 10, 0.3 + j * 0.4
+                qx = kx + u * kw - v * 10
+                qy = ky + v * kh + b_ * kw * 0.6 * u
+                C.rect(ctx, qx - kw * 0.035, qy - kh * 0.13, kw * 0.07, kh * 0.26, C.shade(metal, -0.15), 2)
     mxm, mym = A['mug']
     # one row on the desk top, a mug's width and a gap apart, every foot on the same line: mugs never overlap or
     # stand on one another (the fresh mug first, the cold ones to its left, kept off the right edge)
@@ -201,7 +329,7 @@ def front(ctx, t, dial=0.0, **o):
     # a desk lamp, its light warm by day, the only warm light at night
     if not _land():                                     # no room for it beside the person on a phone screen
         return
-    lx = W * 0.06
+    lx = x0 + 20                                         # on the desk top's left end
     look.block(ctx, lambda: C.oval(ctx, lx + 40, dy + 4, 46, 12), look.S().ink)
     C.line(ctx, [(lx + 40, dy), (lx + 60, dy - 110), (lx + 120, dy - 150)], look.S().ink, 10)
     look.block(ctx, lambda: C.poly(ctx, [(lx + 100, dy - 175), (lx + 150, dy - 160), (lx + 160, dy - 110), (lx + 92, dy - 130)]), 'accent')

@@ -599,6 +599,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   a leg past its reach and a joint past its limit over every press and steer on every build.
 
 ## Places (scenes)
+- **A person at a computer can use it** (owner: "the monitor is facing us ... and the user is beside the monitor. It
+  makes no sense. How the fuck the user is using the computer?"; "It's not even a table, it's just a line"). The
+  person faces the screen: turn the monitor toward them (`late-night-desk`: `TURN`, and a film draws its picture with
+  `with DESK.on_screen(ctx):`), put the keyboard between them and it, a chair at their back; a desk is a piece of
+  furniture with a top, a front, an end and a floor under it, never a band across the frame. A shelf has brackets,
+  books with spines (bands, a label, one leaning, a stack lying flat) and a plant with a pot, soil and real leaves.
 - **Things on a table stand on its top, side by side** (owner, on a desk: "the coffee mugs ... are like just placed
   on top of each other. We should probably be more careful on where we place objects on top of tables"). A desk seen
   from the front shows its top as a plane (`late-night-desk`: `A['top']`, between `desk_y` and `desk_y + top`); every
