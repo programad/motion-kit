@@ -1,0 +1,64 @@
+{
+ "name": "Pastel on black",
+ "colors": {
+  "bg": "#17171B",
+  "ink": "#F4EFE6",
+  "paper": "#26262C",
+  "primary": "#FF8FA3",
+  "secondary": "#7FD1FF",
+  "accent": "#FFE066",
+  "soft": "#B5EAD7",
+  "muted": "#8D8D99",
+  "wall": "#202026",
+  "floor": "#121215",
+  "wood": "#D9A066",
+  "metal": "#B8C0CC",
+  "screen": "#0E0E11",
+  "night": "#0E0E11",
+  "sky": "#2A3550",
+  "skin": "#FFD1B3",
+  "alarm": "#FF6B6B",
+  "ok": "#B5EAD7",
+  "glow": "#FFE066",
+  "plant": "#8FD694"
+ },
+ "fonts": {
+  "display": "fonts/CabinSketch-Bold.ttf",
+  "text": "fonts/GochiHand-Regular.ttf",
+  "text-medium": "fonts/GochiHand-Regular.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 20,
+ "grain": 0.03,
+ "pattern": "none",
+ "manner": "crayon",
+ "hand": {
+  "wobble": 3.0,
+  "boil": 4,
+  "misreg": [
+   0,
+   0
+  ],
+  "text": 0.4,
+  "paper": 0.25
+ },
+ "finish": [
+  [
+   "paper",
+   {
+    "amount": 0.1
+   }
+  ],
+  [
+   "glow",
+   {
+    "threshold": 0.7,
+    "strength": 0.25
+   }
+  ]
+ ]
+}

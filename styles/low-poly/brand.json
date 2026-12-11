@@ -1,0 +1,46 @@
+{
+ "name": "Low poly",
+ "colors": {
+  "bg": "#DDEBF0",
+  "ink": "#1F2D3D",
+  "paper": "#FFFFFF",
+  "primary": "#FF6F59",
+  "secondary": "#254E70",
+  "accent": "#FFC145",
+  "soft": "#43AA8B",
+  "muted": "#8AA0AE",
+  "wall": "#C9DDE6",
+  "floor": "#8FB3C2",
+  "wood": "#B57F50",
+  "metal": "#A9B8C2",
+  "screen": "#1F2D3D",
+  "night": "#16324F",
+  "sky": "#A9D6E5",
+  "skin": "#F2C4A0",
+  "alarm": "#EF476F",
+  "ok": "#43AA8B",
+  "glow": "#FFE08A",
+  "plant": "#43AA8B"
+ },
+ "fonts": {
+  "display": "fonts/RussoOne-Regular.ttf",
+  "text": "fonts/Poppins-SemiBold.ttf",
+  "text-medium": "fonts/Poppins-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "facets",
+   {
+    "cell": 26
+   }
+  ]
+ ]
+}

@@ -64,6 +64,12 @@ says palette, line, type, texture, motion and what to watch for.
 | [x-ray](x-ray/style.md) | built | looking inside things, audits, debugging stories |
 | [terrazzo](terrazzo/style.md) | built | interiors, lifestyle, cafes, friendly product films |
 | [woodblock](woodblock/style.md) | built | travel, seasons, nature, calm narrated stories |
+| [felt-craft](felt-craft/style.md) | built | children's stories, holiday cards, cosy brands |
+| [vector-arcade](vector-arcade/style.md) | built | retro game jokes, space, synth music, countdowns |
+| [pastel-on-black](pastel-on-black/style.md) | built | night stories, lullabies, dreams, gentle songs |
+| [low-poly](low-poly/style.md) | built | games, maps and travel, landscapes, abstract openers |
+| [knitted](knitted/style.md) | built | winter holidays, greetings, end-of-year messages |
+| [toy-bricks](toy-bricks/style.md) | built | building and making, step-by-step explainers |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 
 ## Add a style
