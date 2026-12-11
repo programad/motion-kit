@@ -84,6 +84,7 @@ _POSE_KEYS = ('tuck', 'sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head',
 GAITS = {
     'walk': ((0.0, 0.25, 0.5, 0.75), 0.68, 0.07),      # four-beat, lateral sequence: hind, then the fore of that side
     'trot': ((0.0, 0.5, 0.5, 0.0), 0.5, 0.11),         # diagonal pairs together
+    'gallop': ((0.0, 0.48, 0.1, 0.6), 0.3, 0.17),      # hind pair, then fore pair; the back stays level (no bounce)
 }
 
 # name: (eye, brow, mouth curve -1 frown .. +1 smile, jaw open, ears -1 up .. +1 back / 2 droop, tail wag, tail lift)
@@ -159,7 +160,7 @@ def stride_of(kind, size, gait='walk'):
     beta = GAITS[gait][1]
     top = 1 - 0.03 - max(p['chest'], p['rump']) * 1.2 - p['paw'][1]
     slack = math.sqrt((top * _SLACK * (_STRETCH - 0.005)) ** 2 - top ** 2)             # how far a foot can go fore and aft of its hip
-    k = 1.25 if gait == 'trot' else 1.0
+    k = {'walk': 1.0, 'trot': 1.25, 'gallop': 2.0}.get(gait, 1.0)
     return min(p['stride'] * k, 2 * slack / beta * 0.92) * size
 
 
@@ -383,13 +384,15 @@ def _eye(ctx, exy, er, kind, brow, lw, fink, look_at=(0.0, 0.0), t=0.0, seed=0, 
 
 
 def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='walk', expr='neutral', look_at=(0.0, 0.0),
-           talk=0.0, chew=0.0, ears=None, flip=False, coat=None, seed=0, shadow=True, tag=None, tint=0.0, settle=0.0):
+           talk=0.0, chew=0.0, ears=None, flip=False, coat=None, seed=0, shadow=True, tag=None, tint=0.0, settle=0.0,
+           markings=(), collar=None):
     """a four-legged animal from the side. x, y: the ground under its middle; size: height at the withers in px.
     kind: a name of KINDS. pose: a name of POSES or a `blend(...)`. dist: px of ground covered so far (pass it and
-    move x by the same amount: the feet stay planted); gait 'walk' or 'trot'. settle: 0..1 over about half a second
+    move x by the same amount: the feet stay planted); gait 'walk', 'trot' or 'gallop'. settle: 0..1 over about half a second
     after it stops (keep passing the last dist): every foot steps to where it stands, so the halt does not pop. expr: a name of EXPRESSIONS.
     talk 0..1 opens the mouth (bark, meow, neigh); chew 0..1 grinds the jaw; ears 'up' | 'rest' | 'back' | 'droop'
     overrides the expression's ears. coat: a brand colour name; tint: -0.2..0.2 darker / lighter (a herd).
+    markings: any of 'patches', 'stripes', 'socks', 'none' (so two of a kind differ); collar: a brand colour name.
     expr may also be `acting(...)`, which eases from one expression to the next. Returns the rig, for `anchor`."""
     if size < 1:
         return None
@@ -429,6 +432,10 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
                 C.poly(ctx, _pos([(e[0] - w1, e[1] - 2), (e[0] + w1, e[1] - 2), (e[0] + w1 * 1.25 + pl * 0.12, e[1] + phh),
                                   (e[0] - w1 * 1.15, e[1] + phh)]))
         look.block(ctx, path, col, shadow=False)
+        if 'socks' in markings and not p.get('hoof'):
+            pr = phh * 0.62
+            look.block(ctx, lambda: _chain(ctx, [C_mid(j, e, 0.6), e, (e[0] + pl * 0.62, e[1] + phh - pr)], [w1 * 1.05, w1, pr]),
+                       C.shade(light, -0.24 if f['far'] else 0.0), shadow=False)
         if p.get('hoof'):
             look.block(ctx, lambda: C.poly(ctx, [(e[0] - w1 * 1.02, e[1] + phh * 0.3), (e[0] + w1 * 1.08, e[1] + phh * 0.3),
                                                  (e[0] + w1 * 1.25 + pl * 0.12, e[1] + phh), (e[0] - w1 * 1.15, e[1] + phh)]),
@@ -474,7 +481,15 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         look.block(ctx, lambda: _cap(ctx, g['neck_base'], g['head'], L(p['neck_r'][0]), L(p['neck_r'][1])), skin, shadow=False)
     look.block(ctx, body_path, coat)
     ctx.save(); ctx.new_path(); body_path(); ctx.clip()
-    if p.get('patches'):
+    patched = (p.get('patches') or 'patches' in markings) and 'none' not in markings
+    if 'stripes' in markings:
+        ctx.set_line_width(L(0.05)); ctx.set_line_cap(1)
+        for i in range(7):
+            x_ = hip[0] + (sh[0] - hip[0]) * (i + 0.3) / 7
+            y_ = hip[1] + (sh[1] - hip[1]) * (i + 0.3) / 7
+            ctx.new_path(); ctx.move_to(x_ - L(0.03), y_ - g['chest'] * 1.2); ctx.line_to(x_ + L(0.05), y_ + g['chest'] * 0.15)
+            C.src(ctx, C.alpha(dark, 0.8)); ctx.stroke()
+    if patched:
         for (fx, fy, rx, ry) in ((0.3, -0.75, 0.2, 0.13), (-0.25, -0.9, 0.24, 0.12), (-0.42, -0.42, 0.13, 0.16), (0.1, -0.38, 0.1, 0.07)):
             ctx.new_path(); C.oval(ctx, L(fx) + (sh[0] + hip[0]) / 2, L(fy) * (-(sh[1] + hip[1]) / 2 / L(0.73)), L(rx), L(ry))
             C.fill(ctx, dark)
@@ -482,6 +497,13 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         ctx.new_path(); C.oval(ctx, (sh[0] + hip[0]) / 2, max(sh[1], hip[1]) + g['chest'] * 1.05, L(p['body']) * 0.55, g['chest'] * 0.55)
         C.fill(ctx, C.alpha(light, 0.55))                         # a lighter belly
     ctx.restore()
+    if collar:                                                    # round the neck, a third of the way up, with its tag
+        c0 = C_mid(g['neck_base'], g['head'], 0.42 if not p.get('wool') else 0.6)
+        ux, uy = g['head'][0] - g['neck_base'][0], g['head'][1] - g['neck_base'][1]; d_ = math.hypot(ux, uy) or 1
+        nx, ny = -uy / d_, ux / d_
+        hw = C.mix(g['chest'], L(p['neck_r'][1]), 0.42) * (0.8 if not p.get('wool') else 0.75)
+        look.block(ctx, lambda: _cap(ctx, (c0[0] - nx * hw, c0[1] - ny * hw), (c0[0] + nx * hw, c0[1] + ny * hw), L(0.028), L(0.028)), collar, shadow=False)
+        look.block(ctx, lambda: ctx.arc(c0[0] + nx * hw * 0.9 + L(0.01), c0[1] + ny * hw * 0.9 + L(0.045), L(0.032), 0, TAU), 'accent' if collar != 'accent' else 'paper', shadow=False)
     # ---- the head, in its own frame: +x along the nose
     hr, ml, mr = L(p['head']), L(p['muzzle']), L(p['muzzle_r'])
     et, eln, ew, ea = p['ear']
@@ -957,6 +979,18 @@ def front(ctx, x, y, size, kind='dog', expr='neutral', t=0.0, look_at=(0.0, 0.0)
     ctx.restore()
 
 
+def leash(ctx, hand, collar_pt, slack=0.18, col='ink', lw=5.0):
+    """a lead from a hand to a collar (`anchor(rig, 'collar')`): it hangs in a curve, more with more slack, and
+    follows both ends, so the dog and its person stay tied together whatever they do"""
+    (x0, y0), (x1, y1) = hand, collar_pt
+    d = math.hypot(x1 - x0, y1 - y0)
+    sag = d * slack
+    def path():
+        ctx.move_to(x0, y0)
+        ctx.curve_to(C.mix(x0, x1, 0.3), C.mix(y0, y1, 0.3) + sag * 1.3, C.mix(x0, x1, 0.75), C.mix(y0, y1, 0.75) + sag * 1.3, x1, y1)
+    _line(ctx, path, lw, look.S().col(col))
+
+
 def herd(kind, n, x0, x1, y, size, seed=1, depth=0.12, poses=('stand', 'stand', 'eat', 'look_up', 'stand', 'eat')):
     """n animals between x0 and x1 that do not look copied: uneven gaps, sizes, tints, poses and idle timing, a few
     turned round, the far ones higher, smaller and first. Returns keyword sets, back to front:
@@ -1061,7 +1095,7 @@ def _sheets(out):
                 look.label(ctx, nm, i * cw + cw / 2, gy + 30, 15)
     s.write_to_png(base + '-poses.png'); made.append(base + '-poses.png')
     # 4. gaits: 12 phases of a cycle; the dot under each animal is one fixed spot of ground
-    n = 12; cw, chh = 160, 200; rows = [(kd, gt) for kd in ('dog', 'cat', 'horse') for gt in GAITS]
+    n = 12; cw, chh = 160, 170; rows = [(kd, gt) for kd in ('dog', 'cat', 'horse') for gt in GAITS]
     s, ctx = _page(cw * n, chh * len(rows) * 2)
     for bi, b in enumerate(brands):
         style.load(b)
@@ -1127,14 +1161,17 @@ def _sheets(out):
         cw_ = animal(ctx, 1660, gy, 190, 'cow', pose='eat', chew=1.0, t=0.7, seed=3)
         bx, by = anchor(cw_, 'back')
         bird(ctx, bx, by + 3, 62, 'songbird', mode='perch', t=1.1, seed=5, shadow=False, flip=True)
-        cx, cy_ = anchor(dg, 'collar')
         look.label(ctx, "herd('sheep', 7, ...): uneven gaps, sizes, tints, poses; far ones first      anchor(rig, 'mouth' | 'back' | 'collar')", 16, y0 + 384, 14, align='l')
         y1 = y0 + 400
         _band(ctx, 0, y1, W_, 250, y1 + 190)
-        for i in range(6):
+        d2 = animal(ctx, 1010, y1 + 190, 92, 'dog', pose='sit', collar='primary', markings=('socks', 'patches'), expr='happy', t=0.6, seed=4)
+        leash(ctx, (1180, y1 + 40), anchor(d2, 'collar'))
+        C.rect(ctx, 1174, y1 + 30, 12, 160, look.S().col('muted'))
+        animal(ctx, 800, y1 + 190, 84, 'cat', markings=('stripes', 'socks'), coat='accent', t=0.2, seed=8)
+        for i in range(3):
             tt = i * 0.14
-            animal(ctx, 110 + i * 200, y1 + 190, 84, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt, dur=0.5), t=0.3, seed=2)
-        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t, dur=0.5): ears and tail ease, the eye changes behind a blink", 16, y1 + 222, 14, align='l')
+            animal(ctx, 110 + i * 200, y1 + 190, 84, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt * 2.4, dur=0.5), t=0.3, seed=2)
+        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t): eases, eye changes behind a blink      markings=('stripes', 'socks')      collar=, leash(...)", 16, y1 + 222, 14, align='l')
         C.rect(ctx, 1240, y1, W_ - 1240, 250, look.S().col('secondary'))
         for i in range(4):
             fish(ctx, 1340 + i * 165, y1 + 70, 130, t=i * 0.3, coat='accent', seed=1)

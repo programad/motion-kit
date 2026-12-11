@@ -446,6 +446,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   to the standing pose in one frame moved all four feet at once (seen on a test strip, 11 Dec). **check**
 - **Parts of one shape are wound the same way.** A leg traced one way round and its hoof the other punched a white
   band where they overlapped (cairo's winding fill); every path helper of a character goes the way `ctx.arc` goes.
+- **A collar, a lead and a thing in the mouth come from the rig.** `collar=` sits on the neck at every pose,
+  `animals.leash(ctx, hand, animals.anchor(rig, 'collar'))` hangs between two moving ends, and two animals of a kind
+  in one shot get different `markings=` or `tint=`. A gallop keeps the back level: speed shows in the legs and the
+  ground covered, not in a bounce.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
