@@ -434,6 +434,18 @@
    "image": "img/docs/fx-reel.jpg",
    "blurb": "Fourteen effects on the finished frame, each for a moment: zoom blur, shockwave, bulge, ripple, mosaic, tilt shift, streaks, letterbox, grade.",
    "source": "examples/fx-reel"
+  },
+  {
+   "id": "camera-reel-sheet",
+   "title": "Camera reel, every move",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/camera-reel.jpg",
+   "blurb": "One place in depth, seven camera moves: keys, a Dutch roll, handheld, follow, a crash zoom, the dolly zoom, an orbit.",
+   "source": "examples/camera-reel"
   }
  ]
 }

@@ -599,6 +599,24 @@ screen:
 
 ![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
 
+## Camera moves
+
+One `Camera` moves every shot: eased keys, a punch and a shake on a hit, cuts. Six more moves are one call each:
+
+```python
+CAM.roll(8.0, 0.0).roll(12.0, 0.06)                  # a slow Dutch tilt; the view tightens to hide the corners
+CAM.handheld(0.0, 6.0)                               # the frame breathes like a camera on a shoulder
+CAM.follow(lambda t: plane_xy(t), 18.0, 24.0)        # the view chases a moving thing on a soft spring
+CAM.crash(26.25, zoom=2.1, x=960, y=560)             # a crash zoom that lands ON the beat
+CAM.vertigo(30.8, 34.8, 0.9)                         # the dolly zoom: far layers swell, the subject holds
+CAM.orbit(36.0, 42.0, 110, 0.16)                     # a hold that keeps drifting on a slow circle
+```
+
+[examples/camera-reel](examples/camera-reel/film.py) draws one place in depth (`depth.layer`) and changes only the
+camera, each move named:
+
+![The camera reel: key, roll, handheld, follow, crash, vertigo, orbit](docs/img/camera-reel.jpg)
+
 ## Frame effects for a moment
 
 The finish of a look lives in `post()` for the whole film (grain, glow, halftone). `motionkit/fx.py` also has
@@ -690,6 +708,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
+| `examples/camera-reel/` | a 42 s demo: one place in depth and seven camera moves (keys, roll, handheld, follow, crash zoom, vertigo, orbit) |
 | `examples/fx-reel/` | a 33 s demo: the fourteen momentary frame effects of `fx.py`, one per place, eased in and out |
 | `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
 | `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |

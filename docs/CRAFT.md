@@ -108,6 +108,9 @@ Aim for one visible effect every one to two seconds, and never an effect that me
   on the biggest hit of the song (once or twice a film, not every bar), `spot` or `tilt_shift` to say where to look,
   `grade` when the mood turns inside a shot, `letterbox` when it gets serious, `ripple` for a memory or heat,
   `mosaic` or `negative` for one beat of break. They bend lyrics too, so keep type out of their strongest second.
+- **The camera is an actor** (`camera.py`): a slow push or pull on every shot is the floor. On top of it, by
+  meaning: `crash` on the reveal, `follow` when a thing travels, `handheld` when it gets personal or tense, `roll`
+  when something is wrong, `vertigo` for the moment of realisation (once a film), `orbit` to keep a long hold alive.
 - **The finish** (`post`): a light vignette and grain hold the film together.
 
 ## 6. Check it as a viewer, then as an inspector
