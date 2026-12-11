@@ -70,13 +70,13 @@ pip install -r requirements.txt
 
 python -m motionkit.render examples/kerfuffle/promo.py --sheet out/sheet.png     # look first: one frame per shot
 python -m motionkit.render examples/kerfuffle/promo.py --check                   # the checks alone
-python -m motionkit.preview examples/kerfuffle/promo.py --serve 8765            # a quick preview with sound
+python -m motionkit.live examples/kerfuffle/promo.py                             # watch it live: http://localhost:8765/
 python -m motionkit.render examples/kerfuffle/promo.py --out out/promo.mp4 --max-mb 28
 ```
 
-The preview draws the film at half size with the whole soundtrack and the fades, skips the checks, and opens in a
-player that marks every shot (a 2:20 song in about a minute and a half on four cores). Review and change the film
-on previews; render the master only once the preview is approved. The last line runs the checks, renders the 1920x1080 master, and writes a second copy under 28 MB. The promo
+The live preview plays the film in your browser within seconds, with the whole soundtrack and the fades, nothing
+rendered: Python draws each frame as the page asks for it. Review and change the film there (a save reloads it);
+render the master only once the film is approved. The last line runs the checks, renders the 1920x1080 master, and writes a second copy under 28 MB. The promo
 takes about three minutes on four cores; a song video about ten.
 
 ## Three ways to use it
@@ -163,8 +163,8 @@ lyrics line by line. The lyrics are moving type, cuts sit on beats, scene change
 Before the final render, ask for a preview and review that instead:
 
 ```text
-Make a preview (python -m motionkit.preview) and send it to me. I will give remarks on the preview; fix them and
-send a new preview each time. Render the 1080p master only after I approve the preview.
+Start the live preview (python -m motionkit.live) and give me the link. I will give remarks there; fix them and
+tell me when the page shows the fix. Render the 1080p master only after I approve the film in the preview.
 ```
 
 After you watch the preview (or the render):
@@ -391,8 +391,9 @@ anything cut off by the edge, a word that lands on the wrong moment. Then the ne
 every check and show me the contact sheet of the whole film.
 ```
 
-**9. The review loop.** Review on previews (`python -m motionkit.preview`: half size, full sound, fades, ready in
-a fraction of the render time), at normal speed, on your phone. Render the master once a preview is approved. Then:
+**9. The review loop.** Review in the live preview (`python -m motionkit.live`: it plays in the browser in seconds,
+full sound, fades), at normal speed. Render the master once the film is approved there, and watch that on your
+phone. Then:
 
 ```text
 Remarks: 1) <...> 2) <...> 3) <...>
@@ -769,7 +770,17 @@ twelve, named on screen:
 
 ## Preview before the render
 
-`python -m motionkit.preview film.py` writes `out/preview/<film>/preview.mp4` and `preview.html`: every frame at the
+`python -m motionkit.live film.py` serves the film at http://localhost:8765/ and plays it in the browser within
+seconds (only the sound is mixed first). Nothing is rendered or encoded: the page asks for the frames just ahead of
+the sound, every core draws them at half size (`--scale 0.33` for heavy films), and the newest ready frame is shown,
+so a heavy shot may play below 30 fps while the sound, which is the clock, keeps the sync. Pause and the exact frame
+is drawn. The fades are there, picture and sound. Save any file of the film and the page reloads it at the same
+moment. Keys: Space plays, arrows step a frame, `[` and `]` jump shots, L loops a shot, S slows down, R reloads,
+`?t=12.5` opens at a time. `--host 0.0.0.0` opens it to a phone on the same network. A 2:20 song plays at a full
+30 fps on four cores. Review and iterate here; the master (`render.py --out`, every check, forensics) is rendered
+once, after the film is approved.
+
+For someone who cannot open that page, `python -m motionkit.preview film.py` writes `out/preview/<film>/preview.mp4` and `preview.html`: every frame at the
 film's speed, drawn at half size (960x540) with a fast encoder, the same sound mix as the master (in sync, a stretch
 cut with `--from/--to` gets its own slice of the sound) and the film's `FADES`. It skips the checks and the forensics,
 so it is ready in a fraction of the render time. `--serve 8765` serves the player: the seek bar marks every shot,
@@ -792,7 +803,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 
 | Path | What it is |
 |---|---|
-| `motionkit/` | the engine: drawing, type, brand tokens, camera, acting, ambient motion, depth, people, moving lyrics, timing, beats, checks, renderer, preview, catalog, templates and batches |
+| `motionkit/` | the engine: drawing, type, brand tokens, camera, acting, ambient motion, depth, people, moving lyrics, timing, beats, checks, renderer, live preview, catalog, templates and batches |
 | [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
 | [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
 | `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |

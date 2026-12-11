@@ -200,14 +200,15 @@ listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a delibera
 
 ## 10. Preview, then render and deliver
 
-**Preview first.** Once the sheets and the checks look right, make a preview:
-`python -m motionkit.preview films/<slug>/film.py` (add `--serve 8765` to open its player). It draws every frame
-at half size with the whole soundtrack in sync and the film's `FADES`, skips the checks and the forensics, and is
-ready in a fraction of the render time. Send the person the preview MP4 itself with your reply (it plays on a
-phone; a local path or URL alone does not reach them), say which shots changed since the last one and what you
-could not check, and ask for numbered remarks (step 11). Fix them and send a new preview each round; a stretch can
-be previewed alone with `--from/--to`. A preview is never the delivery. Do not render the master until they approve
-a preview.
+**Preview first, live in the browser.** Once the sheets look right, start the live preview on the computer where
+the person watches: `python -m motionkit.live films/<slug>/film.py` (http://localhost:8765/). It plays within
+seconds, nothing rendered: frames are drawn on demand at half size, the whole soundtrack is the clock (sync holds),
+and the film's `FADES` are there. Give the person the link, say which shots changed and what you could not check,
+and ask for numbered remarks (step 11). Fix them in the film files: the page reloads by itself at the same moment,
+so tell them it is ready to watch again. Only if they cannot open the page (they are away from that computer, on a
+phone), make a quick MP4 of the same thing, `python -m motionkit.preview films/<slug>/film.py` (a minute or two),
+and send the file itself. A preview is never the delivery. Do not render the master until they approve the film in
+the preview.
 
 **Then the master, once.** Before the render, go through `docs/CRAFT.md`, section 6, at full size. Then
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
