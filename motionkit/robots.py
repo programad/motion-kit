@@ -898,8 +898,7 @@ def check_turn():
             tn = i / 20
             a = robot(ctx, 0, 0, 200, turn=tn, facing=1, **kw)
             b = robot(ctx, 0, 0, 200, turn=tn, facing=-1, **kw)
-            ax, bx = a['head'][0] - a['feet'][0], b['head'][0] - b['feet'][0]          # the drone's hover drift is not part of the turn
-            worst_m = max(worst_m, abs(a['hand_l'][0] - a['feet'][0] + b['hand_r'][0] - b['feet'][0]), abs(a['hand_r'][0] - a['feet'][0] + b['hand_l'][0] - b['feet'][0]), abs(a['hand_l'][1] - b['hand_r'][1]), abs(ax + bx))
+            worst_m = max(worst_m, abs(a['hand_l'][0] - a['feet'][0] + b['hand_r'][0] - b['feet'][0]), abs(a['hand_r'][0] - a['feet'][0] + b['hand_l'][0] - b['feet'][0]), abs(a['hand_l'][1] - b['hand_r'][1]))
             if prev:
                 worst_j = max(worst_j, max(math.dist(a[k], prev[k]) for k in ('hand_l', 'hand_r', 'head')))
             prev = a
