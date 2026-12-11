@@ -14,6 +14,7 @@ import math
 from . import core as C
 from . import look
 from . import faces
+from . import style as _style
 
 STATES = ('loading', 'error', 'offline', 'scan')        # machine-only screens, used like an expression name
 SCREENS = tuple(faces.EXPRESSIONS) + STATES             # every name screen_face() takes
@@ -26,9 +27,22 @@ def _pal(led, warn, screen):
     """the screen colours from brand names: (screen, led, warn)"""
     s = look.S()
     sc = s.col(screen)
+    if _style.luminance(sc) > 0.4:                          # a look with light ink (chalk, blueprint): the glass stays dark
+        sc = C.shade(min((s.col('bg'), s.col('ink'), sc), key=_style.luminance), -0.45)
     ledc = C.shade(s.col('secondary'), 0.45) if led is None else s.col(led)
+    if _style.contrast(ledc, sc) < 3:
+        ledc = C.shade(ledc, 0.6)
     warnc = C.shade(s.col('primary'), 0.25) if warn is None else s.col(warn)
+    if _style.contrast(warnc, sc) < 3:
+        warnc = C.shade(warnc, 0.5)
     return sc, ledc, warnc
+
+
+def _dark(trimc):
+    """the colour of feet, tracks and bases: near the ink, unless the ink would vanish into the background"""
+    s = look.S()
+    d = C.mixc(s.col('ink'), trimc, 0.25)
+    return d if _style.contrast(d, s.col('bg')) >= 1.5 else C.shade(trimc, -0.25)
 
 
 def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks):
@@ -426,7 +440,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         expr_mix = ('neutral', {'damaged': 'error', 'charging': 'sleepy', 'sleep': 'sleepy'}[state], C.clamp(state_k))
     rest = sk if state in ('sleep', 'charging') else 0.0
     bodyc, trimc = S_.col(body), S_.col(trim)
-    limbc, jointc, darkc = C.shade(trimc, 0.25), C.shade(trimc, -0.35), C.mixc(S_.col('ink'), trimc, 0.25)
+    limbc, jointc, darkc = C.shade(trimc, 0.25), C.shade(trimc, -0.35), _dark(trimc)
     moving = dist is not None and walk > 0
     if look_at is None:
         look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * 0.5 + seed), 0.0)
@@ -723,7 +737,7 @@ def arm(ctx, x, y, s, target, grip=1.0, hold=None, t=0.0, wrist_angle=math.pi / 
     S_ = look.S()
     u = s / 200.0
     bodyc, trimc = S_.col(body), S_.col(trim)
-    jointc, darkc = C.shade(trimc, -0.35), C.mixc(S_.col('ink'), trimc, 0.25)
+    jointc, darkc = C.shade(trimc, -0.35), _dark(trimc)
     sh, el, wr, gp = arm_solve(x, y, s, target, wrist_angle, elbow)
     if shadow:
         C.soft_shadow(ctx, x, y + 3 * u, 62 * u, 9 * u, 0.24)
@@ -1020,6 +1034,25 @@ def main(out):
             _label(ctx, 'brand: ' + brand, W - 40, 26, 16, 'r')
             ctx.restore()
         p = '%s-%s.png' % (stem, name)
+        surf.write_to_png(p); paths.append(p); print(p)
+    looks = [n for n in ('chalkboard', 'blueprint', 'synthwave-80s', 'watercolour', 'pixel-art', 'glass', 'crayon', 'paper-cutout')
+             if os.path.exists(os.path.join(root, 'styles', n, 'brand.json'))]
+    if looks:                                                # the same robots in other looks: nothing is redrawn
+        W, H = 1920, 330
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H * len(looks))
+        ctx = cairo.Context(surf)
+        for j, n in enumerate(looks):
+            st = style.load(os.path.join(root, 'styles', n, 'brand.json'))
+            ctx.save(); ctx.translate(0, j * H)
+            ctx.rectangle(0, 0, W, H); ctx.clip()
+            C.src(ctx, st.bg); ctx.paint()
+            lineup(ctx, 140, 300, 240, t=1.0, expr='happy', gap=1.05)
+            robot(ctx, 1210, 300, 200, 'desk', 'joy', 'wave', t=1.0, dist=40)
+            robot(ctx, 1410, 300, 200, 'rover', t=1.0, state='damaged')
+            arm(ctx, 1640, 300, 220, (1740, 150))
+            look.label(ctx, n, W - 30, 34, 18, st.on('bg'), 'mono', 'r')
+            ctx.restore()
+        p = stem + '-looks.png'
         surf.write_to_png(p); paths.append(p); print(p)
     bad = 0
     for chk in CHECKS:

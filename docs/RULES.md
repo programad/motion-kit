@@ -344,6 +344,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   askew, the screen changes through its own shut-and-open, sparks and smoke swell and fade (0.45 s a spark), a
   glitch is a twitch of half a second, never a one-frame jump. A hovering bot that rests lands first, and its arms
   rest out to the sides: hanging arms went through the floor on the first sheet. **check** (the twitch per frame)
+- **A screen stays dark and its lights stay bright in every look.** In a look whose ink is light (chalk, blueprint)
+  a screen filled with `'ink'` turns pale and the face is lost; `robots.screen_face` then takes the darkest of ink
+  and background, and lifts the LED colour until it contrasts 3:1. Feet, tracks and bases drawn near the ink get the
+  trim colour instead when the ink would vanish into the background. Check a new character on a dark look and on a
+  light-ink look (`-looks.png`), not only on the two example brands.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
