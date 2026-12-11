@@ -651,6 +651,18 @@ broken; the others are for whoever writes the film (you, or Claude).
   because how the user is going to see the screen"): when the lens sees the screen it is drawn over the palm with the
   fingertips on its border; when it sees the back, the hand lies over it. `grip_problems` fails a screen turned more
   than `CHEAT_MAX` from the eyes; `--check` proves it. **check**
+- **The legs are two pieces against a chair** (owner, 11 Dec: "Her butt and leg are still in the wrong order. I can
+  see them in front of the chair seat"): the whole legs go under the seat, which hides the shins hanging behind its
+  front, then the thighs are drawn again over the seat they lie on (`figure.draw(only={1.05})`). The seat runs from
+  under the backrest to a hand short of the knees. **check**
+- **A far elbow never shows through the torso** (owner, 11 Dec: "her elbow is still appearing on top of the torso on
+  the side view"): any pair of torso and arm that hide each other cuts the torso at the desk top's height, along the
+  body axis the camera sees longer. **check**
+- **From behind, hanging hair covers the back of the head** (owner, 11 Dec: "her head is appearing below the hair ...
+  She looks like a little bald"): once the face has turned away, long hair, a bob, locs or a ponytail is drawn
+  again over the head from the crown down. `--check` fails skin or the skull's cap showing there. **check**
+- **Hands on keys curl onto them** (`'type'` hand shape): seen from behind and above, a flat hand stood up past the
+  keyboard like a raised palm.
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
   the props; a picture on a turned screen is one affine map (`workdesk.on_face`), exact, and never shimmers.
 

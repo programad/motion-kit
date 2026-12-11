@@ -88,6 +88,7 @@ def posed(st, pose='sit-type', yaw=90.0, device='monitor'):
             arm['twist'] = _laptop_twist(st)
         for nm in ('armR', 'armL'):
             d[nm] = {**d[nm], **arm}
+        d['handR'] = d['handL'] = 'type'
     return d
 
 
@@ -199,7 +200,9 @@ def layout(build='pop', device='monitor', pose='sit-type', items=('mug',), cheat
     bk_f1 = (min(rr) if rr else -0.5) - gap                 # the backrest's front face
     bk_t = 0.1
     seat_half = B['hipW'] + B['wThigh'] * 0.75
-    L['chair'] = dict(f0=bk_f1 - bk_t * 0.6, f1=J['hipR'][0] + B['thigh'] * 0.62, half=seat_half, top=seat_top,
+    # the seat runs from under the backrest to a hand short of the knees (a real seat is about 45 cm deep for a 55 cm
+    # thigh), so the thighs are seen lying on it, not standing in front of it (owner, 11 Dec)
+    L['chair'] = dict(f0=bk_f1 - bk_t, f1=J['hipR'][0] + B['thigh'] * 0.8, half=seat_half, top=seat_top,
                       th=0.13, back_top=bk_top, back_bot=bk_bot, back_f0=bk_f1 - bk_t, back_f1=bk_f1,
                       back_half=seat_half * 0.86, post=0.07)
     # the screen: its middle a little under the eyes, about 1.25 arm's lengths in front of them, facing the person
@@ -445,8 +448,18 @@ def _chair_parts(cam, L, col):
             e = (cf + rr * math.cos(a), rr * math.sin(a), -0.05)
             C.line(ctx, [cam.p2((cf, 0, -0.08)), cam.p2(e)], metal, max(2, 0.06 * cam.k))
             C.circle(ctx, *cam.p2((e[0], e[1], -0.03)), max(2, 0.05 * cam.k), C.mixc(metal, s.ink, 0.4))
-        cylinder(ctx, cam, cf, 0.0, -0.08, 0.045, -0.08 - yb, C.mixc(_tone('metal'), s.ink, 0.15))
-    vols = [O.box(cf - 0.045, cf + 0.045, -0.045, 0.045, yb, -0.08)]
+
+    lc = C.mixc(_tone('metal'), s.ink, 0.15)
+    ym = yb * 0.6       # the column in two: its top under the seat (the seat covers it) and its foot (it can hide feet)
+
+    def lift(ctx):
+        cylinder(ctx, cam, cf, 0.0, -0.08, 0.045, -0.08 - yb, lc)
+
+    def lift_low(ctx):
+        cylinder(ctx, cam, cf, 0.0, -0.08, 0.045, -0.08 - ym, lc, top_col=lc)
+    parts.append(('chair-lift', lift, [O.box(cf - 0.045, cf + 0.045, -0.045, 0.045, yb, ym)]))
+    parts.append(('chair-foot', lift_low, [O.box(cf - 0.045, cf + 0.045, -0.045, 0.045, ym, -0.08)]))
+    vols = []
     for i in range(5):
         a = math.radians(90 + 72 * i)
         e = (cf + rr * math.cos(a), rr * math.sin(a), -0.05)
@@ -460,19 +473,21 @@ def _chair_parts(cam, L, col):
     # the seat's top hides nothing (it is under what rests on it); its sides can hide what hangs behind them
     top_pts = seat_box.points(cam.V, 3, keep=lambda n: n[2] < -0.9)
     side_pts = seat_box.points(cam.V, 3, keep=lambda n: n[2] > -0.9)
-    parts.append(('seat', lambda ctx: box(ctx, cam, f0, f1, -hw, hw, yt, yb, cush, faces=('top',)), ([], top_pts)))
+    # the seat's top hides what is under it (the column, the shins hanging behind its front); the thighs that lie on
+    # it are drawn again after it (piece 'thighs')
+    parts.append(('seat', lambda ctx: box(ctx, cam, f0, f1, -hw, hw, yt, yb, cush, faces=('top',)), ([seat_box], top_pts)))
     parts.append(('seat-sides', lambda ctx: box(ctx, cam, f0, f1, -hw, hw, yt, yb, cush,
                                                 faces=('front', 'back', 'left', 'right')), ([seat_box], side_pts)))
-    # the backrest and its post: the post rises from under the seat's rear, on the centre line, behind the backrest
+    # the backrest and its post: one centred upright under the backrest's middle, from the seat's top up into the
+    # backrest, inside the seat's outline (owner, 11 Dec: "The chair back connector to the chair seat is not
+    # horizontally centered, and it is passing the limits of the seat")
     b0, b1, bh = Ch['back_f0'], Ch['back_f1'], Ch['back_half']
     pw = Ch['post']
-    pf0, pf1 = b0 - pw, b0
-    py0 = Ch['back_bot'] - (Ch['back_bot'] - Ch['back_top']) * 0.45
-    under = (pf0, f0 + (f1 - f0) * 0.3, -pw / 2, pw / 2, yb, yb + pw)
-
-    parts.append(('chair-arm', lambda ctx: box(ctx, cam, *under, metal), [O.box(*under)]))
-    parts.append(('chair-post', lambda ctx: box(ctx, cam, pf0, pf1, -pw / 2, pw / 2, py0, yb + pw, metal),
-                  [O.box(pf0, pf1, -pw / 2, pw / 2, py0, yb + pw)]))
+    pc = (b0 + b1) / 2
+    pf0, pf1 = pc - pw / 2, pc + pw / 2
+    py0 = Ch['back_bot'] - (Ch['back_bot'] - Ch['back_top']) * 0.3
+    parts.append(('chair-post', lambda ctx: box(ctx, cam, pf0, pf1, -pw * 0.9, pw * 0.9, py0, yt, metal),
+                  [O.box(pf0, pf1, -pw * 0.9, pw * 0.9, py0, yt)]))
     parts.append(('chair-back', lambda ctx: box(ctx, cam, b0, b1, -bh, bh, Ch['back_top'], Ch['back_bot'], col),
                   [O.box(b0, b1, -bh, bh, Ch['back_top'], Ch['back_bot'])]))
     return parts
@@ -1013,6 +1028,8 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     # the person as pieces: legs, torso, head, and each arm's upper arm and forearm with its hand apart, so a far
     # forearm goes under a near upper arm and a forearm on the desk goes over its top
     pieces.append(('legs', lambda ctx: F.draw(ctx, rig, face, only={1}), bv['legs']))
+    # the thighs again, over the seat they lie on; the whole legs go first, under the seat that hides the shins
+    pieces.append(('thighs', lambda ctx: F.draw(ctx, rig, face, only={1.05}), [v for i, v in enumerate(bv['legs']) if i % 3 == 0]))
     pieces.append(('torso', lambda ctx: F.draw(ctx, rig, face, only={1.9, 2}), bv['torso']))
     pieces.append(('head', lambda ctx: F.draw(ctx, rig, face, only={3}), bv['head']))
     for i, nm in enumerate('RL'):
@@ -1059,10 +1076,12 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     # a held thing after the hand that holds it, each forearm after its own upper arm where they meet at the elbow
     leg_d = sum(cam.depth(J_) for J_ in (rig.J['hipR'], rig.J['kneeR'], rig.J['ankleR'], rig.J['hipL'], rig.J['kneeL'], rig.J['ankleL'])) / 6
     torso_d = cam.depth((0.0, 0.0, rig.J['hipR'][2] - st['build']['torso'] * 0.5))
-    fixed = [('torso', 'legs') if leg_d > torso_d else ('legs', 'torso'), ('torso', 'head'), ('seat', 'legs'),
+    fixed = [('torso', 'legs') if leg_d > torso_d else ('legs', 'torso'), ('torso', 'head'),
+             ('torso', 'thighs') if leg_d > torso_d else ('thighs', 'torso'), ('legs', 'thighs'), ('seat', 'thighs'),
+             ('seat', 'torso'), ('seat-sides', 'thighs'),
              ('seat', 'seat-sides'),
-             # the post is fixed to the backrest's rear: seen from behind it lies over it, from the front under it
-             ('chair-back', 'chair-post') if cam.faces((-1.0, 0.0, 0.0)) > 0 else ('chair-post', 'chair-back')]
+             # the post rises from the seat's top into the backrest: under both; the column under the seat
+             ('chair-post', 'chair-back'), ('seat', 'chair-post'), ('chair-lift', 'seat'), ('chair-lift', 'seat-sides'), ('chair-base', 'chair-foot'), ('chair-lift', 'chair-foot')]
     fixed += [('desk-top', n) for n in on_top]
     for nm in 'RL':
         # the shoulder: an upper arm on the lens's side of the torso lies over it, the far one under it
@@ -1072,6 +1091,9 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     if holding is not None:
         fixed.append((hand_piece, 'held'))
     skip = [('legs', 'torso'), ('torso', 'head'), ('seat', 'seat-sides'), (hand_piece, 'held'),
+            ('thighs', 'torso'), ('legs', 'thighs'), ('seat', 'thighs'), ('seat', 'torso'), ('seat-sides', 'thighs'),
+            ('chair-post', 'chair-back'), ('seat', 'chair-post'), ('seat-sides', 'chair-post'),
+            ('chair-lift', 'seat'), ('chair-lift', 'seat-sides'), ('chair-base', 'chair-foot'), ('chair-lift', 'chair-foot'),
             ('upperR', 'torso'), ('upperL', 'torso')]
     skip += [(n, 'fore' + nm) for n in ('keyboard', 'laptop') for nm in 'RL']
     P_ = []
@@ -1079,9 +1101,13 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
         v, pts = v if isinstance(v, tuple) else (v, None)
         dp = [cam.depth(x.c) for x in v] or [cam.depth(p_) for p_ in pts]
         P_.append(O.Piece(n, v, cam.V, sum(dp) / len(dp), pts=pts))
-    need = O.needs(P_, cam.V, skip=skip)
+    # the thighs hide the seat's top, but they are drawn again over it: only the seat hiding the shins counts
+    no_need = {('seat', 'legs')}
+    need = [x for x in O.needs(P_, cam.V, skip=skip) if (x[0], x[1]) not in no_need]
     order, broken = O.solve(P_, need, fixed)
-    if any(('torso' in (a_, b_) or 'legs' in (a_, b_)) and n_ >= 3 for a_, b_, n_ in broken):
+    # a far elbow behind the torso shows as a round bump on the chest even when only a sample point or two say so
+    # (owner, 11 Dec: "her elbow is still appearing on top of the torso on the side view"): any torso pair cuts it
+    if any(('torso' in (a_, b_) and n_ >= 1) or ('legs' in (a_, b_) and n_ >= 3) for a_, b_, n_ in broken):
         # the torso is both behind the desk's edge (the lap) and in front of a far elbow: cut it at the desk top's
         # height. The whole torso goes first; its upper part is drawn again, clipped, where the upper part belongs
         Dt = L['desk']['top']
@@ -1096,7 +1122,13 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
                 hi.append(O.Slab((v.cf, v.cs), v.a, v.b, v.y0, Dt))
                 lo.append(O.Slab((v.cf, v.cs), v.a, v.b, Dt, v.y1))
         fr = max(v.cf + v.a for v in hi) if hi else 0.0
+        # the cut on screen: a level line at the desk top's height, along whichever body axis the camera sees longer.
+        # Across the body (s) seen from the front; along it (f) from the side, where a line across the body was
+        # nearly end-on and cut the torso slantwise, letting a far elbow show through it (owner, 11 Dec)
         a2, b2 = cam.p2((fr, -2.0, Dt)), cam.p2((fr, 2.0, Dt))
+        a3, b3 = cam.p2((-2.0, 0.0, Dt)), cam.p2((2.0, 0.0, Dt))
+        if math.hypot(b3[0] - a3[0], b3[1] - a3[1]) > math.hypot(b2[0] - a2[0], b2[1] - a2[1]):
+            a2, b2 = a3, b3
 
         def upper(ctx):
             ctx.save()
@@ -1119,7 +1151,7 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
         for nm in 'RL':
             sd = cam.depth(rig.J['sh' + nm]) - cam.depth((rig.J['sh' + nm][0], 0.0, rig.J['sh' + nm][2]))
             fixed.append(('torso-up', 'upper' + nm) if sd >= 0 else ('upper' + nm, 'torso-up'))
-        need = O.needs(P_, cam.V, skip=skip)
+        need = [x for x in O.needs(P_, cam.V, skip=skip) if (x[0], x[1]) not in no_need]
         order, broken = O.solve(P_, need, fixed)
     R.need, R.fixed, R.broken, R.pieces = need, fixed, broken, P_
     fns = {n: f_ for n, f_, v in pieces}
@@ -1253,12 +1285,12 @@ def check(R, device='monitor'):
         if n_ >= 3:
             bad.append(f'order: {a_} and {b_} hide each other (cut one of them in two)')
     # nothing passes through anything: a chair back through a back, thighs through the desk, the seat through legs
-    body_ = ('legs', 'torso', 'torso-up', 'head', 'upperR', 'upperL', 'foreR', 'foreL')
+    body_ = ('legs', 'thighs', 'torso', 'torso-up', 'head', 'upperR', 'upperL', 'foreR', 'foreL')
     furn = [p_.name for p_ in R.pieces if p_.name not in body_ and p_.name != 'held']
     pairs = [(b_, f_) for b_ in body_ for f_ in furn]
     for a_, b_, dp in O.passes(R.pieces, pairs, margin=0.06):
         if (a_.startswith('fore') and b_ in ('keyboard', 'laptop', 'desk-top')) or \
-                (a_ in ('legs', 'torso') and b_ in ('seat', 'seat-sides')):
+                (a_ in ('legs', 'thighs', 'torso') and b_ in ('seat', 'seat-sides')):
             continue      # what the body rests on: hands on the keys, forearms on the desk, thighs on the seat
         bad.append(f'{a_} passes {dp:.2f} hu through {b_}')
     # the monitor's stand stands on the desk top, inside its edges
@@ -1330,6 +1362,22 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
         R.order.insert(0, 'seat-sides')
         if not any(p.startswith('order:') for p in check(R)):
             bad.append('self-test: seat sides drawn under the feet they stand in front of were not caught')
+    # from behind, long hair covers the back of the head down to the nape (owner, 11 Dec: "her head is appearing
+    # below the hair ... She looks like a little bald"): no skin at the back of the head
+    s2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
+    c2 = cairo.Context(s2)
+    R = draw(c2, 300, 560, 420, build='pop-iris', view='behind')
+    hx, hy = R.rig.screen('headC')
+    pal = R.rig.st['palette']
+    falls = F.mix(F.hexc(pal['hair']), F.hexc(pal.get('shade', '#1D2033')), .1)      # the hanging hair's colour
+    s2.flush()
+    d2, sd = s2.get_data(), s2.get_stride()
+    for dy in (0.0, 0.5, 0.8):
+        px, py = int(hx), int(hy + dy * R.rig.st['build']['headRy'] * R.rig.k)
+        b_, g_, r_ = d2[py * sd + px * 4: py * sd + px * 4 + 3]
+        if abs(r_ / 255 - falls[0]) + abs(g_ / 255 - falls[1]) + abs(b_ / 255 - falls[2]) > 0.03:
+            bad.append('self-test: the back of a long-haired head seen from behind is not covered by its hair')
+            break
     # a monitor stand past the desk's far edge
     R = draw(ctx, 300, 560, 420, view='side')
     R.L['desk'] = dict(R.L['desk'], far=R.L['monitor']['f'] + 0.02)

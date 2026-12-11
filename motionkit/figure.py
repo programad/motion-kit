@@ -560,7 +560,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         heel, toe = P('heel' + nm), P('toe' + nm)
         d = (hip[2] + kn[2] + an[2]) / 3
 
-        def leg_fn(cr, hip=hip, kn=kn, an=an, heel=heel, toe=toe, d=d, nm=nm):
+        def leg_fn(cr, hip=hip, kn=kn, an=an, heel=heel, toe=toe, d=d, nm=nm, part='all'):
             # a leg never shows above the top's hem: its round top, sorted over the torso in a turn, stood up over
             # the shirt as a hump (owner's review, 9 Dec: "circular elements ... trespassing the pants and going up
             # the shirt")
@@ -572,10 +572,10 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.restore()
             cr.save()
             cr.clip()
-            _leg(cr, hip, kn, an, heel, toe, d, nm)
+            _leg(cr, hip, kn, an, heel, toe, d, nm, part)
             cr.restore()
 
-        def _leg(cr, hip, kn, an, heel, toe, d, nm):
+        def _leg(cr, hip, kn, an, heel, toe, d, nm, part='all'):
             ref = B['hipW']
             T = hexc(pal['trousers'])
             sk = hexc(pal['skin'])
@@ -591,17 +591,19 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 th0 = tuple(hip[i] + (kn[i] - hip[i]) * u0 for i in range(3))
                 limb(cr, th0, kn, lerp(B['wThigh'], B['wKnee'], u0) * k, B['wKnee'] * k, S['belly'] * .5 * k,
                      (tone(sk, th0, ref), tone(sk, kn, ref)))
-                limb(cr, kn, an, B['wKnee'] * k, B['wAnkle'] * k, S['belly'] * .7 * k, (tone(sk, kn, ref), tone(sk, an, ref)))
-                shoe()
+                if part != 'thigh':
+                    limb(cr, kn, an, B['wKnee'] * k, B['wAnkle'] * k, S['belly'] * .7 * k, (tone(sk, kn, ref), tone(sk, an, ref)))
+                    shoe()
                 end = (hip[0] + (kn[0] - hip[0]) * .7, hip[1] + (kn[1] - hip[1]) * .7, kn[2])
                 limb(cr, hip, end, max(B['wThigh'] * 1.06, seat_w) * k, lerp(B['wThigh'], B['wKnee'], .7) * 1.1 * k, S['belly'] * k,
                      (tone(T, hip, ref, True), tone(T, end, ref), .5),
                      ends=(True, False))
             else:
-                shoe()
-                cr.set_source_rgba(*tone(hexc(pal['shoe']), an, ref))
-                cr.arc(an[0], an[1], B['wAnkle'] * k * .45, 0, 2 * math.pi)
-                cr.fill()
+                if part != 'thigh':
+                    shoe()
+                    cr.set_source_rgba(*tone(hexc(pal['shoe']), an, ref))
+                    cr.arc(an[0], an[1], B['wAnkle'] * k * .45, 0, 2 * math.pi)
+                    cr.fill()
                 # the trouser leg starts as wide as the seat above it, so the hip runs straight into the leg (a
                 # narrower thigh left a step under the seat: a nappy, not trousers)
                 # no muscle belly on a trouser leg: cloth hangs straight from the seat, and a belly at the top of the
@@ -609,9 +611,14 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 limb(cr, hip, kn, seat_w * k, B['wKnee'] * k, 0.0, (tone(T, hip, ref, True), tone(T, kn, ref), .45))
                 # the hem stops a little above the ankle, so the shoe shows below it in every view
                 # cut square, like a real trouser hem
+                if part == 'thigh':
+                    return
                 limb(cr, kn, hem, B['wKnee'] * k, B['wAnkle'] * 1.12 * k, S['belly'] * .7 * k, (tone(T, kn, ref), tone(T, hem, ref)),
                      ends=(True, False))
         parts.append((d, 1, leg_fn))
+        # the thighs alone, drawn again only when asked (only={1.05}): a chair's seat goes over the shins that hang
+        # behind it and under the thighs that lie on it (workdesk)
+        parts.append((d, 1.05, lambda cr, f=leg_fn: f(cr, part='thigh')))
 
     # pelvis (shorts/trousers top) and torso: one shape from a width/depth profile per style
     def torso_fn(cr):
@@ -752,8 +759,15 @@ def draw(cr, rig, face=None, debug=False, only=None):
             draw_high_collar(cr, rig, nb, nt)
         cr.save(); rolled(cr)
         clipped = hat_clip(cr, rig, hc)
-        draw_hair_back(cr, rig, hc, back_hair_turned(rig))
+        turned = back_hair_turned(rig)
+        draw_hair_back(cr, rig, hc, turned)
         draw_head(cr, rig, hc, face)
+        over = smooth((-math.sin(rad(rig.p['yaw'] + rig.p.get('turn', 0))) - .5) / .3)
+        if over > .005:
+            # once the face has turned away (three-quarter back on), hanging hair falls from the crown over the back
+            # of the head: drawn only under the head, the skull showed as a bald dome above a curtain of hair (owner, 11 Dec: "her head is appearing below the
+            # hair ... She looks like a little bald"). Faded in later than the turn, so no hair veils a cheek in profile
+            draw_hair_back(cr, rig, hc, over)
         if clipped:
             cr.restore()
         draw_hat(cr, rig, hc)
@@ -925,6 +939,8 @@ def draw(cr, rig, face=None, debug=False, only=None):
             if only is None or (4, arm) in only or 4 in only:
                 cast_shadow(lower[arm])
         if only is not None and order not in only and (order, arm) not in only:
+            continue
+        if order == 1.05 and only is None:
             continue
         fn(cr)
     cr.pop_group_to_source()
@@ -1389,6 +1405,9 @@ HAND_SHAPES = {
     'thumb': dict(ext=0.0, idx=0.0, thumb=2.0, flat=0.0, spread=0.0),
     'grip':  dict(ext=.34, idx=.34, thumb=-1.0, flat=0.0, spread=0.0),
     'flat':  dict(ext=1.0, idx=1.0, thumb=.6, flat=1.0, spread=0.0),
+    # on the keys: the fingers curled down onto them, so a hand seen from behind and above lies on the keyboard
+    # instead of standing up past it like a raised palm (owner, 11 Dec)
+    'type':  dict(ext=.45, idx=.5, thumb=.35, flat=0.0, spread=0.0),
     # the mitten's own outline as a shape: what a hand eases from and to when the other end is the default mitten
     'mitten': dict(ext=.7, idx=.7, thumb=1.0, flat=0.0, spread=0.0),
 }

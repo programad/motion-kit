@@ -5,6 +5,19 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 19:55 (Brasília) · Claude Code cloud thread, Opus 5.5 · Desk review 3: legs, chair, hair, far elbow
+- Owner's third desk review (Iris over the shoulder and from the side). Fixed: the legs are two pieces (the whole
+  legs under the seat, the thighs again over it: `figure.draw(only={1.05})`), the seat is deeper; the chair post
+  is a centred upright from the seat's top into the backrest; the gas lift is cut in two (under the seat / its
+  foot, which can hide feet); hanging hair is drawn over the head from three-quarter back on (`figure.py`); the
+  torso cut runs along the axis the camera sees longer and any torso pair triggers it, so a far elbow no longer
+  shows on the chest; typing hands use the new `'type'` shape (fingers curled onto the keys).
+- New self-test: the back of a long-haired head from behind must be hair-coloured. Rules in docs/RULES.md.
+- Looked at: sheets for pop-sam, pop-iris, cute, chunky at full size; backs of every hanging-hair build at 7 yaws;
+  15 full frames across the desk reel. `workdesk --check`, `figure` checks, `sense`, `render --check`,
+  `catalog --missing` pass.
+- Next: owner reviews the live preview.
+
 ## 2026-12-11 19:20 (Brasília) · Claude Code cloud thread, Opus 5.5 · One 3D model for desk shots
 - Owner's second review of the desk reel (feet over the chair over the shoulder, stand past the desk, fingers bent
   backward round a mug, the elbow and arm in front of the torso, a short laptop, a phone behind the hand from behind,
