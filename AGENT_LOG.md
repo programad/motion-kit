@@ -5,6 +5,15 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 15:10 (Brasília) · Claude Code cloud thread, Opus 5.5 · Postmortem: desk, monitor and mug
+- Did: wrote `docs/postmortems/2026-12-11-desk-monitor-grip.md`: why one film's desk shots took seven owner
+  review rounds (wrong staging in late-night-desk, no shared prop camera, contact and grip rules only in prose, an
+  approved 3D button left in a film's cast, QA at a quarter size and on stills) and a backlog that would catch it
+  (staging check, prop yaw from one camera, surfaces as data, a hold contract, promote-on-approval in catalog,
+  close QA crops, a desk/laptop/mug starter sheet).
+- State: on main. Nothing in the backlog is built yet.
+- Next: a fine-tuning pass on figure, props and the desk scenes picks the backlog up from that doc.
+
 ## 2026-12-11 12:45 (Brasília) · Claude Code cloud thread, Opus 5.5 · Ideas from an agent-first 3D engine
 - Did: read a public agent-first 3D engine (typed scenes, a validator whose errors carry a fix, motion assertions
   over a sampled trace) for ideas only; no code or assets taken. New `motionkit/expect.py`: a film's `EXPECT` list
