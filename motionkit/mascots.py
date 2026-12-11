@@ -116,6 +116,8 @@ SHAPES = {
 GESTURES = ('idle', 'wave', 'point_r', 'point_l', 'cheer', 'shrug', 'think', 'facepalm', 'clap', 'hold', 'thumbs',
             'sit', 'sleep')
 ACCESSORIES = ('hat', 'cap', 'headphones', 'glasses', 'bowtie', 'scarf', 'antenna', 'crown', 'cape')
+TOPS = ('tuft', 'sprout', 'ears', 'horns')
+MARKS = ('belly', 'spots', 'stripes', 'cheeks')
 EMOTES = ('?', '!', 'heart', 'zzz', 'sweat', 'bulb', 'note', 'anger')
 
 _scratch = cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))
@@ -163,6 +165,10 @@ def attach(shape):
              crown=((cl + cr) / 2, yc, max(30, (cr - cl) / 2)), ears=(el, er, fy), neck=(nl, nr, ny))
     reach = [(fx + 0.12 * fr, fy - 0.3 * fr), (fx + fr, fy + 0.62 * fr), (fx - HAND - 2, _clap_y(fx, fy, fr)), (fx + HAND + 2, _clap_y(fx, fy, fr))]
     a['hipw'] = max(-hl, hr)
+    a['turn'] = 0.0                                      # how far the face can slide sideways and keep both eyes on the body
+    for dd in range(1, int(0.26 * fr)):
+        if all(_inside(shape, fx + sg * (dd + 0.52 * fr), fy + yy) for sg in (-1, 1) for yy in (-0.28 * fr, 0.1 * fr)):
+            a['turn'] = dd
     a['w'] = max(max(-_span(shape, yy)[0], _span(shape, yy)[1]) for yy in range(-200, 0, 12))
     a['arm'] = max([96] + [1.06 * math.hypot(px - sx, py - sy) for px, py in reach for sx, sy in ((l + 9, d['sh']), (r - 9, d['sh']))
                            if (px - fx) * (sx - fx) > 0 or abs(px - fx) < 0.2 * fr])        # long enough to reach the face and to clap
@@ -425,12 +431,13 @@ def _scaled(ctx, k, fn):
 
 def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, color='primary', limbs='noodle',
            acc=(), acc_color='accent', emote=None, emote_k=1.0, walk=None, lean=0.0, lift=0.0, squash=(1.0, 1.0),
-           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, tag='mascot'):
+           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, turn=None, top=None, mark=None, tag='mascot'):
     """an original mascot: a body from SHAPES, a face from faces.EXPRESSIONS, limbs and a gesture from GESTURES.
     x, y: the ground point between the feet. s=1: about 250 px tall. gesture: a name, (a, b, k) or a plan
     [(time, name), ...]. walk: px walked so far (planted feet). lift, squash: from `jump`. acc: names from
     ACCESSORIES. emote: a name from EMOTES, eased by emote_k. limbs: 'noodle', 'stick' or None. vx: px a second, for
-    the cape. reach_to: a point in the caller's coordinates that the right hand goes to (reach_k 0..1 eases it; with
+    the cape. turn: -1..1 slides the face toward one side (a walk turns it by itself). top: a name from TOPS (a
+    tuft, a sprout, ears, horns). mark: a name from MARKS (belly, spots, stripes, cheeks), cut by the body. reach_to: a point in the caller's coordinates that the right hand goes to (reach_k 0..1 eases it; with
     facing=-1 that hand is on the left of the picture). Returns the anchors hand, hand_l, hand_r, top, face (x, y in the caller's coordinates)."""
     a = attach(shape)
     P = _pose_of(shape, gesture, t)
@@ -442,6 +449,9 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
     if P.get('name') == 'sleep' and sit > 0.5:
         expr = 'sleepy'
     walking = walk is not None and not floats
+    if turn is None:
+        turn = 0.75 if walking else 0.0
+    fx += C.clamp(turn, -1, 1) * a['turn']
     if walking and look_at == (0, 0):
         look_at = (0.9, 0)                                               # it looks where it walks
     sway = 0.022 * C.wob(t, 0.35, seed * 1.3)                            # alive at rest: side to side, never a bob
@@ -512,11 +522,19 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                                            ctx.arc(0, 0, 1, math.pi, C.TAU), ctx.restore()), lw=10, col=line_col())
                 if P['front'] <= 0.02:                                    # in front from the first frame of the move: no swap on the way
                     arm(0, -1); arm(1, 1)
+                if top in ('ears', 'horns'):
+                    _top(ctx, a, top, col, dark, t, rot)
+                elif top is not None and top not in TOPS:
+                    raise KeyError(f'no top {top!r}: one of {TOPS}')
                 look.block(ctx, lambda: SHAPES[shape]['path'](ctx, t), col)
+                if mark:
+                    _mark(ctx, a, shape, mark, col, fx, t)
+                if top in ('tuft', 'sprout'):
+                    _top(ctx, a, top, col, dark, t, rot)
                 if shape == 'leaf':
                     look.ink(ctx, lambda: (ctx.move_to(20, -226), ctx.curve_to(14, -214, 12, -204, 12, -192)), lw=5, col=dark)
                 faces.face(ctx, fx, fy, fr, expr, t, seed=seed + 1, look_at=look_at, talk=talk)
-                _wear(ctx, a, shape, acc, acc_color, t, rot, dark)
+                _wear(ctx, dict(a, face=(fx, fy, fr)), shape, acc, acc_color, t, rot, dark)
                 if P['front'] > 0.02:
                     arm(0, -1); arm(1, 1)
                 anchors['top'] = ctx.user_to_device(*a['top'])
@@ -535,6 +553,54 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
 def _to_user(m0, dev):
     inv = cairo.Matrix(m0.xx, m0.yx, m0.xy, m0.yy, m0.x0, m0.y0); inv.invert()
     return inv.transform_point(*dev)
+
+
+def _top(ctx, a, kind, col, dark, t, rot):
+    """what grows on the head, from the measured top and crown"""
+    tx, ty = a['top']
+    cx, cy, cw = a['crown']
+    sw = 8 * math.sin(C.TAU * 0.35 * (t - 0.3)) - 60 * rot               # soft things follow a beat behind
+    if kind == 'tuft':
+        for i, dx in enumerate((-16, 0, 16)):
+            look.ink(ctx, lambda dx=dx, i=i: (ctx.move_to(tx + dx * 0.4, ty + 5), ctx.curve_to(tx + dx * 0.6, ty - 16, tx + dx + sw * 0.5, ty - 26, tx + dx * 1.5 + sw, ty - 30 - 6 * (i == 1))), lw=7, col=line_col())
+    elif kind == 'sprout':
+        look.ink(ctx, lambda: (ctx.move_to(tx, ty + 5), ctx.curve_to(tx, ty - 14, tx + sw * 0.4, ty - 24, tx + sw * 0.6, ty - 34)), lw=7, col=line_col())
+        for sg in (-1, 1):
+            look.block(ctx, lambda sg=sg: (ctx.move_to(tx + sw * 0.6, ty - 34), ctx.curve_to(tx + sw * 0.6 + sg * 10, ty - 62, tx + sw + sg * 40, ty - 60, tx + sw + sg * 46, ty - 46),
+                                           ctx.curve_to(tx + sw + sg * 34, ty - 30, tx + sw * 0.6 + sg * 14, ty - 28, tx + sw * 0.6, ty - 34), ctx.close_path()), 'secondary', shadow=False, lw=4)
+    else:
+        w = min(cw, 70)
+        for sg in (-1, 1):
+            bx = cx + sg * w * 0.62
+            if kind == 'ears':
+                look.block(ctx, lambda bx=bx, sg=sg: (ctx.move_to(bx - 24, cy + 16), ctx.curve_to(bx - 26 + sg * 8, cy - 30, bx + sg * 14 - 8, cy - 52, bx + sg * 16, cy - 52),
+                                                      ctx.curve_to(bx + sg * 14 + 10, cy - 52, bx + 28 + sg * 6, cy - 26, bx + 24, cy + 16), ctx.close_path()), col, shadow=False)
+            else:
+                look.block(ctx, lambda bx=bx, sg=sg: (ctx.move_to(bx - 13, cy + 14), ctx.curve_to(bx - 10, cy - 14, bx + sg * 6, cy - 34, bx + sg * 22, cy - 44),
+                                                      ctx.curve_to(bx + sg * 16, cy - 24, bx + 14, cy - 8, bx + 13, cy + 14), ctx.close_path()), dark, shadow=False)
+
+
+def _mark(ctx, a, shape, kind, col, fx, t):
+    """a marking on the body, cut by the body's own outline so it can never stand off it"""
+    _, fy, fr = a['face']
+    if kind == 'cheeks':
+        for sg in (-1, 1):
+            look.block(ctx, lambda sg=sg: C.oval(ctx, fx + sg * fr * 0.6, fy + fr * 0.2, fr * 0.15, fr * 0.1), C.mixc(col, look.S().col('primary'), 0.45) if col != look.S().col('primary') else C.shade(col, 0.4), shadow=False, outline=False)
+        return
+    if kind not in MARKS:
+        raise KeyError(f'no mark {kind!r}: one of {MARKS}')
+    with C.clip(ctx, lambda: SHAPES[shape]['path'](ctx, t)):
+        if kind == 'belly':
+            look.block(ctx, lambda: C.oval(ctx, a['face'][0], fy + fr * 1.55, fr * 0.9, fr * 0.8), C.shade(col, 0.45), shadow=False, outline=False)
+        elif kind == 'spots':
+            r = C.rnd(sum(map(ord, shape)))
+            for i in range(7):
+                an, d = r.uniform(0, C.TAU), r.uniform(1.0, 1.7)
+                look.block(ctx, lambda an=an, d=d, i=i: ctx.arc(a['face'][0] + fr * d * math.cos(an), fy + fr * d * 0.9 * math.sin(an), 9 + 5 * (i % 3), 0, C.TAU), C.shade(col, -0.2), shadow=False, outline=False)
+        elif kind == 'stripes':
+            for i in range(3):
+                yy = fy + fr * (0.85 + 0.36 * i)
+                look.block(ctx, lambda yy=yy: C.rrect(ctx, -200, yy, 400, fr * 0.16, 0), C.shade(col, -0.2), shadow=False, outline=False)
 
 
 def _cape(ctx, a, t, vx, col):
@@ -672,6 +738,10 @@ def checks():
         for k, p in pts.items():
             if not _inside(name, *p):
                 bad.append(f'{name}: attach point {k} {p} is off the body')
+        for sg in (-1, 1):
+            for ex in (-0.36, 0.36):
+                if not _inside(name, fx + sg * a['turn'] + ex * fr, fy - 0.1 * fr):
+                    bad.append(f'{name}: an eye leaves the body at turn {sg}')
         mouth = (fx, fy + 0.36 * fr)
         for g in GESTURES:
             for i in range(12):
@@ -859,6 +929,20 @@ def _sheets(out):
                 cap(ctx, f't = {tt - 2.0:+.2f} s   gap {m["gap"]:.0f} px', x + 220, y + 40, 15)
             cap(ctx, kind, 960, y - 300, 18)
     page(base + '-pairs.png', 920, pairs)
+    def feats(ctx, bi):
+        look.label(ctx, 'MASCOTS: tops and marks (cut by the body), and the face turning from -1 to 1', 50, 52, 24, 'ink', 'display', 'l')
+        sh = ('blob', 'egg', 'drop', 'box', 'bean', 'ghost', 'leaf', 'badge') if bi == 0 else ('egg', 'box', 'cloud', 'blob', 'flame', 'bean', 'star', 'drop')
+        for i, tp in enumerate(TOPS + MARKS):
+            x = 130 + i * 236
+            mascot(ctx, x, 330, 0.72, sh[i], 'happy', 'idle', t=1.1, color=('primary', 'secondary', 'accent', 'soft')[i % 4], top=tp if i < 4 else None, mark=tp if i >= 4 else None, seed=i)
+            cap(ctx, tp, x, 366)
+        for i, tn in enumerate((-1, -0.5, 0, 0.5, 1)):
+            for r, n in enumerate(sh[:2]):
+                x = 120 + i * 180 + r * 950
+                mascot(ctx, x, 660, 0.72, n, 'neutral', 'idle', t=1.1, color=('secondary', 'accent')[r], turn=tn, top='tuft' if r else None, mark='belly' if r == 0 else 'cheeks', acc=('glasses',) if r else (), seed=2)
+                cap(ctx, f'turn {tn:+.1f}', x, 696, 15)
+    page(base + '-features.png', 740, feats)
+
     import glob
     found = sorted(glob.glob(os.path.join(kit, 'styles', '*', 'brand.json')))
     if found:                                                # the same mascots in every style of the kit

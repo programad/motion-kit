@@ -168,6 +168,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   every line manner (blueprint, chalk, interface). Lines that stand outside a body take `mascots.line_col()` (the
   paper colour where the ink would vanish), and a body is ONE closed outline (`_bumps`), never a pile of
   overlapping shapes. `python -m motionkit.mascots out/mascots.png` writes `-styles.png`: look at it.
+- **What a mascot wears or grows is placed from its measured points and cut by its body.** Tops (`top=`: tuft,
+  sprout, ears, horns) stand on the measured top or crown; marks (`mark=`: belly, spots, stripes) are clipped by the
+  body's own path, so none can stand off it; the face slides only as far as both eyes stay on the body (`turn=`,
+  the limit is measured per shape and checked). An emote rises above a hat instead of sitting in it.
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
