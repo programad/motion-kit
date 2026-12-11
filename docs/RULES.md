@@ -504,6 +504,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   and pumps the elbows and pushes off sooner (a longer step with the old timing asked the ankle for more than 40
   degrees). 0 is the walk as it was, to the pixel. Move the person by the same `dist`; the stride is the pose's
   `'_stride'`.
+- **An animal is not a box on sticks.** A trunk that is a rounded bar and legs that are even strips read as a table,
+  whatever the head says. The trunk and the neck are one smooth ring through withers, back, croup, buttock, flank,
+  belly, brisket, breast, throat and crest (`animals.body_outline`, per-kind numbers in `prof=`: `dip`, `wither`,
+  `croup`, `tuck`, `sag`, `breast`), so the neck flows out of the shoulders and the belly rises to the flank; a leg
+  has a width at every joint (thigh or shoulder, the muscle under it, hock or knee, thin cannon, fetlock, hoof or paw)
+  and the hind leg stands bent at the hock. The check fails when that ring crosses itself or goes under the ground in
+  any pose. A fleece is one scalloped ring too, and dark legs are stockings from the hock down, not trousers.
+- **A small animal is shown at the size a film uses it.** On a to-scale line-up a cat is 25 px and has no face:
+  the family sheet shows the small kinds again closer, and at 60 px.
 - **A sitting or lying animal shows its haunch and hind paw.** With the hind leg only folded away behind the body, a
   sit read as a plank leaning on two legs; the haunch (a round thigh over the hip) and the paw in front of it grow
   in with the pose (`h_fold`), inside the body's outline.
