@@ -422,6 +422,18 @@
    "image": "img/docs/ease-reel.jpg",
    "blurb": "Eighteen easing curves on the same trip, each with its graph; a route, an arc and keyed values.",
    "source": "examples/ease-reel"
+  },
+  {
+   "id": "fx-reel-sheet",
+   "title": "FX reel, every frame effect",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/fx-reel.jpg",
+   "blurb": "Fourteen effects on the finished frame, each for a moment: zoom blur, shockwave, bulge, ripple, mosaic, tilt shift, streaks, letterbox, grade.",
+   "source": "examples/fx-reel"
   }
  ]
 }

@@ -476,7 +476,7 @@ The style is code, not a setting, so a look can be anything you can describe. It
 |---|---|---|
 | tokens | `brand.json` | colours, fonts, line weight (flat by default; a heavy line needs `"bold_outline": true`), corner radius, shadow offset, grain, the hand-drawn line (`"hand"`) |
 | drawing manner | `motionkit/look.py`, a named manner of `motionkit/manners.py` chosen in the brand (`"manner": "marker"`, `hud`, `terminal`, `blueprint`, `cutout`, `wash`, `crayon`, `glass`), or a module of the film's own (the goat's `shade.py`) | how every shape is filled, outlined, shaded and lit |
-| finish | the film's `post()`, built from `motionkit/fx.py`, or the brand's own list (`"finish"` in `brand.json`, applied with `finish.apply`: big pixels on a palette, chalk dust, a tube screen, two inks, an engraving) | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper |
+| finish | the film's `post()`, built from `motionkit/fx.py`, or the brand's own list (`"finish"` in `brand.json`, applied with `finish.apply`: big pixels on a palette, chalk dust, a tube screen, two inks, an engraving) | what lies over the whole frame: grain, vignette, flashes, colour split, tilt, glow, scanlines, halftone, risograph, paper; and for a moment: zoom blur, shockwave, bulge, ripple, mosaic, focus pull, tilt shift, streaks, light leak, letterbox, spot, grade, negative |
 | motion | `core.py` easing and acting, `camera.py`, `amb.py`, `depth.py` | how things arrive, wind up, squash, swing after and blur; how the camera pushes and shakes; the world that keeps moving; layers that slide at their own depth |
 | cast | the film's `cast.py` | who and what appears |
 
@@ -599,6 +599,30 @@ screen:
 
 ![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
 
+## Frame effects for a moment
+
+The finish of a look lives in `post()` for the whole film (grain, glow, halftone). `motionkit/fx.py` also has
+fourteen effects meant for a moment: eased in on a hit or a mood and back to nothing, where `k = 0` is the plain
+picture.
+
+```python
+def post(fr, t):
+    fr = fx.shockwave(fr, ease.out_cubic(C.lin(t, hit, hit + 1.2)), 0.5, 0.6)   # a ring that bends the picture
+    fr = fx.zoom_blur(fr, pulse(t, hit))                                         # the smear of a fast push-in
+    return fx.grade(fr, mood(t), saturation=0.0, warmth=-0.5)                    # the memory goes grey and cold
+```
+
+| For | Calls |
+|---|---|
+| a hit | `zoom_blur`, `chroma` (a lens's colour fringe), `shockwave`, `bulge`, `negative` |
+| a mood | `grade` (exposure, contrast, saturation, warmth, lift), `leak` (a light leak), `letterbox`, `ripple` (heat, water, a dream) |
+| where to look | `spot` (all but one circle goes dark), `blur` (a focus pull), `tilt_shift`, `streak` (anamorphic light) |
+| a break | `mosaic` (blocks that cross-fade between sizes, so nothing crawls) |
+
+[examples/fx-reel](examples/fx-reel/film.py) plays each on a place from the scene library:
+
+![The FX reel: one frame per effect, at its strongest](docs/img/fx-reel.jpg)
+
 ## Easing, paths and keys
 
 `motionkit/ease.py` is how a thing gets from here to there: every curve family (`in_`, `out_`, `inout_` of quad,
@@ -666,6 +690,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
+| `examples/fx-reel/` | a 33 s demo: the fourteen momentary frame effects of `fx.py`, one per place, eased in and out |
 | `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
 | `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |
 | `styles/` | every look the kit can make: ready (a film was approved in it), built (the kit draws it, with a sample sheet) or a recipe |

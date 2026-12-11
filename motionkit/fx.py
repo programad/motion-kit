@@ -259,3 +259,269 @@ def riso(fr, inks, paper, t=0.0, cell=9, misreg=5.0, kick=0.0, grain_amt=0.04):
     res = fr.copy()
     res[..., :3] = np.clip(out[..., ::-1] * 255, 0, 255).astype(np.uint8)
     return grain(res, t, grain_amt) if grain_amt else res
+
+
+# ---------- moments: effects that are eased in and out around a hit, a move or a mood (k = 0 is the plain picture) ----------
+def _grid(h, w):
+    if (h, w) not in _grids:
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        _grids[(h, w)] = (xs, ys)
+    return _grids[(h, w)]
+
+
+def _mirror(i, n):
+    """indexes folded back into 0..n-1: past an edge the picture goes on as its own mirror image"""
+    i = np.abs(i)
+    i = np.where(i >= n, 2 * (n - 1) - i, i)
+    return np.clip(i, 0, n - 1)
+
+
+def _sample(fr, xs, ys):
+    """the picture read at float positions (xs, ys), bilinear, mirrored past the edges"""
+    h, w = fr.shape[:2]
+    x0 = np.floor(xs).astype(np.int32); y0 = np.floor(ys).astype(np.int32)
+    fx_ = (xs - x0)[..., None]; fy_ = (ys - y0)[..., None]
+    xa, xb = _mirror(x0, w), _mirror(x0 + 1, w)
+    ya, yb = _mirror(y0, h), _mirror(y0 + 1, h)
+    top = fr[ya, xa] * (1 - fx_) + fr[ya, xb] * fx_
+    bot = fr[yb, xa] * (1 - fx_) + fr[yb, xb] * fx_
+    return (top * (1 - fy_) + bot * fy_).astype(np.uint8)
+
+
+def _nearest(fr, xs, ys):
+    h, w = fr.shape[:2]
+    return fr[_mirror(np.rint(ys).astype(np.int32), h), _mirror(np.rint(xs).astype(np.int32), w)]
+
+
+def zoom_blur(fr, k, cx=0.5, cy=0.5, samples=10, reach=0.16):
+    """a radial blur out of the point (cx, cy) (0..1 of the picture): the smear of a fast push-in, a jump to light
+    speed, a hit seen from inside. k 0..1; ease it up into the hit and down after it over a few frames"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    px, py = cx * w, cy * h
+    acc = np.zeros(fr.shape, np.float32)
+    for i in range(samples):
+        s = 1 - reach * k * i / max(1, samples - 1)
+        acc += _nearest(fr, px + (xs - px) * s, py + (ys - py) * s)
+    return (acc / samples).astype(np.uint8)
+
+
+def chroma(fr, k, cx=0.5, cy=0.5, amount=0.012):
+    """a lens's colour fringe: red is drawn a little larger and blue a little smaller round (cx, cy), so edges split
+    more the farther they are from the centre (rgb_split shifts the whole picture the same way). k 0..1 on a hit"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    px, py = cx * w, cy * h
+    out = fr.copy()
+    for ch, s in ((2, 1 - amount * k), (0, 1 + amount * k)):            # BGRA: 2 is red, 0 is blue
+        out[..., ch] = _nearest(fr, px + (xs - px) * s, py + (ys - py) * s)[..., ch]
+    return out
+
+
+def shockwave(fr, k, cx=0.5, cy=0.5, width=0.09, amount=0.045, reach=1.1):
+    """a ring that bends the picture as it travels out of (cx, cy): the air after an explosion, a drop in water, a
+    bass hit you can see. k 0..1 is the ring's way from the point to past the corners (drive it with out_cubic over
+    0.6 to 1 s); the bend fades as it goes"""
+    if k <= 0.002 or k >= 0.998:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    px, py = cx * w, cy * h
+    dx, dy = xs - px, ys - py
+    d = np.sqrt(dx * dx + dy * dy) + 1e-3
+    R = np.hypot(max(px, w - px), max(py, h - py)) * reach
+    ring = (d - k * R) / (width * w)
+    push = np.exp(-ring * ring) * np.sin(np.clip(ring, -1.5, 1.5) * np.pi / 1.5) * amount * w * (1 - k) ** 0.7
+    return _sample(fr, xs - dx / d * push, ys - dy / d * push)
+
+
+def bulge(fr, k, cx=0.5, cy=0.5, radius=0.5):
+    """the picture swells towards the viewer round (cx, cy) (k > 0: a fisheye, a bass drum, a face too close) or is
+    pinched away (k < 0). radius = how far the swell reaches, as a share of the picture's width. Keep |k| under 0.6"""
+    if abs(k) <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    px, py = cx * w, cy * h
+    dx, dy = xs - px, ys - py
+    d = np.sqrt(dx * dx + dy * dy) / (radius * w)
+    f = np.where(d < 1, 1 - k * (1 - d * d) ** 2, 1.0)
+    return _sample(fr, px + dx * f, py + dy * f)
+
+
+def ripple(fr, t, k, amp=14.0, length=90.0, speed=1.4, vertical=False):
+    """the picture seen through heat or water: rows slide sideways on a slow travelling wave (vertical=True:
+    columns slide up and down). k 0..1 its strength; amp px at 1080p; for a desert, a dream, a flashback, a fever"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    s = h / 1080
+    if vertical:
+        off = amp * s * k * (np.sin(xs / (length * s) + t * speed * 2.1) + 0.5 * np.sin(xs / (length * s * 0.37) - t * speed * 3.3))
+        return _sample(fr, xs, ys + off)
+    off = amp * s * k * (np.sin(ys / (length * s) + t * speed * 2.1) + 0.5 * np.sin(ys / (length * s * 0.37) - t * speed * 3.3))
+    return _sample(fr, xs + off, ys)
+
+
+def mosaic(fr, k, cell=64):
+    """the picture breaks into blocks up to `cell` px (at 1080p) and comes back: censoring a thing for a beat, a
+    bad connection, a memory failing. k 0..1. The blocks double in size step by step and each step is cross-faded
+    into the next, so the grid never crawls: ease k and nothing pops"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    top = max(1.0, np.log2(max(2.0, cell * h / 1080)))
+    lvl = min(1.0, k) * top
+    lo = int(np.floor(lvl)); frac = lvl - lo
+
+    def at(level):                                       # every block takes the average of its pixels, so a change
+        if level <= 0:                                   # inside a block still eases instead of flipping the block
+            return fr
+        c = 2 ** level
+        ph, pw = (-h) % c, (-w) % c
+        big = np.pad(fr, ((ph // 2, ph - ph // 2), (pw // 2, pw - pw // 2), (0, 0)), mode='reflect')
+        H2, W2 = big.shape[0] // c, big.shape[1] // c
+        m = big.reshape(H2, c, W2, c, 4).mean(axis=(1, 3), dtype=np.float32)
+        full = np.repeat(np.repeat(m, c, 0), c, 1)
+        return full[ph // 2:ph // 2 + h, pw // 2:pw // 2 + w]
+
+    a = at(lo)
+    if frac < 0.004:
+        return a.astype(np.uint8)
+    b = at(lo + 1)
+    return (a.astype(np.float32) * (1 - frac) + b.astype(np.float32) * frac).astype(np.uint8)
+
+
+def blur(fr, sigma):
+    """the whole picture out of focus by sigma px (at 1080p): a focus pull between two things, the world going soft
+    behind a title, waking up. Ease sigma to 0"""
+    if sigma <= 0.3:
+        return fr
+    from .depth import blur_array
+    h, w = fr.shape[:2]
+    sg = sigma * h / 1080
+    f = max(1, int(sg / 2.5))
+    sm = _small(fr, f)
+    return np.clip(_upscale(blur_array(sm, sg / f), h, w), 0, 255).astype(np.uint8)
+
+
+def tilt_shift(fr, y=0.55, band=0.22, sigma=14.0):
+    """only a band of the picture is sharp (round the height y, 0..1 from the top; `band` = half its height): the
+    rest falls out of focus, so a wide scene reads as a miniature and the eye goes where the band is"""
+    if sigma <= 0.3:
+        return fr
+    h, w = fr.shape[:2]
+    soft = blur(fr, sigma).astype(np.float32)
+    yy = np.abs(np.arange(h, dtype=np.float32) / h - y)
+    m = np.clip((yy - band) / max(1e-3, band), 0, 1)
+    m = (m * m * (3 - 2 * m))[:, None, None]
+    return (fr * (1 - m) + soft * m).astype(np.uint8)
+
+
+def streak(fr, threshold=0.7, strength=0.8, length=220, tint=(0.55, 0.75, 1.0)):
+    """anamorphic streaks: every bright point throws a long horizontal line of light (headlights, neon, a lens in
+    a film). length px at 1080p; tint is the colour of the streak. Strong on dark pictures"""
+    if strength <= 0:
+        return fr
+    from .depth import _box_blur
+    h, w = fr.shape[:2]
+    f = max(1, int(h / 270))
+    sm = _small(fr, f)
+    lum = sm[..., :3].max(axis=2, keepdims=True) / 255
+    bright = sm[..., :3] * np.clip((lum - threshold) / max(1e-3, 1 - threshold), 0, 1)
+    r = max(1, int(length * h / 1080 / f / 2))
+    for _ in range(3):
+        bright = _box_blur(bright, r, 1)
+    bright = _box_blur(bright, 1, 0)
+    up = _upscale(np.concatenate([bright, np.zeros(bright.shape[:2] + (1,), np.float32)], axis=2), h, w)[..., :3]
+    up *= np.array(tint[::-1], np.float32) * (strength * 6)
+    out = fr.astype(np.float32)
+    out[..., :3] = 255 - (255 - out[..., :3]) * (1 - np.clip(up / 255, 0, 1))
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def leak(fr, t, k, color=(1.0, 0.55, 0.2), x=0.85, y=0.2, size=0.7, drift=0.05):
+    """a light leak: a soft warm glow that drifts in from a corner and lifts that part of the picture (nostalgia, a
+    sunny memory, a film camera). k 0..1; (x, y) its centre as shares of the picture; colour r, g, b"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    px = (x + drift * np.sin(t * 0.7)) * w
+    py = (y + drift * np.cos(t * 0.5)) * h
+    d = ((xs - px) ** 2 + ((ys - py) * 1.3) ** 2) / (size * w) ** 2
+    g = (np.exp(-d * 3.0) * k)[..., None]
+    out = fr.astype(np.float32)
+    add = np.array(color[::-1], np.float32) * 255
+    out[..., :3] = 255 - (255 - out[..., :3]) * (1 - g * add / 255)
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def letterbox(fr, k, ratio=2.39, color=(0, 0, 0)):
+    """cinema bars ease in from the top and the bottom until the picture is `ratio` wide (2.39: scope): the moment
+    a film gets serious. k 0..1. Keep lyrics and captions out of the bars' way"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    bar = max(0.0, (h - w / ratio) / 2) * min(1.0, k)
+    if bar < 0.5:
+        return fr
+    out = fr.copy()
+    n = int(bar)
+    c = np.array([color[2] * 255, color[1] * 255, color[0] * 255], np.float32)
+    out[:n, :, :3] = c; out[h - n:, :, :3] = c
+    frac = bar - n                                       # the last row is mixed, so the bar slides without stepping
+    if frac > 0.01 and n < h // 2:
+        out[n, :, :3] = fr[n, :, :3] * (1 - frac) + c * frac
+        out[h - n - 1, :, :3] = fr[h - n - 1, :, :3] * (1 - frac) + c * frac
+    return out
+
+
+def spot(fr, k, cx=0.5, cy=0.5, radius=0.22, soft=0.12, dark=0.75):
+    """everything but a circle round (cx, cy) goes dark: a spotlight on one thing, the thing the line is about.
+    k 0..1; radius and soft edge as shares of the picture's width; dark = how dark the rest gets"""
+    if k <= 0.002:
+        return fr
+    h, w = fr.shape[:2]
+    xs, ys = _grid(h, w)
+    d = np.sqrt((xs - cx * w) ** 2 + (ys - cy * h) ** 2) / w
+    m = np.clip((d - radius) / max(1e-3, soft), 0, 1)
+    m = m * m * (3 - 2 * m)
+    out = fr.astype(np.float32)
+    out[..., :3] *= (1 - dark * k * m)[..., None]
+    return out.astype(np.uint8)
+
+
+def grade(fr, k=1.0, exposure=0.0, contrast=1.0, saturation=1.0, warmth=0.0, lift=0.0):
+    """a colour grade, mixed in by k (0..1): exposure in stops, contrast round mid grey, saturation (0 = black and
+    white), warmth (-1 cold blue .. 1 warm orange), lift (raises the blacks: a faded print). Ease k to change the
+    mood inside a shot: the memory goes grey, the room goes cold, the win goes golden"""
+    if k <= 0.002:
+        return fr
+    x = fr[..., :3].astype(np.float32) / 255
+    y = x * (2.0 ** exposure)
+    y = (y - 0.5) * contrast + 0.5
+    lum = (y[..., 2] * 0.299 + y[..., 1] * 0.587 + y[..., 0] * 0.114)[..., None]
+    y = lum + (y - lum) * saturation
+    if warmth:
+        y = y * np.array([1 - 0.12 * warmth, 1 + 0.01 * warmth, 1 + 0.12 * warmth], np.float32)     # B, G, R
+    y = lift + y * (1 - lift)
+    out = fr.copy()
+    out[..., :3] = np.clip((x + (y - x) * k) * 255, 0, 255).astype(np.uint8)
+    return out
+
+
+def negative(fr, k):
+    """the picture turns into its negative by k (0..1): one beat of shock, an x-ray, a lightning strike seen from
+    inside. Pass through grey at k = 0.5, so make the move quick (0.25 s) and come back"""
+    if k <= 0.002:
+        return fr
+    out = fr.copy()
+    x = fr[..., :3].astype(np.float32)
+    out[..., :3] = (x + (255 - 2 * x) * min(1.0, k)).astype(np.uint8)
+    return out

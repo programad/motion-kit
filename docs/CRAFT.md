@@ -104,6 +104,10 @@ Aim for one visible effect every one to two seconds, and never an effect that me
   faster than you arrived), cross the screen on an `inout_`, never linear. `out_back` is friendly, `out_expo` is
   sharp, a `spring` is soft and alive, `out_bounce` is a dropped object and never a person. Things that travel move
   on an arc (`ease.arc`) or a route (`ease.Path`), not a straight line.
+- **The whole frame, for a moment** (`fx.py` in `post()`, k eased from 0 and back): a `shockwave` or `zoom_blur`
+  on the biggest hit of the song (once or twice a film, not every bar), `spot` or `tilt_shift` to say where to look,
+  `grade` when the mood turns inside a shot, `letterbox` when it gets serious, `ripple` for a memory or heat,
+  `mosaic` or `negative` for one beat of break. They bend lyrics too, so keep type out of their strongest second.
 - **The finish** (`post`): a light vignette and grain hold the film together.
 
 ## 6. Check it as a viewer, then as an inspector
