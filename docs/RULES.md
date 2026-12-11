@@ -324,6 +324,18 @@ broken; the others are for whoever writes the film (you, or Claude).
   feet slide. `gait_report(run)` and `gait_report(walk)` fail a foot on the ground that moves more than a quarter
   pixel, a foot under the ground, a joint past its limit, a hip that changes height and a cycle that does not
   close; `-run.png` shows twelve phases from three angles on three builds.
+- **Animals are drawn by the animal rig** (`motionkit.animals.animal`), never by hand: one quadruped skeleton, each
+  animal a parameter set in `KINDS`, sized by its height at the withers (`SCALE` for a cast to scale). The hind leg
+  bends backward (the hock), the foreleg forward; a standing leg is straight. A leg starts inside the body and the
+  body is drawn over it, so no pose opens a gap; the far legs are darker. A walking animal gets `dist=` (the px it
+  has covered) and its feet stay planted; it idles by breathing (the chest widens), ears and tail, never by bobbing.
+  A change of pose goes through `animals.blend`. `python -m motionkit.animals out/animals.png` fails on a sliding
+  foot, a cycle that does not loop, a foot off the ground or a joint under it. **check**
+- **Measure a standing leg from where it really starts.** A leg bone length taken from another height than the
+  joint it hangs from stood every animal on bent zig-zag legs; the rest length is the standing distance from joint
+  to ankle, and reach for a stride comes from a few percent of stretch, not from slack.
+- **An ear never covers the eye, and face marks flip colour on a dark face.** A wide hanging ear set near the eye hid
+  every expression; a dark-faced sheep lost its ink eye (the marks are drawn in the paper colour there).
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
