@@ -121,7 +121,10 @@ def _lane(ctx, t, d, n, y, L, facing, speed, k, amount, big):
         col = ('secondary', 'soft', 'paper', 'accent', 'muted', 'primary')[int(_h(i, k + 5) * 6) % 6]
 
         def one(x=x, pick=pick, col=col):
-            if pick == 2 and big:
+            if pick == 0:
+                a_ = vehicles.motorbike(ctx, x, y, L * 0.5, col, roll=t * speed, facing=facing, lights=n, box=True, shadow=False)
+                vehicles.rider(ctx, a_, L * 0.5, 'accent', facing=facing)
+            elif pick == 2 and big:
                 vehicles.truck(ctx, x, y, L * 1.45, col, roll=t * speed, facing=facing, lights=n, shadow=False)
             else:
                 vehicles.car(ctx, x, y, L, vehicles.KINDS[pick % 5], col, roll=t * speed, facing=facing, lights=n, shadow=False)
