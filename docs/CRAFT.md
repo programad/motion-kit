@@ -100,6 +100,10 @@ Aim for one visible effect every one to two seconds, and never an effect that me
   `slam` for one short word on the hit, `stack` for a poster that builds, `swap` for a list said in one slot,
   `typewriter` and `scramble` on screens, `tracking` for an opening title. Type arrives, rests and leaves; it does
   not keep moving while it is read.
+- **The curve is part of the acting** (`motionkit/ease.py`): arrive on an `out_` curve, leave on an `in_` (and
+  faster than you arrived), cross the screen on an `inout_`, never linear. `out_back` is friendly, `out_expo` is
+  sharp, a `spring` is soft and alive, `out_bounce` is a dropped object and never a person. Things that travel move
+  on an arc (`ease.arc`) or a route (`ease.Path`), not a straight line.
 - **The finish** (`post`): a light vignette and grain hold the film together.
 
 ## 6. Check it as a viewer, then as an inspector

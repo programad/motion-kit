@@ -410,6 +410,18 @@
    "image": "img/docs/seams-shapes.jpg",
    "blurb": "Colour panels, slide, blinds, clock wipe, tiles, halftone dots, doors, spin and glitch, each across five frames.",
    "source": "examples/seams-shapes"
+  },
+  {
+   "id": "ease-reel-sheet",
+   "title": "Ease reel, every curve",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/ease-reel.jpg",
+   "blurb": "Eighteen easing curves on the same trip, each with its graph; a route, an arc and keyed values.",
+   "source": "examples/ease-reel"
   }
  ]
 }

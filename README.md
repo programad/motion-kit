@@ -602,6 +602,25 @@ screen:
 
 ![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
 
+## Easing, paths and keys
+
+`motionkit/ease.py` is how a thing gets from here to there: every curve family (`in_`, `out_`, `inout_` of quad,
+cubic, quart, quint, expo, circ, sine, back), `out_elastic`, `out_bounce`, `spring(f, damping)`, `steps(n)`, any CSS
+`bezier(x1, y1, x2, y2)` with five named interface curves (`STANDARD`, `ENTER`, `EXIT`, `SNAP`, `SWIFT`), and
+`reverse`, `mirror`, `mixed`, `chain` to build curves from curves. On top of them:
+
+```python
+from motionkit import ease
+size = ease.Keys([(0.3, 18), (1.6, 46, ease.out_back), (3.2, 24)]).at(t)      # a number, a point or a colour, keyed in time
+x, y, angle = ease.Path([(240, 760), (520, 330), (860, 640)]).at(k)            # a smooth route, walked at an even speed
+x, y = ease.arc(a, b, k, lift=170)                                             # from a to b on an arc, not a line
+```
+
+The module's docstring says which curve for what (arrive on an `out_`, leave on an `in_`, cross on an `inout_`,
+never linear). [examples/ease-reel](examples/ease-reel/film.py) runs them side by side, each with its graph:
+
+![The ease reel: every dot makes the same trip, only the curve differs](docs/img/ease-reel.jpg)
+
 ## Kinetic type
 
 `lyrics.Block` sets sung lines on their syllables; `motionkit/kinetic.py` moves everything else that is type: a
@@ -650,6 +669,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
+| `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
 | `examples/type-reel/` | a 21 s demo: the twelve kinetic type moves of `motionkit/kinetic.py`, each named on screen |
 | `styles/` | every look the kit can make: ready (a film was approved in it), built (the kit draws it, with a sample sheet) or a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
