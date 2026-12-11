@@ -1,0 +1,60 @@
+{
+ "name": "Glitch",
+ "colors": {
+  "bg": "#0B0B12",
+  "ink": "#F2F2F7",
+  "paper": "#191926",
+  "primary": "#00F0FF",
+  "secondary": "#FF2A6D",
+  "accent": "#F9F002",
+  "soft": "#7A04EB",
+  "muted": "#6C6C80",
+  "wall": "#141420",
+  "floor": "#08080E",
+  "wood": "#7A04EB",
+  "metal": "#8C8CA6",
+  "screen": "#05050A",
+  "night": "#05050A",
+  "sky": "#12122A",
+  "skin": "#FFC9A8",
+  "alarm": "#FF2A6D",
+  "ok": "#05FFA1",
+  "glow": "#00F0FF",
+  "plant": "#05FFA1"
+ },
+ "fonts": {
+  "display": "fonts/RussoOne-Regular.ttf",
+  "text": "fonts/SpaceMono-Bold.ttf",
+  "text-medium": "fonts/SpaceMono-Bold.ttf"
+ },
+ "outline": 2,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 4,
+ "grain": 0.02,
+ "pattern": "none",
+ "finish": [
+  [
+   "glitch",
+   {
+    "every": 1.0,
+    "burst": 0.18
+   }
+  ],
+  [
+   "scanlines",
+   {
+    "strength": 0.08
+   }
+  ],
+  [
+   "glow",
+   {
+    "threshold": 0.6,
+    "strength": 0.3
+   }
+  ]
+ ]
+}

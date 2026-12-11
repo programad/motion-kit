@@ -1,0 +1,46 @@
+{
+ "name": "Instant photo",
+ "colors": {
+  "bg": "#F2E6D0",
+  "ink": "#2B2B2B",
+  "paper": "#FFFDF7",
+  "primary": "#E76F51",
+  "secondary": "#2A9D8F",
+  "accent": "#E9C46A",
+  "soft": "#F4A261",
+  "muted": "#8A8172",
+  "wall": "#E8D5B5",
+  "floor": "#C9A77C",
+  "wood": "#9C6B43",
+  "metal": "#A8B0B5",
+  "screen": "#264653",
+  "night": "#264653",
+  "sky": "#BFE0E8",
+  "skin": "#F0C6A2",
+  "alarm": "#D1495B",
+  "ok": "#2A9D8F",
+  "glow": "#FFE9A8",
+  "plant": "#5FA777"
+ },
+ "fonts": {
+  "display": "fonts/ReenieBeanie.ttf",
+  "text": "fonts/Poppins-SemiBold.ttf",
+  "text-medium": "fonts/Poppins-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 12,
+ "grain": 0.05,
+ "pattern": "none",
+ "finish": [
+  [
+   "instant",
+   {
+    "frame": "paper"
+   }
+  ]
+ ]
+}

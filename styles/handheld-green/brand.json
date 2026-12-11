@@ -1,0 +1,71 @@
+{
+ "name": "Handheld green",
+ "colors": {
+  "bg": "#9BBC0F",
+  "ink": "#0F380F",
+  "paper": "#8BAC0F",
+  "primary": "#306230",
+  "secondary": "#0F380F",
+  "accent": "#0F380F",
+  "soft": "#8BAC0F",
+  "muted": "#306230",
+  "wall": "#8BAC0F",
+  "floor": "#306230",
+  "wood": "#306230",
+  "metal": "#306230",
+  "screen": "#0F380F",
+  "night": "#0F380F",
+  "sky": "#9BBC0F",
+  "skin": "#8BAC0F",
+  "alarm": "#0F380F",
+  "ok": "#306230",
+  "glow": "#9BBC0F",
+  "plant": "#306230"
+ },
+ "fonts": {
+  "display": "fonts/PressStart2P-Regular.ttf",
+  "text": "fonts/Silkscreen-Bold.ttf",
+  "text-medium": "fonts/Silkscreen-Bold.ttf"
+ },
+ "outline": 4,
+ "bold_outline": true,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "pixelate",
+   {
+    "cell": 6,
+    "colors": [
+     [
+      0.61,
+      0.74,
+      0.06
+     ],
+     [
+      0.55,
+      0.67,
+      0.06
+     ],
+     [
+      0.19,
+      0.38,
+      0.19
+     ],
+     [
+      0.06,
+      0.22,
+      0.06
+     ]
+    ],
+    "dither": 0.2,
+    "shades": false
+   }
+  ]
+ ]
+}

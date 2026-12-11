@@ -1,0 +1,96 @@
+{
+ "name": "Teletext",
+ "colors": {
+  "bg": "#000000",
+  "ink": "#FFFFFF",
+  "paper": "#0000FF",
+  "primary": "#FFFF00",
+  "secondary": "#00FFFF",
+  "accent": "#FF00FF",
+  "soft": "#00FF00",
+  "muted": "#FFFFFF",
+  "wall": "#0000FF",
+  "floor": "#000000",
+  "wood": "#FF0000",
+  "metal": "#FFFFFF",
+  "screen": "#000000",
+  "night": "#000000",
+  "sky": "#0000FF",
+  "skin": "#FFFF00",
+  "alarm": "#FF0000",
+  "ok": "#00FF00",
+  "glow": "#FFFF00",
+  "plant": "#00FF00"
+ },
+ "fonts": {
+  "display": "fonts/PressStart2P-Regular.ttf",
+  "text": "fonts/VT323-Regular.ttf",
+  "text-medium": "fonts/VT323-Regular.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "pixelate",
+   {
+    "cell": 12,
+    "colors": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      1,
+      1,
+      0
+     ],
+     [
+      0,
+      1,
+      1
+     ],
+     [
+      1,
+      0,
+      1
+     ]
+    ],
+    "dither": 0.0,
+    "shades": false
+   }
+  ],
+  [
+   "scanlines",
+   {
+    "strength": 0.08
+   }
+  ]
+ ]
+}

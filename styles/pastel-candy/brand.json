@@ -1,0 +1,39 @@
+{
+ "name": "Pastel candy",
+ "colors": {
+  "bg": "#FFF1F5",
+  "ink": "#4A3F55",
+  "paper": "#FFFFFF",
+  "primary": "#FF9EBB",
+  "secondary": "#9AD0F5",
+  "accent": "#FFE08A",
+  "soft": "#C9B6F2",
+  "muted": "#A99DB5",
+  "wall": "#FFE3EC",
+  "floor": "#D6F0E6",
+  "wood": "#F2C6A0",
+  "metal": "#D8DCEB",
+  "screen": "#4A3F55",
+  "night": "#5B5080",
+  "sky": "#D4EEFF",
+  "skin": "#FFD9C4",
+  "alarm": "#FF7A90",
+  "ok": "#A8E6C1",
+  "glow": "#FFF3B8",
+  "plant": "#A8E6C1"
+ },
+ "fonts": {
+  "display": "fonts/TitanOne-Regular.ttf",
+  "text": "fonts/Poppins-SemiBold.ttf",
+  "text-medium": "fonts/Poppins-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 30,
+ "grain": 0.01,
+ "pattern": "none",
+ "finish": []
+}

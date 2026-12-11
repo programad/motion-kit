@@ -1,0 +1,67 @@
+{
+ "name": "Cyanotype",
+ "colors": {
+  "bg": "#E9EEF2",
+  "ink": "#0B2545",
+  "paper": "#FFFFFF",
+  "primary": "#13315C",
+  "secondary": "#3E6A9E",
+  "accent": "#0B2545",
+  "soft": "#8DA9C4",
+  "muted": "#6F87A3",
+  "wall": "#D5DEE8",
+  "floor": "#8DA9C4",
+  "wood": "#3E6A9E",
+  "metal": "#8DA9C4",
+  "screen": "#0B2545",
+  "night": "#0B2545",
+  "sky": "#C8D6E5",
+  "skin": "#C8D6E5",
+  "alarm": "#0B2545",
+  "ok": "#3E6A9E",
+  "glow": "#FFFFFF",
+  "plant": "#3E6A9E"
+ },
+ "fonts": {
+  "display": "fonts/OldStandard-Bold.ttf",
+  "text": "fonts/OldStandard-Regular.ttf",
+  "text-medium": "fonts/OldStandard-Regular.ttf"
+ },
+ "outline": 2,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 4,
+ "grain": 0.04,
+ "pattern": "none",
+ "finish": [
+  [
+   "duotone",
+   {
+    "dark": [
+     0.03,
+     0.12,
+     0.3
+    ],
+    "light": [
+     0.97,
+     0.98,
+     0.99
+    ]
+   }
+  ],
+  [
+   "paper",
+   {
+    "amount": 0.14
+   }
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.3
+   }
+  ]
+ ]
+}

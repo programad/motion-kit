@@ -1,0 +1,53 @@
+{
+ "name": "Pointillist",
+ "colors": {
+  "bg": "#F3EBD8",
+  "ink": "#2A2440",
+  "paper": "#FBF6E8",
+  "primary": "#E4572E",
+  "secondary": "#2E86AB",
+  "accent": "#F3A712",
+  "soft": "#A8C686",
+  "muted": "#8D86A0",
+  "wall": "#EAD9B8",
+  "floor": "#B9A070",
+  "wood": "#9A6B3F",
+  "metal": "#9FB0C0",
+  "screen": "#2A2440",
+  "night": "#2A2F5B",
+  "sky": "#A9D3E8",
+  "skin": "#EFC19E",
+  "alarm": "#D7263D",
+  "ok": "#6BA368",
+  "glow": "#FBE28A",
+  "plant": "#6BA368"
+ },
+ "fonts": {
+  "display": "fonts/AbrilFatface-Regular.ttf",
+  "text": "fonts/CrimsonText-Bold.ttf",
+  "text-medium": "fonts/CrimsonText-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 14,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "stipple",
+   {
+    "cell": 9,
+    "canvas": "paper"
+   }
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.15
+   }
+  ]
+ ]
+}

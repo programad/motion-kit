@@ -102,5 +102,6 @@ def _slot(slug):
 
 
 FORENSICS = [(_slot('code-terminal')[0], _slot('code-terminal')[0] + A, "the terminal title's block cursor blinks, as a cursor does"),
-             (*_slot('silent-film'), 'a worn film print: the light flickers and the frame jumps in the gate (finish old_film)')]
+             (*_slot('silent-film'), 'a worn film print: the light flickers and the frame jumps in the gate (finish old_film)'),
+             (*_slot('glitch'), 'the signal breaks for a few frames about once a second (finish glitch)')]
 BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

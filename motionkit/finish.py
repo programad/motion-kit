@@ -573,12 +573,90 @@ def felt(fr, t=0.0, amount=0.5, seed=7):
     o[..., :3] *= 1 + _masks[key][..., None] * 0.3 * amount
     return np.clip(o, 0, 255).astype(np.uint8)
 
+def stipple(fr, t=0.0, cell=9, canvas=(0.96, 0.94, 0.88), vary=0.16, boil=0.0):
+    """the picture painted in dots, two layers of small round dabs, each a little off its true colour (warmer,
+    cooler, lighter), with the canvas showing between them. cell = px between dabs at 1080p. boil: redraws the
+    dabs this many times a second (0: they stay put, and only what moves changes)."""
+    h, w = fr.shape[:2]
+    c = max(4, int(round(cell * h / 1080)))
+    tick = int(t * boil) if boil else 0
+    cv = _bgr(canvas)
+    res = np.broadcast_to(cv, (h, w, 3)).astype(np.float32).copy()
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    for layer, (off, size) in enumerate(((0.0, 0.62), (0.5, 0.52))):
+        rng = np.random.default_rng(90 + layer + tick * 7)
+        gh, gw = h // c + 2, w // c + 2
+        jx, jy = rng.uniform(-0.3, 0.3, (gh, gw)).astype(np.float32), rng.uniform(-0.3, 0.3, (gh, gw)).astype(np.float32)
+        rr = rng.uniform(0.8, 1.15, (gh, gw)).astype(np.float32) * size * c
+        tint = 1 + rng.uniform(-vary, vary, (gh, gw, 3)).astype(np.float32)
+        gy = np.clip(((ys / c) - off + 1).astype(np.int32), 0, gh - 1)             # the cell each pixel belongs to
+        gx = np.clip(((xs / c) - off + 1).astype(np.int32), 0, gw - 1)
+        cy = (gy - 1 + off + 0.5 + jy[gy, gx]) * c                                 # that cell's dab
+        cx = (gx - 1 + off + 0.5 + jx[gy, gx]) * c
+        a = np.clip((rr[gy, gx] - np.hypot(xs - cx, ys - cy)) / 1.2 + 0.5, 0, 1)[..., None]
+        sy, sx = np.clip(cy.astype(np.int32), 0, h - 1), np.clip(cx.astype(np.int32), 0, w - 1)
+        col = fr[sy, sx, :3].astype(np.float32) * tint[gy, gx]
+        res = res * (1 - a) + col * a
+    out = fr.copy()
+    out[..., :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+
+def glitch(fr, t=0.0, every=0.9, burst=0.18, amount=1.0, split=6.0, seed=3):
+    """a signal that breaks now and then: for `burst` seconds in every `every`, bands of the picture slide
+    sideways and its colours part; between bursts only a faint colour fringe stays."""
+    n = int(t / every)
+    u = t - n * every
+    rng = np.random.default_rng(seed + n)
+    start = rng.uniform(0, max(1e-3, every - burst))
+    out = fx.rgb_split(fr, max(1, int(round(split * 0.25 * fr.shape[0] / 1080))))
+    if start <= u < start + burst:
+        k = amount * (0.5 + 0.5 * rng.random())
+        out = fx.glitch_slices(fr, k, seed=seed + n * 13 + int((u - start) * 12), bands=int(rng.integers(4, 9)), px=int(90 * k), split=split)
+    return out
+
+
+def instant(fr, t=0.0, frame=(0.97, 0.96, 0.93), fade=0.5, warm=0.5, margin=0.055, foot=0.2):
+    """an instant photograph: the picture a little faded and warm (lifted blacks, soft highlights), inside a white
+    card with a wide foot. margin, foot: shares of the frame's height. Draw the film inside C.SAFE: the edges are covered."""
+    h, w = fr.shape[:2]
+    o = fr.astype(np.float32)
+    o[..., :3] = o[..., :3] * (1 - 0.16 * fade) + 255 * 0.09 * fade                # blacks lift, whites soften
+    o[..., 2] *= 1 + 0.06 * warm
+    o[..., 0] *= 1 - 0.1 * warm
+    m, f = int(h * margin), int(h * foot)
+    ph = h - m - f                                                                 # the photo keeps the film's shape
+    pw = int(ph * w / h)
+    small = _shrink(o, ph, pw)
+    out = fr.copy()
+    card = _bgr(frame)
+    tooth = 1 + (_static(h, w, 33, soft=1)[..., None] - 0.5) * 0.03
+    out[..., :3] = np.clip(card * tooth, 0, 255).astype(np.uint8)
+    x0 = (w - pw) // 2
+    out[m:m + ph, x0:x0 + pw, :3] = np.clip(small[..., :3], 0, 255).astype(np.uint8)
+    out[m:m + 2, x0:x0 + pw, :3] = (out[m:m + 2, x0:x0 + pw, :3] * 0.8).astype(np.uint8)   # the card's lip casts a line
+    return out
+
+
+def _shrink(o, ph, pw):
+    """a float frame scaled down smoothly to (ph, pw) by area: used once a frame, so plain numpy is enough"""
+    import cairo
+    h, w = o.shape[:2]
+    src = cairo.ImageSurface.create_for_data(bytearray(np.clip(o, 0, 255).astype(np.uint8).tobytes()), cairo.FORMAT_ARGB32, w, h)
+    dst = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
+    c = cairo.Context(dst)
+    c.scale(pw / w, ph / h)
+    p = cairo.SurfacePattern(src); p.set_filter(cairo.FILTER_GOOD)
+    c.set_source(p); c.paint(); dst.flush()
+    return np.ndarray((ph, pw, 4), np.uint8, dst.get_data()).astype(np.float32)
+
 
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
     'mosaic': mosaic, 'led': led, 'false_colour': false_colour, 'letterpress': letterpress, 'spray': spray, 'photocopy': photocopy,
     'facets': facets, 'knit': knit, 'studs': studs, 'felt': felt,
+    'stipple': stipple, 'glitch': glitch, 'instant': instant,
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

@@ -1,0 +1,46 @@
+{
+ "name": "Scandi minimal",
+ "colors": {
+  "bg": "#F5F2EC",
+  "ink": "#2E2E2C",
+  "paper": "#FFFFFF",
+  "primary": "#C4704F",
+  "secondary": "#5E7367",
+  "accent": "#D9A441",
+  "soft": "#D8CFC0",
+  "muted": "#9A968C",
+  "wall": "#EAE5DB",
+  "floor": "#CDBFA8",
+  "wood": "#B8936A",
+  "metal": "#B9BDBE",
+  "screen": "#2E2E2C",
+  "night": "#3A4550",
+  "sky": "#DCE5E8",
+  "skin": "#EBCDB3",
+  "alarm": "#B5533C",
+  "ok": "#5E7367",
+  "glow": "#F2DDA8",
+  "plant": "#5E7367"
+ },
+ "fonts": {
+  "display": "fonts/DMSerifDisplay-Regular.ttf",
+  "text": "fonts/Poppins-Medium.ttf",
+  "text-medium": "fonts/Poppins-Medium.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 6,
+ "grain": 0.015,
+ "pattern": "none",
+ "finish": [
+  [
+   "paper",
+   {
+    "amount": 0.05
+   }
+  ]
+ ]
+}

@@ -120,6 +120,16 @@ Good for: home and craft, family stories, holiday greetings, a proverb or a mott
 
 ![Cross-stitch](img/style-cross-stitch.jpg)
 
+## Cyanotype
+
+`cyanotype` · built · [style page](../styles/cyanotype/style.md)
+
+One ink only, Prussian blue, from deep blue shadows to white paper, with the wash of the brush and the grain of the sheet.
+
+Good for: botany and science, archives, memory and family history, calm documentaries.
+
+![Cyanotype](img/style-cyanotype.jpg)
+
 ## Duotone poster
 
 `duotone-poster` · built · [style page](../styles/duotone-poster/style.md)
@@ -190,6 +200,16 @@ Good for: SaaS launches, app promos, keynote openers, pricing and feature films.
 
 ![Glass](img/style-glass.jpg)
 
+## Glitch
+
+`glitch` · built · [style page](../styles/glitch/style.md)
+
+Clean neon shapes on near-black whose signal keeps breaking: bands slide sideways and colours part for a few frames, again and again.
+
+Good for: outage and bug stories, cyber security, electronic music, hacker humour, a system failing.
+
+![Glitch](img/style-glitch.jpg)
+
 ## Gold foil
 
 `gold-foil` · built · [style page](../styles/gold-foil/style.md)
@@ -210,6 +230,16 @@ Good for: brand films, app and wellness promos, soft product stories, title card
 
 ![Grainy gradient](img/style-grainy-gradient.jpg)
 
+## Handheld green
+
+`handheld-green` · built · [style page](../styles/handheld-green/style.md)
+
+Four shades of green and big square pixels: the screen of an early handheld console.
+
+Good for: game nostalgia, chiptune songs, a level or a quest as a metaphor, an 8-bit recap.
+
+![Handheld green](img/style-handheld-green.jpg)
+
 ## Heat camera
 
 `heat-camera` · built · [style page](../styles/heat-camera/style.md)
@@ -229,6 +259,16 @@ Black ink thinned with water on warm paper: grey washes that pool dark at their 
 Good for: reflective pieces, poetry, founders' letters, a quiet ending.
 
 ![Ink wash](img/style-ink-wash.jpg)
+
+## Instant photo
+
+`instant-photo` · built · [style page](../styles/instant-photo/style.md)
+
+The film sits inside an instant photograph: a white card with a wide foot, the picture a little faded and warm.
+
+Good for: memories, travel diaries, team and family moments, a recap of the year, before and after.
+
+![Instant photo](img/style-instant-photo.jpg)
 
 ## Kawaii pastel
 
@@ -390,6 +430,16 @@ Good for: explainers, children's stories, charity and public-interest films, rec
 
 ![Paper cutout](img/style-paper-cutout.jpg)
 
+## Pastel candy
+
+`pastel-candy` · built · [style page](../styles/pastel-candy/style.md)
+
+Soft pastel shapes with very round corners on pale pink, no outlines, nothing dark except the type.
+
+Good for: sweets and bakeries, beauty and self-care, baby and family news, soft app promos.
+
+![Pastel candy](img/style-pastel-candy.jpg)
+
 ## Pastel on black
 
 `pastel-on-black` · built · [style page](../styles/pastel-on-black/style.md)
@@ -420,6 +470,16 @@ Good for: game launches, retro jokes, chiptune songs, achievement and level-up m
 
 ![Pixel art](img/style-pixel-art.jpg)
 
+## Pointillist
+
+`pointillist` · built · [style page](../styles/pointillist/style.md)
+
+The whole picture painted in small round dabs, each a little warmer, cooler or lighter than the colour under it, with canvas between them.
+
+Good for: parks and seasons, art and museum stories, a Sunday mood, romantic or nostalgic songs.
+
+![Pointillist](img/style-pointillist.jpg)
+
 ## Retro rainbow
 
 `retro-rainbow` · built · [style page](../styles/retro-rainbow/style.md)
@@ -429,6 +489,16 @@ Burnt orange, mustard and teal on cream, with thick rainbow bands curving out of
 Good for: feel-good songs, food and drink, travel, podcasts, throwback jokes, weekend promos.
 
 ![Retro rainbow](img/style-retro-rainbow.jpg)
+
+## Scandi minimal
+
+`scandi-minimal` · built · [style page](../styles/scandi-minimal/style.md)
+
+Muted clay, sage and oat on off-white, with wide empty space, a serif headline and nothing decorative.
+
+Good for: furniture and interiors, sustainability, calm product films, annual letters, slow living.
+
+![Scandi minimal](img/style-scandi-minimal.jpg)
 
 ## Shadow theatre
 
@@ -489,6 +559,16 @@ Black, white and one red on a visible grid: flat rectangles, flush-left type, lo
 Good for: corporate statements, reports, typography-led films, serious explainers.
 
 ![Swiss poster](img/style-swiss-poster.jpg)
+
+## Teletext
+
+`teletext` · built · [style page](../styles/teletext/style.md)
+
+Eight pure colours in chunky blocks on black: the pages a television used to show at night.
+
+Good for: news and weather parodies, sports results, TV nostalgia, announcements with a wink.
+
+![Teletext](img/style-teletext.jpg)
 
 ## Terrazzo
 
@@ -559,6 +639,16 @@ Washes of colour on rough paper: each shape pools darker at its edge, blooms lig
 Good for: gentle stories, wellbeing, travel, food, a letter read aloud.
 
 ![Watercolour](img/style-watercolour.jpg)
+
+## Wayfinding
+
+`wayfinding` · built · [style page](../styles/wayfinding/style.md)
+
+Black pictograms and condensed type on signal yellow, with blue and red used only as signs use them.
+
+Good for: how-to and safety films, onboarding steps, travel, instructions, a process told as signs.
+
+![Wayfinding](img/style-wayfinding.jpg)
 
 ## Woodblock print
 

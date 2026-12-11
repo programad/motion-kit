@@ -71,6 +71,15 @@ says palette, line, type, texture, motion and what to watch for.
 | [low-poly](low-poly/style.md) | built | games, maps and travel, landscapes, abstract openers |
 | [knitted](knitted/style.md) | built | winter holidays, greetings, end-of-year messages |
 | [toy-bricks](toy-bricks/style.md) | built | building and making, step-by-step explainers |
+| [pointillist](pointillist/style.md) | built | parks and seasons, art stories, nostalgic songs |
+| [glitch](glitch/style.md) | built | outage and bug stories, security, electronic music |
+| [cyanotype](cyanotype/style.md) | built | botany and science, archives, calm documentaries |
+| [instant-photo](instant-photo/style.md) | built | memories, travel diaries, a recap of the year |
+| [handheld-green](handheld-green/style.md) | built | game nostalgia, chiptune songs, 8-bit recaps |
+| [teletext](teletext/style.md) | built | news and weather parodies, TV nostalgia |
+| [wayfinding](wayfinding/style.md) | built | how-to and safety films, onboarding steps |
+| [pastel-candy](pastel-candy/style.md) | built | sweets, self-care, family news, soft app promos |
+| [scandi-minimal](scandi-minimal/style.md) | built | interiors, sustainability, calm product films |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 | [comic-panel](comic-panel/style.md) | recipe | music videos with a story, a chain of disasters, a reveal |
 
