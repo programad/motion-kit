@@ -341,6 +341,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   to ankle, and reach for a stride comes from a few percent of stretch, not from slack.
 - **An ear never covers the eye, and face marks flip colour on a dark face.** A wide hanging ear set near the eye hid
   every expression; a dark-faced sheep lost its ink eye (the marks are drawn in the paper colour there).
+- **A bird walks or flies, it does not hop.** Hops read as the bouncing the owner turned down: a bird on the ground
+  walks with planted feet and thrusts its head forward (`animals.bird(mode='walk', dist=)`), and a bird in the air
+  beats its wings while its body follows one eased arc (`animals.glide`), never a sine bob. A stride longer than
+  the leg can reach fails the check (it did for the first crow) instead of lifting the foot off the ground. **check**
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

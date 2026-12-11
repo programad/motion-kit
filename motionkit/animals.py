@@ -20,6 +20,7 @@ from . import look
 from . import faces
 
 _SLACK = 1.006                              # a standing leg is this much longer than hip to ankle: nearly straight
+_HOCK = 1.02                                # the hind leg keeps a little bend at the hock
 _STRETCH = 1.085                            # a leg at full stride may be this much longer than at rest (cartoon IK)
 U = 300.0                                   # the rig is authored with the withers 300 units above the ground
 TAU = C.TAU
@@ -29,7 +30,7 @@ KINDS = {
     'dog': dict(body=0.95, chest=0.24, rump=0.2, neck=0.36, a_neck=0.95, neck_r=(0.17, 0.125), head=0.165, a_head=0.12,
                 muzzle=0.25, muzzle_r=0.08, ear=('flop', 0.26, 0.125, 2.6), tail=(0.55, 0.95, 0.14, 0.05, 0.022),
                 leg_w=(0.075, 0.052), paw=(0.13, 0.055), stride=0.8, coat='accent', eye=0.034),
-    'cat': dict(body=1.05, chest=0.25, rump=0.24, neck=0.24, a_neck=0.75, neck_r=(0.2, 0.17), head=0.235, a_head=0.05,
+    'cat': dict(body=0.92, chest=0.25, rump=0.24, neck=0.24, a_neck=0.75, neck_r=(0.2, 0.17), head=0.235, a_head=0.05,
                 muzzle=0.1, muzzle_r=0.09, ear=('point', 0.23, 0.2, 0.2), tail=(0.95, 0.35, 0.26, 0.055, 0.04),
                 leg_w=(0.075, 0.055), paw=(0.13, 0.055), stride=0.75, coat='muted', eye=0.04, whiskers=True),
     'horse': dict(body=0.8, chest=0.205, rump=0.21, neck=0.54, a_neck=0.88, neck_r=(0.18, 0.1), head=0.105, a_head=0.85,
@@ -141,7 +142,7 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     ph_h = L(p['paw'][1])
     f_top = (sh[0], sh[1] + chest * 0.2)
     h_top = (hip[0], hip[1] + rump * 0.2)
-    legs = ((U - L(0.03) - rump * 1.2 - ph_h) * _SLACK, (U - chest * 1.2 - ph_h) * _SLACK)     # hind, fore: nearly straight when it stands
+    legs = ((U - L(0.03) - rump * 1.2 - ph_h) * _HOCK, (U - chest * 1.2 - ph_h) * _SLACK)     # hind, fore: nearly straight when it stands
     offs, beta, lift = GAITS[gait]
     Ls = stride_of(kind, U, gait)
     cyc = (dist / Ls) if dist is not None else 0.0
@@ -247,6 +248,33 @@ def _leaf(ctx, base, a, ln, w, sharp):
         t0 = (tip[0] + nx * w * 0.4, tip[1] + ny * w * 0.4); t1 = (tip[0] - nx * w * 0.4, tip[1] - ny * w * 0.4)
         ctx.curve_to(*m0, *t0, *tip); ctx.curve_to(*t1, *m1, *b1)
     ctx.close_path()
+
+
+def _eye(ctx, exy, er, kind, brow, lw, fink, look_at=(0.0, 0.0), t=0.0, seed=0, heart='primary'):
+    """one eye from the side, by kind (dot, wide, arc, closed, line, heart), with its brow; it blinks by itself"""
+    s = look.S()
+    gx, gy = look_at[0] * er * 0.45, look_at[1] * er * 0.45
+    if kind in ('dot', 'wide') and faces.blink(t, seed) < 0.35:
+        kind = 'line'
+    if kind == 'dot':
+        C.circle(ctx, exy[0] + gx, exy[1] + gy, er, fink)
+        C.circle(ctx, exy[0] + gx + er * 0.3, exy[1] + gy - er * 0.35, er * 0.3, s.paper if fink == s.ink else s.ink)
+    elif kind == 'wide':
+        look.block(ctx, lambda: C.oval(ctx, exy[0], exy[1], er * 1.75, er * 1.75), 'paper', shadow=False, lw=3)
+        C.circle(ctx, exy[0] + gx * 1.6, exy[1] + gy * 1.6, er * 0.8, s.ink)
+    elif kind == 'arc':
+        _line(ctx, lambda: ctx.arc(exy[0], exy[1] + er * 0.5, er * 1.25, math.pi * 1.12, math.pi * 1.88), lw, fink)
+    elif kind == 'closed':
+        _line(ctx, lambda: ctx.arc(exy[0], exy[1] - er * 0.7, er * 1.25, math.pi * 0.14, math.pi * 0.86), lw, fink)
+    elif kind == 'line':
+        _line(ctx, lambda: (ctx.move_to(exy[0] - er * 1.1, exy[1]), ctx.line_to(exy[0] + er * 1.1, exy[1])), lw, fink)
+    elif kind == 'heart':
+        ctx.new_path(); C.heart_path(ctx, exy[0], exy[1] - er * 0.3, er * 1.8); C.fill(ctx, s.col(heart))
+    if brow:
+        tilt = {'sad': -0.45, 'angry': 0.5, 'up': 0.0}[brow]      # the end toward the nose goes down (angry) or up (sad)
+        by = exy[1] - er * (2.9 if brow == 'up' else 2.1)
+        _line(ctx, lambda: (ctx.move_to(exy[0] - er * 1.5, by - math.sin(tilt) * er * 1.5),
+                            ctx.line_to(exy[0] + er * 1.5, by + math.sin(tilt) * er * 1.5)), lw, fink)
 
 
 def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='walk', expr='neutral', look_at=(0.0, 0.0),
@@ -409,33 +437,10 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         for a in (-0.25, 0.05, 0.35):
             _line(ctx, lambda: (ctx.move_to(hr * 0.75, my + mr * 0.1), ctx.line_to(hr * 0.75 + hr * 0.75 * math.cos(a) * 0.6 - hr * 0.2,
                                                                                     my + mr * 0.1 + hr * 0.9 * math.sin(a) + hr * 0.45)), lw * 0.35)
-    # the eye
     er = L(p['eye'])
     exy = (hr * 0.4, -hr * 0.25)
-    gx, gy = look_at[0] * er * 0.45, look_at[1] * er * 0.45
-    op = faces.blink(t, seed)
-    kind_e = eye
-    if kind_e in ('dot', 'wide') and op < 0.35:
-        kind_e = 'line'
-    if kind_e == 'dot':
-        C.circle(ctx, exy[0] + gx, exy[1] + gy, er, fink)
-        C.circle(ctx, exy[0] + gx + er * 0.3, exy[1] + gy - er * 0.35, er * 0.3, s.paper if fink == s.ink else s.ink)
-    elif kind_e == 'wide':
-        look.block(ctx, lambda: C.oval(ctx, exy[0], exy[1], er * 1.75, er * 1.75), 'paper', shadow=False, lw=3)
-        C.circle(ctx, exy[0] + gx * 1.6, exy[1] + gy * 1.6, er * 0.8, s.ink)
-    elif kind_e == 'arc':
-        _line(ctx, lambda: ctx.arc(exy[0], exy[1] + er * 0.5, er * 1.25, math.pi * 1.12, math.pi * 1.88), lw, fink)
-    elif kind_e == 'closed':
-        _line(ctx, lambda: ctx.arc(exy[0], exy[1] - er * 0.7, er * 1.25, math.pi * 0.14, math.pi * 0.86), lw, fink)
-    elif kind_e == 'line':
-        _line(ctx, lambda: (ctx.move_to(exy[0] - er * 1.1, exy[1]), ctx.line_to(exy[0] + er * 1.1, exy[1])), lw, fink)
-    elif kind_e == 'heart':
-        ctx.new_path(); C.heart_path(ctx, exy[0], exy[1], er * 3.4); C.fill(ctx, s.col('primary'))
-    if brow:
-        tilt = {'sad': -0.45, 'angry': 0.5, 'up': 0.0}[brow]      # the end toward the nose goes down (angry) or up (sad)
-        by = exy[1] - er * (2.9 if brow == 'up' else 2.1)
-        _line(ctx, lambda: (ctx.move_to(exy[0] - er * 1.5, by - math.sin(tilt) * er * 1.5),
-                            ctx.line_to(exy[0] + er * 1.5, by + math.sin(tilt) * er * 1.5)), lw, fink)
+    heart = 'primary' if abs(sum(head_col[:3]) - sum(s.col('primary')[:3])) > 0.25 else 'paper'
+    _eye(ctx, exy, er, eye, brow, lw, fink, look_at, t, seed, heart)
     # the near ear, over the head
     if et == 'flop':
         look.block(ctx, lambda: _leaf(ctx, ear_base, ea_now, L(eln), L(ew), False), far, shadow=False)
@@ -505,7 +510,203 @@ def check(size=300.0, verbose=True):
                     bad.append(f'{kind} {pose}: a foot is {f["ground"][1] * k:.1f} px off the ground')
                 if f['joint'][1] > 1:
                     bad.append(f'{kind} {pose}: a leg joint is under the ground')
+    for kind in BIRDS:
+        Ls = bird_stride(kind, U); k = size / U; prev = None; worst = 0.0
+        for i in range(241):
+            d = Ls * i / 240
+            g = bird_rig(kind, d)
+            world = [(d + f['ground'][0], f['ground'][1], f['stance']) for f in g['feet']]
+            if any(st and abs(y_) * k > 0.5 for _, y_, st in world):
+                bad.append(f'{kind} walk: a standing foot is off the ground')
+            if prev:
+                worst = max([worst] + [abs(a[0] - b[0]) * k for a, b in zip(prev, world) if a[2] and b[2]])
+            prev = world
+        if worst > 0.5:
+            bad.append(f'{kind} walk: a planted foot slides {worst:.2f} px')
+        a, b = bird_rig(kind, 0.0), bird_rig(kind, Ls)
+        if max(abs(f['ground'][0] - h['ground'][0]) for f, h in zip(a['feet'], b['feet'])) * k > 0.5 or abs(a['thrust'] - b['thrust']) * k > 0.5:
+            bad.append(f'{kind} walk: the cycle does not loop')
+        if verbose:
+            print(f'  {kind:8s} walk: stride {Ls * k:.0f} px at {size:.0f}, worst slide {worst:.3f} px')
     return bad
+
+
+# ---------------------------------------------------------------- birds
+# rig units: the standing bird is 300 tall. body: (rx, ry, tilt); head: (x, y, r) of the standing bird
+BIRDS = {
+    'songbird': dict(body=(82, 60, -0.38), cy=-128, head=(66, -222, 44), beak=(46, 13), leg=86, hip=(-6, -86), tail=(120, 44, 1.85),
+                     wing=(118, 62), span=175, coat='primary', belly=True, stride=0.5, toe=26),
+    'duck': dict(body=(112, 66, -0.12), cy=-118, head=(104, -236, 40), beak=(60, 12), leg=62, hip=(-2, -62), tail=(62, 44, 1.25),
+                 wing=(128, 66), span=190, coat='paper', belly=False, stride=0.42, toe=36, neck=30, flat_bill=True),
+    'crow': dict(body=(92, 56, -0.3), cy=-130, head=(84, -226, 42), beak=(62, 15), leg=84, hip=(-4, -84), tail=(118, 50, 1.75),
+                 wing=(130, 62), span=200, coat='ink', belly=False, stride=0.5, toe=30),
+}
+
+
+def bird_stride(kind, size):
+    """px of ground one walk cycle of this bird covers at this size (never more than its legs reach)"""
+    p = BIRDS[kind]
+    h = -p['hip'][1]
+    return min(p['stride'] * U, 2 * math.sqrt((h * 1.01 * (_STRETCH - 0.01)) ** 2 - h ** 2) / 0.62 * 0.95) * size / U
+
+
+def bird_rig(kind='songbird', dist=None, mode='stand'):
+    """the legs of a walking or standing bird in rig units (ground 0, 300 tall): for drawing and for the checks"""
+    p = BIRDS[kind]
+    Ls = bird_stride(kind, U)
+    cyc = dist / Ls if dist is not None else 0.0
+    beta, feet = 0.62, []
+    drop = 14 if mode == 'perch' else 0
+    hip = (p['hip'][0], p['hip'][1] + drop)
+    leg = (-p['hip'][1]) * 1.01
+    for i in range(2):
+        fx, fy, stance = (10 if i == 0 else -6), 0.0, True
+        if dist is not None:
+            ph = (cyc + 0.5 * i) % 1.0
+            if ph < beta:
+                fx = hip[0] + beta * Ls / 2 - ph * Ls
+            else:
+                u = (ph - beta) / (1 - beta)
+                fx = hip[0] - beta * Ls / 2 + beta * Ls * C.inout(u); fy = -22 * math.sin(math.pi * u) ** 2; stance = False
+        joint, end = _two_bone(hip, (fx, fy), leg * 0.5, leg * 0.5, 1.0)
+        feet.append(dict(top=hip, joint=joint, ground=end, stance=stance, far=i == 1))
+    # a walking bird holds its head still over the ground, then puts it forward: a thrust, never a bounce
+    u = (2 * cyc) % 1.0
+    thrust = (C.inout(C.lin(u, 0.55, 1.0)) - u) * Ls * 0.5 * 0.55 if dist is not None else 0.0
+    return dict(feet=feet, stride=Ls, hip=hip, thrust=thrust, drop=drop)
+
+
+def glide(t, t0, dur, a, b, lift=0.05):
+    """where a flying bird is at t on its way from a to b: one eased, shallow arc (no bobbing). Returns (x, y, tilt);
+    pass tilt to `bird(..., tilt=)` so the body follows its path."""
+    k = C.inout(C.lin(t, t0, t0 + dur))
+    d = math.hypot(b[0] - a[0], b[1] - a[1])
+    arc = lambda q: -4 * q * (1 - q) * d * lift
+    x, y = C.mix(a[0], b[0], k), C.mix(a[1], b[1], k) + arc(k)
+    k2 = min(k + 0.02, 1.0); k1 = max(k2 - 0.04, 0.0)
+    dx = (b[0] - a[0]) * (k2 - k1); dy = (b[1] - a[1]) * (k2 - k1) + arc(k2) - arc(k1)
+    return x, y, (math.atan2(dy, abs(dx)) * 0.6 if abs(dx) + abs(dy) > 1e-6 else 0.0)
+
+
+def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr='neutral', look_at=(0.0, 0.0), talk=0.0,
+         flap=None, tilt=0.0, flip=False, coat=None, seed=0, shadow=True, tag=None):
+    """a bird from the side. mode 'stand' / 'walk' (pass dist= px covered, feet stay planted, the head thrusts) and
+    'perch': x, y is the ground or the perch under its feet. mode 'fly': x, y is the middle of the body (move it with
+    `glide`); flap None beats the wings by itself, or pass 0..1 (0 = up, 1 = down); 'swim' (a duck): y is the
+    waterline. size: its standing height in px. kind: a name of BIRDS. expr: a name of EXPRESSIONS."""
+    if size < 1:
+        return None
+    p = BIRDS[kind]
+    k = size / U
+    s = look.S()
+    coat = s.col(coat or p['coat'])
+    if sum(coat[:3]) / 3 > 0.93:
+        coat = C.mixc(coat, s.col('muted'), 0.1)
+    if sum(coat[:3]) / 3 < 0.2:
+        coat = C.mixc(coat, s.col('muted'), 0.18)
+    wingc = C.shade(coat, -0.18) if sum(coat[:3]) / 3 > 0.3 else C.shade(coat, 0.16)
+    beakc = s.col('accent')
+    eye, brow, _, jaw, _, _, _ = EXPRESSIONS[expr]
+    fly, swim = mode == 'fly', mode == 'swim'
+    g = bird_rig(kind, None if dist is None else dist / k, mode)
+    ctx.save(); ctx.translate(x, y); ctx.scale(-k if flip else k, k)
+    rx, ry, rot = p['body']
+    cy = p['cy'] + g['drop']
+    if fly:
+        ctx.rotate(tilt); ctx.translate(0, -cy); rot = rot * 0.25
+    if swim:
+        ctx.translate(0, -cy - ry * 0.55); ctx.rotate(0.03 * math.sin(t * 1.3 + seed)); rot = -0.05
+    C.log_box(ctx, -rx - p['tail'][0] * 0.7, -U - 10 if not fly else cy - p['span'], rx * 2 + p['tail'][0] * 0.7 + p['beak'][0] + 30,
+              U + 10 if not fly else 2 * p['span'], tag or kind)
+    if shadow and not fly and not swim:
+        C.soft_shadow(ctx, 0, 2, rx * 0.95, 12, 0.22)
+    lean = (rot - p['body'][2])                                   # how far the body has levelled out
+    hx, hy, hr = p['head']
+    hy += g['drop']
+    if fly or swim:
+        hx, hy = hx + 26 * (1 if fly else 0.3), hy + (58 if fly else 12)
+    hx += g['thrust']
+    ph = TAU * 3.1 * t + seed if flap is None else math.pi * (flap - 0.5) + math.pi / 2
+    beat = math.sin(ph) if flap is None else 2 * flap - 1         # -1 wings up .. +1 wings down
+    tip_lag = math.sin(ph - 0.7) if flap is None else beat
+    sx_, sy_ = 12, cy - ry * 0.45                                 # the shoulder
+
+    def wing(col, far):
+        ln, wd = p['span'], p['wing'][1] * 0.9
+        a0 = 0.5 + 1.15 * (beat + 1) / 2 + (0.12 if far else 0)   # from up and a little back, down to back and down
+        a1 = a0 + 0.35 * (tip_lag - beat) + 0.25
+        def path():
+            ux, uy = -math.sin(a0), -math.cos(a0)
+            mid = (sx_ + ux * ln * 0.5, sy_ + uy * ln * 0.5)
+            _leaf(ctx, (sx_, sy_), a0, ln * 0.62, wd, False)
+            _leaf(ctx, mid, a1, ln * 0.55, wd * 0.8, True)
+        look.block(ctx, path, col, shadow=False)
+
+    def legs(far):
+        for f in g['feet']:
+            if f['far'] != far:
+                continue
+            col = C.shade(beakc, -0.3 if far else -0.12)
+            a, j, e = f['top'], f['joint'], f['ground']
+            e = (e[0], e[1] - 5)
+            def path():
+                _cap(ctx, a, j, 6, 5); _cap(ctx, j, e, 5, 4.5)
+                _cap(ctx, e, (e[0] + p['toe'], e[1] + 0.5), 4.5, 4.5); _cap(ctx, e, (e[0] - p['toe'] * 0.4, e[1] + 0.5), 4.5, 4)
+            look.block(ctx, path, col, shadow=False)
+
+    tl, tw, ta = p['tail']
+    tail_base = (-rx * 0.78 * math.cos(rot), cy + rx * 0.78 * math.sin(-rot) + 4)
+    ta_now = ta + lean * 0.9 + 0.05 * math.sin(t * 2.1 + seed)
+    if fly:
+        wing(C.shade(wingc, -0.2), True)
+    elif not swim:
+        legs(True)
+    look.block(ctx, lambda: _leaf(ctx, tail_base, ta_now, tl, tw, False), wingc, shadow=False)
+    if not fly and not swim:
+        legs(False)
+    def body_path():
+        ctx.save(); ctx.translate(0, cy); ctx.rotate(rot); ctx.new_sub_path(); ctx.scale(rx, ry); ctx.arc(0, 0, 1, 0, TAU); ctx.restore()
+        ctx.close_path()
+        _cap(ctx, (rx * 0.55, cy - ry * 0.35 + rx * 0.55 * math.sin(rot)), (hx, hy), ry * 0.62, hr * 0.92)
+        ctx.new_sub_path(); ctx.arc(hx, hy, hr, 0, TAU); ctx.close_path()
+    # the beak, behind the head's edge: the lower half opens
+    bl, bh = p['beak']
+    bx, by = hx + hr * 0.82, hy + hr * 0.12
+    op = max(jaw * 0.6, talk) * 0.55
+    flat = p.get('flat_bill')
+    for half in (1, -1):
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(op * (1 if half == 1 else -0.25))
+        if flat:
+            look.block(ctx, lambda: C.rrect(ctx, -8, 0 if half == 1 else -bh, bl, bh, bh * 0.5), C.shade(beakc, -0.12 if half == 1 else 0), shadow=False)
+        else:
+            look.block(ctx, lambda: C.poly(ctx, [(-8, 0), (bl, 0), (-8, bh * half)]), C.shade(beakc, -0.12 if half == 1 else 0), shadow=False)
+        ctx.restore()
+    look.block(ctx, body_path, coat, shadow=not fly)
+    if p.get('belly'):
+        ctx.save(); ctx.new_path(); body_path(); ctx.clip()
+        ctx.new_path(); C.oval(ctx, rx * 0.35, cy + ry * 0.45, rx * 0.8, ry * 0.75); C.fill(ctx, C.mixc(coat, s.paper, 0.6)); ctx.restore()
+    fink = s.ink if sum(coat[:3]) / 3 > 0.38 else s.paper
+    lw = max(hr * 0.11, 2.4 / k ** 0.5)
+    _eye(ctx, (hx + hr * 0.3, hy - hr * 0.15), hr * 0.16, eye, brow, lw, fink, look_at, t, seed,
+         'primary' if abs(sum(coat[:3]) - sum(s.col('primary')[:3])) > 0.25 else 'paper')
+    if fly:
+        wing(wingc, False)
+    else:                                                         # the folded wing lies on the body
+        wl, ww = p['wing']
+        look.block(ctx, lambda: _leaf(ctx, (rx * 0.3, cy - ry * 0.3), 1.72 - rot + p['body'][2] * 0.0 + 0.03 * math.sin(t * 1.7 + seed), wl, ww, False),
+                   wingc, shadow=False)
+    if swim:                                                      # the water closes over the belly: two ripples
+        for i, w_ in enumerate((rx * 1.5, rx * 1.05)):
+            dxr = 8 * math.sin(t * 1.3 + i * 1.4 + seed)
+            _line(ctx, lambda: (ctx.move_to(-w_ + dxr - 20 * i, cy + ry * 0.55 + 12 * i + 6), ctx.line_to(w_ * 0.8 + dxr - 20 * i, cy + ry * 0.55 + 12 * i + 6)),
+                  6, C.alpha(s.paper, 0.85))
+    ctx.restore()
+    return g
+
+
+def swimmer_clip(ctx, y):
+    """clip to everything above the waterline y (call inside ctx.save()/restore()), so a swimming bird's belly is cut by the water"""
+    ctx.new_path(); ctx.rectangle(-1e5, -1e5, 2e5, 1e5 + y); ctx.clip()
 
 
 # ---------------------------------------------------------------- review sheets
@@ -595,6 +796,43 @@ def _sheets(out):
                 animal(ctx, i * cw + cw * 0.45, gy, size, kd, dist=d, gait=gt, t=i / n, seed=1)
             look.label(ctx, f'{kd} {gt}: one cycle, {Ls:.0f} px of ground', 12, gy + 28, 14, align='l')
     s.write_to_png(base + '-gaits.png'); made.append(base + '-gaits.png')
+    # 5. birds: the kinds, expressions, a walk, a wing beat, a glide path
+    n = 12; cw, chh = 160, 210
+    s, ctx = _page(cw * n, chh * 5 * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        for ri in range(5):
+            y0 = (bi * 5 + ri) * chh; gy = y0 + chh - 40
+            _band(ctx, 0, y0, cw * n, chh, gy if ri not in (3, 4) else y0 + chh)
+            if ri == 0:
+                cells = [('songbird', {}), ('duck', {}), ('crow', {}), ('songbird', dict(mode='perch', expr='sleepy')), ('duck', dict(flip=True)),
+                         ('crow', dict(talk=1.0, expr='angry')), ('songbird', dict(expr='happy')), ('songbird', dict(expr='surprised')),
+                         ('duck', dict(expr='love')), ('crow', dict(expr='worried')), ('songbird', dict(expr='sad')), ('duck', dict(mode='swim'))]
+                for i, (kd, kw) in enumerate(cells):
+                    if kw.get('mode') == 'swim':
+                        C.rect(ctx, i * cw, gy - 30, cw, 30, look.S().col('secondary'))
+                        bird(ctx, i * cw + cw / 2, gy - 30, 110, kd, t=0.7 + i, seed=i, **kw)
+                    else:
+                        bird(ctx, i * cw + cw / 2, gy, 110, kd, t=0.7 + i * 0.4, seed=i, **kw)
+                    look.label(ctx, ' '.join([kd] + [str(v) for kk, v in kw.items() if kk in ('mode', 'expr')]), i * cw + cw / 2, gy + 28, 12)
+            elif ri in (1, 2):
+                kd = ('songbird', 'duck')[ri - 1]
+                Ls = bird_stride(kd, 100)
+                for i in range(n):
+                    bird(ctx, i * cw + cw / 2, gy, 100, kd, mode='walk', dist=Ls * i / n, t=i / n, seed=1)
+                look.label(ctx, f'{kd} walk: one cycle, {Ls:.0f} px of ground; the head thrusts, nothing bounces', 12, gy + 28, 14, align='l')
+            elif ri == 3:
+                for i in range(n):
+                    bird(ctx, i * cw + cw / 2, y0 + chh * 0.5, 90, ('songbird', 'crow')[i >= 6], mode='fly', flap=(i % 6) / 5, t=0.5, seed=1)
+                look.label(ctx, 'fly: the wing beat, flap = 0 .. 1 (songbird, crow)', 12, y0 + chh - 12, 14, align='l')
+            else:
+                a_, b_ = (90, y0 + chh - 75), (cw * n - 90, y0 + 75)
+                for i in range(9):
+                    tt = i / 8 * 2.0
+                    gx, gyy, tl_ = glide(tt, 0.0, 2.0, a_, b_)
+                    bird(ctx, gx, gyy, 70, 'songbird', mode='fly', t=tt, tilt=tl_, seed=2)
+                look.label(ctx, 'glide(t, t0, dur, a, b): one eased arc, the body follows the path', 12, y0 + chh - 12, 14, align='l')
+    s.write_to_png(base + '-birds.png'); made.append(base + '-birds.png')
     return made
 
 
