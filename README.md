@@ -811,6 +811,40 @@ earlier, or set by=1.67`), and a tag that never appears gets its closest names (
 `python -m motionkit.expect film.py` lists every tag with when it is on screen and where it starts and ends: the
 facts to write the list from. An unknown brand colour name gets the same "did you mean".
 
+## Physical sense: people at desks, screens, held things
+
+`motionkit.workdesk` draws a person at a desk with everything they use in ONE camera: desk, chair, monitor or laptop,
+keyboard, mug, phone, can, bottle. The props are placed around the seated body (the desk top under the forearms,
+the seat at knee height, the screen a little under the eyes at reading distance; held things sized by the hand) and
+drawn with the person's own yaw and pitch, so a screen always faces its user and layer order comes from the geometry.
+
+```python
+from motionkit import workdesk as WD
+r = WD.draw(ctx, x, floor_y, height, build='pop-sam', view='three-quarter', device='monitor',
+            items=('mug', 'phone'), holding=('mug', 'handle'), screen=lambda c, w, h: ...)
+r.problems            # [] when the shot makes physical sense
+```
+
+Views: `front`, `three-quarter`, `side`, `three-quarter-back`, `over-shoulder`, `behind`, `low-side` and
+`face-and-screen` (the screen cheated 35 degrees toward the lens, the most a person still reads it at: no single
+camera sees a face and the screen it faces square on). `workdesk.hold(ctx, rig, 'mug', how='body')` puts a mug, can,
+bottle or phone in any hand, with fingers that follow its surface round the edge from outside.
+
+![Every view, monitor and laptop](docs/img/workdesk-views.jpg)
+![Every grip at every angle](docs/img/workdesk-grips.jpg)
+
+```bash
+python -m motionkit.workdesk --check                    # every build x view x device x grip, with self-tests
+python -m motionkit.workdesk --sheet out/views.png      # the views above at full size
+python -m motionkit.workdesk --grips out/grips.png      # the grips above
+python -m motionkit.sense films/<slug>/film.py          # before every preview: full-size crops + sense.md
+```
+
+`motionkit.sense` is the step before every preview: it crops every hand, held thing, screen and desk item at 100 %
+from three moments of every shot, runs the staging checks, and fails until `sense.md` beside the film answers, for
+every shot, who uses what, what stands on what, what each hand holds, the layer order, the camera and sizes, and the
+cause of every move. `examples/desk-reel` is the test bench (it passes).
+
 ## Checks on the rendered file
 
 `--check` looks at the film before it renders; some faults only show in the MP4. After every render,

@@ -375,6 +375,8 @@ LOG = None          # a list while the film is being measured, else None
 _BLEED = 0
 
 MISSING = set()     # (character, font file) drawn that the font has no glyph for (it shows as '?')
+FOCUS = None        # a list while motionkit.sense looks closely: (x, y, r, what) in device pixels, one per hand, held
+                    # thing, screen and desk item drawn, so it can crop each at full size
 SPILL = []          # what spilled out of the container it was drawn in (filled while measuring)
 _HOLD = []          # the containers open now: (x0, y0, x1, y1, tag, clipped), device pixels
 
@@ -769,3 +771,12 @@ def group(ctx, fn, a=1.0):
     if a >= 0.996:
         fn(); return
     ctx.push_group(); fn(); ctx.pop_group_to_source(); ctx.paint_with_alpha(a)
+
+
+def focus(ctx, x, y, r, what):
+    """note a place worth a close look (a hand, a held thing, a screen) for motionkit.sense; free when not looking"""
+    if FOCUS is None:
+        return
+    dx, dy = ctx.user_to_device(x, y)
+    dr = abs(ctx.user_to_device_distance(r, 0)[0]) + abs(ctx.user_to_device_distance(0, r)[1])
+    FOCUS.append((dx, dy, dr / 2, what))

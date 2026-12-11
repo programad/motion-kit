@@ -56,3 +56,30 @@ the same three things in the desk shots:
   placed prop for each shot; a moving camera shot also gets a two-frame difference crop to show shimmer.
 - **A starter set to test against:** one sheet with a person at a desk, at a laptop, on a sofa with a phone, holding
   a mug, a phone and a pen, at yaw 0, 30, 60 and 90. Every change to figure, props or the desk scenes renders it.
+
+## What was built (11 Dec, after this postmortem)
+
+- **One camera for people and props: `motionkit/workdesk.py`.** The person's rig now takes a camera `pitch`
+  (figure `Rig.proj`; 0 keeps every old sheet identical), and the desk, chair, monitor, laptop, keyboard, mug,
+  phone, can and bottle are placed in the seated person's own frame and drawn with the same yaw and pitch. Sizes
+  come from the body part that uses them (desk top under the forearms, seat at the knee, screen under the eyes at
+  about 1.25 arm lengths, held things by the hand: `BY_HAND`, with real sizes in `REAL_CM`). Layer order comes from
+  the geometry (the desk top over the legs and under the forearms, the chair back by the camera's side, a far hand
+  behind the head). Screens are one affine map (exact in an orthographic camera; nothing to shimmer).
+- **Staging and grip checks in code**, run on 5 builds x 8 views x 2 devices x 5 grips (`--check`), with self-tests
+  that a monitor facing the camera and a mug away from the palm are still caught. The checks found three real bugs
+  on their first runs: the small build's mug placed off the desk and then on the laptop, a laptop lid leaning toward
+  the person, and the far hand drawn over the head from behind.
+- **The honest answer to "face and screen in one shot".** A screen that faces the eyes and a face that faces the
+  screen point at each other, so one camera sees at most one of them square on. `view_report()` prints it for every
+  view. The `face-and-screen` view turns the screen 35 degrees off the eye line (the most a person still reads it at),
+  which shows both at about 0.3. That is what the desk film's fake perspective was approximating.
+- **`motionkit.sense`, a required step before every preview** (make-video skill, RULES): full-size crops of every
+  hand, held thing, screen and desk item from three moments of every shot, the kit's own findings, and a `sense.md`
+  that must answer six questions for every shot (use, support, hold, order, camera, motion).
+- **`examples/desk-reel`**: the starter set the backlog asked for (orbit, over-shoulder, a mug by its handle, the
+  face-and-screen view, a phone in the hand), and it passes `sense`.
+
+Still open: `scenes/late-night-desk` keeps its flat drawing (an approved film uses it); new desk shots use
+`workdesk`. Pens, books, steering wheels and sofa-with-phone shots are not in `workdesk` yet. Shimmer is checked by
+construction (one affine map), not by a two-frame difference crop.

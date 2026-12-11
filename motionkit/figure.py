@@ -280,6 +280,12 @@ class Rig:
         th = rad(self.p['yaw'])
         x = q[0] * math.cos(th) - q[1] * math.sin(th)
         depth = q[0] * math.sin(th) + q[1] * math.cos(th)
+        ph = self.p.get('pitch', 0.0)
+        if ph:
+            # the camera a little above, looking down by `pitch` degrees (workdesk.Cam uses the same map): a nearer
+            # point sits lower on the screen, a higher one is nearer the lens
+            c, s = math.cos(rad(ph)), math.sin(rad(ph))
+            return (self.p['x'] + x * self.k, self.p['y'] + (q[2] * c + depth * s) * self.k, depth * c - q[2] * s)
         return (self.p['x'] + x * self.k, self.p['y'] + q[2] * self.k, depth)
 
     # -- solve -----------------------------------------------------------------------------------
@@ -4066,6 +4072,12 @@ def height_of(build):
     return stature(STYLES[build] if isinstance(build, str) else build)
 
 
+def C_FOCUS():
+    """True while motionkit.sense is collecting places to crop"""
+    from . import core as _C
+    return _C.FOCUS is not None
+
+
 def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
            rim=None, light=(-1.0, -1.0), hat=None, collar=None, **joints):
     """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
@@ -4123,6 +4135,11 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
                                 y - p.get('_lift', 0.0) * k, yaw)
     r = Rig(st, p, k, log)
     r.lift = p.get('_lift', 0.0) * k
+    if C_FOCUS():
+        from . import core as _C
+        for nm in 'RL':
+            hx, hy = r.screen('hand' + nm)
+            _C.focus(ctx, hx, hy, st['build']['hand'] * k * 1.6, f'hand {nm} ({pose if isinstance(pose, str) else "pose"})')
     face = EXPR[expr] if isinstance(expr, str) else expr
     if rim is None:
         draw(ctx, r, face)

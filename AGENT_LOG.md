@@ -14,6 +14,21 @@ Entry format:
 - State: on main. Nothing in the backlog is built yet.
 - Next: a fine-tuning pass on figure, props and the desk scenes picks the backlog up from that doc.
 
+## 2026-12-11 15:25 (Brasília) · Claude Code cloud thread, Opus 5.5 · People at desks, screens and held things in one camera
+- Did: after seven review rounds on one desk scene (postmortem in `docs/postmortems/2026-12-11-desk-monitor-grip.md`,
+  now with a "What was built" section): `figure.Rig.proj` takes a camera `pitch` (0 = unchanged); new
+  `motionkit/workdesk.py` places desk, chair, monitor, laptop, keyboard, mug, phone, can and bottle around the seated
+  body in its own frame and draws them with the person's yaw and pitch (8 named views, sizes from the body part that
+  uses them, layer order from the geometry, screens as one affine map), `workdesk.hold` for grips that follow the
+  thing's surface from outside its outline, staging and grip checks over 5 builds x 8 views x 2 devices x 5 grips
+  with self-tests (`--check`), sheets `--sheet`/`--grips` (`docs/img/workdesk-*.jpg`). New `motionkit/sense.py`:
+  full-size crops of every hand, held thing, screen and desk item (`C.focus`), the kit's findings, and a `sense.md`
+  per film with six questions per shot that must be answered; required before every preview (make-video skill,
+  RULES "Physical sense", README). `examples/desk-reel` is the test bench: check 0 findings, sense passes.
+- State: on main. Only stills, strips and a half-size preview were looked at; nobody watched it at speed.
+- Next: rebuild `late-night-desk` on workdesk when a film next uses it; pens, books, sofa-with-phone and car seats in
+  the same one-camera way; a two-frame shimmer crop in sense for moving cameras.
+
 ## 2026-12-11 12:45 (Brasília) · Claude Code cloud thread, Opus 5.5 · Ideas from an agent-first 3D engine
 - Did: read a public agent-first 3D engine (typed scenes, a validator whose errors carry a fix, motion assertions
   over a sampled trace) for ideas only; no code or assets taken. New `motionkit/expect.py`: a film's `EXPECT` list

@@ -200,9 +200,18 @@ dots, doors, spin, glitch),
 listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a deliberate smash cut. Look at
 `--seams out/seams.png` (five frames across every seam) before the render.
 
+**Physical sense, before every preview (required).** `python -m motionkit.sense films/<slug>/film.py`. It draws
+three moments of every shot at full size and crops, at 100 %, every hand, held thing, screen and thing on a desk;
+it adds the kit's own staging checks (a screen faces the eyes and is within reach, the hands reach the keys, the
+desk top is under the forearms, things stand on the top and not inside each other, layer order, grips that wrap
+from outside the outline). The first run writes `sense.md` beside the film: answer the six questions of every shot
+(use, support, hold, order, camera, motion) from the crops, `- yes: ...`, `- n/a: ...` or `- fixed: ...`, and run it
+again until it says every shot makes sense. A person at a computer, a desk, a laptop, a phone or anything held is
+drawn with `motionkit.workdesk` (one camera for the person and the props), never with flat props placed by hand.
+
 ## 10. Preview, then render and deliver
 
-**Preview first, live in the browser.** Once the sheets look right, start the live preview on the computer where
+**Preview first, live in the browser.** Once the sheets look right and `motionkit.sense` passes, start the live preview on the computer where
 the person watches: `python -m motionkit.live films/<slug>/film.py` (http://localhost:8765/). It plays within
 seconds, nothing rendered: frames are drawn on demand at half size, the whole soundtrack is the clock (sync holds),
 and the film's `FADES` are there. Give the person the link, say which shots changed and what you could not check,

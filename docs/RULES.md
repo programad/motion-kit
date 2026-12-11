@@ -598,6 +598,26 @@ broken; the others are for whoever writes the film (you, or Claude).
   the same `press` and `steer` for the car's speed and its turn. `drive_report` fails a hand off the rim, an arm or
   a leg past its reach and a joint past its limit over every press and steer on every build.
 
+## Physical sense (owner, 11 Dec: "we need to check semantics and physical sense")
+- **Every film passes `python -m motionkit.sense` before its first preview** and after every change to a shot: the
+  kit's staging checks pass, and `sense.md` answers, from full-size crops, for every shot: who uses what (they face
+  it and reach it), what every thing stands on, what every hand holds (fingers from outside the outline), layer
+  order, one camera and true sizes, and the cause of every move. **check**
+- **A person at a desk, a computer, a laptop, a phone or a mug is drawn with `motionkit.workdesk`**: the props are
+  placed around the seated body in its own frame and drawn with the person's camera (yaw and pitch), sizes come from
+  the body part that uses them (`BY_HAND`, `REAL_CM`), the layer order comes from the geometry. Never a flat prop
+  set beside a person by pixel numbers (the desk film's seven rounds: docs/postmortems/2026-12-11-desk-monitor-grip.md).
+  `python -m motionkit.workdesk --check` runs every build x view x device x grip. **check**
+- **A screen faces the eyes of the one who uses it.** No single camera sees a face and a screen that face each other
+  square on: show the face in a three-quarter view and the screen over the shoulder, or use the `face-and-screen`
+  view, where the screen is turned at most `CHEAT_MAX` (35 degrees) off the eye line, the most a person still reads
+  it at. **check**
+- **Held things go through `workdesk.hold`**: placed from the palm, sized by the hand, fingers following the thing's
+  surface so they come round its edge from outside and end on it; seen from behind the body, the thing is drawn before
+  the person (`held_behind`). **check** (`grip_problems`, `--grips` sheet)
+- **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
+  the props; a picture on a turned screen is one affine map (`workdesk.on_face`), exact, and never shimmers.
+
 ## Places (scenes)
 - **A person at a computer can use it** (owner: "the monitor is facing us ... and the user is beside the monitor. It
   makes no sense. How the fuck the user is using the computer?"; "It's not even a table, it's just a line"). The
