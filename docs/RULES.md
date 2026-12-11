@@ -304,6 +304,16 @@ broken; the others are for whoever writes the film (you, or Claude).
   pass `expr_mix=robots.expr_at(plan, t)` (the old face shuts to a line, the new one opens, 0.3 s); switching off
   (`'offline'`) is eased the same way. Lit shapes are strokes at least a tenth of the screen's half-height wide, or
   they vanish at 60 px.
+- **Robots come from the robot family** (`motionkit.robots.robot`), never drawn by hand in a film: one function, a
+  `kind`, a pose NAME and an expression NAME, colours by brand name. An arm is always shoulder, elbow, wrist and claw
+  from two angles (the joints cannot part), and a change of pose goes through `blend_pose` / `pose_at` (0.45 s).
+- **A robot moves by the distance it has covered**: pass `dist=` (pixels) and the walkers step with planted feet, the
+  rover's wheels turn by distance over radius, its tread lugs travel with the ground. A hovering bot drifts from side
+  to side and leans; it never bobs up and down. `python -m motionkit.robots` fails if a planted foot slides more than
+  0.5 px or a wheel's rim does not travel the distance. **check**
+- **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
+  line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
+  While walking the hips close up under the body and the knees bend the way it goes.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
