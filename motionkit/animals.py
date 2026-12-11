@@ -209,6 +209,15 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
         return sh_, hp, xs
 
     sh, hip, homes = stance_of(po)
+    offs, beta, lift = GAITS[gait]
+    Ls = stride_of(kind, U, gait)
+    cyc = (dist / Ls) if dist is not None else 0.0
+    live = (1 - C.inout(C.clamp(settle))) if dist is not None else 0.0      # how much of the gait is left while it halts
+    # the spine works in a gallop: it arches as the hind feet come under (the hips come forward), and stretches as the
+    # forefeet reach. The back changes shape; the shoulders stay at their height (no bounce).
+    flex = math.cos(TAU * (cyc - 0.9)) * live if gait == 'gallop' else 0.0
+    if flex:
+        hip = (hip[0] + flex * body * 0.075, hip[1]); sh = (sh[0] - flex * body * 0.015, sh[1])
     step_lift = [0.0] * 4
     ab = pose.get('_ab') if isinstance(pose, dict) else None
     if ab:                                                      # between two poses a foot that must move takes a step:
@@ -220,9 +229,6 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
                 step_lift[i] = L(0.05) * math.sin(math.pi * u) ** 2
     f_top = (sh[0], sh[1] + chest * 0.2)
     h_top = (hip[0], hip[1] + rump * 0.2)
-    offs, beta, lift = GAITS[gait]
-    Ls = stride_of(kind, U, gait)
-    cyc = (dist / Ls) if dist is not None else 0.0
     feet = []
     for i, (name, top) in enumerate((('nh', h_top), ('nf', f_top), ('fh', h_top), ('ff', f_top))):
         home = homes[i]
@@ -266,7 +272,16 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
             else:
                 hi = mid
         a_neck = C.mix(a_neck, lo, po['neck_down'])
-    a_neck += 0.035 * step + 0.012 * math.sin(t * 1.1 + seed)
+    # the head nods, not the body: twice a cycle in a walk (down as a forefoot takes the weight), hardly in a trot,
+    # once a stride with the spine in a gallop; the face stays level because the head turns against the neck
+    nod = {'walk': 0.065 * math.sin(TAU * 2 * cyc + 0.6), 'trot': 0.015 * step}.get(gait, 0.07 * flex) * live
+    stop = 0.12 * math.sin(math.pi * settle) * (1 - settle) if dist is not None else 0.0   # the feet stop, the head goes on a little
+    a_neck += nod - stop + 0.012 * math.sin(t * 1.1 + seed)
+    a_head += 0.6 * nod - 0.5 * stop
+    ear_swing = 0.0
+    if dist is not None:                                        # ears follow: they lag the nod, and swing on when it stops
+        ear_swing = (0.12 if p['ear'][0] == 'flop' else 0.04) * math.sin(TAU * 2 * cyc - 0.5) * live \
+            - 0.5 * math.sin(max(0.0, settle * TAU * 1.3 - 0.4)) * (1 - settle) ** 2
     hd = (nb[0] + nl * math.cos(a_neck), nb[1] - nl * math.sin(a_neck))
     ear = ex[4] if ears is None else {'up': -1.0, 'rest': 0.0, 'back': 1.0, 'droop': 2.0}.get(ears, ears)
     ear = ear + po['ear'] if ear < 1.5 else ear
@@ -277,11 +292,14 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     a0 = tl[1] + po['tail'] + ex[6] * (0.5 if tl[1] > 0 else 0.15)
     for j in range(n):
         sway = (0.10 + 0.32 * wag) * math.sin(t * (2.2 + 9 * wag) + seed - j * 0.55) * (j + 1) / n   # follow-through
-        sway += 0.10 * math.sin(TAU * 2 * cyc - j * 0.6) * (j + 1) / n if dist is not None else 0.0
+        if dist is not None:
+            sway += 0.10 * math.sin(TAU * 2 * cyc - j * 0.6) * (j + 1) / n * live
+            # the body stops, the tail goes on: every link starts a little after the one before, and it dies out
+            sway += 0.55 * math.sin(max(0.0, settle * TAU * 1.5 - j * 0.3)) * (1 - settle) ** 2 * (j + 1) / n
         a = a0 + tl[2] * j + sway
         q = chain[-1]
         chain.append((q[0] - L(tl[0]) / n * math.cos(a), min(q[1] - L(tl[0]) / n * math.sin(a), -L(tl[3]))))   # it lies on the ground, never in it
-    return dict(kind=kind, p=p, sh=sh, hip=hip, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd,
+    return dict(kind=kind, p=p, sh=sh, hip=hip, flex=flex, ear_swing=ear_swing, breath=(breath - 1) / 0.022, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd,
                 a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], back=((sh[0] + hip[0]) / 2,
                 (sh[1] + hip[1]) / 2 - (chest + rump) / 2), paw_h=ph_h)
 
@@ -387,6 +405,9 @@ def body_outline(g):
     t1 = out((nb[0] + dx * nl * 0.44 - mx * rn, nb[1] + dy * nl * 0.44 - my * rn))
     c2 = (hd[0] + mx * r1, hd[1] + my * r1); t2 = (hd[0] - mx * r1, hd[1] - my * r1)
     tip = (hd[0] + dx * r1 * 0.7, hd[1] + dy * r1 * 0.7)
+    pf['dip'] -= 0.3 * g.get('flex', 0.0)                       # arched when it gathers, hollow when it stretches
+    pf['tuck'] += 0.08 * g.get('flex', 0.0)
+    pf['sag'] += 0.035 * g.get('breath', 0.0)                    # it breathes with the belly, the back stays where it is
     fl = rr * (1 - pf['tuck'])
     back = (c1[0] - hip[0]) * ex + (c1[1] - hip[1]) * ey - (B - 0.02 * rc)      # an upright neck: the crest stays ahead of the withers
     if back < 0:
@@ -615,7 +636,7 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         ea_now = C.mix(ea, 2.75, 0.8) if et != 'flop' else ea + 0.25
     else:
         ea_now = ea + (0.75 * e if e > 0 else 0.5 * e * (1.6 if et == 'flop' else 1.0))
-    ea_now += 0.05 * math.sin(t * 2.6 + seed * 1.7) + (0.5 * faces.blink(t * 0.6, seed + 3, 5.1) - 0.5) * 0.3
+    ea_now += g['ear_swing'] + 0.05 * math.sin(t * 2.6 + seed * 1.7) + (0.5 * faces.blink(t * 0.6, seed + 3, 5.1) - 0.5) * 0.3
     ear_base = (-hr * 0.42, -hr * 0.72) if et != 'flop' else (-hr * 0.62, -hr * 0.42)
     ecol = far if not p.get('skin') else C.shade(skin, 0.12)
     if et != 'flop':
@@ -753,7 +774,10 @@ def check(size=300.0, verbose=True):
             if worst > 0.5:
                 bad.append(f'{kind} {gait}: a planted foot slides {worst:.2f} px')
             a, b = rig(kind, 'stand', 0.0, gait), rig(kind, 'stand', Ls, gait)
-            gap = max(math.hypot(f['ankle'][0] - h['ankle'][0], f['ankle'][1] - h['ankle'][1]) for f, h in zip(a['feet'], b['feet']))
+            gap = max([math.hypot(f['ankle'][0] - h['ankle'][0], f['ankle'][1] - h['ankle'][1]) for f, h in zip(a['feet'], b['feet'])] +
+                      [math.hypot(a[n_][0] - b[n_][0], a[n_][1] - b[n_][1]) for n_ in ('head', 'hip', 'sh')])
+            if abs(max(rig(kind, 'stand', Ls * i_ / 24, gait)['sh'][1] for i_ in range(24)) - min(rig(kind, 'stand', Ls * i_ / 24, gait)['sh'][1] for i_ in range(24))) > 1e-6:
+                bad.append(f'{kind} {gait}: the shoulders bob')
             if gap * k > 0.5:
                 bad.append(f'{kind} {gait}: the cycle does not loop ({gap * k:.2f} px)')
             if verbose:
@@ -763,10 +787,13 @@ def check(size=300.0, verbose=True):
             e_ = rig(kind, 'stand', d_, 'walk', settle=1.0)
             if max(math.hypot(a['ankle'][0] - b['ankle'][0], a['ankle'][1] - b['ankle'][1]) for a, b in zip(st['feet'], e_['feet'])) * k > 0.5:
                 bad.append(f'{kind}: a settled walk does not end in the stand')
+            if max(math.hypot(st[n_][0] - e_[n_][0], st[n_][1] - e_[n_][1]) for n_ in ('head', 'hip', 'sh')) * k > 0.5 or \
+                    math.hypot(st['tail'][-1][0] - e_['tail'][-1][0], st['tail'][-1][1] - e_['tail'][-1][1]) * k > 0.5 or abs(e_['ear_swing']) > 1e-6:
+                bad.append(f'{kind}: head, tail or ears of a settled walk are not those of the stand')
             prev = None
             for i in range(16):
                 g = rig(kind, 'stand', d_, 'walk', settle=i / 15)
-                pts = [f['joint'] for f in g['feet']] + [f['ankle'] for f in g['feet']]
+                pts = [f['joint'] for f in g['feet']] + [f['ankle'] for f in g['feet']] + [g['head'], g['tail'][-1]]
                 if prev and max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(prev, pts)) * k > 0.16 * size:
                     bad.append(f'{kind}: a joint jumps while it comes to a halt')
                 prev = pts
@@ -1374,6 +1401,27 @@ def _sheets(out):
             ride(ctx, r, sz, t=0.5 + i, reins=kd == 'horse')
             look.label(ctx, kd + ', ' + gt + (', flip' if fl else ''), x, gy + 38, 17)
     s.write_to_png(base + '-ride.png'); made.append(base + '-ride.png')
+    # secondary motion: the spine in a gallop, a halt with follow-through
+    n = 10; cw, chh = 192, 230
+    s, ctx = _page(cw * n, chh * 3 * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        for ri, (kd, what) in enumerate((('horse', 'gallop'), ('dog', 'gallop'), ('dog', 'halt'))):
+            y0 = (bi * 3 + ri) * chh; gy = y0 + chh - 44
+            _band(ctx, 0, y0, cw * n, chh, gy)
+            size = 100 if kd == 'horse' else 92
+            for i in range(n):
+                if what == 'gallop':
+                    Ls = stride_of(kd, size, 'gallop')
+                    animal(ctx, i * cw + cw * 0.45, gy, size, kd, dist=Ls * i / n, gait='gallop', t=i / n, seed=1)
+                else:
+                    Ls = stride_of(kd, size, 'walk')
+                    d = Ls * min(i, 3) / 8
+                    animal(ctx, i * cw + cw * 0.45, gy, size, kd, dist=d, gait='walk', t=i / 8, seed=1, settle=C.clamp((i - 3) / 6))
+            look.label(ctx, f'{kd} gallop: the back arches as the hind feet come under and stretches as the forefeet reach; the shoulders stay level'
+                       if what == 'gallop' else 'dog walk, then a halt (settle 0 .. 1): the feet step to the stand, the head goes on a little, the tail and the ears swing on and die out',
+                       12, gy + 30, 14, align='l')
+    s.write_to_png(base + '-motion.png'); made.append(base + '-motion.png')
     # 1. the family to scale, on a hand-drawn style too (drawn last: that style brings its own label font)
     W_, H_ = 1920, 560
     s, ctx = _page(W_, H_ * 3)

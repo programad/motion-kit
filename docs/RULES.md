@@ -513,6 +513,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   any pose. A fleece is one scalloped ring too, and dark legs are stockings from the hock down, not trousers.
 - **A small animal is shown at the size a film uses it.** On a to-scale line-up a cat is 25 px and has no face:
   the family sheet shows the small kinds again closer, and at 60 px.
+- **An animal's secondary motion lives in the spine, the head, the tail and the ears, never in a bob of the body.**
+  In a gallop the back arches as the hind feet come under and stretches as the forefeet reach (the hips slide, the
+  outline changes; the shoulders keep their height: the check fails on `the shoulders bob`). In a walk the head
+  nods twice a cycle and turns against the neck so the face stays level. On a halt (`settle=`) the head goes on a
+  little, and the tail and ears swing on link after link and die out; each of these is zero at `settle=0` and at
+  `settle=1`, so nothing pops when the halt starts or when the film goes back to the stand. Breathing moves the
+  belly line, not the back.
 - **A sitting or lying animal shows its haunch and hind paw.** With the hind leg only folded away behind the body, a
   sit read as a plank leaning on two legs; the haunch (a round thigh over the hip) and the paw in front of it grow
   in with the pose (`h_fold`), inside the body's outline.
