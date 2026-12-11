@@ -77,6 +77,9 @@ def late(ctx, t):
 | [street-car](street-car/scene.md) | ready | the commute, the thing on the car |
 | [road-trip](road-trip/scene.md) | ready | a journey, the commute, time passing; the world scrolls past the car |
 | [city-street](city-street/scene.md) | ready | downtown, rush hour, the shop on the corner, waiting for the bus |
+| [train-station](train-station/scene.md) | ready | the commute, a delay, the train that leaves without you; the train arrives and departs |
+| [airport-apron](airport-apron/scene.md) | ready | a launch, a trip, a release that takes off; the plane rolls and climbs away |
+| [junction-above](junction-above/scene.md) | ready | traffic as a system, queues, taking turns; a crossroads from the sky |
 | [living-room](living-room/scene.md) | ready | the couch, a binge, the news on TV |
 | [doorstep](doorstep/scene.md) | ready | the consequence arrives: the order that went wrong |
 | [shop-shelf](shop-shelf/scene.md) | ready | prices, Black Friday, the queue |
