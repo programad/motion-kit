@@ -75,6 +75,7 @@ def late(ctx, t):
 | [inside-the-computer](inside-the-computer/scene.md) | recipe | how it works, an AI agent's world |
 | [ai-mascot-room](ai-mascot-room/scene.md) | recipe | an AI as a character with a body of its own |
 | [street-car](street-car/scene.md) | ready | the commute, the thing on the car |
+| [road-trip](road-trip/scene.md) | ready | a journey, the commute, time passing; the world scrolls past the car |
 | [living-room](living-room/scene.md) | ready | the couch, a binge, the news on TV |
 | [doorstep](doorstep/scene.md) | ready | the consequence arrives: the order that went wrong |
 | [shop-shelf](shop-shelf/scene.md) | ready | prices, Black Friday, the queue |
