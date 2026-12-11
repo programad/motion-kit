@@ -490,7 +490,10 @@ next. The recipes so far:
 - **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
 
 Built styles (the kit draws them today; each has a sample sheet in `docs/img/style-<name>.jpg` and waits for its
-first film): the list is in [styles/README.md](styles/README.md).
+first film): the list is in [styles/README.md](styles/README.md), and every sheet on one page in
+[docs/STYLES.md](docs/STYLES.md).
+
+![every built style, one title frame each](docs/img/styles-built.jpg)
 
 Glow, scanlines, halftone, a risograph print and paper are in `fx.py` now; a grid floor is not in the kit yet. Pick a recipe in the guided skill, or ask with
 prompt 10 ("same kit, new look"), and they join the kit for every later film. A look of your own becomes a new

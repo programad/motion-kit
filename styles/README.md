@@ -7,7 +7,8 @@ a **recipe** when it is written down and the first film in it still has to build
 
 Every built style has a sample sheet: the same two style frames, four people and six ready scenes, drawn at full size with the
 style's manner and finish (`python -m motionkit.styles --sheet out/sheet.jpg <name>`; `--frame out/one.png <name>
---shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). Its style page
+--shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). All the sheets on one
+page: [docs/STYLES.md](../docs/STYLES.md) (`python -m motionkit.styles --gallery docs/STYLES.md` writes it). Its style page
 says palette, line, type, texture, motion and what to watch for.
 
 | Style | Status | Good for |

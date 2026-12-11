@@ -15,7 +15,9 @@ ORDER = ['marker-whiteboard', 'code-terminal', 'paper-cutout', 'neon-sign', 'wat
          'neo-brutal', 'stained-glass', 'vintage-print', 'worn-tape', 'kawaii', 'film-noir', 'notebook-sketch',
          'one-bit', 'swiss-poster', 'engraving', 'duotone-poster', 'ink-wash', 'newsprint', 'grainy-gradient',
          'led-board', 'cross-stitch', 'art-deco', 'heat-camera', 'retro-rainbow', 'typed-characters', 'letterpress',
-         'vaporwave', 'mosaic', 'street-stencil', 'kraft-paper', 'night-vision', 'silent-film']
+         'vaporwave', 'mosaic', 'street-stencil', 'kraft-paper', 'night-vision', 'shadow-theatre', 'toy-bricks',
+         'editorial-line', 'gold-foil', 'felt-craft', 'vector-arcade', 'woodblock', 'knitted', 'photocopy-zine',
+         'terrazzo', 'x-ray', 'pastel-on-black', 'low-poly', 'silent-film']
 BUILT = {s: f for s, f, _ in styles.all_styles() if f.get('status') == 'built'}
 SLUGS = [s for s in ORDER if s in BUILT] + sorted(set(BUILT) - set(ORDER))
 BRANDS = {s: style.load(styles.brand_of(s)) for s in SLUGS}
@@ -94,6 +96,11 @@ def post(fr, t):
     return finish.apply(fr, t, S)
 
 
-_T = SLUGS.index('code-terminal') * EACH
-FORENSICS = [(_T, _T + A, "the terminal title's block cursor blinks, as a cursor does")]
+def _slot(slug):
+    i = SLUGS.index(slug)
+    return i * EACH, (i + 1) * EACH
+
+
+FORENSICS = [(_slot('code-terminal')[0], _slot('code-terminal')[0] + A, "the terminal title's block cursor blinks, as a cursor does"),
+             (*_slot('silent-film'), 'a worn film print: the light flickers and the frame jumps in the gate (finish old_film)')]
 BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)
