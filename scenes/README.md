@@ -59,16 +59,16 @@ def late(ctx, t):
 | [late-night-desk](late-night-desk/scene.md) | ready | the problem, a confession, "it works on my machine" |
 | [standup-circle](standup-circle/scene.md) | ready | a list of excuses, one line per person, a chorus by turns |
 | [call-grid](call-grid/scene.md) | ready | remote work, "you are on mute", the same line from many faces |
-| [meeting-room](meeting-room/scene.md) | recipe | planning, architecture, the quick sync that never ends |
-| [open-office](open-office/scene.md) | recipe | establishing the team, gossip, the boss walking in |
+| [meeting-room](meeting-room/scene.md) | ready | planning, architecture, the quick sync that never ends |
+| [open-office](open-office/scene.md) | ready | establishing the team, gossip, the boss walking in |
 | [coffee-kitchen](coffee-kitchen/scene.md) | ready | the break, small talk, a bridge that breathes |
-| [on-call-bedroom](on-call-bedroom/scene.md) | recipe | the 3 AM page, the cold open |
+| [on-call-bedroom](on-call-bedroom/scene.md) | ready | the 3 AM page, the cold open |
 | [pitch-stage](pitch-stage/scene.md) | ready | demo day, the big promise, the demo that fails live |
 | [launch-button](launch-button/scene.md) | recipe | deploy on Friday, the release, the countdown |
 | [dashboard-wall](dashboard-wall/scene.md) | recipe | launch numbers, growth, the outage |
 | [investor-boardroom](investor-boardroom/scene.md) | recipe | the funding round, runway |
 | [keynote-stage](keynote-stage/scene.md) | recipe | the announcement, hype, a tech-news headline |
-| [cowork-cafe](cowork-cafe/scene.md) | recipe | indie hacker, freelancer, the side project |
+| [cowork-cafe](cowork-cafe/scene.md) | ready | indie hacker, freelancer, the side project |
 | [server-room](server-room/scene.md) | ready | an outage, scale, tension |
 | [terminal](terminal/scene.md) | ready | the error message as the punchline, a deploy log |
 | [phone-screen](phone-screen/scene.md) | ready | the notification, a chat with an AI, a permission prompt |

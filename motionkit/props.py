@@ -537,6 +537,268 @@ def mailbox(ctx, x, y, h, col='primary', flag=0.0, shadow=True):
     return {'slot': slot}
 
 
+def bed(ctx, x, y, w, col='primary', sheet_col='paper', sleeper=0.0, head=-1, shadow=True):
+    """A bed from the side on the floor at (x, y), w long: a headboard at the `head` end (-1 left, 1 right), a
+    mattress, a pillow and a duvet. sleeper 0..1 raises the duvet over someone lying under it (the film draws the
+    head on `pillow`). Returns anchors: pillow (where a head rests), top (y of the duvet), edge (where someone sits
+    up: x, y), foot (x of the foot end)."""
+    s = look.S()
+    f = 1 if head >= 0 else -1
+    wood = _tone('wood')
+    if shadow:
+        C.soft_shadow(ctx, x, y, w * 0.56, w * 0.03, 0.25)
+    my = y - w * 0.2                                           # the mattress's top
+    hx = x + f * w * 0.5
+    look.block(ctx, lambda: C.rrect(ctx, min(hx, hx - f * w * 0.035), y - w * 0.42, w * 0.035, w * 0.42, w * 0.012), wood, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, min(x - f * w * 0.5, x - f * w * 0.5 + f * w * 0.025), y - w * 0.22, w * 0.025, w * 0.22, w * 0.008), wood, shadow=False)
+    C.rect(ctx, x - w * 0.47, y - w * 0.09, w * 0.94, w * 0.05, C.mixc(wood, s.ink, 0.2), w * 0.008)
+    for q in (-0.43, 0.43):
+        C.rect(ctx, x + q * w - w * 0.012, y - w * 0.045, w * 0.024, w * 0.045, C.mixc(wood, s.ink, 0.35))
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.47, my, w * 0.94, w * 0.115, w * 0.03), C.mixc(s.col(sheet_col), s.muted, 0.12), shadow=False)
+    px = x + f * w * 0.36
+    look.block(ctx, lambda: C.rrect(ctx, px - w * 0.085, my - w * 0.055, w * 0.17, w * 0.07, w * 0.03), s.col(sheet_col), shadow=False)
+    k = C.smooth(C.clamp(sleeper))
+    d0, d1 = x + f * w * 0.26, x - f * w * 0.465
+    top = my - w * (0.02 + 0.075 * k)
+    duvet = [(d0, my + w * 0.02), (d0, top + w * 0.03 * k), (d0 - f * w * 0.1, top), (d1 + f * w * 0.1, top + w * 0.02 * k), (d1, my), (d1, my + w * 0.1), (d0, my + w * 0.1)]
+    look.block(ctx, lambda: _rpoly(ctx, duvet, w * 0.025), s.col(col), shadow=False)
+    _shade(ctx, lambda: _rpoly(ctx, duvet, w * 0.025), 0, top, 0, my + w * 0.1, 0.2)
+    C.line(ctx, [(d0 - f * w * 0.01, my + w * 0.03), (d0 - f * w * 0.01, my + w * 0.09)], C.alpha(s.paper, 0.35), w * 0.012)
+    return {'pillow': (px, my - w * 0.055), 'top': top, 'edge': (x, my), 'foot': d1}
+
+
+def nightstand(ctx, x, y, h, col=None, shadow=True):
+    """A bedside table on the floor at (x, y), h tall, with a drawer. Returns anchors: top (x, y of the surface)."""
+    s = look.S()
+    wood = _tone('wood') if col is None else s.col(col)
+    w = h * 0.8
+    if shadow:
+        C.soft_shadow(ctx, x, y, w * 0.6, h * 0.04, 0.22)
+    for q in (-0.4, 0.4):
+        C.rect(ctx, x + q * w - h * 0.025, y - h * 0.2, h * 0.05, h * 0.2, C.mixc(wood, s.ink, 0.3))
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h * 0.84, h * 0.04), wood, shadow=False)
+    C.rect(ctx, x - w * 0.4, y - h * 0.84, w * 0.8, h * 0.28, C.mixc(wood, s.ink, 0.12), h * 0.02)
+    C.circle(ctx, x, y - h * 0.7, h * 0.03, C.mixc(wood, s.ink, 0.45))
+    return {'top': (x, y - h)}
+
+
+def phone(ctx, x, y, h, on=0.0, lying=False, col=None, buzz=0.0, t=0.0):
+    """A phone standing on its lower edge at (x, y), h tall, or lying flat on a surface (lying=True, seen edge on
+    with its glow above it). on 0..1 lights the screen and throws a glow; buzz 0..1 shakes it. Returns anchors:
+    screen (a blank box; the edge when lying), glow (the middle of the light)."""
+    s = look.S()
+    body = C.mixc(s.ink, s.muted, 0.15) if col is None else s.col(col)
+    lit = C.mixc(_tone('screen'), _tone('glow'), 0.75 * C.clamp(on))
+    x += math.sin(t * 60) * h * 0.02 * buzz
+    if lying:
+        w = h
+        if on > 0.01:
+            _glow(ctx, x, y - h * 0.05, h * 1.6, _tone('glow'), 0.5 * on)
+            ctx.set_source(C.lgrad(0, y - h * 1.3, 0, y, [(0, C.alpha(_tone('glow'), 0.0)), (1, C.alpha(_tone('glow'), 0.35 * on))]))
+            C.poly(ctx, [(x - w * 0.45, y - h * 0.06), (x + w * 0.45, y - h * 0.06), (x + w * 0.95, y - h * 1.3), (x - w * 0.95, y - h * 1.3)]); ctx.fill()
+        look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h * 0.08, w, h * 0.08, h * 0.03), body, shadow=False)
+        C.rect(ctx, x - w * 0.45, y - h * 0.085, w * 0.9, h * 0.025, lit)
+        return {'screen': (x - w * 0.45, y - h * 0.085, w * 0.9, h * 0.025), 'glow': (x, y - h * 0.5)}
+    w = h * 0.5
+    if on > 0.01:
+        _glow(ctx, x, y - h / 2, h * 1.2, _tone('glow'), 0.45 * on)
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h, w * 0.16), body, shadow=False)
+    scr = (x - w * 0.42, y - h * 0.93, w * 0.84, h * 0.86)
+    ctx.new_path(); C.rrect(ctx, *scr, w * 0.1); C.fill(ctx, lit)
+    return {'screen': scr, 'glow': (x, y - h / 2)}
+
+
+def desk(ctx, x, y, w, h, col=None, panel=True, shadow=True):
+    """An office desk from the front on the floor at (x, y), w wide and h high: a top on two side panels with a
+    modesty panel between them (panel=False: open, legs show). Returns anchors: top (y of the surface), under (box of
+    the space below, where knees and bins go)."""
+    s = look.S()
+    wood = _tone('wood') if col is None else s.col(col)
+    if shadow:
+        C.soft_shadow(ctx, x, y, w * 0.54, w * 0.03, 0.22)
+    dark = C.mixc(wood, s.ink, 0.22)
+    if panel:
+        C.rect(ctx, x - w * 0.46, y - h * 0.9, w * 0.92, h * 0.55, C.mixc(wood, s.ink, 0.12))
+    for q in (-1, 1):
+        C.rect(ctx, x + q * w * 0.47 - w * 0.015, y - h, w * 0.03, h, dark, w * 0.006)
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h * 0.07 + w * 0.008, w * 0.008), wood, shadow=False)
+    return {'top': y - h, 'under': (x - w * 0.45, y - h * 0.35, w * 0.9, h * 0.35)}
+
+
+def monitor(ctx, x, y, w, on=1.0, back=False, t=0.0, col=None):
+    """A monitor standing on a surface at (x, y), w wide: a foot, a neck and a 16:10 screen. on 0..1 lights it (a
+    slow breathing glow); back=True shows its rear (a row of desks seen from the front). Returns anchors: screen (a
+    blank box for the film's picture; the whole back when back=True), top (y)."""
+    s = look.S()
+    body = C.mixc(s.ink, s.muted, 0.2) if col is None else s.col(col)
+    h = w * 0.62
+    by = y - w * 0.16
+    C.rect(ctx, x - w * 0.035, by - w * 0.02, w * 0.07, w * 0.18, C.mixc(body, s.ink, 0.25))
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.17, y - w * 0.03, w * 0.34, w * 0.03, w * 0.012), body, shadow=False)
+    k = C.clamp(on) * (0.94 + 0.06 * C.wob(t, 0.3))
+    if k > 0.01 and not back:
+        _glow(ctx, x, by - h / 2, w * 0.8, _tone('glow'), 0.22 * k)
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, by - h, w, h, w * 0.03), body, shadow=False)
+    if back:
+        C.rect(ctx, x - w * 0.12, by - h * 0.62, w * 0.24, h * 0.3, C.mixc(body, s.paper, 0.08), w * 0.02)
+        return {'screen': (x - w / 2, by - h, w, h), 'top': by - h}
+    scr = (x - w * 0.46, by - h + w * 0.035, w * 0.92, h - w * 0.09)
+    C.rect(ctx, *scr, C.mixc(_tone('screen'), _tone('glow'), 0.22 * k), w * 0.008)
+    return {'screen': scr, 'top': by - h}
+
+
+def laptop(ctx, x, y, w, on=1.0, back=False, lid=1.0, col=None, t=0.0):
+    """A laptop on a surface at (x, y), w wide, seen from the front (its screen faces the camera) or from behind
+    (back=True: the lid's back with a blank mark, as on a cafe table). lid 0..1 opens it. Returns anchors: screen
+    (a blank box; the lid's back when back=True), mark (the middle of the lid's back), top (y)."""
+    s = look.S()
+    body = _tone('metal') if col is None else s.col(col)
+    k = C.smooth(C.clamp(lid))
+    h = w * 0.62 * (0.12 + 0.88 * k)
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.52, y - w * 0.03, w * 1.04, w * 0.03, w * 0.012), C.mixc(body, s.ink, 0.15), shadow=False)
+    g = C.clamp(on) * k * (0.94 + 0.06 * C.wob(t, 0.3))
+    if g > 0.01 and not back:
+        _glow(ctx, x, y - h * 0.5, w * 0.75, _tone('glow'), 0.2 * g)
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - w * 0.03 - h, w, h, w * 0.025), body, shadow=False)
+    if back:
+        C.circle(ctx, x, y - w * 0.03 - h / 2, w * 0.045 * k, C.mixc(body, s.paper, 0.35))
+        return {'screen': (x - w * 0.44, y - w * 0.03 - h * 0.92, w * 0.88, h * 0.84), 'mark': (x, y - w * 0.03 - h / 2), 'top': y - w * 0.03 - h}
+    scr = (x - w * 0.46, y - w * 0.03 - h + w * 0.03, w * 0.92, max(h - w * 0.07, 1))
+    C.rect(ctx, *scr, C.mixc(_tone('screen'), _tone('glow'), 0.22 * g), w * 0.008)
+    return {'screen': scr, 'mark': (x, y - w * 0.03 - h / 2), 'top': y - w * 0.03 - h}
+
+
+def office_chair(ctx, x, y, h, col='primary', turn=0.0, shadow=True):
+    """A swivel chair from the front on the floor at (x, y), h tall to the top of its back: a five-star base on
+    castors, a gas lift, a seat and a tall back. turn (-1..1) swivels the back a little. Returns anchors: seat (x, y of the
+    seat's top), back (box of the backrest)."""
+    s = look.S()
+    c = s.col(col)
+    dark = C.mixc(s.ink, s.muted, 0.2)
+    if shadow:
+        C.soft_shadow(ctx, x, y, h * 0.3, h * 0.03, 0.22)
+    for q in (-0.26, -0.13, 0.13, 0.26):
+        C.line(ctx, [(x, y - h * 0.1), (x + q * h, y - h * 0.03)], dark, h * 0.022)
+        C.circle(ctx, x + q * h, y - h * 0.02, h * 0.02, C.mixc(dark, s.ink, 0.4))
+    C.rect(ctx, x - h * 0.02, y - h * 0.42, h * 0.04, h * 0.33, C.mixc(_tone('metal'), s.ink, 0.2))
+    sy = y - h * 0.45
+    bx = x + turn * h * 0.05
+    back = (bx - h * 0.2 * (1 - 0.25 * abs(turn)), y - h, h * 0.4 * (1 - 0.25 * abs(turn)), h * 0.46)
+    look.block(ctx, lambda: C.rrect(ctx, *back, h * 0.06), c, shadow=False)
+    _shade(ctx, lambda: C.rrect(ctx, *back, h * 0.06), 0, y - h, 0, y - h * 0.54, 0.14)
+    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.24, sy - h * 0.035, h * 0.48, h * 0.085, h * 0.035), C.mixc(c, s.ink, 0.12), shadow=False)
+    for q in (-1, 1):
+        C.line(ctx, [(x + q * h * 0.25, sy), (x + q * h * 0.25, sy - h * 0.15), (x + q * h * 0.19, sy - h * 0.15)], dark, h * 0.022)
+    return {'seat': (x, sy - h * 0.035), 'back': back}
+
+
+def whiteboard(ctx, x, y, w, h, col='paper', legs=False, floor=None):
+    """A whiteboard on the wall, its centre at (x, y), w by h: a thin frame, a pen tray with three pens and a wiper.
+    legs=True stands it on a wheeled frame down to `floor` (y). Returns anchors: board (a blank box for the film's
+    drawing), tray (y)."""
+    s = look.S()
+    metal = _tone('metal')
+    if legs and floor is not None:
+        for q in (-0.42, 0.42):
+            C.rect(ctx, x + q * w - w * 0.008, y, w * 0.016, floor - y - w * 0.012, C.mixc(metal, s.ink, 0.2))
+            C.rect(ctx, x + q * w - w * 0.05, floor - w * 0.02, w * 0.1, w * 0.012, C.mixc(metal, s.ink, 0.3), w * 0.005)
+            for d_ in (-0.04, 0.04):
+                C.circle(ctx, x + (q + d_) * w, floor - w * 0.008, w * 0.008, C.mixc(s.ink, s.muted, 0.2))
+    C.soft_shadow(ctx, x, y + h / 2 + w * 0.012, w * 0.5, w * 0.012, 0.12) if not legs else None
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h / 2, w, h, w * 0.012), metal, shadow=False)
+    board = (x - w / 2 + w * 0.012, y - h / 2 + w * 0.012, w - w * 0.024, h - w * 0.024)
+    C.rect(ctx, *board, C.mixc(s.col(col), s.paper, 0.6), w * 0.006)
+    _shade(ctx, lambda: ctx.rectangle(*board), x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0.06)
+    ty = y + h / 2
+    C.rect(ctx, x - w * 0.3, ty, w * 0.6, w * 0.014, C.mixc(metal, s.ink, 0.25), w * 0.004)
+    for i, c_ in enumerate(('primary', 'alarm', 'secondary')):
+        cc = _tone('alarm') if c_ == 'alarm' else s.col(c_)
+        C.rect(ctx, x - w * 0.24 + i * w * 0.09, ty - w * 0.012, w * 0.065, w * 0.012, cc, w * 0.005)
+    C.rect(ctx, x + w * 0.14, ty - w * 0.02, w * 0.08, w * 0.02, C.mixc(s.ink, s.muted, 0.3), w * 0.005)
+    return {'board': board, 'tray': ty}
+
+
+def cup(ctx, x, y, h, col='paper', steam=1.0, t=0.0, kind='mug'):
+    """A cup on a surface at (x, y), h tall. kind: 'mug' (a handle), 'paper' (a takeaway cup with a lid and a blank
+    sleeve), 'glass'. steam 0..1 lets two slow wisps rise. Returns anchors: rim (x, y), sleeve (a blank box)."""
+    s = look.S()
+    c = s.col(col)
+    if kind == 'paper':
+        body = [(x - h * 0.27, y - h * 0.9), (x + h * 0.27, y - h * 0.9), (x + h * 0.2, y), (x - h * 0.2, y)]
+        look.block(ctx, lambda: _rpoly(ctx, body, h * 0.03), c, shadow=False)
+        sl = (x - h * 0.25, y - h * 0.62, h * 0.5, h * 0.3)
+        C.rect(ctx, *sl, C.mixc(_tone('wood'), s.paper, 0.35))
+        look.block(ctx, lambda: C.rrect(ctx, x - h * 0.31, y - h, h * 0.62, h * 0.13, h * 0.04), C.mixc(s.ink, s.muted, 0.35), shadow=False)
+    elif kind == 'glass':
+        body = [(x - h * 0.22, y - h), (x + h * 0.22, y - h), (x + h * 0.17, y), (x - h * 0.17, y)]
+        ctx.new_path(); _rpoly(ctx, body, h * 0.03); C.fill(ctx, C.alpha(C.mixc(_tone('sky'), s.paper, 0.5), 0.55))
+        C.rect(ctx, x - h * 0.19, y - h * 0.62, h * 0.38, h * 0.58, C.alpha(s.col(col), 0.55), h * 0.03)
+        sl = (x - h * 0.17, y - h * 0.6, h * 0.34, h * 0.4)
+    else:
+        ctx.new_path(); ctx.arc(x + h * 0.3, y - h * 0.5, h * 0.2, -math.pi / 2, math.pi / 2)
+        C.stroke(ctx, c, h * 0.09)
+        look.block(ctx, lambda: C.rrect(ctx, x - h * 0.32, y - h, h * 0.64, h, h * 0.1), c, shadow=False)
+        _shade(ctx, lambda: C.rrect(ctx, x - h * 0.32, y - h, h * 0.64, h, h * 0.1), x - h * 0.1, 0, x + h * 0.4, 0, 0.14)
+        sl = (x - h * 0.24, y - h * 0.75, h * 0.48, h * 0.5)
+    if steam > 0.01 and kind != 'glass':
+        for i in (0, 1):
+            ph_ = (t * 0.35 + i * 0.5) % 1.0
+            a = math.sin(ph_ * math.pi) * 0.4 * steam
+            sx_ = x + (i - 0.5) * h * 0.22 + math.sin(t * 1.3 + i * 2) * h * 0.06
+            sy_ = y - h * 1.1 - ph_ * h * 0.9
+            ctx.new_path(); ctx.move_to(sx_, sy_ + h * 0.3)
+            ctx.curve_to(sx_ + h * 0.12, sy_ + h * 0.2, sx_ - h * 0.12, sy_ + h * 0.1, sx_, sy_)
+            C.stroke(ctx, C.alpha(s.paper, a), h * 0.06)
+    return {'rim': (x, y - h), 'sleeve': sl}
+
+
+def cafe_table(ctx, x, y, w, h, col=None, shadow=True):
+    """A round cafe table from the side on the floor at (x, y), w across and h high: a thin top on one pedestal with
+    a round foot. Returns anchors: top (y of the surface)."""
+    s = look.S()
+    wood = _tone('wood') if col is None else s.col(col)
+    metal = C.mixc(s.ink, s.muted, 0.35)
+    if shadow:
+        C.soft_shadow(ctx, x, y, w * 0.4, w * 0.035, 0.22)
+    C.rect(ctx, x - w * 0.025, y - h, w * 0.05, h, metal)
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.22, y - w * 0.035, w * 0.44, w * 0.035, w * 0.015), metal, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, w * 0.05, w * 0.02), wood, shadow=False)
+    return {'top': y - h}
+
+
+def stool(ctx, x, y, h, col=None, shadow=True):
+    """A bar stool on the floor at (x, y), h high: a round seat on four splayed legs with a foot ring. Returns
+    anchors: seat (x, y of the seat's top)."""
+    s = look.S()
+    wood = _tone('wood') if col is None else s.col(col)
+    dark = C.mixc(s.ink, s.muted, 0.35)
+    if shadow:
+        C.soft_shadow(ctx, x, y, h * 0.24, h * 0.025, 0.2)
+    for q in (-1, 1):
+        C.line(ctx, [(x + q * h * 0.12, y - h * 0.95), (x + q * h * 0.2, y)], dark, h * 0.03)
+    C.line(ctx, [(x - h * 0.165, y - h * 0.4), (x + h * 0.165, y - h * 0.4)], dark, h * 0.025)
+    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.2, y - h, h * 0.4, h * 0.08, h * 0.035), wood, shadow=False)
+    return {'seat': (x, y - h)}
+
+
+def pendant(ctx, x, y, drop, r, lit=1.0, col='accent', t=0.0):
+    """A pendant lamp hanging from the ceiling at (x, y) on a cord `drop` long, its shade r across; lit 0..1 throws a
+    soft cone of light down. It sways a hair. Returns anchors: shade (x, y), bulb."""
+    s = look.S()
+    sw = math.sin(t * 0.9 + x * 0.01) * 0.012
+    bx, by = x + math.sin(sw) * drop, y + math.cos(sw) * drop
+    C.line(ctx, [(x, y), (bx, by - r * 0.5)], C.mixc(s.ink, s.muted, 0.3), max(r * 0.04, 1.5))
+    k = C.clamp(lit) * (0.96 + 0.04 * C.wob(t, 0.4, x))
+    if k > 0.01:
+        ctx.set_source(C.lgrad(0, by, 0, by + r * 5, [(0, C.alpha(_warm(), 0.3 * k)), (1, C.alpha(_warm(), 0.0))]))
+        C.poly(ctx, [(bx - r * 0.45, by), (bx + r * 0.45, by), (bx + r * 2.4, by + r * 5), (bx - r * 2.4, by + r * 5)]); ctx.fill()
+        _glow(ctx, bx, by, r * 1.3, _warm(), 0.45 * k)
+    shade = [(bx - r * 0.16, by - r * 0.5), (bx + r * 0.16, by - r * 0.5), (bx + r * 0.5, by), (bx - r * 0.5, by)]
+    look.block(ctx, lambda: _rpoly(ctx, shade, r * 0.06), C.mixc(s.col(col), _warm(), 0.3 * k), shadow=False)
+    C.circle(ctx, bx, by + r * 0.04, r * 0.12, C.mixc(s.paper, _warm(), 0.5 + 0.5 * k))
+    return {'shade': (bx, by - r * 0.25), 'bulb': (bx, by)}
+
+
 # ---------- the review sheet ----------
 def _sheet_film(brand=None):
     import os, types
@@ -603,7 +865,50 @@ def _sheet_film(brand=None):
         mailbox(ctx, W * 0.845, gy, PH * 0.7, flag=1.0)
         mailbox(ctx, W * 0.945, gy, PH * 0.7, col='secondary')
     odds.__name__ = 'bookshelf, plants, parcels, chair, mailboxes'
-    shots = [living(0), living(1), kitchen, shopfloor, odds]
+    def bedroom(n):
+        def fn(ctx, t):
+            room(ctx, n)
+            window(ctx, W * 0.74, H * 0.3, W * 0.16, H * 0.3, night=1.0, t=t)
+            a = bed(ctx, W * 0.36, gy, W * 0.5, sleeper=n)
+            if n:
+                standin(ctx, a['pillow'][0], a['pillow'][1] + PH * 0.1, PH * 0.42, 'bust')
+            b = nightstand(ctx, W * 0.045, gy, PH * 0.42)
+            phone(ctx, b['top'][0], b['top'][1], PH * 0.2, on=n, lying=True, t=t)
+            c = nightstand(ctx, W * 0.9, gy, PH * 0.42, col='soft')
+            phone(ctx, c['top'][0] - PH * 0.08, c['top'][1], PH * 0.24, on=1.0)
+            cup(ctx, c['top'][0] + PH * 0.1, c['top'][1], PH * 0.1, t=t)
+        fn.__name__ = 'bed, nightstands, phones (lying, standing), cup' + (': someone asleep' if n else '')
+        return fn
+
+    def office(ctx, t):
+        room(ctx)
+        whiteboard(ctx, W * 0.2, H * 0.3, W * 0.3, H * 0.34)
+        a = desk(ctx, W * 0.56, gy, W * 0.32, PH * 0.6)
+        monitor(ctx, W * 0.5, a['top'], W * 0.13, t=t)
+        laptop(ctx, W * 0.64, a['top'], W * 0.1, t=t)
+        cup(ctx, W * 0.42, a['top'], PH * 0.09, 'primary', t=t)
+        office_chair(ctx, W * 0.84, gy, PH * 0.82)
+        b = desk(ctx, W * 0.16, gy, W * 0.24, PH * 0.6, panel=False)
+        monitor(ctx, W * 0.13, b['top'], W * 0.11, back=True)
+        laptop(ctx, W * 0.22, b['top'], W * 0.08, back=True)
+        standin(ctx, W * 0.96, gy, PH, 'stand')
+    office.__name__ = 'whiteboard, desks, monitor (front, back), laptop (front, back), office chair'
+
+    def cafe(ctx, t):
+        room(ctx)
+        for i, q in enumerate((0.2, 0.5, 0.8)):
+            pendant(ctx, W * q, -10, H * 0.26, H * 0.09, lit=1.0, col=('accent', 'primary', 'secondary')[i], t=t)
+        a = cafe_table(ctx, W * 0.3, gy, W * 0.2, PH * 0.6)
+        laptop(ctx, W * 0.29, a['top'], W * 0.09, back=True)
+        cup(ctx, W * 0.37, a['top'], PH * 0.11, kind='paper', t=t)
+        stool(ctx, W * 0.14, gy, PH * 0.5)
+        stool(ctx, W * 0.46, gy, PH * 0.5, col='primary')
+        b = cafe_table(ctx, W * 0.72, gy, W * 0.16, PH * 0.6)
+        cup(ctx, W * 0.69, b['top'], PH * 0.09, 'accent', t=t)
+        cup(ctx, W * 0.75, b['top'], PH * 0.12, 'secondary', kind='glass')
+        whiteboard(ctx, W * 0.91, H * 0.36, W * 0.13, H * 0.3, legs=True, floor=gy)
+    cafe.__name__ = 'pendant lamps, cafe tables, stools, cups (paper, mug, glass), board on wheels'
+    shots = [living(0), living(1), kitchen, shopfloor, odds, bedroom(0), bedroom(1), office, cafe]
     return types.SimpleNamespace(DUR=float(len(shots)), SHOTS=[(float(i), float(i + 1), fn) for i, fn in enumerate(shots)], _dir=root)
 
 
