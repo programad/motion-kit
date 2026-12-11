@@ -799,6 +799,70 @@ def pendant(ctx, x, y, drop, r, lit=1.0, col='accent', t=0.0):
     return {'shade': (bx, by - r * 0.25), 'bulb': (bx, by)}
 
 
+def stamp(ctx, x, y, h, press=0.0, col='primary', pad=True):
+    """A rubber stamp over a surface at (x, y), h tall: a round handle on a block. press 0..1 brings it down from
+    a hand's height onto the surface (ease it in the film, hold at 1 for a beat, then lift); pad=True puts an ink
+    pad beside it. Returns anchors: mark (a blank box under the stamp for the film's word), handle (x, y), pad."""
+    s = look.S()
+    k = C.smooth(C.clamp(press))
+    wood = _tone('wood')
+    ink = s.col(col)
+    px = x + h * 1.1
+    if pad:
+        look.block(ctx, lambda: C.rrect(ctx, px - h * 0.45, y - h * 0.14, h * 0.9, h * 0.14, h * 0.04), C.mixc(s.ink, s.muted, 0.3), shadow=False)
+        C.rect(ctx, px - h * 0.38, y - h * 0.16, h * 0.76, h * 0.05, C.mixc(ink, s.ink, 0.25), h * 0.02)
+    lift = h * 0.9 * (1 - k)
+    by = y - lift
+    C.soft_shadow(ctx, x, y, h * (0.42 - 0.12 * (1 - k)), h * 0.035, 0.12 + 0.14 * k)
+    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.36, by - h * 0.3, h * 0.72, h * 0.3, h * 0.04), wood, shadow=False)
+    C.rect(ctx, x - h * 0.36, by - h * 0.07, h * 0.72, h * 0.07, C.mixc(ink, s.ink, 0.2), h * 0.02)
+    C.rect(ctx, x - h * 0.07, by - h * 0.72, h * 0.14, h * 0.44, C.mixc(wood, s.ink, 0.2))
+    look.block(ctx, lambda: ctx.arc(x, by - h * 0.82, h * 0.18, 0, 2 * math.pi), wood, shadow=False)
+    return {'mark': (x - h * 0.33, y - h * 0.02, h * 0.66, h * 0.04), 'handle': (x, by - h * 0.82), 'pad': (px, y - h * 0.16)}
+
+
+def binders(ctx, x, y, w, h, seed=1, tilt=True):
+    """A row of ring binders standing on a surface from x (left) for w pixels, h tall: fat spines in the brand's
+    colours, each with a blank label and a finger hole; one leans when tilt is on. Returns the label boxes."""
+    s = look.S()
+    r = C.rnd(seed)
+    cols = (s.primary, s.secondary, s.accent, C.mixc(s.ink, s.muted, 0.4), s.soft)
+    labels = []
+    xx = x
+    i = 0
+    while xx < x + w - h * 0.12:
+        bw = h * r.uniform(0.16, 0.24)
+        if xx + bw > x + w:
+            break
+        c = cols[int(r.random() * len(cols)) % len(cols)]
+        lean = 0.16 if tilt and i == 3 else 0.0
+        with C.at(ctx, xx + bw, y, rot=lean):
+            look.block(ctx, lambda bw=bw: C.rrect(ctx, -bw, -h, bw - h * 0.012, h, h * 0.02), c, shadow=False)
+            C.rect(ctx, -bw * 0.82, -h * 0.82, bw * 0.6, h * 0.3, C.mixc(s.paper, c, 0.08), h * 0.01)
+            C.circle(ctx, -bw * 0.52, -h * 0.2, bw * 0.16, C.mixc(c, s.ink, 0.35))
+        labels.append((xx + bw * 0.18, y - h * 0.82, bw * 0.6, h * 0.3))
+        xx += bw + (h * 0.1 if lean else 0)
+        i += 1
+    return labels
+
+
+def stanchion(ctx, x, y, h, rope_to=None, col='alarm'):
+    """A queue post on the floor at (x, y), h tall, with a rope sagging to the next post at rope_to (x) when given.
+    Returns anchors: top (x, y)."""
+    s = look.S()
+    metal = C.mixc(_tone('metal'), s.accent, 0.25)
+    rc = _tone('alarm') if col == 'alarm' else s.col(col)
+    if rope_to is not None:
+        ctx.new_path(); ctx.move_to(x, y - h * 0.9)
+        ctx.curve_to(x + (rope_to - x) * 0.3, y - h * 0.62, x + (rope_to - x) * 0.7, y - h * 0.62, rope_to, y - h * 0.9)
+        C.stroke(ctx, C.mixc(rc, s.ink, 0.15), h * 0.05)
+    C.soft_shadow(ctx, x, y, h * 0.2, h * 0.025, 0.2)
+    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.16, y - h * 0.05, h * 0.32, h * 0.05, h * 0.02), C.mixc(metal, s.ink, 0.2), shadow=False)
+    C.rect(ctx, x - h * 0.025, y - h * 0.95, h * 0.05, h * 0.92, metal)
+    C.circle(ctx, x, y - h * 0.97, h * 0.05, metal)
+    return {'top': (x, y - h * 0.97)}
+
+
 # ---------- the review sheet ----------
 def _sheet_film(brand=None):
     import os, types
@@ -908,7 +972,16 @@ def _sheet_film(brand=None):
         cup(ctx, W * 0.75, b['top'], PH * 0.12, 'secondary', kind='glass')
         whiteboard(ctx, W * 0.91, H * 0.36, W * 0.13, H * 0.3, legs=True, floor=gy)
     cafe.__name__ = 'pendant lamps, cafe tables, stools, cups (paper, mug, glass), board on wheels'
-    shots = [living(0), living(1), kitchen, shopfloor, odds, bedroom(0), bedroom(1), office, cafe]
+    def paperwork(ctx, t):
+        room(ctx)
+        a = counter(ctx, W * 0.1, W * 0.62, gy, PH * 0.6)
+        binders(ctx, W * 0.13, a['top'], W * 0.2, PH * 0.3)
+        stamp(ctx, W * 0.4, a['top'], PH * 0.2, press=0.0)
+        stamp(ctx, W * 0.53, a['top'], PH * 0.2, press=1.0, col='secondary', pad=False)
+        for i in range(3):
+            stanchion(ctx, W * (0.7 + 0.11 * i), gy, PH * 0.5, rope_to=W * (0.81 + 0.11 * i) if i < 2 else None)
+    paperwork.__name__ = 'binders, stamp (up, pressed), queue posts'
+    shots = [living(0), living(1), kitchen, shopfloor, odds, bedroom(0), bedroom(1), office, cafe, paperwork]
     return types.SimpleNamespace(DUR=float(len(shots)), SHOTS=[(float(i), float(i + 1), fn) for i, fn in enumerate(shots)], _dir=root)
 
 

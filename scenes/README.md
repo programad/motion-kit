@@ -80,7 +80,7 @@ def late(ctx, t):
 | [living-room](living-room/scene.md) | ready | the couch, a binge, the news on TV |
 | [doorstep](doorstep/scene.md) | ready | the consequence arrives: the order that went wrong |
 | [shop-shelf](shop-shelf/scene.md) | ready | prices, Black Friday, the queue |
-| [service-counter](service-counter/scene.md) | recipe | paperwork, approval, the stamp, waiting in line |
+| [service-counter](service-counter/scene.md) | ready | paperwork, approval, the stamp, waiting in line |
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
 | [timeline](timeline/scene.md) | recipe | history, then and now |
 | [document](document/scene.md) | recipe | terms of service, the fine print |
