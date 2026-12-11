@@ -1255,6 +1255,20 @@ def _sheets(out):
             front(ctx, i * cw + cw / 2, gy, 140, kd, expr=nm, t=0.9 + i * 0.37, seed=i, tilt=0.22 if nm == 'thinking' else 0.0)
             look.label(ctx, f'{kd} {nm}', i * cw + cw / 2, gy + 30, 14)
     s.write_to_png(base + '-front.png'); made.append(base + '-front.png')
+    # riders and leads: a person on the back, a dog on a lead, both ways round
+    W, chh = 1920, 470
+    s, ctx = _page(W, chh * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        y0 = bi * chh; gy = y0 + chh - 60
+        _band(ctx, 0, y0, W, chh, gy)
+        for i, (kd, fl, gt, d, sz) in enumerate((('horse', False, 'walk', 120, 225), ('horse', True, 'trot', 300, 225),
+                                                 ('cow', False, 'walk', 60, 190), ('bear', True, 'walk', 200, 190))):
+            x = 250 + i * 475
+            r = animal(ctx, x, gy, sz, kd, dist=d, gait=gt, t=0.5 + i, flip=fl, seed=i)
+            ride(ctx, r, sz, t=0.5 + i, reins=kd == 'horse')
+            look.label(ctx, kd + ', ' + gt + (', flip' if fl else ''), x, gy + 38, 17)
+    s.write_to_png(base + '-ride.png'); made.append(base + '-ride.png')
     # 1. the family to scale, on a hand-drawn style too (drawn last: that style brings its own label font)
     W_, H_ = 1920, 330
     s, ctx = _page(W_, H_ * 3)
