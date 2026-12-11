@@ -2960,25 +2960,31 @@ def _ankle(B, fa, pitch, piv):
     return (heel_f + fwd[0] * B['heel'] - down[0] * B['ankle'], fwd[1] * B['heel'] - down[1] * B['ankle'])
 
 
-def walk(style, dist, yaw=0.0, t=0.0):
+def walk(style, dist, yaw=0.0, t=0.0, energy=0.0):
     """Distance-driven walk (dist in hu). Feet are planted: the stance foot's contact point does not move in the
     world. Heel strike rolls on the heel, push-off on the toe. No vertical bob (rhythmic vertical bouncing
-    looks terrible); the hip height is constant, the sway is the arms and a small lean."""
+    looks terrible); the hip height is constant, the sway is the arms and a small lean.
+    energy -1..1: -1 a tired walk (short steps, feet barely lifted, the trunk and head hang, the arms hardly swing),
+    +1 a hurry (long steps, leaning in, elbows bent and pumping); 0 is the plain walk. Ease it over a second."""
     B = style['build']
     legLen = B['thigh'] + B['shin']
-    L = STEP * legLen                     # step length
-    drop = DROP * legLen                  # a constant hip height (no bob), knees nearly straight mid-stance
+    e = clamp(energy, -1, 1)
+    up, dn = max(e, 0.0), max(-e, 0.0)
+    L = STEP * legLen * (1 + .16 * up - .3 * dn)                     # step length
+    drop = (DROP + .008 * up + .012 * dn) * legLen   # a constant hip height (no bob), knees nearly straight mid-stance
     c0 = dist / (2 * L)
-    p = pose(lean=4, drop=drop, yaw=yaw)
-    p['_contact'] = {}
+    p = pose(lean=4 + 5 * up + 8 * dn, drop=drop, yaw=yaw)
+    if e:
+        p['nod'] = 16 * dn - 3 * up
+    p['_contact'], p['_stride'] = {}, 2 * L
     for nm, off in (('R', 0.0), ('L', .5)):
         c = (c0 + off) % 1.0
         if c < .5:                        # stance: the flat ankle moves back at the body's speed
             fa = L / 2 - 2 * L * c
             if c < .07:                   # heel strike: rolls about the heel from toes-up to flat
                 pitch, piv = lerp(14, 0, smooth(c / .07)), 'heel'
-            elif c > .34:                 # push-off: the heel rises, pivoting on the toe
-                pitch, piv = lerp(0, -32, smooth((c - .34) / .16)), 'toe'
+            elif c > .34 - .09 * up:      # push-off: the heel rises, pivoting on the toe (sooner in a hurry)
+                pitch, piv = lerp(0, -32, smooth((c - (.34 - .09 * up)) / (.16 + .09 * up))), 'toe'
             else:
                 pitch, piv = 0.0, 'flat'
             lift = 0.0
@@ -2986,7 +2992,7 @@ def walk(style, dist, yaw=0.0, t=0.0):
             u = (c - .5) / .5
             fa = -L / 2 + L * smooth(u)
             pitch, piv = lerp(-32, 14, smooth(clamp(u * 1.3))), 'swing'
-            lift = .09 * legLen * math.sin(math.pi * u) ** 1.2
+            lift = (.09 - .012 * up - .05 * dn) * legLen * math.sin(math.pi * u) ** 1.2
         if piv == 'swing':                # from where push-off left the ankle to where the heel strikes
             a0 = _ankle(B, -L / 2, -32, 'toe')
             a1 = _ankle(B, L / 2, 14, 'heel')
@@ -3000,7 +3006,8 @@ def walk(style, dist, yaw=0.0, t=0.0):
         p['_contact'][nm] = (piv, heel_f if piv in ('heel', 'flat') else toe_f)
         # arms swing opposite the legs, about the shoulder (an arc), elbows bend more going forward
         sw = math.cos(2 * math.pi * c)    # +1 when this leg is at the front of its stance
-        p['arm' + ('L' if nm == 'R' else 'R')] = dict(flex=18 * sw, abd=7, elbow=18 + 14 * max(0, sw))
+        p['arm' + ('L' if nm == 'R' else 'R')] = dict(flex=(18 + 12 * up - 11 * dn) * sw - 3 * dn, abd=7,
+                                                       elbow=18 + 52 * up - 8 * dn + 14 * max(0, sw))
     return p
 
 
@@ -3058,11 +3065,11 @@ def run(style, dist, yaw=0.0, t=0.0, speed=1.0):
     B = style['build']
     legLen = B['thigh'] + B['shin']
     L = RUN_STEP * legLen * clamp(speed, .8, 1.25)
-    drop = RUN_DROP * legLen
+    drop = (RUN_DROP + .14 * max(clamp(speed, .8, 1.25) - 1, 0.0)) * legLen     # a longer step needs a lower hip to reach
     hipY = -(B['ankle'] + legLen) + drop
     c0 = dist / (2 * L)
     p = pose(lean=RUN_LEAN, drop=drop, yaw=yaw, nod=-6)
-    p['_contact'] = {}
+    p['_contact'], p['_stride'] = {}, 2 * L
     lo, hi = LIMITS['ankle']
     # the ankle's own angle where the foot leaves the ground and where it lands: the swing eases between the two
     rel0 = -38 - _shin_angle(B, hipY, _run_foot(B, RUN_STANCE - 1e-9, L)[0])
@@ -3096,7 +3103,7 @@ def gait_report(fn=None, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'),
     for n in names:
         st = STYLES[n]
         B = st['build']
-        stride = 2 * (RUN_STEP if fn is run else STEP) * (B['thigh'] + B['shin']) * (clamp(kw.get('speed', 1.0), .8, 1.25) if fn is run else 1.0)
+        stride = fn(st, 0.0, **kw)['_stride']
         held, hips = {}, []
         for i in range(steps * 2 + 1):
             d = stride * i / steps
@@ -3157,7 +3164,7 @@ def gait_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(0, 35, 90),
         st = STYLES[n]
         B = st['build']
         H = 172 * height_of(n) / height_of('pop')
-        stride = 2 * (RUN_STEP if fn is run else STEP) * (B['thigh'] + B['shin'])
+        stride = fn(st, 0.0, **kw)['_stride']
         gy = 24 + i * ch + ch - 28
         c.set_source_rgb(.72, .7, .64); c.set_line_width(2); c.move_to(lw, gy + 1); c.line_to(lw + cw * phases, gy + 1); c.stroke()
         for j in range(phases):
@@ -3181,6 +3188,267 @@ def gait_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(0, 35, 90),
     bad = gait_report(fn, **kw)
     for b in bad[:12]:
         print('GAIT CHECK', b)
+    return len(bad)
+
+
+# ------------------------------------------------------------------------------------------- one jump
+JUMP = (.24, .36, .72, .86)      # when the crouch ends, the feet leave, the feet land, the landing is absorbed (0..1)
+
+
+def jump(style, u, height=.9, yaw=0.0, reach=0.0):
+    """One jump on the spot as a pose, u = 0..1 over about 1.1 s (never looped): the crouch that gathers it (the
+    arms go back), the push through the toes, one arc in the air with the knees a little tucked, a landing on the
+    toes that the knees absorb, and back to standing. height is the top of the arc in hu. person() lifts the body
+    by the pose's '_lift' itself, so the film keeps drawing the person on the same ground point (and a contact
+    shadow there, smaller while rig.lift is large). The feet are on the ground until JUMP[1] and from JUMP[2]."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    t1, t2, t3, t4 = JUMP
+    u = clamp(u)
+    D = .15 * L                                          # how deep the crouch goes
+    toe_pitch = -34.0
+    rise = -_ankle(B, 0.0, toe_pitch, 'toe')[1] - B['ankle']     # how much standing on the toes lifts the ankle
+    base = .02 * L                                       # standing with the knees just off straight
+    ext = rise - base                                    # on the toes: the hip goes up by what the ankles do
+    f0 = B['heel'] - B['foot'] * .28                     # the feet under the hips
+    if u < t1:                                           # gather: down, leaning in, arms back
+        w = smooth(u / t1)
+        drop, pitch, lift, lean, arm, elbow, tuck = base + D * w, 0.0, 0.0, 26 * w, lerp(4, -42, w), lerp(12, 30, w), 0.0
+    elif u < t2:                                         # push: the legs straighten, the heels rise, arms swing up
+        w = ((u - t1) / (t2 - t1)) ** 2          # speeding up to the take-off: the body leaves at the arc's own speed
+        pitch = toe_pitch * smooth(clamp(w * 1.4 - .4))
+        drop, lift, lean = lerp(base + D, base, w) + _ankle(B, 0.0, pitch, 'toe' if pitch else 'flat')[1] + B['ankle'], 0.0, lerp(26, 4, w)
+        arm, elbow, tuck = lerp(-42, 150, w), lerp(30, 14, w), 0.0
+    elif u < t3:                                         # the air: one arc
+        w = (u - t2) / (t3 - t2)
+        drop, pitch, lift, lean = -ext, toe_pitch, height * 4 * w * (1 - w), lerp(4, 8, smooth(w))
+        arm, elbow, tuck = lerp(150, 60, smooth(w)), lerp(14, 40, smooth(w)), .16 * L * math.sin(math.pi * w) ** 1.5
+    elif u < t4:                                         # landing: toes first, the knees take it
+        w = 1 - (1 - (u - t3) / (t4 - t3)) ** 2  # arriving at the arc's speed, slowing into the crouch
+        pitch = toe_pitch * (1 - smooth(clamp(w * 1.6)))
+        drop, lift, lean = lerp(base, base + D * .8, w) + _ankle(B, 0.0, pitch, 'toe' if pitch else 'flat')[1] + B['ankle'], 0.0, lerp(8, 22, w)
+        arm, elbow, tuck = lerp(60, 20, w), lerp(40, 30, w), 0.0
+    else:                                                # and up again
+        w = smooth((u - t4) / (1 - t4))
+        drop, pitch, lift, lean = base + D * .8 * (1 - w), 0.0, 0.0, 22 * (1 - w)
+        arm, elbow, tuck = lerp(20, 4, w), lerp(30, 12, w), 0.0
+    # the arms are one slower curve across the phases: back in the crouch, up through the push and the first of the
+    # air, down again by the landing (swung inside the push alone they moved faster than an arm can)
+    keys = ((0, 4), (t1 - .07, -38), (t2 + .17, 115), (t3, 50), (t4, 18), (1, 4))
+    for (ua, va), (ub, vb) in zip(keys, keys[1:]):
+        if ua <= u <= ub:
+            arm = lerp(va, vb, smooth((u - ua) / (ub - ua)))
+    p = pose(lean=lean, drop=drop, yaw=yaw)
+    p['_lift'] = lift
+    p['_contact'] = {}
+    for nm, df in (('R', 0.0), ('L', -.07 * B['foot'])):
+        af, ay = _ankle(B, f0 + df, pitch, 'toe' if pitch else 'flat')
+        p['foot' + nm] = (af, ay - tuck, pitch)
+        p['_contact'][nm] = ('swing' if lift > 0 else 'toe' if pitch else 'flat', None)
+        # the arms swing clear of the trunk on their way past it: left to the rig's own clearance, a broad build's
+        # arm opened and shut again in a few frames
+        p['arm' + nm] = dict(flex=arm + (3 if nm == 'L' else 0), abd=16 + 24 * math.exp(-((arm - 30) / 34) ** 2), elbow=elbow)
+    return p
+
+
+def jump_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=220, **kw):
+    """Problems of the jump as strings (empty when sound): a joint past its limit, a leg past its reach, a foot off
+    the ground while the body is on it, any joint that moves in a jerk (its speed up by half and more from one of 220
+    steps to the next: a pop, a snap, a body that stops before it takes off), a jump that does not start and end standing."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        prev = None
+        for i in range(steps + 1):
+            p = jump(st, i / steps, **kw)
+            log = Log()
+            r = Rig(st, p, 1.0, log)
+            if log.clamped or log.gaps:
+                bad.append(f'{n} jump at {i}/{steps}: {(log.clamped + log.gaps)[0]}')
+            J = {kk: (v[0], v[1], v[2] - p['_lift']) for kk, v in r.J.items() if kk[:5] not in ('angle', 'pitch')}
+            for nm in 'RL':
+                low = max(r.J['heel' + nm][2], r.J['toe' + nm][2])
+                if p['_lift'] == 0 and abs(low) > 6e-3:
+                    bad.append(f'{n} jump at {i}/{steps}: foot {nm} is {low:.4f} hu from the ground')
+            if prev:
+                d = max(v_len(v_add(J[kk], v_scale(prev[kk], -1))) for kk in J)
+                if d > 1.5 * was + .006 * stature(st):
+                    bad.append(f'{n} jump at {i}/{steps}: a joint jerks ({was:.3f} then {d:.3f} hu in one step)')
+                was = d
+            else:
+                was = 0.0
+            prev = J
+            if i in (0, steps) and (abs(p['lean']) > 1e-6 or abs(p['drop']) > .021 * (st['build']['thigh'] + st['build']['shin'])):
+                bad.append(f'{n} jump: does not {"start" if i == 0 else "end"} standing')
+    return bad
+
+
+STAIR = (.56, .15, .025, 38.0)     # a foot is planted this share of the cycle; the hip's drop in rises and in leg lengths; the push-off's pitch
+
+
+def stairs(style, dist, tread=None, rise=None, yaw=0.0):
+    """Climbing a flight of stairs, driven by the distance covered along the floor (dist in hu, like walk). Step k's
+    top is (k + 1) rises high and spans dist k to k + 1 treads; every foot lands flat in the middle of a step, two
+    steps above where it left, and stays there until it pushes off its toe. The body rides the flight's slope at a
+    steady height above it (person() lifts it by the pose's '_lift': the film draws the person at the foot of the
+    stairs moved by dist only). tread and rise in hu: by default a little more than the shoe, and 0.6 of that."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    tread = tread or B['foot'] * 1.12
+    rise = rise or tread * .6
+    slope = rise / tread
+    c0 = dist / (2 * tread)
+    drop = rise * STAIR[1] + STAIR[2] * L
+    p = pose(lean=9, drop=drop, yaw=yaw)
+    p['_lift'] = (dist / tread + .5) * rise
+    p['_contact'], p['_stride'], p['_stairs'] = {}, 2 * tread, (tread, rise)
+    ST = STAIR[0]                                        # the share of the cycle a foot is planted
+    mid = B['heel'] - B['foot'] * .5                     # the ankle of a foot centred on its step
+    for nm, off in (('R', 0.0), ('L', .5)):
+        c = (c0 + off + (ST - .5) / 2) % 1.0
+        if c < ST:                                       # planted: the body climbs past it
+            dx = (ST / 2 - c) * 2 * tread                # the step's middle, ahead of (+) or behind the body
+            w = clamp((c - ST * .5) / (ST * .5))
+            pitch = -STAIR[3] * smooth(w)
+            af, ay = _ankle(B, dx + mid, pitch, 'toe' if w > 0 else 'flat')
+            p['foot' + nm] = (af, ay - dx * slope, pitch)
+            p['_contact'][nm] = ('toe' if w > 0 else 'flat', None)
+        else:                                            # in the air: up and over the step between
+            w = (c - ST) / (1 - ST)
+            a0 = _ankle(B, -ST * tread + mid, -STAIR[3], 'toe')
+            a0 = (a0[0], a0[1] + ST * tread * slope)
+            a1 = (ST * tread + mid, -B['ankle'] - ST * tread * slope)
+            # up first, then forward: the toe leaves close under the next step's edge and has to clear it
+            wf, wy = smooth(clamp((w - .22) / .78)), smooth(clamp(w / .72))
+            clear = (rise * .7 + .04 * L) * math.sin(math.pi * w) ** .8
+            # the path is laid in the world (the body moves on under it meanwhile), so "up first" is true on screen
+            adv = (1 - ST) * 2 * tread * w
+            af = lerp(a0[0], a1[0] + (1 - ST) * 2 * tread, wf) - adv
+            ay = lerp(a0[1], a1[1] - (1 - ST) * 2 * rise, wy) - clear + adv * slope
+            # the ankle's own angle eases from the push-off's to the landing's (a foot held level on a folded shin
+            # asked the ankle for more than it has)
+            hipY = -(B['ankle'] + L) + drop
+            rel = lerp(-STAIR[3] - _shin_angle(B, hipY, a0), 0 - _shin_angle(B, hipY, a1), smooth(w))
+            rel = clamp(rel, LIMITS['ankle'][0] + 1, LIMITS['ankle'][1] - 1)
+            p['foot' + nm] = (af, ay, _shin_angle(B, hipY, (af, ay)) + rel)
+            p['_contact'][nm] = ('swing', None)
+        sw = math.cos(2 * math.pi * (c - ST * .5))
+        p['arm' + ('L' if nm == 'R' else 'R')] = dict(flex=16 * sw, abd=7, elbow=24 + 14 * max(0, sw))
+    return p
+
+
+def stairs_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=96, **kw):
+    """Problems of the stair climb as strings (empty when sound): a planted foot that moves in the world or is not
+    on its step's top, a foot in the air that passes through a step, a joint past its limit, a leg past its reach,
+    a cycle that does not close."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        p0 = stairs(st, 0.0, **kw)
+        tread, rise = p0['_stairs']
+        held, first = {}, None
+        for i in range(steps * 2 + 1):
+            d = 2 * tread * i / steps
+            p = stairs(st, d, **kw)
+            log = Log()
+            r = Rig(st, p, 1.0, log)
+            if log.clamped or log.gaps:
+                bad.append(f'{n} stairs at {i}/{steps}: {(log.clamped + log.gaps)[0]}')
+            for nm in 'RL':
+                piv = p['_contact'][nm][0]
+                pts = [(d + r.J[q + nm][0], p['_lift'] - r.J[q + nm][2]) for q in ('heel', 'toe')]   # world x, height
+                if piv == 'swing':
+                    held.pop(nm, None)
+                    for x, h in pts:
+                        if h < (math.floor(x / tread) + 1) * rise - 6e-3:
+                            bad.append(f'{n} stairs at {i}/{steps}: foot {nm} passes through a step')
+                    continue
+                on = pts if piv == 'flat' else pts[1:]
+                top = (math.floor((pts[0][0] + pts[1][0]) / 2 / tread) + 1) * rise
+                for x, h in on:
+                    if abs(h - top) > 6e-3:
+                        bad.append(f'{n} stairs at {i}/{steps}: foot {nm} is {h - top:.4f} hu off its step')
+                prev = held.get(nm)
+                if prev and abs(prev - pts[1][0]) > 2.5e-3:
+                    bad.append(f'{n} stairs at {i}/{steps}: foot {nm} slides {abs(prev - pts[1][0]):.4f} hu')
+                held[nm] = pts[1][0]
+            J = {kk: v for kk, v in r.J.items() if kk[:5] not in ('angle', 'pitch')}
+            if i == 0:
+                first = J
+            if i == steps:
+                gap = max(abs(a - b) for kk in first for a, b in zip(first[kk], J[kk]))
+                if gap > 1e-6:
+                    bad.append(f'{n} stairs: the cycle does not close ({gap:.5f} hu)')
+    return bad
+
+
+def moves_sheet(path, names=('pop-sam', 'pop-iris')):
+    """the review sheet of the one-off moves: a jump in twelve steps (ground line, the contact shadow shrinking
+    under the arc), a climb up a drawn flight of stairs in ten steps, and the tired and the hurried walk, on two
+    builds from the side. Prints the findings of the jump, stair and gait checks and returns their count."""
+    cw, ch, lw, cols = 152, 300, 80, 12
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 4)
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    row = 0
+
+    def ground(gy):
+        c.set_source_rgb(.72, .7, .64); c.set_line_width(2); c.move_to(lw, gy + 1); c.line_to(lw + cw * cols, gy + 1); c.stroke()
+
+    def shadow(x, gy, H, k=1.0):
+        c.save(); c.translate(x, gy + 2); c.scale(H * .2 * k, H * .028 * k)
+        c.set_source_rgba(0, 0, 0, .16); c.arc(0, 0, 1, 0, 2 * math.pi); c.fill(); c.restore()
+
+    def label(a, b):
+        c.set_source_rgb(.1, .1, .12); c.move_to(6, 24 + row * ch + ch / 2); c.show_text(a)
+        c.move_to(6, 24 + row * ch + ch / 2 + 16); c.show_text(b)
+    for n in names:
+        st = STYLES[n]
+        H = 150 * height_of(n) / height_of('pop')
+        k = H / stature(st)
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        for j in range(cols):
+            x = lw + j * cw + cw / 2
+            r = Rig(st, jump(st, j / (cols - 1)), k)
+            shadow(x, gy, H, 1 - .45 * clamp(jump(st, j / (cols - 1))['_lift'] / .9))
+            person(c, x, gy, H, n, jump(st, j / (cols - 1)), yaw=0)
+        label(n[4:] or n, 'jump')
+        row += 1
+        gy = 24 + row * ch + ch - 26
+        p0 = stairs(st, 0.0)
+        tread, rise = p0['_stairs']
+        Hs = H * .9                                  # smaller, so the flight fits the row
+        k = Hs / stature(st)
+        for half in range(4):                        # four flights side by side: twelve moments of the climb
+            x0 = lw + 50 + half * cw * 3
+            c.set_source_rgb(.72, .7, .64)
+            c.move_to(x0 - 40, gy); c.line_to(x0, gy)
+            for q in range(9):
+                c.line_to(x0 + q * tread * k, gy - (q + 1) * rise * k); c.line_to(x0 + (q + 1) * tread * k, gy - (q + 1) * rise * k)
+            c.line_to(x0 + 9 * tread * k + 50, gy - 9 * rise * k); c.line_to(x0 + 9 * tread * k + 50, gy); c.close_path(); c.fill()
+            for j in range(3):
+                d = (.5 + half * .5 + j * 2.6) * tread
+                person(c, x0 + d * k, gy, Hs, n, stairs(st, d), yaw=0)
+        label(n[4:] or n, 'stairs')
+        row += 1
+        for e, nm in ((-1.0, 'tired walk'), (1.0, 'hurried walk')):
+            gy = 24 + row * ch + ch - 26
+            ground(gy)
+            stride = walk(st, 0.0, energy=e)['_stride']
+            for j in range(cols):
+                x = lw + j * cw + cw / 2
+                shadow(x, gy, H)
+                person(c, x, gy, H, n, walk(st, stride * j / cols, energy=e), yaw=0)
+            label(n[4:] or n, nm)
+            row += 1
+    s.write_to_png(path)
+    bad = jump_report() + stairs_report()
+    for kw in (dict(energy=-1.0), dict(energy=1.0), dict(energy=.5)):
+        bad += gait_report(walk, **kw)
+    for b in bad[:12]:
+        print('MOVES CHECK', b)
     return len(bad)
 
 
@@ -3541,9 +3809,11 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
         for side, i in (('armR', 4), ('armL', 5)):
             if p.get('reach' + side[-1]) is None:
                 p[side] = {**p[side], 'flex': p[side].get('flex', 0) + 3 * n(0.22, i), 'elbow': p[side].get('elbow', 0) + 4 * n(0.27, i + 2)}
-    p['x'], p['y'], p['yaw'] = x, y, yaw
     k = height / stature(st)
+    # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person
+    p['x'], p['y'], p['yaw'] = x, y - p.get('_lift', 0.0) * k, yaw
     r = Rig(st, p, k, log)
+    r.lift = p.get('_lift', 0.0) * k
     face = EXPR[expr] if isinstance(expr, str) else expr
     if rim is None:
         draw(ctx, r, face)
@@ -4363,6 +4633,9 @@ if __name__ == '__main__':
     facial_sheet(stem + '-facial.png')
     o = scene_sheet(stem + '-scenes.png')
     g = gait_sheet(stem + '-run.png') + len(gait_report(walk))
+    g += moves_sheet(stem + '-moves.png')
+    for kw in (dict(speed=.8), dict(speed=1.25)):
+        g += len(gait_report(run, **kw))
     print(stem + '-run.png', f'{g} gait check failure{"s" if g != 1 else ""}')
     g += poses_sheet(stem + '-poses.png') + hands_sheet(stem + '-hands.png')
     print(stem + '-poses.png', stem + '-hands.png', f'{g} gait, pose limit and hand check failure{"s" if g != 1 else ""}')

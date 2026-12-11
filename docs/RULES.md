@@ -452,6 +452,28 @@ broken; the others are for whoever writes the film (you, or Claude).
   `animals.leash(ctx, hand, animals.anchor(rig, 'collar'))` hangs between two moving ends, and two animals of a kind
   in one shot get different `markings=` or `tint=`. A gallop keeps the back level: speed shows in the legs and the
   ground covered, not in a bounce.
+- **A jump is one arc with a cause and a consequence, and it leaves the ground at the arc's own speed.**
+  `figure.jump(style, u)` is a pose for u = 0..1 over about 1.1 s, never looped: the crouch gathers (arms back),
+  the legs push through the toes, the body flies one parabola with the knees a little tucked, lands on the toes and
+  the knees absorb it. The push speeds up into the take-off and the landing slows out of it (eased to a stop at
+  both ends, the body halted on its toes before it flew); the arms swing on one slower curve across the phases
+  (inside the push alone they moved faster than an arm can) and clear of the trunk. The body's height is the pose's
+  `'_lift'`, which `person()` applies itself: keep drawing the person on the same ground point and shrink the
+  contact shadow there by `rig.lift`. `jump_report` fails a foot off the ground before take-off or after landing,
+  a joint past its limit and any joint whose speed jumps from one step to the next.
+- **On stairs the feet land on the steps and the path goes up before it goes forward.** `figure.stairs(style, dist)`
+  is driven by the distance along the floor: each foot lands flat in the middle of a step, two steps above where
+  it left, and stays until it pushes off its toe; in the air the foot rises first and only then moves on (the toe
+  leaves right under the next step's edge), on a path laid in the world, not relative to the moving body. The body
+  rides the slope steadily (`'_lift'` again), which is travel, not a bounce. Draw the steps with the pose's own
+  `'_stairs'` (tread, rise). `stairs_report` fails a planted foot that moves or is off its step, a foot through a
+  step, a joint past its limit. Only the climb is built: the first step from the floor, the last onto the
+  landing and the way down are not.
+- **A mood changes the walk by one number, and stays inside the joints.** `walk(..., energy=)`: -1 shortens the
+  step, barely lifts the feet, hangs the trunk and head and stills the arms; +1 lengthens the step, leans in, bends
+  and pumps the elbows and pushes off sooner (a longer step with the old timing asked the ankle for more than 40
+  degrees). 0 is the walk as it was, to the pixel. Move the person by the same `dist`; the stride is the pose's
+  `'_stride'`.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
