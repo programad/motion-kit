@@ -697,6 +697,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A new name in the kit can hide a film's own.** Films and their helper files often `from motionkit.core import *`;
   a new function there with a film's name (a `stretch` did) replaces the film's version. Before adding a name to
   `core`, search the examples for it (`grep -rnw <name> examples/`), and run every example's `--check`.
+- **Write down what each shot must do.** Every beat of the storyboard that is about timing or travel (this lands
+  before that, the car drives right, the logo stays whole, the prop stays put) goes in the film's `EXPECT` list
+  (`motionkit/expect.py`), so `--check` proves it again after every change. Tag what has no words with
+  `core.log_box`. `python -m motionkit.expect film.py` lists the tags. **check**
 - **Look before you render**: the cast sheet, then a strip of frames per shot, then the whole contact sheet.
 - **One change at a time**, and compare before and after with the same frames.
 - **Every remark becomes a rule here or a check in code**, in the same change as the fix. A fix that lives only in

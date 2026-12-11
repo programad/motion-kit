@@ -181,7 +181,9 @@ Shot by shot: draw it, with the world moving behind whatever rests (`motionkit.a
 a place (`motionkit.depth`), and the acting calls for every big move (`core.anticipate`, `squash`, `follow`,
 `motion_blur`); `examples/kit-tour` shows each. Render a strip of frames across it
 (`python -m motionkit.render films/<slug>/film.py --sheet out/strip.png --frames ...`), look at the strip
-yourself, fix what you see, then the next shot. Then `--check` (it also fails a stretch over 1.5 s where nothing
+yourself, fix what you see, then the next shot. Write what each shot must do in `EXPECT` (`expect.visible`,
+`before`, `moves`, `still`, `in_frame`, `at`, `gone`; `python -m motionkit.expect films/<slug>/film.py` lists the
+tags). Then `--check` (it judges `EXPECT`, and fails a stretch over 1.5 s where nothing
 moves; a hold that is meant goes in `HOLDS` with a reason), then
 `python -m motionkit.storyboard films/<slug>/storyboard.csv --film films/<slug>/film.py` (the film still matches
 its storyboard), then `python -m motionkit.pace films/<slug>/film.py` (where nothing lands for 5 s: add a hit with

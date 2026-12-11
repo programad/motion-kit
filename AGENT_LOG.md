@@ -5,6 +5,20 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 12:45 (Brasília) · Claude Code cloud thread, Opus 5.5 · Ideas from an agent-first 3D engine
+- Did: read a public agent-first 3D engine (typed scenes, a validator whose errors carry a fix, motion assertions
+  over a sampled trace) for ideas only; no code or assets taken. New `motionkit/expect.py`: a film's `EXPECT` list
+  (`visible`, `gone`, `before`, `moves`, `still`, `in_frame`, `at`) is judged by `render --check` on the measured
+  boxes; each failure says what happened and what to change, an unknown tag gets "did you mean".
+  `python -m motionkit.expect film.py` lists every tag with when and where it is on screen. `Style.col` names the
+  closest brand colours for an unknown name. The blank example carries an EXPECT list (passes; a deliberately wrong
+  list fails all six with the right hints). README section, RULES (Process), make-video skill step 9.
+- Skipped: 3D/WebGPU engine, JSON patches (live preview already reloads on save), platform export presets and loop
+  seam checks (no vertical or looping films yet), photo-to-scene compare.
+- State: on main. A remote branch `claude/fx-glitch-slices` from another session makes `tools/check_history.py`
+  report one finding; left alone.
+- Next: add EXPECT lists to the other examples when they are next touched.
+
 ## 2026-12-11 12:20 (Brasília) · Claude Code cloud thread, Opus 5.5 · Live web preview
 - Did: the owner wants the preview as a web page that plays live (as the browser-drawn films of another project do), not an MP4. New `motionkit/live.py` (`python -m motionkit.live film.py`): a local server draws frames on demand in a process pool (half size, JPEG), the page uses the mixed soundtrack (with FADES) as its clock and shows the newest ready frame, so sync holds; pause draws the exact frame; saving any film file reloads it at the same moment; shots on the seek bar, loop, frame step, slow speeds. goat-on-my-car: ready in 11 s, plays 30 of 30 fps on 4 cores with 0 frames of lag, reload checked. `motionkit.preview` (MP4) stays only for someone away from the computer. Skill step 10, RULES, README, CLAUDE.md say live preview first, master after approval.
 - State: on main.

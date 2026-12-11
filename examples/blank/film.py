@@ -5,7 +5,7 @@
 """
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
-from motionkit import core as C, look, style, faces, amb
+from motionkit import core as C, look, style, faces, amb, expect
 from motionkit.camera import Camera
 
 S = style.load('brand.json')        # every colour and font comes from here
@@ -40,5 +40,12 @@ def face(ctx, t):
 
 
 SHOTS = [(0.0, 4.0, hello), (4.0, DUR, face)]
+
+EXPECT = [                          # what the shots must do, judged by --check (python -m motionkit.expect lists the tags)
+    expect.visible('YOUR TITLE', by=0.5, until=3.9),
+    expect.before('YOUR TITLE', 'drawn in code', gap=1.0),
+    expect.still('card', 4.2, DUR),
+    expect.in_frame('Edit brand.json.', 4.0, DUR, margin=0.04),
+]
 
 BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)
