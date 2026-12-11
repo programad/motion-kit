@@ -468,15 +468,17 @@ def _scaled(ctx, k, fn):
 
 def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, color='primary', limbs='noodle',
            acc=(), acc_color='accent', emote=None, emote_k=1.0, walk=None, run=None, lean=0.0, lift=0.0, squash=(1.0, 1.0),
-           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, turn=None, top=None, mark=None, tag='mascot'):
+           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, turn=None, top=None, mark=None, look_to=None, tag='mascot'):
     """an original mascot: a body from SHAPES, a face from faces.EXPRESSIONS, limbs and a gesture from GESTURES.
     x, y: the ground point between the feet. s=1: about 250 px tall. gesture: a name, (a, b, k) or a plan
     [(time, name), ...]. walk: px walked so far (planted feet); run: px run so far (longer steps, a
     lean, pumping arms; the body stays level). lift, squash: from `jump`. acc: names from
     ACCESSORIES. emote: a name from EMOTES, eased by emote_k. limbs: 'noodle', 'stick' or None. vx: px a second, for
     the cape. turn: -1..1 slides the face toward one side (a walk turns it by itself). top: a name from TOPS (a
-    tuft, a sprout, ears, horns). mark: a name from MARKS (belly, spots, stripes, cheeks), cut by the body. reach_to: a point in the caller's coordinates that the right hand goes to (reach_k 0..1 eases it; with
-    facing=-1 that hand is on the left of the picture). Returns the anchors hand, hand_l, hand_r, top, face (x, y in the caller's coordinates)."""
+    tuft, a sprout, ears, horns). mark: a name from MARKS (belly, spots, stripes, cheeks), cut by the body. look_to: a point in the caller's coordinates
+    that the eyes follow. reach_to: a point in the caller's coordinates that the right hand goes to (reach_k 0..1 eases it; with
+    facing=-1 that hand is on the left of the picture). Returns the anchors hand, hand_l, hand_r, top, face, mouth and above (where a speech
+    bubble's tail or an emote goes), as x, y in the caller's coordinates."""
     a = attach(shape)
     P = _pose_of(shape, gesture, t)
     col = look.S().col(color)
@@ -515,6 +517,12 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
         tgt = ((lx * cr + ly * sr) / sxq, (-lx * sr + ly * cr) / syq)
         k = C.clamp(reach_k)
         P = dict(P, R=(C.mix(P['R'][0], tgt[0], k), C.mix(P['R'][1], tgt[1], k)))
+    if look_to is not None:                                              # the eyes follow a point of the picture
+        f = 1 if facing >= 0 else -1
+        dx, dy = (look_to[0] - x) / (s * f) - fx, (look_to[1] - y) / s - (by + fy)
+        d = math.hypot(dx, dy) or 1.0
+        g = min(1.0, d / 160)
+        look_at = (g * dx / d, g * dy / d)
     anchors = {}
     with C.at(ctx, x, y):
         ctx.scale(s * (1 if facing >= 0 else -1), s)                    # facing -1 mirrors the whole mascot
@@ -583,6 +591,8 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                     arm(0, -1); arm(1, 1)
                 anchors['top'] = ctx.user_to_device(*a['top'])
                 anchors['face'] = ctx.user_to_device(fx, fy)
+                anchors['mouth'] = ctx.user_to_device(fx, fy + 0.36 * fr)
+                anchors['above'] = ctx.user_to_device(a['top'][0], a['top'][1] - 30)
         if emote and emote_k > 0.01:
             tx, ty = out(a['top'])
             ty -= 50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears or grows
@@ -825,6 +835,41 @@ def meet(ctx, xa, xb, y, t, t0, a, b, s=1.0, kind='high_five', hold=0.5):
     return dict(point=(mx, my), prop=prop, gap=max(0.0, math.hypot(ha[0] - hb[0], ha[1] - hb[1]) - 2 * off), a=A, b=B)
 
 
+def crowd_picks(n, seed=0):
+    """n mascots for a crowd (keyword arguments for `mascot`): no twins, and neighbours differ in shape and in colour"""
+    picks, used = [], set()
+    i = seed * 13
+    while len(picks) < n:
+        kw = from_seed(i); i += 1
+        if (kw['shape'], kw['color']) in used and len(used) < 48:
+            continue
+        if picks and (picks[-1]['shape'] == kw['shape'] or picks[-1]['color'] == kw['color']) and len(used) < 40:
+            continue
+        used.add((kw['shape'], kw['color'])); picks.append(kw)
+    return picks
+
+
+def crowd(ctx, x0, x1, y, n, t, s=0.5, seed=0, cheer=0.0, look_to=None, rows=2):
+    """n different mascots standing between x0 and x1 in `rows` staggered rows (the back row first, smaller and
+    higher). cheer 0..1 raises their arms one after another (a wave through the crowd, eased; nobody bounces).
+    No two share a shape and a colour, and neighbours never share a shape. Returns their (x, y, s) in drawing order."""
+    picks = crowd_picks(n, seed)
+    out = []
+    per = [n // rows + (1 if r < n % rows else 0) for r in range(rows)]
+    j = 0
+    for r in range(rows - 1, -1, -1):                                    # the back row first
+        depth = r / max(1, rows - 1) if rows > 1 else 0.0
+        sc = s * (1 - 0.22 * depth)
+        for c in range(per[r]):
+            kw = picks[j]; j += 1
+            xx = x0 + (x1 - x0) * (c + 0.5) / max(per[r], 1)
+            yy = y - 130 * s * depth                              # the back row stands a little up the picture, behind the gaps
+            k = C.smooth(C.clamp(cheer * (1 + 0.5) - 0.5 * (xx - x0) / max(1.0, x1 - x0)) / 1.0)
+            mascot(ctx, xx, yy, sc, expr='joy' if k > 0.5 else 'happy', gesture=('idle', 'cheer', k), t=t + j * 0.37, look_to=look_to, tag=f'crowd{j}', **kw)
+            out.append((xx, yy, sc))
+    return out
+
+
 # ---------- the review sheets and the checks ----------
 def checks():
     """every check of the module as a list of failures (empty = all pass)"""
@@ -881,6 +926,12 @@ def checks():
                     g = meet(ctx, 0, d, 0, tt, 2.0, dict(shape=na), dict(shape=nb), kind=kind)['gap']
                     if g > 1.0:
                         bad.append(f'meet {kind} {na}+{nb} at {tt}: the hands are {g:.1f} px apart')
+    for sd in range(6):                                       # a crowd: no twins, no two neighbours of one shape or colour
+        picks = crowd_picks(16, sd)
+        if len({(k['shape'], k['color']) for k in picks}) != 16:
+            bad.append(f'crowd seed {sd}: twins')
+        if any(p1['shape'] == p2['shape'] or p1['color'] == p2['color'] for p1, p2 in zip(picks, picks[1:])):
+            bad.append(f'crowd seed {sd}: two neighbours share a shape or a colour')
     seen = {(from_seed(i)['shape'], from_seed(i)['color']) for i in range(48)}
     if len(seen) != 48:
         bad.append(f'from_seed: only {len(seen)} different mascots in 48 seeds')
@@ -1058,7 +1109,14 @@ def _sheets(out):
                         look.block(ctx, lambda: C.star_path(ctx, 0, 0, 24, 12), 'soft' if bi == 0 else 'primary', shadow=False, lw=4)
                 cap(ctx, f't = {tt - 2.0:+.2f} s   gap {m["gap"]:.0f} px', x + 220, y + 40, 15)
             cap(ctx, kind, 960, y - 300, 18)
-    page(base + '-pairs.png', 920, pairs)
+        y = 1300
+        ground(ctx, y)
+        for i, ch in enumerate((0.0, 1.0)):
+            crowd(ctx, 60 + i * 960, 60 + i * 960 + 840, y, 9, 1.0, 0.42, seed=bi + 1, cheer=ch, look_to=(960, y - 420))
+            cap(ctx, f'crowd(n=9, cheer={ch}): no twins, neighbours differ', 480 + i * 960, y + 36, 15)
+        look.block(ctx, lambda: C.star_path(ctx, 960, y - 420, 22, 10), 'accent', shadow=False, lw=4)
+        cap(ctx, 'look_to: every eye on the star', 960, y - 380, 14)
+    page(base + '-pairs.png', 1380, pairs)
     def feats(ctx, bi):
         look.label(ctx, 'MASCOTS: tops and marks (cut by the body), and the face turning from -1 to 1', 50, 52, 24, 'ink', 'display', 'l')
         sh = ('blob', 'egg', 'drop', 'box', 'bean', 'ghost', 'leaf', 'badge') if bi == 0 else ('egg', 'box', 'cloud', 'blob', 'flame', 'bean', 'star', 'drop')

@@ -182,6 +182,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   every shot, and `BLOOP.sheet('out/mascot.png')` before the first shot: every expression, every gesture, the walk,
   a jump, facing left, asleep, five sizes down to 50 px and two of them meeting. The first such sheet showed a
   scarf tail hanging under the body and an emote inside the sprout: both are fixed in the builder, not in a film.
+- **A crowd has no twins and stands on the ground.** `mascots.crowd` picks different mascots (no shape and colour
+  twice, neighbours differ in both: checked), puts the back row smaller and only a little higher, in the gaps of
+  the front row (a back row lifted clear of the front one floated in the air on the first sheet), and raises a
+  cheer as a wave through the crowd, eased, with nobody bouncing. `look_to=` turns every eye to one point.
 - **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
   straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
   check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
