@@ -336,6 +336,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   the gripper is on every reachable target)
 - **A crowd of bots has no twins**: `robots.swarm` gives every bot its own seed and clock and steps kind, colour,
   expression and pose by different amounts, so no two neighbours look or blink alike. **check**
+- **A broken, charging or sleeping robot is a state, eased in** (`robots.robot(state=, state_k=)`): the head goes
+  askew, the screen changes through its own shut-and-open, sparks and smoke swell and fade (0.45 s a spark), a
+  glitch is a twitch of half a second, never a one-frame jump. A hovering bot that rests lands first, and its arms
+  rest out to the sides: hanging arms went through the floor on the first sheet. **check** (the twitch per frame)
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
