@@ -163,9 +163,9 @@ def stride_of(kind, size, gait='walk'):
     return min(p['stride'] * k, 2 * slack / beta * 0.92) * size
 
 
-def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='neutral', ears=None):
+def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='neutral', ears=None, settle=0.0):
     """the skeleton in rig units (withers at -300, ground at 0, facing +x): every joint, for drawing and for checks.
-    dist: ground covered in rig units (None = it stands still)."""
+    dist: ground covered in rig units (None = it stands still). settle 0..1: it comes to a halt from that step."""
     p = KINDS[kind]
     po = blend(pose, pose, 0) if isinstance(pose, str) else {k: pose.get(k, 0.0) for k in _POSE_KEYS}
     ex = _expr(expr)
@@ -223,6 +223,12 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
                 fx = home - beta * Ls / 2 + beta * Ls * C.inout(u)
                 fy = -L(lift) * math.sin(math.pi * u) ** 2
                 stance = False
+        if dist is not None and settle > 0:                     # coming to a halt: each foot steps to where it stands
+            u = C.lin(settle, 0.05, 0.6) if i < 2 else C.lin(settle, 0.4, 0.95)
+            far_off = abs(fx - homes[i]) > 3.0
+            fx = C.mix(fx, homes[i], C.inout(u))
+            fy = C.mix(fy, 0.0, C.inout(u)) - (L(0.045) * math.sin(math.pi * u) ** 2 if far_off else 0.0)
+            stance = fy > -0.5
         hind = i % 2 == 0
         ankle = (fx, fy - ph_h)
         bend = (1 - 2 * C.smooth(C.clamp(po['h_fold'] * 2.5))) if hind else -1.0    # it folds early, while the leg is still straight         # hock points back, the fore knee points forward
@@ -376,17 +382,18 @@ def _eye(ctx, exy, er, kind, brow, lw, fink, look_at=(0.0, 0.0), t=0.0, seed=0, 
 
 
 def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='walk', expr='neutral', look_at=(0.0, 0.0),
-           talk=0.0, chew=0.0, ears=None, flip=False, coat=None, seed=0, shadow=True, tag=None, tint=0.0):
+           talk=0.0, chew=0.0, ears=None, flip=False, coat=None, seed=0, shadow=True, tag=None, tint=0.0, settle=0.0):
     """a four-legged animal from the side. x, y: the ground under its middle; size: height at the withers in px.
     kind: a name of KINDS. pose: a name of POSES or a `blend(...)`. dist: px of ground covered so far (pass it and
-    move x by the same amount: the feet stay planted); gait 'walk' or 'trot'. expr: a name of EXPRESSIONS.
+    move x by the same amount: the feet stay planted); gait 'walk' or 'trot'. settle: 0..1 over about half a second
+    after it stops (keep passing the last dist): every foot steps to where it stands, so the halt does not pop. expr: a name of EXPRESSIONS.
     talk 0..1 opens the mouth (bark, meow, neigh); chew 0..1 grinds the jaw; ears 'up' | 'rest' | 'back' | 'droop'
     overrides the expression's ears. coat: a brand colour name; tint: -0.2..0.2 darker / lighter (a herd).
     expr may also be `acting(...)`, which eases from one expression to the next. Returns the rig, for `anchor`."""
     if size < 1:
         return None
     k = size / U
-    g = rig(kind, pose, None if dist is None else dist / k, gait, t, seed, expr, ears)
+    g = rig(kind, pose, None if dist is None else dist / k, gait, t, seed, expr, ears, settle)
     p = g['p']
     s = look.S()
     coat = s.col(coat or p['coat'])
@@ -609,6 +616,18 @@ def check(size=300.0, verbose=True):
                 bad.append(f'{kind} {gait}: the cycle does not loop ({gap * k:.2f} px)')
             if verbose:
                 print(f'  {kind:6s} {gait}: stride {Ls * k:.0f} px at {size:.0f}, worst slide {worst:.3f} px, loop gap {gap * k:.3f} px')
+        st = rig(kind, 'stand')
+        for d_ in (0.0, 0.37 * stride_of(kind, U), 0.71 * stride_of(kind, U)):       # a halt ends exactly in the stand
+            e_ = rig(kind, 'stand', d_, 'walk', settle=1.0)
+            if max(math.hypot(a['ankle'][0] - b['ankle'][0], a['ankle'][1] - b['ankle'][1]) for a, b in zip(st['feet'], e_['feet'])) * k > 0.5:
+                bad.append(f'{kind}: a settled walk does not end in the stand')
+            prev = None
+            for i in range(16):
+                g = rig(kind, 'stand', d_, 'walk', settle=i / 15)
+                pts = [f['joint'] for f in g['feet']] + [f['ankle'] for f in g['feet']]
+                if prev and max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(prev, pts)) * k > 0.16 * size:
+                    bad.append(f'{kind}: a joint jumps while it comes to a halt')
+                prev = pts
         prev = None                                             # nothing pops: sit down over one second, frame by frame
         for i in range(31):
             g = rig(kind, blend('stand', 'sit', i / 30), t=i / 30)

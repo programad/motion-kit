@@ -435,6 +435,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   come back and the forefeet STEP back under them (lift, go, land, the near one first: `animals.blend` does it);
   the first sit slid all four feet forward along the ground. The hind leg changes its fold early, while it is
   still straight, and the check fails a joint that jumps in one frame of a one-second sit. **check**
+- **A walk ends in a halt, not in a cut to the stand.** When an animal stops, keep passing its last `dist` and run
+  `settle=` from 0 to 1 over about half a second: every foot steps to where it stands. Switching from the walk
+  to the standing pose in one frame moved all four feet at once (seen on a test strip, 11 Dec). **check**
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
