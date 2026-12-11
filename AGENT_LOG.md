@@ -5,6 +5,16 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 19:50 UTC · Claude Code cloud thread, Opus 5.5 · Desk review 4: hair behind sleeves, desk as one box
+- Owner's fourth desk review. Hanging hair is its own layer while the face shows, under the torso and both upper
+  arms (`figure.py` puts order 1.9 behind the upper arms; `workdesk` draws a 'hair' piece fixed under them).
+- The desk is rebuilt as one box: legs at the four corners just inside the top's edge, the panel between the far
+  legs nearly flush with their outer faces, legs and panel always drawn before the top.
+- New checks and self-tests: a leg over the top, a leg off its corner, a panel set back, hair over a sleeve.
+- Looked at: every view of the desk reel at full size, side, three-quarter, face-and-screen and low-side for the
+  seven long-haired builds. `workdesk --check`, `figure` checks, `sense`, `render --check`, `catalog --missing` pass.
+- Next: owner reviews the live preview.
+
 ## 2026-12-11 19:55 (Brasília) · Claude Code cloud thread, Opus 5.5 · Desk review 3: legs, chair, hair, far elbow
 - Owner's third desk review (Iris over the shoulder and from the side). Fixed: the legs are two pieces (the whole
   legs under the seat, the thighs again over it: `figure.draw(only={1.05})`), the seat is deeper; the chair post

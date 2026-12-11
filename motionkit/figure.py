@@ -876,6 +876,13 @@ def draw(cr, rig, face=None, debug=False, only=None):
             parts.append((d_up + bias, 4.5, sash_fn))
         parts.append((d_lo + bias + 1e-3, 5, lo_fn))
 
+    # hanging hair lies on the back, behind both shoulders and sleeves, until the back turns to the camera (owner,
+    # 11 Dec: "her hair that is behind everything, still appearing on top of the short sleeve of her shirt")
+    if back_hair_turned(rig) < .5:
+        ups = [t[0] for t in parts if t[1] == 4]
+        if ups:
+            lo = min(min(ups), 0.0) - 1e-3
+            parts = [(lo, o_, f_) if o_ == 1.9 else (d_, o_, f_) for d_, o_, f_ in parts]
     parts.sort(key=lambda t: (t[0], t[1]))
     # Flat fills with no outlines: a part over a part of its own colour (a sleeve over the shirt, a hand on the
     # face, a thigh over the trousers) would vanish. So each part first casts a soft flat shadow, offset down

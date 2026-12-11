@@ -661,6 +661,15 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **From behind, hanging hair covers the back of the head** (owner, 11 Dec: "her head is appearing below the hair ...
   She looks like a little bald"): once the face has turned away, long hair, a bob, locs or a ponytail is drawn
   again over the head from the crown down. `--check` fails skin or the skull's cap showing there. **check**
+- **While the face shows, hanging hair lies behind both shoulders** (owner, 11 Dec: "her hair that is behind
+  everything, still appearing on top of the short sleeve of her shirt"): long hair is its own layer, under the
+  torso and both upper arms and sleeves, in every view where the face is seen (`figure.draw` and `workdesk`).
+  `--check` fails hair drawn over a sleeve and proves it. **check**
+- **A desk is one box** (owner, 11 Dec: "the vertical poles of the table ... should be behind the tabletop, not in
+  front of it ... The geometry of the table is wrong as well"): four legs, one under each corner just inside the
+  top's edge, a modesty panel between the far two, nearly flush with their outer faces, so no leg stands out in
+  front of it; the legs and the panel are always drawn before the top. `check` fails a leg over the top, a leg away
+  from its corner and a panel set back; `--check` proves all three. **check**
 - **Hands on keys curl onto them** (`'type'` hand shape): seen from behind and above, a flat hand stood up past the
   keyboard like a raised palm.
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are

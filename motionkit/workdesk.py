@@ -409,19 +409,22 @@ def _desk_parts(cam, L, col):
     leg = C.mixc(wood, s.ink, 0.18)
     parts = []
     lt = 0.06 * (D['far'] - D['near'])
+    ins = 0.15 * lt                                     # the legs stand at the corners, just inside the top's edge
     yt, yb = D['top'], D['top'] + D['slab']
     n = 0
-    for fs in ((D['near'] + lt * 0.5, D['near'] + lt * 1.5), (D['far'] - lt * 1.5, D['far'] - lt * 0.5)):
-        for ss in ((-D['half'] + lt * 0.5, -D['half'] + lt * 1.5), (D['half'] - lt * 1.5, D['half'] - lt * 0.5)):
+    for fs in ((D['near'] + ins, D['near'] + ins + lt), (D['far'] - ins - lt, D['far'] - ins)):
+        for ss in ((-D['half'] + ins, -D['half'] + ins + lt), (D['half'] - ins - lt, D['half'] - ins)):
             parts.append((f'desk-leg{n}', lambda ctx, fs=fs, ss=ss: box(ctx, cam, fs[0], fs[1], ss[0], ss[1], yb, D['floor'], leg),
                           [O.box(fs[0], fs[1], ss[0], ss[1], yb, D['floor'])]))
             n += 1
-    # a modesty panel at the far side (it hides the legs from the front, never from the person's side)
-    pf = D['far'] - lt * 1.5
+    # a modesty panel at the far side, set between the two far legs and nearly flush with their outer faces: no leg
+    # stands out in front of it (owner, 11 Dec: "the geometry of the table is wrong")
+    pf1 = D['far'] - ins - lt * 0.2
+    pf0 = pf1 - lt * 0.35
     py1 = yb + (D['floor'] - yb) * 0.6
-    parts.append(('desk-panel', lambda ctx: box(ctx, cam, pf - lt * 0.35, pf, -D['half'] + lt * 1.5, D['half'] - lt * 1.5,
-                                                 yb, py1, C.mixc(wood, s.ink, 0.08)),
-                  [O.box(pf - lt * 0.35, pf, -D['half'] + lt * 1.5, D['half'] - lt * 1.5, yb, py1)]))
+    ps = D['half'] - ins - lt
+    parts.append(('desk-panel', lambda ctx: box(ctx, cam, pf0, pf1, -ps, ps, yb, py1, C.mixc(wood, s.ink, 0.08)),
+                  [O.box(pf0, pf1, -ps, ps, yb, py1)]))
     parts.append(('desk-top', lambda ctx: box(ctx, cam, D['near'], D['far'], -D['half'], D['half'], yt, yb, wood),
                   [O.box(D['near'], D['far'], -D['half'], D['half'], yt, yb)]))
     return parts
@@ -1030,7 +1033,12 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     pieces.append(('legs', lambda ctx: F.draw(ctx, rig, face, only={1}), bv['legs']))
     # the thighs again, over the seat they lie on; the whole legs go first, under the seat that hides the shins
     pieces.append(('thighs', lambda ctx: F.draw(ctx, rig, face, only={1.05}), [v for i, v in enumerate(bv['legs']) if i % 3 == 0]))
-    pieces.append(('torso', lambda ctx: F.draw(ctx, rig, face, only={1.9, 2}), bv['torso']))
+    # hanging hair is its own piece, under both upper arms and the torso while the face shows (owner, 11 Dec: "her
+    # hair that is behind everything, still appearing on top of the short sleeve"); from behind it stays with the torso
+    hair_apart = F.back_hair_turned(rig) < .5
+    if hair_apart:
+        pieces.append(('hair', lambda ctx: F.draw(ctx, rig, face, only={1.9}), ([], [])))
+    pieces.append(('torso', lambda ctx: F.draw(ctx, rig, face, only={2} if hair_apart else {1.9, 2}), bv['torso']))
     pieces.append(('head', lambda ctx: F.draw(ctx, rig, face, only={3}), bv['head']))
     for i, nm in enumerate('RL'):
         pieces.append(('upper' + nm, lambda ctx, nm=nm: F.draw(ctx, rig, face, only={(4, nm)}), [bv['upper'][i]]))
@@ -1083,6 +1091,12 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
              # the post rises from the seat's top into the backrest: under both; the column under the seat
              ('chair-post', 'chair-back'), ('seat', 'chair-post'), ('chair-lift', 'seat'), ('chair-lift', 'seat-sides'), ('chair-base', 'chair-foot'), ('chair-lift', 'chair-foot')]
     fixed += [('desk-top', n) for n in on_top]
+    # the legs and the panel hang under the top: the top is drawn over them in every view (owner, 11 Dec: "the
+    # vertical poles of the table ... should be behind the tabletop, not in front of it")
+    under = [p[0] for p in pieces if p[0].startswith('desk-leg') or p[0] == 'desk-panel']
+    fixed += [(n, 'desk-top') for n in under]
+    if hair_apart:
+        fixed += [('hair', n) for n in ('upperR', 'upperL', 'torso', 'head')]
     for nm in 'RL':
         # the shoulder: an upper arm on the lens's side of the torso lies over it, the far one under it
         sd = cam.depth(rig.J['sh' + nm]) - cam.depth((rig.J['sh' + nm][0], 0.0, rig.J['sh' + nm][2]))
@@ -1099,7 +1113,7 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     P_ = []
     for n, f_, v in pieces:
         v, pts = v if isinstance(v, tuple) else (v, None)
-        dp = [cam.depth(x.c) for x in v] or [cam.depth(p_) for p_ in pts]
+        dp = [cam.depth(x.c) for x in v] or [cam.depth(p_) for p_ in pts] or [cam.depth(rig.J['headC'])]
         P_.append(O.Piece(n, v, cam.V, sum(dp) / len(dp), pts=pts))
     # the thighs hide the seat's top, but they are drawn again over it: only the seat hiding the shins counts
     no_need = {('seat', 'legs')}
@@ -1140,7 +1154,7 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
             ctx.move_to(a2[0] - ux, a2[1] - uy); ctx.line_to(a2[0] + ux, a2[1] + uy)
             ctx.line_to(a2[0] + ux + nx, a2[1] + uy + ny); ctx.line_to(a2[0] - ux + nx, a2[1] - uy + ny)
             ctx.close_path(); ctx.clip()
-            F.draw(ctx, rig, face, only={1.9, 2})
+            F.draw(ctx, rig, face, only={2} if hair_apart else {1.9, 2})
             ctx.restore()
         up_pts = [p_ for v in hi for p_ in v.points(cam.V)]
         tp.vols = lo
@@ -1203,6 +1217,12 @@ def screen_seen(cam, device='monitor', L=None):
         return max(0.0, cam.faces(turn_about((-1.0, 0.0, 0.0), rot, (0.0, 0.0))))
     b = math.radians((L or {}).get('lid', {}).get('open', 108)) - math.pi / 2
     return max(0.0, cam.faces((-math.cos(b), 0.0, -math.sin(b))))
+
+
+def _span(bx, i):
+    """the extent (low, high) of an occlude box along axis i of the person's frame"""
+    v = [bx.o[i] + a * bx.e[0][i] + b * bx.e[1][i] + c * bx.e[2][i] for a in (0, 1) for b in (0, 1) for c in (0, 1)]
+    return min(v), max(v)
 
 
 def check(R, device='monitor'):
@@ -1281,6 +1301,32 @@ def check(R, device='monitor'):
         if 0 < n_ < 3:
             continue      # a sliver at an edge (a thigh over the seat's rim): below what the eye sees
         bad.append(f'order: {b_} hides part of {a_} but is drawn under it' + (f' ({n_} points)' if n_ else ''))
+    # the desk is one box: its legs and panel hang under the top and are drawn before it, in every view (owner,
+    # 11 Dec: "the vertical poles of the table ... should be behind the tabletop, not in front of it")
+    if 'desk-top' in o:
+        for n_ in o[o.index('desk-top') + 1:]:
+            if n_.startswith('desk-leg') or n_ == 'desk-panel':
+                bad.append(f'order: {n_} drawn over the desk top it hangs under')
+    # four legs, one under each corner of the top, the panel between the far two (no leg stands out in front of it)
+    lg = [p_ for p_ in R.pieces if p_.name.startswith('desk-leg')]
+    ins = 0.15 * 0.06 * (D['far'] - D['near']) + 1e-6
+    corners = {(fe, se) for fe in (D['near'], D['far']) for se in (-D['half'], D['half'])}
+    for p_ in lg:
+        f_, s_ = _span(p_.vols[0], 0), _span(p_.vols[0], 1)
+        hit = [c for c in corners if min(abs(f_[0] - c[0]), abs(f_[1] - c[0])) <= ins
+               and min(abs(s_[0] - c[1]), abs(s_[1] - c[1])) <= ins]
+        if not hit:
+            bad.append(f'desk: {p_.name} is not under a corner of the top')
+        corners -= set(hit[:1])
+    pn = [p_ for p_ in R.pieces if p_.name == 'desk-panel']
+    if lg and pn and _span(pn[0].vols[0], 0)[1] < max(_span(p_.vols[0], 0)[1] for p_ in lg) - 0.25 * 0.06 * (D['far'] - D['near']):
+        bad.append('desk: the panel is set back from the far legs, which stand out in front of it')
+    # hanging hair lies on the back, under both shoulders and sleeves while the face shows (owner, 11 Dec: "her hair
+    # that is behind everything, still appearing on top of the short sleeve of her shirt")
+    if 'hair' in o:
+        for n_ in ('upperR', 'upperL', 'torso'):
+            if n_ in o and o.index(n_) < o.index('hair'):
+                bad.append(f'order: the hanging hair drawn over {n_}')
     for a_, b_, n_ in R.broken:
         if n_ >= 3:
             bad.append(f'order: {a_} and {b_} hide each other (cut one of them in two)')
@@ -1362,6 +1408,33 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
         R.order.insert(0, 'seat-sides')
         if not any(p.startswith('order:') for p in check(R)):
             bad.append('self-test: seat sides drawn under the feet they stand in front of were not caught')
+    # a desk leg drawn over the top, a leg away from its corner, the panel set back behind the far legs' faces
+    R = draw(ctx, 300, 560, 420, view='side')
+    o_ = list(R.order)
+    R.order = [n for n in o_ if n != 'desk-leg0'] + ['desk-leg0']
+    if not any('desk-leg0 drawn over the desk top' in p for p in check(R)):
+        bad.append('self-test: a desk leg drawn over the top was not caught')
+    R.order = o_
+    lg = [p_ for p_ in R.pieces if p_.name == 'desk-leg0'][0]
+    D_ = R.L['desk']
+    lg.vols = [O.box(D_['near'] + 0.3, D_['near'] + 0.4, -D_['half'] + 0.3, -D_['half'] + 0.4, D_['top'], D_['floor'])]
+    if not any('desk-leg0 is not under a corner' in p for p in check(R)):
+        bad.append('self-test: a desk leg away from the corner was not caught')
+    R = draw(ctx, 300, 560, 420, view='side')
+    pn = [p_ for p_ in R.pieces if p_.name == 'desk-panel'][0]
+    D_ = R.L['desk']
+    lt = 0.06 * (D_['far'] - D_['near'])
+    pn.vols = [O.box(D_['far'] - 2 * lt, D_['far'] - 1.6 * lt, -D_['half'] + lt, D_['half'] - lt, D_['top'], D_['floor'])]
+    if not any('panel is set back' in p for p in check(R)):
+        bad.append('self-test: a panel set back behind the far legs was not caught')
+    # long hair drawn over a sleeve while the face shows
+    R = draw(ctx, 300, 560, 420, build='pop-iris', view='side')
+    if 'hair' not in R.order:
+        bad.append('self-test: long hanging hair is not its own layer in the side view')
+    else:
+        R.order = [n for n in R.order if n != 'hair'] + ['hair']
+        if not any('hanging hair drawn over' in p for p in check(R)):
+            bad.append('self-test: hanging hair drawn over a sleeve was not caught')
     # from behind, long hair covers the back of the head down to the nape (owner, 11 Dec: "her head is appearing
     # below the hair ... She looks like a little bald"): no skin at the back of the head
     s2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
