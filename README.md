@@ -654,6 +654,27 @@ put your own thing on the tip of a line. [examples/lines-reel](examples/lines-re
 
 ![The lines reel: draw-on, write-on, hand marks, arrows, a wired diagram](docs/img/lines-reel.jpg)
 
+## Numbers and charts that move
+
+`motionkit/data.py` animates figures. A counter rolls its digits like a meter and keeps its width while it counts;
+charts take `k` (0 nothing .. 1 all there):
+
+```python
+data.count(ctx, 0, 12480, k, x, y, 96, 'paper', suffix=' users')   # eased count-up on rolling digits
+data.odometer(ctx, price, x, y, 110, decimals=2, prefix='$ ')      # any value, digits roll as it changes
+data.ring(ctx, x, y, 112, 0.72 * k)                                # a progress ring
+data.donut(ctx, x, y, 130, [5, 3, 2], k)                           # shares sweep in; lw = r makes a pie
+data.gauge(ctx, x, y, 170, v, zones=[(0.5, 'secondary'), (0.8, 'accent'), (1.0, 'primary')])
+data.line_chart(ctx, box, values, k)                               # the line draws, its area follows
+data.hbars(ctx, box, values, k, labels, show_values=True)          # a ranking, bar after bar
+data.timeline(ctx, x0, x1, y, ['idea', 'build', 'test', 'ship'], k, now=3)
+```
+
+Also `progress` and `sparkline`. A very fast count gains a digit within one frame; list that moment in the film's
+`FORENSICS` or slow the count. [examples/data-reel](examples/data-reel/film.py) shows them all:
+
+![The data reel: counters, ring, gauge, progress, line chart, donut, ranking, timeline](docs/img/data-reel.jpg)
+
 ## Camera moves
 
 One `Camera` moves every shot: eased keys, a punch and a shake on a hit, cuts. Six more moves are one call each:
@@ -767,6 +788,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/camera-reel/` | a 42 s demo: one place in depth and seven camera moves (keys, roll, handheld, follow, crash zoom, vertigo, orbit) |
 | `examples/moves-reel/` | a 24 s demo: every entrance, exit and emphasis of `moves.py` on the same card, and a small scene made of `moves.life` |
 | `examples/lines-reel/` | an 18 s demo: paths and words that draw themselves, marks by hand, arrows, callouts and a diagram wired with pulses |
+| `examples/data-reel/` | a 12 s demo: rolling counters, a ring, a gauge, a loading bar, a line chart, donut and pie, a ranking, a timeline |
 | `examples/vfx-reel-2/` | an 18 s demo: explosion, firework, confetti, splash, bubbles, electric arc and the ten emote marks |
 | `examples/fx-reel/` | a 33 s demo: the fourteen momentary frame effects of `fx.py`, one per place, eased in and out |
 | `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |

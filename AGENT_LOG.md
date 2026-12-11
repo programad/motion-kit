@@ -5,6 +5,20 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 02:00 (Brasília) · Claude Fable 5.2 (cloud thread, motion area, second half)
+
+- Did: four more modules on main, each with a named demo reel whose checks and file forensics are clean:
+  `motionkit/moves.py` (14 entrances, 11 exits, 12 emphasis moves round any drawn block; `examples/moves-reel`),
+  `vfx.py` round two (explosion, firework, confetti, splash, bubbles, arc, ten emote marks; `examples/vfx-reel-2`),
+  `motionkit/lines.py` (draw-on, write-on, hand marks, arrows, callouts, connectors, pulses; `examples/lines-reel`),
+  `motionkit/data.py` (rolling counter, ring, donut, gauge, line chart, ranking, timeline; `examples/data-reel`).
+  README, `docs/CRAFT.md` section 5 and `site/demos.json` carry each one.
+- Stands: contact sheets were looked at; nothing was watched at speed or heard. The data reel lists one meant
+  forensics finding (a fast counter gains a digit within a frame). The site shows stills only: the reels are not on
+  the `demos` release (an agent in this container cannot upload release assets).
+- Next: upload the reels to the `demos` release and switch their site entries to video; ideas not started:
+  liquid shapes (wave fill, blobs, drips), drawn light (lens flare, god rays, long shadows), a faster `fx._sample`.
+
 ## YYYY-MM-DD HH:MM (Brasília) · tool and model · short title
 - Did: what changed, with links
 - State: where things stand now

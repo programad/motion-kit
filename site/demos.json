@@ -44,6 +44,18 @@
    "image": "img/docs/lines-reel.jpg",
    "blurb": "Paths and words that draw themselves, circles and ticks by hand, arrows, callouts, and a diagram wired box by box.",
    "source": "examples/lines-reel"
+  },
+  {
+   "id": "data-reel-sheet",
+   "title": "Data reel, numbers and charts",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/data-reel.jpg",
+   "blurb": "Counters on rolling digits, a ring, a gauge, a line that draws, a donut, a ranking and a timeline.",
+   "source": "examples/data-reel"
   }
  ],
  "situations": [
