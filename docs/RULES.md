@@ -544,6 +544,25 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A solid object is one colour, shaded**: a button, a cap or a drum is one fill with a gradient across its side, a
   bevel at its rim and a soft highlight, never a separate band of another shade across it (owner: "the brake button has
   a horizontal stripe ... it should be just one color with a shade and a bevel").
+- **Build a place from the kit's parts**: vehicles (`motionkit/vehicles.py`), buildings and street furniture
+  (`motionkit/buildings.py`), furniture and things (`motionkit/props.py`). Each takes the point on the ground under its
+  middle, returns anchors (where a driver, a visitor, a cup or the film's words go) and writes no words. A new part
+  goes into its module with a line on the module's sheet (`python -m motionkit.vehicles --sheet`, `buildings`, `props`).
+- **Sizes come from a person**: a front door is taller than the person who uses it (a house is about 3.3 persons
+  wide), a car is about 2.5 persons long, a bus about 5, a street lamp about 2.3 tall, a bus shelter 1.35. Set the
+  scene's `person_h` first and size everything from it, so the cast fits the door, the seat and the car.
+- **Traffic keeps right**: seen from across a road, the near lane runs to the right and the far lane to the left;
+  a bus on the far side shows the camera its side without doors (`bus(side='street')`), and the driver of a car that
+  points left is on the camera's side.
+- **Nothing in a crowd of things is half there**: a vehicle or a guest that the dial brings in is fully in or fully
+  out when the dial rests, and eases in only while the dial moves (`road-trip`, `city-street`: thresholds in steps).
+- **A moving road moves everything by one number**: the distance travelled turns the wheels, runs the dashes and
+  slides every layer at its own share (`road-trip`: far land 0.04, houses 0.3, the verge 1, the near bushes 1.7), so
+  easing that one number stops the car and the world together.
+- **A scene's own geometry is not an anchor**: `layout()` returns the anchors a film uses; anything else the scene
+  needs goes into `A['_']`, which the check and the films leave alone.
+- **A dark room is lit, not dimmed**: draw the room in its colours, lay the night over it, then open it with the
+  light that the story switches on (`on-call-bedroom`: the phone's glow reaches the whole room).
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)
