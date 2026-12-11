@@ -401,6 +401,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A named pose that puts a hand at the head says so.** `'phone-ear'` and `'point-up'` are in `HANDS_UP`; every
   other pose must keep both hands off the face from yaw 0 to 180 (`pose_report`), which is why the thumbs-up sits
   at chest height. `-poses.png` fails a pose that asks a joint past its limit or leaves a foot off the ground.
+- **A herd is never one animal copied.** `animals.herd` gives uneven gaps, sizes, tints, poses and idle timing, turns
+  a few round and draws the far ones first, higher and smaller. An animal changes expression through
+  `animals.acting` (ears, tail and mouth ease; the eye changes behind a blink), and carries things at
+  `animals.anchor(rig, 'mouth' | 'back' | 'collar')` so they move with the body part that holds them.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

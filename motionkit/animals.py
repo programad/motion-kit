@@ -89,6 +89,30 @@ EXPRESSIONS = {
 }
 
 
+def _expr(expr):
+    """an expression name, or (from, to, k) on the way between two: the numbers ease, the eye changes behind a blink"""
+    if isinstance(expr, str):
+        return EXPRESSIONS[expr] + (False,)
+    a, b, k = EXPRESSIONS[expr[0]], EXPRESSIONS[expr[1]], C.inout(C.clamp(expr[2]))
+    ea, eb = (min(a[4], 1.6), min(b[4], 1.6))                    # droop eases through "back"
+    ear = C.mix(ea, eb, k) if 0 < k < 1 else (a[4] if k <= 0 else b[4])
+    now = a if k < 0.5 else b
+    return (now[0], now[1], C.mix(a[2], b[2], k), C.mix(a[3], b[3], k), ear, C.mix(a[5], b[5], k), C.mix(a[6], b[6], k),
+            abs(k - 0.5) < 0.2 and a[0] != b[0])
+
+
+def acting(keys, t, dur=0.3):
+    """the expression at time t from a list of (time, name): pass the result as expr=. Each change eases over
+    `dur` seconds (ears, tail and mouth move, the eye changes behind a blink): nothing pops."""
+    cur = keys[0][1]
+    for i, (t0, name) in enumerate(keys):
+        if t >= t0 + dur:
+            cur = name
+        elif t >= t0 and i > 0:
+            return (keys[i - 1][1], name, (t - t0) / dur)
+    return cur
+
+
 def blend(a, b, k):
     """the pose between two poses (names or dicts), k = 0..1 eased, so an animal sits down instead of popping"""
     a = POSES[a] if isinstance(a, str) else a
@@ -131,7 +155,7 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     dist: ground covered in rig units (None = it stands still)."""
     p = KINDS[kind]
     po = blend(pose, pose, 0) if isinstance(pose, str) else {k: pose.get(k, 0.0) for k in _POSE_KEYS}
-    ex = EXPRESSIONS[expr]
+    ex = _expr(expr)
     L = lambda v: v * U
     chest, rump, body = L(p['chest']), L(p['rump']), L(p['body'])
     spine = body * (1 - po['tuck'])
@@ -319,12 +343,13 @@ def _eye(ctx, exy, er, kind, brow, lw, fink, look_at=(0.0, 0.0), t=0.0, seed=0, 
 
 
 def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='walk', expr='neutral', look_at=(0.0, 0.0),
-           talk=0.0, chew=0.0, ears=None, flip=False, coat=None, seed=0, shadow=True, tag=None):
+           talk=0.0, chew=0.0, ears=None, flip=False, coat=None, seed=0, shadow=True, tag=None, tint=0.0):
     """a four-legged animal from the side. x, y: the ground under its middle; size: height at the withers in px.
     kind: a name of KINDS. pose: a name of POSES or a `blend(...)`. dist: px of ground covered so far (pass it and
     move x by the same amount: the feet stay planted); gait 'walk' or 'trot'. expr: a name of EXPRESSIONS.
     talk 0..1 opens the mouth (bark, meow, neigh); chew 0..1 grinds the jaw; ears 'up' | 'rest' | 'back' | 'droop'
-    overrides the expression's ears. coat: a brand colour name. Returns the rig, for `anchor`."""
+    overrides the expression's ears. coat: a brand colour name; tint: -0.2..0.2 darker / lighter (a herd).
+    expr may also be `acting(...)`, which eases from one expression to the next. Returns the rig, for `anchor`."""
     if size < 1:
         return None
     k = size / U
@@ -334,13 +359,16 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     coat = s.col(coat or p['coat'])
     if (coat[0] + coat[1] + coat[2]) / 3 > 0.93:                 # a white coat still needs to stand off white paper
         coat = C.mixc(coat, s.col('muted'), 0.1)
+    coat = C.shade(coat, tint) if tint else coat
     far = C.shade(coat, -0.24)
     skin = C.mixc(s.col(p['skin']), coat, 0.12) if p.get('skin') else coat
     legc = skin if p.get('wool') else coat
     dark = C.mixc(s.ink, coat, 0.25)
     light = C.mixc(coat, s.paper, 0.55)
     L = lambda v: v * U
-    eye, brow, curve, jaw, _, _, _ = EXPRESSIONS[expr]
+    eye, brow, curve, jaw, _, _, _, shut = _expr(expr)
+    if shut:
+        eye, brow = 'line', None
     ctx.save(); ctx.translate(x, y); ctx.scale(-k if flip else k, k)
     C.log_box(ctx, g['hip'][0] - g['rump'] - 20, -U - 40, g['head'][0] - g['hip'][0] + g['rump'] + L(p['muzzle']) + 60,
               U + 40, tag or kind)
@@ -645,7 +673,9 @@ def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr=
         coat = C.mixc(coat, s.col('muted'), 0.18)
     wingc = C.shade(coat, -0.18) if sum(coat[:3]) / 3 > 0.3 else C.shade(coat, 0.16)
     beakc = s.col('accent')
-    eye, brow, _, jaw, _, _, _ = EXPRESSIONS[expr]
+    eye, brow, _, jaw, _, _, _, shut = _expr(expr)
+    if shut:
+        eye, brow = 'line', None
     fly, swim = mode == 'fly', mode == 'swim'
     g = bird_rig(kind, None if dist is None else dist / k, mode)
     ctx.save(); ctx.translate(x, y); ctx.scale(-k if flip else k, k)
@@ -746,6 +776,56 @@ def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr=
 def swimmer_clip(ctx, y):
     """clip to everything above the waterline y (call inside ctx.save()/restore()), so a swimming bird's belly is cut by the water"""
     ctx.new_path(); ctx.rectangle(-1e5, -1e5, 2e5, 1e5 + y); ctx.clip()
+
+
+def herd(kind, n, x0, x1, y, size, seed=1, depth=0.12, poses=('stand', 'stand', 'eat', 'look_up', 'stand', 'eat')):
+    """n animals between x0 and x1 that do not look copied: uneven gaps, sizes, tints, poses and idle timing, a few
+    turned round, the far ones higher, smaller and first. Returns keyword sets, back to front:
+    `for a in animals.herd('sheep', 9, 200, 1700, 820, 150): animals.animal(ctx, t=t, **a)`"""
+    r = C.rnd(seed)
+    out = []
+    step = (x1 - x0) / max(n, 1)
+    last_pose = None
+    for i in range(n):
+        d = r.random()                                          # 0 = far, 1 = near
+        pose = r.choice([p_ for p_ in poses if p_ != last_pose or p_ == 'stand'])
+        last_pose = pose
+        out.append(dict(kind=kind, x=x0 + step * (i + 0.5) + r.uniform(-0.32, 0.32) * step, y=y - (1 - d) * size * depth * 4,
+                        size=size * (1 - (1 - d) * depth * 1.6) * r.uniform(0.92, 1.06), pose=pose, flip=r.random() < 0.3,
+                        seed=seed * 31 + i * 7, tint=r.uniform(-0.1, 0.06) - (1 - d) * 0.05))
+    return sorted(out, key=lambda a: a['y'])
+
+
+def fish(ctx, x, y, size, t=0.0, dist=None, coat='secondary', expr='neutral', flip=False, seed=0, tag='fish'):
+    """a fish from the side; x, y is its middle, size its length in px. It swims by a wave that runs down the body
+    and grows toward the tail; pass dist= (px covered) and the wave keeps step with the water it moves through."""
+    if size < 1:
+        return
+    s = look.S()
+    col = s.col(coat)
+    k = size / U
+    eye, brow, _, _, _, _, _, shut = _expr(expr)
+    ph = (dist / (size * 0.9) * TAU) if dist is not None else t * 5.0
+    ph += seed
+    n = 8
+    xs = [110 - 220 * i / n for i in range(n + 1)]
+    ys = [26 * (i / n) ** 1.8 * math.sin(ph - i * 0.62) for i in range(n + 1)]
+    rad = [22, 44, 54, 56, 50, 40, 28, 17, 10]
+    ctx.save(); ctx.translate(x, y); ctx.scale(-k if flip else k, k)
+    C.log_box(ctx, -150, -75, 300, 150, tag)
+    fin = C.shade(col, -0.2)
+    ta = math.atan2(ys[-1] - ys[-2], xs[-1] - xs[-2])            # the tail fin swings with the last link
+    for sgn in (-1, 1):
+        look.block(ctx, lambda: _leaf(ctx, (xs[-1] + 6, ys[-1]), math.pi / 2 - (ta - math.pi) + sgn * 0.62, 58, 34, False), fin, shadow=False)
+    look.block(ctx, lambda: _leaf(ctx, (xs[3], ys[3] - rad[3] * 0.8), 1.05, 46, 44, False), fin, shadow=False)        # the back fin
+    look.block(ctx, lambda: _chain(ctx, list(zip(xs, ys)), rad), col)
+    ctx.save(); ctx.new_path(); _chain(ctx, list(zip(xs, ys)), rad); ctx.clip()
+    ctx.new_path(); C.oval(ctx, 10, 52, 130, 34); C.fill(ctx, C.alpha(C.mixc(col, s.paper, 0.6), 0.7)); ctx.restore()
+    look.block(ctx, lambda: _leaf(ctx, (xs[2] - 6, ys[2] + 14), 2.0 + 0.25 * math.sin(ph * 0.5), 36, 26, False), fin, shadow=False)   # the side fin
+    fink = s.ink if sum(col[:3]) / 3 > 0.38 else s.paper
+    _eye(ctx, (xs[0] - 6, ys[0] - 10), 8.5, 'line' if shut else eye, None if shut else brow, 5, fink, (0, 0), t, seed)
+    _line(ctx, lambda: (ctx.move_to(xs[0] + 20, 8), ctx.curve_to(xs[0] + 12, 12, xs[0] + 4, 12, xs[0] - 2, 6)), 4, fink)
+    ctx.restore()
 
 
 # ---------------------------------------------------------------- review sheets
@@ -872,6 +952,35 @@ def _sheets(out):
                     bird(ctx, gx, gyy, 70, 'songbird', mode='fly', t=tt, tilt=tl_, seed=2)
                 look.label(ctx, 'glide(t, t0, dur, a, b): one eased arc, the body follows the path', 12, y0 + chh - 12, 14, align='l')
     s.write_to_png(base + '-birds.png'); made.append(base + '-birds.png')
+    # 6. in use: a herd that is not copied, things attached with anchor(), an expression eased, fish
+    W_, H_ = 1920, 650
+    s, ctx = _page(W_, H_ * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        y0 = bi * H_; gy = y0 + 330
+        _band(ctx, 0, y0, W_, 400, gy - 70)
+        for a in herd('sheep', 7, 40, 1080, gy, 112, seed=4):
+            animal(ctx, t=2.0, **a)
+        dg = animal(ctx, 1330, gy, 120, 'dog', dist=30, gait='trot', expr='happy', t=1.0)
+        mx, my = anchor(dg, 'mouth')
+        look.block(ctx, lambda: _cap(ctx, (mx - 22, my + 5), (mx + 30, my - 3), 6, 6), 'muted', shadow=False)   # a stick in its mouth
+        cw_ = animal(ctx, 1660, gy, 190, 'cow', pose='eat', chew=1.0, t=0.7, seed=3)
+        bx, by = anchor(cw_, 'back')
+        bird(ctx, bx, by + 3, 62, 'songbird', mode='perch', t=1.1, seed=5, shadow=False, flip=True)
+        cx, cy_ = anchor(dg, 'collar')
+        look.label(ctx, "herd('sheep', 7, ...): uneven gaps, sizes, tints, poses; far ones first      anchor(rig, 'mouth' | 'back' | 'collar')", 16, y0 + 384, 14, align='l')
+        y1 = y0 + 400
+        _band(ctx, 0, y1, W_, 250, y1 + 190)
+        for i in range(6):
+            tt = i * 0.14
+            animal(ctx, 110 + i * 200, y1 + 190, 84, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt, dur=0.5), t=0.3, seed=2)
+        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t, dur=0.5): ears and tail ease, the eye changes behind a blink", 16, y1 + 222, 14, align='l')
+        C.rect(ctx, 1240, y1, W_ - 1240, 250, look.S().col('secondary'))
+        for i in range(4):
+            fish(ctx, 1340 + i * 165, y1 + 70, 130, t=i * 0.3, coat='accent', seed=1)
+            fish(ctx, 1340 + i * 165, y1 + 160, 110, t=i * 0.3 + 0.2, coat='soft', flip=True, seed=2, expr='surprised' if i == 2 else 'neutral')
+        look.label(ctx, "fish(...): a wave that grows toward the tail", 1250, y1 + 236, 14, col='paper', align='l')
+    s.write_to_png(base + '-scene.png'); made.append(base + '-scene.png')
     return made
 
 
