@@ -61,11 +61,21 @@ KINDS = {
     'deer': dict(body=0.78, chest=0.19, rump=0.2, neck=0.44, a_neck=1.05, neck_r=(0.14, 0.085), head=0.1, a_head=0.4,
                  muzzle=0.19, muzzle_r=0.06, ear=('leaf', 0.17, 0.09, 1.0), tail=(0.1, 0.9, 0.0, 0.04, 0.03),
                  leg_w=(0.042, 0.028), paw=(0.07, 0.05), hoof=True, stride=0.95, coat='accent', eye=0.026, horns=0.26, antlers=True),
+    'mouse': dict(body=1.1, chest=0.34, rump=0.36, neck=0.2, a_neck=0.25, neck_r=(0.3, 0.22), head=0.25, a_head=0.2,
+                  muzzle=0.2, muzzle_r=0.07, ear=('leaf', 0.24, 0.3, 0.35), tail=(1.3, 0.15, 0.09, 0.03, 0.015),
+                  leg_w=(0.075, 0.06), paw=(0.16, 0.06), stride=0.6, coat='muted', eye=0.04, whiskers=True),
+    'lion': dict(body=0.98, chest=0.27, rump=0.23, neck=0.3, a_neck=0.7, neck_r=(0.2, 0.17), head=0.2, a_head=0.12,
+                 muzzle=0.13, muzzle_r=0.1, ear=('leaf', 0.09, 0.11, 0.35), tail=(0.85, -0.9, 0.2, 0.03, 0.025),
+                 leg_w=(0.09, 0.07), paw=(0.16, 0.065), stride=0.85, coat='accent', eye=0.028, tuft=True, ruff=True),
+    'giraffe': dict(body=0.52, chest=0.15, rump=0.14, neck=0.72, a_neck=1.22, neck_r=(0.1, 0.055), head=0.065, a_head=0.45,
+                    muzzle=0.13, muzzle_r=0.04, ear=('leaf', 0.08, 0.04, 1.2), tail=(0.36, -1.35, -0.02, 0.014, 0.012),
+                    leg_w=(0.04, 0.026), paw=(0.05, 0.035), hoof=True, stride=0.9, coat='accent', eye=0.016, horns=0.05,
+                    patches=True, tuft=True),
 }
 
 # the height at the withers in metres, to draw a cast to scale
 SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goat': 0.72, 'pig': 0.65, 'fox': 0.4, 'bear': 1.0,
-         'deer': 1.0}
+         'deer': 1.0, 'mouse': 0.06, 'lion': 1.1, 'giraffe': 3.0}
 
 # sh, hip: how far the shoulders / the hips drop to the ground (0..1); f_foot, h_foot: the feet move forward
 # (0..1 of what the leg can reach along the ground); h_fold 1 = the hind leg folds under the body; neck, head: radians (neck + lifts, head
@@ -519,6 +529,8 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     hr, ml, mr = L(p['head']), L(p['muzzle']), L(p['muzzle_r'])
     et, eln, ew, ea = p['ear']
     ctx.save(); ctx.translate(*g['head']); ctx.rotate(g['a_head'])
+    if p.get('ruff'):                                             # a mane all round the head
+        look.block(ctx, lambda: C.oval(ctx, -hr * 0.35, hr * 0.05, hr * 1.45, hr * 1.6), dark, shadow=False)
     e = g['ear']
     if e > 1.5:
         ea_now = C.mix(ea, 2.75, 0.8) if et != 'flop' else ea + 0.25
@@ -1250,16 +1262,18 @@ def _sheets(out):
         style.load(b)
         y0 = bi * H_; gy = y0 + H_ - 70
         _band(ctx, 0, y0, W_, H_, gy)
-        px = 100                                               # px per metre
+        px = 76                                               # px per metre
         x = 40
-        for kd in ('horse', 'cow', 'bear', 'deer', 'pig', 'sheep', 'goat', 'dog', 'fox', 'cat'):
+        for kd in ('horse', 'cow', 'lion', 'bear', 'deer', 'pig', 'sheep', 'goat', 'dog', 'fox', 'cat'):
             size = SCALE[kd] * px
             wd = (KINDS[kd]['body'] + 0.9) * size
             animal(ctx, x + wd * 0.42, gy, size, kd, t=1.0 + x * 0.01, seed=x)
             look.label(ctx, kd, x + wd * 0.42, gy + 42, 17)
             x += wd + 24
-        animal(ctx, 1810, gy, 70, 'dog', flip=True, t=0.4, expr='happy', seed=2)
-        look.label(ctx, 'flip=True', 1810, gy + 42, 17)
+        animal(ctx, 1655, gy, 60, 'mouse', t=0.4, seed=2)
+        look.label(ctx, 'mouse x13', 1650, gy + 42, 17)
+        animal(ctx, 1820, gy, 104, 'giraffe', t=0.4, seed=2, flip=True)
+        look.label(ctx, 'giraffe x0.45', 1825, gy + 42, 17)
     s.write_to_png(base + '-family.png'); made.append(base + '-family.png')
     return made
 
