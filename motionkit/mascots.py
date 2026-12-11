@@ -235,7 +235,7 @@ def pose(shape, name, t=0.0):
         p['L'], p['R'] = _polar(a, -1, 100 + 44 * w, 0.82), _polar(a, 1, 100 - 44 * w, 0.82)
         p['lean'] = 0.09 * w
     elif name == 'hold_up':                                              # both hands overhead: a sign or a box rests on hand_l and hand_r
-        p['L'], p['R'] = _polar(a, -1, 166, 0.94), _polar(a, 1, 166, 0.94)
+        p['L'], p['R'] = _polar(a, -1, 171, 0.98), _polar(a, 1, 171, 0.98)
         p['hl'] = p['hr'] = 'palm'
     elif name == 'push':                                                 # a hand on a thing to the right; the body leans into it
         (lx, ly), (rx, ry) = a['sh']
@@ -605,7 +605,7 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
             ty -= 50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears or grows
             with C.at(ctx, tx * 0.6 + (34 if emote in ('sweat', 'anger') else 0), ty - 26 + (40 if emote in ('sweat', 'anger') else 0)):
                 _emote(ctx, emote, emote_k, t)
-        C.log_box(ctx, -110, by - 240, 220, 240 - by, tag)
+        C.log_box(ctx, -a['w'] - 6, by + a['top'][1] - 6, 2 * a['w'] + 12, -(by + a['top'][1] - 6), tag)     # the body, for the safe check
     res = {k: _to_user(m0, v) for k, v in anchors.items()}
     res['hand'] = res.get('hand_r', res['face'])
     return res
@@ -962,6 +962,15 @@ def checks():
     if sum(1 for i in range(1, 149) if lifts[i] > lifts[i - 1] and lifts[i] >= lifts[i + 1] and lifts[i] > 1) != 1:
         bad.append('jump: more than one arc')
     ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    for name in SHAPES:                                       # every option draws on every shape, and the anchors come back
+        for g in GESTURES:
+            for kw in (dict(), dict(limbs='stick', facing=-1, walk=37.0), dict(limbs=None, run=120.0, acc=ACCESSORIES), dict(lift=60, squash=(0.9, 1.11), top='ears', mark='spots', emote='?')):
+                try:
+                    an = mascot(ctx, 30, 60, 0.2, name, 'joy', g, t=0.7, **kw)
+                    if kw.get('limbs', 1) and not all(k in an for k in ('hand', 'hand_l', 'hand_r', 'top', 'face', 'mouth', 'above')):
+                        bad.append(f'{name}/{g}: an anchor is missing')
+                except Exception as e:
+                    bad.append(f'{name}/{g} {kw}: {type(e).__name__}: {e}')
     for kind in ('high_five', 'hand_over'):
         for na in SHAPES:
             for nb in ('blob', 'bolt', 'ghost'):
