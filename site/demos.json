@@ -278,6 +278,18 @@
    "source": "motionkit/vehicles.py"
   },
   {
+   "id": "buildings-sheet",
+   "title": "Buildings and streets, day and night",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/buildings.jpg",
+   "blurb": "Houses, a shop, apartment blocks, a tower, a skyline, trees, lamps, lights, signs, a bus stop and a road, each by day and by night.",
+   "source": "motionkit/buildings.py"
+  },
+  {
    "id": "figure-faces",
    "title": "Every expression, every face",
    "kind": "still",
