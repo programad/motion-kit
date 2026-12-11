@@ -163,7 +163,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   while they touch; the sheet prints the gap and the command fails a gap over 1 px. Standing too far apart shows as a
   gap, so place the pair by `mascots.reach_of`. A hat sits at the first height wide enough to carry it and is tall
   enough to cover a pointed top (a cap perched on the tip of a drop on the first sheet). **check**
-- **A gesture change is a blend of hand positions** (`mascots.gesture_at`, 0.35 s), never a swap of poses; a jump is
+- **A hand swings round its shoulder, and the check counts pixels per frame.** Blending two hand positions in a
+  straight line drags the hand past the shoulder, and the elbow whips round in one frame (92 px on the first
+  check); `mascots.blend` turns each hand about its own shoulder, the elbow's bend swings through straight instead
+  of flipping, arms that will cross the body are drawn in front from the first frame of the move, and a sitting
+  mascot's legs leave from its sides so no limb changes layer on the way. The command plays every gesture after
+  every other at 60 fps and fails a hand or an elbow that moves more than 24 px in one frame. **check**
+- **A gesture change is a blend of hand positions** (`mascots.gesture_at`, 0.45 s), never a swap of poses; a jump is
   ONE arc with a crouch before and a squash after (`mascots.jump`), never a loop; legless bodies `scoot` with a lean.
 - **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's
   edge (its sleeve crosses the edge), and its hand reaches what it works (the knob, the button), never a bar that ends

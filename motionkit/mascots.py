@@ -22,7 +22,7 @@ LEG = 50            # px from the ground to the bottom of a standing body
 HAND = 14           # mitten radius
 STRIDE = 80        # px a walk covers in one full cycle (both feet)
 FOOT_GAP = 32       # px each walking foot stands out from the middle, so the legs never cross
-EASE = 0.35         # seconds a gesture change takes
+EASE = 0.45         # seconds a gesture change takes
 
 
 # ---------- the bodies: each is ONE path, origin at the bottom centre, y up is negative ----------
@@ -151,6 +151,7 @@ def attach(shape):
              sh=((l + 9, d['sh']), (r - 9, d['sh'])), hips=((hcx - hx, d['hip']), (hcx + hx, d['hip'])),
              crown=((cl + cr) / 2, yc, max(30, (cr - cl) / 2)), ears=(el, er, fy), neck=(nl, nr, ny))
     reach = [(fx + 0.12 * fr, fy - 0.3 * fr), (fx + fr, fy + 0.62 * fr), (fx - HAND - 2, _clap_y(fx, fy, fr)), (fx + HAND + 2, _clap_y(fx, fy, fr))]
+    a['hipw'] = max(-hl, hr)
     a['w'] = max(max(-_span(shape, yy)[0], _span(shape, yy)[1]) for yy in range(-200, 0, 12))
     a['arm'] = max([96] + [1.06 * math.hypot(px - sx, py - sy) for px, py in reach for sx, sy in ((l + 9, d['sh']), (r - 9, d['sh']))
                            if (px - fx) * (sx - fx) > 0 or abs(px - fx) < 0.2 * fr])        # long enough to reach the face and to clap
@@ -175,7 +176,7 @@ def pose(shape, name, t=0.0):
     fx, fy, fr = a['face']
     rest = min(0.96, 98 / a['arm'])                                      # a long arm hangs bent, its hand above the ground
     low = (34 if a['floats'] else LEG) - 20                               # a resting hand never hangs to the ground
-    p = dict(L=_polar(a, -1, 24, rest), R=_polar(a, 1, 24, rest), lean=0.0, sit=0.0, hl='mitt', hr='mitt', front=0.0, name=name)
+    p = dict(L=_polar(a, -1, 24, rest), R=_polar(a, 1, 24, rest), lean=0.0, sit=0.0, hl='mitt', hr='mitt', front=0.0, name=name, shape=shape)
     p['L'], p['R'] = (p['L'][0], min(p['L'][1], low)), (p['R'][0], min(p['R'][1], low))
     if name == 'wave':
         p['R'] = _polar(a, 1, 148 + 20 * C.wob(t, 2.2), 0.97)
@@ -216,14 +217,19 @@ def pose(shape, name, t=0.0):
 
 
 def blend(a, b, k):
-    """the pose between two poses, k = 0..1 (already eased by the caller, or use gesture_at)"""
+    """the pose between two poses of one shape, k = 0..1 (already eased by the caller, or use gesture_at)"""
     if k <= 0:
         return a
     if k >= 1:
         return b
     o = dict(b if k > 0.5 else a)
-    for key in ('L', 'R'):
-        o[key] = (C.mix(a[key][0], b[key][0], k), C.mix(a[key][1], b[key][1], k))
+    sh = attach(b['shape'])['sh']
+    for key, (sx, sy), side in (('L', sh[0], -1), ('R', sh[1], 1)):       # each hand swings round its own shoulder
+        a0, r0 = math.atan2(side * (a[key][0] - sx), a[key][1] - sy), math.hypot(a[key][0] - sx, a[key][1] - sy)
+        a1, r1 = math.atan2(side * (b[key][0] - sx), b[key][1] - sy), math.hypot(b[key][0] - sx, b[key][1] - sy)
+        da = (a1 - a0 + math.pi) % C.TAU - math.pi
+        an, r = a0 + da * k, C.mix(r0, r1, k)
+        o[key] = (sx + side * r * math.sin(an), sy + r * math.cos(an))
     for key in ('lean', 'sit', 'front'):
         o[key] = C.mix(a[key], b[key], k)
     return o
@@ -236,11 +242,22 @@ def gesture_at(plan, t, ease=EASE):
         t0, name = plan[i]
         if t < t0:
             break
-        k = C.inout(C.lin(t, t0, t0 + max(ease, C.MIN_EASE)))
+        k = C.smooth(C.lin(t, t0, t0 + max(ease, C.MIN_EASE)))
         if k < 1:
             return (plan[i - 1][1], name, k)
         cur = name
     return cur
+
+
+def pulse(t, t0, t1, ease=0.3):
+    """0 -> 1 -> 0 between t0 and t1, eased both ways: the `emote_k` of an emote that shows for a while"""
+    return C.smooth(C.lin(t, t0, t0 + max(ease, C.MIN_EASE))) * (1 - C.smooth(C.lin(t, t1 - max(ease, C.MIN_EASE), t1)))
+
+
+def limb_points(shape, gesture, t):
+    """[(elbow, hand)] of the left and the right arm for a gesture at time t, in body coordinates (for checks)"""
+    a, P = attach(shape), _pose_of(shape, gesture, t)
+    return [(_bend(a['sh'][i], P[k], a['arm'], (side * 0.7, 1.0)), P[k]) for i, (k, side) in enumerate((('L', -1), ('R', 1)))]
 
 
 def _pose_of(shape, g, t):
@@ -308,8 +325,7 @@ def _bend(p0, p1, length, bias):
     d = math.hypot(dx, dy) or 1e-6
     h = math.sqrt(max(0.0, (length / 2) ** 2 - (min(d, length) / 2) ** 2))
     nx, ny = -dy / d, dx / d
-    if nx * bias[0] + ny * bias[1] < 0:
-        nx, ny = -nx, -ny
+    h *= math.sin(math.pi / 2 * C.clamp(1.6 * (nx * bias[0] + ny * bias[1]), -1, 1))                # the bend swings through straight, it never flips
     return ((p0[0] + p1[0]) / 2 + nx * h, (p0[1] + p1[1]) / 2 + ny * h)
 
 
@@ -441,12 +457,13 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                 return
             ft = feet(walk / s) if walking else None
             for i, side in enumerate((-1, 1)):
-                hip = out(a['hips'][i])
+                hp = a['hips'][i]
+                hip = out((C.mix(hp[0], side * (a['hipw'] - 8), sit), hp[1]))     # sitting, the legs leave from the body's sides
                 if ft:
                     foot = (ft[i][0] * (1 - sit) + side * FOOT_GAP, -ft[i][1] - 11)
                     toe = 8
                 else:
-                    foot = (hip[0] + side * (4 + 58 * sit), -11 - lift + 0.25 * min(lift, 40))
+                    foot = (hip[0] + side * (4 + 50 * sit), -11 - lift + 0.25 * min(lift, 40))
                     toe = side * 8
                 n = math.hypot(foot[0] - hip[0], foot[1] - hip[1])
                 _limb(ctx, hip, foot, max(n + 0.5, (base - a['hips'][i][1] - 11) * 1.04), (side * 0.8 * (1 - sit) if not ft else 1.0, -0.4 - sit), 10, limbs == 'noodle')
@@ -467,8 +484,7 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
             _hand(ctx, hand, P['hl' if side < 0 else 'hr'], ang, side, dark)
             anchors['hand_l' if side < 0 else 'hand_r'] = ctx.user_to_device(*hand)
 
-        if sit < 0.5:
-            legs()
+        legs()
         with C.at(ctx, 0, by, rot=rot):
             with C.at(ctx, 0, 0, sx=sxq, sy=syq):
                 if 'cape' in acc:
@@ -477,19 +493,17 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                     el, er, ey = a['ears']
                     look.ink(ctx, lambda: (ctx.save(), ctx.translate((el + er) / 2, ey), ctx.scale((er - el) / 2 + 4, ey - a['top'][1] + 12),
                                            ctx.arc(0, 0, 1, math.pi, C.TAU), ctx.restore()), lw=10)
-                if P['front'] < 0.5:
+                if P['front'] <= 0.02:                                    # in front from the first frame of the move: no swap on the way
                     arm(0, -1); arm(1, 1)
                 look.block(ctx, lambda: SHAPES[shape]['path'](ctx, t), col)
                 if shape == 'leaf':
                     look.ink(ctx, lambda: (ctx.move_to(20, -226), ctx.curve_to(14, -214, 12, -204, 12, -192)), lw=5, col=dark)
                 faces.face(ctx, fx, fy, fr, expr, t, seed=seed + 1, look_at=look_at, talk=talk)
                 _wear(ctx, a, shape, acc, acc_color, t, rot, dark)
-                if P['front'] >= 0.5:
+                if P['front'] > 0.02:
                     arm(0, -1); arm(1, 1)
                 anchors['top'] = ctx.user_to_device(*a['top'])
                 anchors['face'] = ctx.user_to_device(fx, fy)
-        if sit >= 0.5:
-            legs()
         if emote and emote_k > 0.01:
             tx, ty = out(a['top'])
             with C.at(ctx, tx * 0.6 + (34 if emote in ('sweat', 'anger') else 0), ty - 26 + (40 if emote in ('sweat', 'anger') else 0)):
@@ -649,6 +663,16 @@ def checks():
                         bad.append(f'{name}/{g}: the {key} hand is out of the arm\'s reach (a floating hand)')
                     if math.hypot(p[key][0] - mouth[0], p[key][1] - mouth[1]) < HAND + 0.3 * fr and p['front'] > 0.5:
                         bad.append(f'{name}/{g}: the {key} hand covers the mouth')
+    plan = [(i * 0.9, g) for i, g in enumerate(GESTURES + ('idle',))]
+    for name in SHAPES:                                       # nothing pops: no hand or elbow jumps between two frames
+        prev = None
+        for n in range(int(plan[-1][0] * 60) + 60):
+            cur = limb_points(name, gesture_at(plan, n / 60), n / 60)
+            if prev:
+                step = max(math.hypot(p[0] - q[0], p[1] - q[1]) for a1, b1 in zip(prev, cur) for p, q in zip(a1, b1))
+                if step > 24:
+                    bad.append(f'{name}: an arm jumps {step:.0f} px in one frame at {n / 60:.2f} s ({gesture_at(plan, n / 60)})')
+            prev = cur
     d = foot_drift()
     if d >= 0.5:
         bad.append(f'walk: a planted foot slides {d:.2f} px a frame')
@@ -736,9 +760,12 @@ def _sheets(out):
                 y = 330 + (i // 7) * 600 + r * 280
                 ground(ctx, y, x - 110, x + 110)
                 n = sh[(i + r) % 5]
-                mascot(ctx, x, y, 0.62, n, 'thinking' if g == 'think' else 'deadpan' if g == 'facepalm' else 'joy' if g in ('cheer', 'clap') else 'happy',
+                an = mascot(ctx, x, y, 0.62, n, 'thinking' if g == 'think' else 'deadpan' if g == 'facepalm' else 'joy' if g in ('cheer', 'clap') else 'happy',
                        g if r == 0 else ('idle', g, 0.5), t=0.4 + 0.3 * r, color=('primary', 'secondary')[r], limbs='stick' if r else 'noodle', seed=i,
                        emote='zzz' if g == 'sleep' and r == 0 else None)
+                if g == 'hold':                               # a prop at the returned `hand` anchor
+                    with C.at(ctx, an['hand'][0], an['hand'][1] - 22):
+                        look.block(ctx, lambda: C.rrect(ctx, -20, -20, 40, 36, 8), 'accent', shadow=False, lw=4)
                 if r == 0:
                     cap(ctx, g, x, y + 34, 15)
     page(base + '-gestures.png', 1270, gest)
