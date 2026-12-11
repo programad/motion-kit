@@ -1,8 +1,9 @@
 """Late-night desk: one person at a desk by a window, a monitor turned so the camera sees the face and the screen.
 
-dial 0: daylight, a tidy desk. dial 1: 3 AM, the window dark, the clock past three, five mugs and a rash of notes,
+dial 0: daylight, a tidy desk. dial 1: 3 AM, the window dark, the clock past three, four mugs in a row and a rash of notes,
 only the monitor lights the room. Anchors: seat (where the person's chest sits, behind the desk), screen (box),
-desk_y, window (box), clock, mug.
+desk_y (the back edge of the desk top), top (the desk top's depth on screen: things stand between desk_y and
+desk_y + top), window (box), clock, mug.
 """
 import math
 from motionkit import widgets as Wd
@@ -19,12 +20,12 @@ def layout():
         mon = (W * 0.50, H * 0.30, W * 0.30, H * 0.30)
         return {'desk_y': desk_y, 'seat': (W * 0.33, desk_y + 10), 'screen': (mon[0] + 22, mon[1] + 22, mon[2] - 44, mon[3] - 44),
                 'monitor': mon, 'window': (W * 0.06, H * 0.10, W * 0.24, H * 0.34), 'clock': (W * 0.88, H * 0.17),
-                'mug': (W * 0.86, desk_y), 'person_h': H * 0.46}
+                'mug': (W * 0.86, desk_y), 'person_h': H * 0.46, 'top': H * 0.1}
     desk_y = H * 0.72
     mon = (W * 0.42, H * 0.37, W * 0.52, H * 0.20)
     return {'desk_y': desk_y, 'seat': (W * 0.30, desk_y + 10), 'screen': (mon[0] + 20, mon[1] + 20, mon[2] - 40, mon[3] - 40),
             'monitor': mon, 'window': (W * 0.08, H * 0.08, W * 0.50, H * 0.17), 'clock': (W * 0.80, H * 0.14),
-            'mug': (W * 0.30, desk_y), 'person_h': H * 0.34}
+            'mug': (W * 0.30, desk_y), 'person_h': H * 0.34, 'top': H * 0.06}
 
 
 def framings():
@@ -111,8 +112,7 @@ def back(ctx, t, dial=0.0, **o):
     C.circle(ctx, cx, cy, 6, look.S().ink)
     # the monitor on its stand
     mx, my, mw, mh = A['monitor']
-    look.block(ctx, lambda: C.poly(ctx, [(mx + mw / 2 - 26, my + mh), (mx + mw / 2 + 26, my + mh),
-                                         (mx + mw / 2 + 40, A['desk_y']), (mx + mw / 2 - 40, A['desk_y'])]), tone('metal'))
+    # (its stand is drawn by front(), standing on the desk top)
     look.block(ctx, lambda: C.rrect(ctx, mx, my, mw, mh, 16), look.S().ink)
     sx, sy, sw, sh = A['screen']
     lit = C.mixc(tone('screen'), tone('glow'), 0.15 + 0.1 * C.wob(t, 0.3))
@@ -149,28 +149,41 @@ def back(ctx, t, dial=0.0, **o):
 
 
 def front(ctx, t, dial=0.0, **o):
-    """the desk top across the bottom, the keyboard, the mugs (one, up to five) with steam, a desk lamp"""
+    """the desk top across the bottom, the keyboard, the mugs (one, up to four, in a row) with steam, a desk lamp"""
     A = layout()
     W, H = C.W, C.H
     n = _night(dial)
     dy = A['desk_y']
     wood = C.mixc(tone('wood'), tone('night'), 0.45 * n)
-    with C.bleed():
-        look.block(ctx, lambda: ctx.rectangle(-300, dy, W + 600, H - dy + 300), wood, shadow=False)
-        C.rect(ctx, -300, dy, W + 600, 14, C.shade(wood, 0.25))
-    kx = A['screen'][0] + A['screen'][2] * 0.1
-    look.block(ctx, lambda: C.rrect(ctx, kx, dy + 26, A['screen'][2] * 0.8, 46, 10), tone('metal'))
+    top = A['top']                                       # the desk top seen from a little above: a lighter plane
+    with C.bleed():                                      # back edge at dy, front edge at dy + top, then the front
+        look.block(ctx, lambda: ctx.rectangle(-300, dy + top, W + 600, H - dy - top + 300), C.shade(wood, 0.12), shadow=False)
+        look.block(ctx, lambda: ctx.rectangle(-300, dy, W + 600, top), C.mixc(wood, tone('paper'), 0.12), shadow=False)
+        C.rect(ctx, -300, dy + top, W + 600, 16, C.shade(wood, 0.3))
+    # the monitor's stand: a neck from the screen's bottom edge to a foot that stands on the desk top
+    mx, my, mw, mh = A['monitor']
+    cx, fy = mx + mw / 2, dy + top * 0.3
+    metal = tone('metal')
+    look.block(ctx, lambda: C.poly(ctx, [(cx - 22, my + mh - 6), (cx + 22, my + mh - 6), (cx + 30, fy), (cx - 30, fy)]), metal)
+    look.block(ctx, lambda: (ctx.save(), ctx.translate(cx, fy), ctx.scale(1, 0.22), ctx.arc(0, 0, mw * 0.16, 0, C.TAU), ctx.restore()),
+               C.shade(metal, 0.1))
+    kw, kh = A['screen'][2] * 0.8, top * 0.34
+    kx, ky = A['screen'][0] + A['screen'][2] * 0.1, dy + top * 0.52
+    look.block(ctx, lambda: C.rrect(ctx, kx, ky, kw, kh, 10), metal)
     for i in range(12):
-        C.rect(ctx, kx + 14 + i * (A['screen'][2] * 0.8 - 28) / 12, dy + 38, (A['screen'][2] * 0.8 - 28) / 12 - 6, 20,
-               C.shade(tone('metal'), -0.15), 3)
+        C.rect(ctx, kx + 14 + i * (kw - 28) / 12, ky + kh * 0.25, (kw - 28) / 12 - 6, kh * 0.45,
+               C.shade(metal, -0.15), 3)
     mxm, mym = A['mug']
-    spots = [(0, 40), (-58, 4), (36, 8), (-110, 2), (-26, 24)]       # the fresh mug in front, the cold ones round it (kept off the right edge in the medium framing)
-    for i in reversed(range(5)):
-        k = C.clamp(4 * C.clamp(dial) - i + 1.5) if i else 1.0     # each mug fades in over a quarter of the dial
+    # one row on the desk top, a mug's width and a gap apart, every foot on the same line: mugs never overlap or
+    # stand on one another (the fresh mug first, the cold ones to its left, kept off the right edge)
+    gap = 80 if _land() else 62
+    spots = [(0, top * 0.62), (-gap, top * 0.52), (-2 * gap, top * 0.45), (-3 * gap, top * 0.4)]   # all to the left: the right edge stays clear in every framing
+    for i in reversed(range(len(spots))):
+        k = C.clamp(3 * C.clamp(dial) - i + 1) if i else 1.0     # each mug fades in over a quarter of the dial
         if k <= 0.004:
             continue
-        x, y = mxm + spots[i][0] * (1 if _land() else 0.6), dy + spots[i][1] + 14
-        C.group(ctx, lambda i=i, x=x, y=y: Wd.mug(ctx, x, y, 60, ('paper', 'primary', 'accent', 'soft', 'secondary')[i], t,
+        x, y = mxm + spots[i][0], dy + spots[i][1]
+        C.group(ctx, lambda i=i, x=x, y=y: Wd.mug(ctx, x, y, 60 if _land() else 46, ('paper', 'primary', 'accent', 'soft')[i], t,
                                                     steam=1.0 if i == 0 else 0.0, flip=spots[i][0] < 0, tag='mug'), C.smooth(k))
     # a desk lamp, its light warm by day, the only warm light at night
     if not _land():                                     # no room for it beside the person on a phone screen

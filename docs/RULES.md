@@ -599,6 +599,19 @@ broken; the others are for whoever writes the film (you, or Claude).
   a leg past its reach and a joint past its limit over every press and steer on every build.
 
 ## Places (scenes)
+- **Things on a table stand on its top, side by side** (owner, on a desk: "the coffee mugs ... are like just placed
+  on top of each other. We should probably be more careful on where we place objects on top of tables"). A desk seen
+  from the front shows its top as a plane (`late-night-desk`: `A['top']`, between `desk_y` and `desk_y + top`); every
+  foot is on that plane, a thing further back stands higher on it, and two things never overlap unless one is
+  clearly in front. A monitor stands on a foot on the desk top, joined to the screen by its neck ("the monitor
+  stand looks disconnected"). A thing fades in only while the dial moves, never rests half-faded.
+- **A held thing is gripped, not balanced** (owner: "he's not holding the coffee mug. The coffee mug is just placed
+  on top of his hand"): place the prop from `figure.grip(rig)` (a mug's handle in the palm) and close the fingers over
+  it with `figure.hand_over(ctx, rig)`; a hand that presses a button lands on its cap at the bottom of the move and
+  stays there (`props.push_button`, `top` anchor).
+- **A button that is pressed is a real button** (owner: "a deploy button that it is terrible design ... We already
+  made other 3D buttons before in 2D"): `props.push_button` (a collar, a cap shaded round its side, a bevel, a
+  highlight, a label plate), never a flat rectangle and an oval.
 - **A door is square at the bottom** where it meets the step or the floor (owner: "the door on the house is rounded
   at the bottom"); round only the top corners, if any. A house in a story beat gets detail: roof tiles, a chimney, a
   step and a lamp at the door, framed windows, a yard (`buildings.house`; owner: "the house is too simplistic").

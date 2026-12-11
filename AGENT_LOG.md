@@ -5,6 +5,13 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 09:50 (Brasília) · Claude Code cloud thread, Opus 5.5 · Desk shots after the owner's second review
+- Did: `props.push_button` (a real 3D push button with a label plate); `late-night-desk` gets a desk top plane
+  (`A['top']`), a monitor foot on it, mugs in one row with no overlaps and no half-faded mug at rest; RULES: things on a
+  table stand on its top, held things are gripped (`figure.grip` + `hand_over`), pressed buttons are real buttons.
+- State: scenes --check passes, catalog --missing 0.
+- Next: nothing pending in the kit from these notes.
+
 ## 2026-12-11 08:40 (Brasília) · Claude Code cloud thread, Opus 5.5 · Owner's notes on the comic-panel film
 - Did: every note became kit code and a rule. `lyrics` style `'outline'` (comic lettering, no plate: plates hid the animation); `widgets.stamp` centres its word on its own ink, `core.ink_box` / `core.text_mid` centre any symbol; `comic.inked` grows its box when a drawing reaches the edge (raised hands were cut flat) and never on a sliver at the screen edge; `figure` gains a head roll (`tilt=`), `figure.groove(t, t0, t1, beats)` (a slow sideways sway that lands on the beats) and the `'enjoy'` face (eyes shut); `render` adds `FADES = (in, out)` to the delivered file after the checks and forensics; `comic.panel` uses the film's eased k as given. Rules in RULES (Layout, Characters, Places, Motion), README and the make-video skill.
 - State: on main. The film re-rendered with all of it.

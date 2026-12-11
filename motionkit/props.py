@@ -1001,3 +1001,57 @@ if __name__ == '__main__':
     a = ap.parse_args()
     print(sheet(a.sheet, a.brand))
     sys.exit(0)
+
+
+def push_button(ctx, x, y, r, press=0.0, col='alarm', glow=0.0, plate=True):
+    """A big physical push button seen from a little above, sitting on the surface at y, its cap r wide: a dark
+    round collar, a cap shaded round its side, a bevelled rim and a soft highlight on top (one colour, no bands).
+    press 0..1 sinks the cap into the collar; glow 0..1 a soft halo. Returns anchors: top (the middle of the cap's
+    face, where a hand lands) and plate (a blank box on the collar's front for a label, or None)."""
+    s = look.S()
+    c = s.col(col)
+    d = C.clamp(press) * r * 0.2
+    if glow > 0:
+        import cairo
+        g = cairo.RadialGradient(x, y - r * 0.4, 0, x, y - r * 0.4, r * 2.2)
+        g.add_color_stop_rgba(0, *C.alpha(c, 0.45 * glow)); g.add_color_stop_rgba(1, *C.alpha(c, 0.0))
+        ctx.set_source(g); ctx.arc(x, y - r * 0.4, r * 2.2, 0, C.TAU); ctx.fill()
+    ell = lambda cx, cy, rr, ry: (ctx.save(), ctx.translate(cx, cy), ctx.scale(1, ry), ctx.arc(0, 0, rr, 0, C.TAU), ctx.restore())
+    collar = C.mixc(s.ink, _tone('metal'), 0.3)
+    # the collar: a short dark drum the cap sinks into
+    ch = r * 0.28
+    def collar_path():
+        ctx.new_path()
+        ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.32); ctx.arc(0, 0, r * 1.3, 0, math.pi); ctx.restore()
+        ctx.line_to(x - r * 1.3, y - ch)
+        ctx.save(); ctx.translate(x, y - ch); ctx.scale(1, 0.32); ctx.arc(0, 0, r * 1.3, math.pi, 0); ctx.restore()
+        ctx.close_path()
+    look.block(ctx, collar_path, collar)
+    ctx.new_path(); ell(x, y - ch, r * 1.12, 0.32); C.fill(ctx, C.mixc(collar, s.ink, 0.5))      # the well
+    top, bot = y - ch - r * 0.42 + d, y - ch + r * 0.02
+    shade = C.mixc(c, s.ink, 0.4)
+
+    def cap_path():
+        ctx.new_path()
+        ctx.save(); ctx.translate(x, bot); ctx.scale(1, 0.42); ctx.arc(0, 0, r, 0, math.pi); ctx.restore()
+        ctx.line_to(x - r, top)
+        ctx.save(); ctx.translate(x, top); ctx.scale(1, 0.42); ctx.arc(0, 0, r, math.pi, 0); ctx.restore()
+        ctx.close_path()
+    cap_path()
+    ctx.set_source(C.lgrad(x - r, 0, x + r, 0, [(0, shade), (0.35, c), (0.6, C.mixc(c, s.paper, 0.08)), (1, shade)]))
+    ctx.fill()
+    look.ink(ctx, cap_path)
+    face = lambda k: (ctx.new_path(), ell(x, top, r * k, 0.42))
+    face(1.0); C.fill(ctx, C.mixc(c, s.paper, 0.2))
+    face(0.86); C.fill(ctx, C.mixc(c, s.ink, 0.12))
+    face(0.8); C.fill(ctx, c)
+    look.ink(ctx, lambda: face(1.0))
+    ctx.new_path(); ell(x - r * 0.24, top - r * 0.1, r * 0.32, 0.3); C.fill(ctx, C.alpha(s.paper, 0.3))
+    box = None
+    if plate:                                            # a small plate on the collar's front, upright
+        pw, ph = r * 1.3, r * 0.34
+        px, py = x - pw / 2, y - ch * 0.35
+        look.block(ctx, lambda: C.rrect(ctx, px, py, pw, ph, ph * 0.3), s.ink)
+        box = (px, py, pw, ph)
+    C.log_box(ctx, x - r * 1.3, top - r * 0.42, r * 2.6, y + r * 0.42 - (top - r * 0.42), 'push button')
+    return {'top': (x, top), 'plate': box}
