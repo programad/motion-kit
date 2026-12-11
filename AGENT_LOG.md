@@ -5,6 +5,30 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 02:10 (Brasília) · Claude Fable 5.2 (cloud, lead plus sub-agents) · Characters: robots, animals, mascots, more people
+- Did: three new modules, each with one command that draws its sheets and runs its checks, and sheets in `docs/img/`:
+  `motionkit/robots.py` (`python -m motionkit.robots out/robots.png`: a screen face with the 16 expressions and machine
+  states, six kinds, 13 poses, walk/roll/hover from distance, `walk_to` with planned footfalls, an IK arm, swarm,
+  conveyor, pet, drone with a slung load, tools on the wrist, crane hook, landing pad), `motionkit/animals.py`
+  (`python -m motionkit.animals out/animals.png`: 13 kinds from one quadruped rig, walk/trot/gallop with planted
+  feet, poses, expressions, birds, fish, herd, flock, leash, `ride` with a person from the figure rig) and
+  `motionkit/mascots.py` (`python -m motionkit.mascots out/mascots.png`: 12 bodies with measured attach points, 18
+  gestures, accessories, emotes, walk/run/scoot/jump, `meet`, `crowd`, `say`, the `Mascot` class). `figure.py` gained
+  `run`, `jump`, `stairs` (climb only), `turn_step`, `sit_down`, `with_arms`, `drive`, `walk(energy=)`, 12 everyday
+  poses, hand shapes (`handR=`/`handL=`) and anchors (`seat_y`, `grip`, `held_between`, `pedal_foot`, `wheel_of`);
+  the old sheets are pixel-identical. README rows, about 40 rules in RULES (Characters) and gallery entries in
+  `site/demos.json` came with them.
+- State: on main, every module's checks pass. Nothing was watched in motion: stills, strips and numeric checks only.
+  A second round was cut short by a usage limit after a few minutes. Only the robot tools from it landed (their
+  sheet `robots-tools` is not in `docs/img/` yet: two captions collide on it).
+- Next, in order of value: (1) people follow the active style's line, texture and palette (`figure.person` is still
+  flat in every manner; a half-done attempt exists outside the repo); (2) a character reel so the motion can be
+  judged at speed (a 355-line draft exists outside the repo, not rendered); (3) animals read as boxes on stick legs:
+  an anatomy pass (thigh, shoulder, hock, paws, body curve), then a walking 3/4 view; (4) mascots: the front walk
+  is a shuffle, `sit` splays the legs, half-blends of `think`/`facepalm` cross the face; a first try at a fix made
+  `sleep` to `dance` jump 99 to 182 px in one frame and was not landed; (5) robots: distinct heads per kind,
+  `walk_to` waypoints, the android's stiff arms; (6) stairs: first and last step and the descent.
+
 ## YYYY-MM-DD HH:MM (Brasília) · tool and model · short title
 - Did: what changed, with links
 - State: where things stand now
