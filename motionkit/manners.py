@@ -18,11 +18,18 @@ card, prop, scene and character that draws with look.* changes with it. No film 
     notebook   the marker hand on a ruled school page (pencil and ballpoint numbers come from the brand)
     shapes     the default flat drawing on a backdrop of large plain shapes that turn slowly
     memphis    the default drawing on a backdrop scattered with squiggles, zigzags, dots and triangles
+    gradient   every fill runs from the accent's warmth to the soft colour's cool, over drifting lights (add grain)
+    deco       the hud line (a fine line, a faint tint) on a backdrop of fans of thin arcs
+    retro      the default drawing on a backdrop of thick rainbow bands curving out of two corners
+    shadow     shadow theatre: every shape a dark silhouette against a dusk sky, only lamps and cards stay lit
+    outline    every shape an ink outline on the page; only the accent colour and ink are filled
+    terrazzo   the default drawing on a backdrop of small angular chips of every brand colour
 
 A manner is a dict of functions with the signatures of look.block, look.title, look.backdrop and look.ink; a part
 it leaves out is drawn the kit's default way. Add one: write the functions, put them in MANNERS, add a style folder.
 """
 import math
+import random
 import cairo
 from . import core as C
 from . import look
@@ -705,6 +712,157 @@ def _memphis_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
                             ctx.new_sub_path(); ctx.arc(-22 + q * 22, 0, 6, 0, C.TAU)
                         C.fill(ctx, c)
 
+# ---------- grainy gradients ----------
+def _gradient_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: turn (0..1 how far a fill runs toward the brand's accent and soft colours, 0.45)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    k = opt('turn', 0.45)
+    if _plate(fill) or _far(fill, s.ink) < 0.1 or _far(fill, s.bg) < 0.06:
+        k *= 0.15                                           # cards, ink and the page stay nearly themselves
+    a, b = C.mixc(fill, s.accent, k * 0.8), C.shade(C.mixc(fill, s.soft, k), -0.12 * k)
+    g = cairo.LinearGradient(x0, y0, x1, y1)
+    g.add_color_stop_rgba(0, *a); g.add_color_stop_rgba(0.5, *fill); g.add_color_stop_rgba(1, *b)
+    ctx.new_path(); path_fn(); ctx.set_source(g); ctx.fill()
+
+
+def _gradient_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a page that runs from its colour to a warmer one, with two large soft lights drifting"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        for i, name in enumerate(('accent', 'soft', 'primary')):
+            c = s.col(name)
+            x = C.W * (0.5 + 0.45 * math.sin(t * 0.1 + i * 2.1))
+            y = C.H * (0.5 + 0.45 * math.cos(t * 0.08 + i * 2.9))
+            r = max(C.W, C.H) * 0.5
+            g = cairo.RadialGradient(x, y, 0, x, y, r)
+            g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.42); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
+            ctx.set_source(g); ctx.paint()
+
+
+def _deco_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """rows of fans: three thin arcs over each other like scales, in the accent colour, with a slow shimmer"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        mark = s.col(tint) if tint is not None else s.accent
+        r = 110
+        for j in range(-1, C.H // (r // 2) + 3):
+            for i in range(-1, C.W // (2 * r) + 3):
+                x, y = i * 2 * r + (r if j % 2 else 0), j * r / 2 + r
+                a = 0.1 + 0.08 * math.sin(t * 0.7 + i * 0.9 + j * 0.6)
+                ctx.new_path(); ctx.arc(x, y, r, math.pi, C.TAU); ctx.close_path(); C.fill(ctx, base)
+                for q in (1.0, 0.72, 0.44):
+                    ctx.new_path(); ctx.arc(x, y, r * q, math.pi, C.TAU); C.stroke(ctx, C.alpha(mark, a), 2.2)
+
+
+def _retro_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a rainbow of thick bands curving out of two corners, breathing slowly"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        names = ('primary', 'accent', 'secondary', 'soft')
+        m = min(C.W, C.H)
+        for cx, cy, ph in ((0, C.H, 0.0), (C.W, 0, 1.7)):
+            r0 = m * (0.16 + 0.015 * math.sin(t * 0.5 + ph))
+            bw = m * 0.05
+            for q, n in enumerate(names):
+                ctx.new_path(); ctx.arc(cx, cy, r0 + (len(names) - q) * bw, 0, C.TAU)
+                C.stroke(ctx, C.mixc(base, s.col(n), 0.8), bw * 1.02, cap_round=False)
+
+# ---------- shadow theatre, editorial line, terrazzo ----------
+def _shadow_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: haze (0..1 how far large shapes fade toward the sky, 0.22), lit (lightness above which a fill stays a light, 0.8)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, C.alpha(s.ink, fill[3] * 0.5))
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    ctx.new_path(); path_fn()
+    if _plate(fill) or _lum(fill) > opt('lit', 0.8):
+        C.fill(ctx, C.mixc(fill, s.glow, 0.5))              # a lamp, a window, a card: the only things that are not shadow
+    else:
+        C.fill(ctx, C.mixc(s.ink, s.bg, opt('haze', 0.22) * C.clamp(share / 0.3)))
+
+
+def _shadow_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """the title as a cut-out shadow"""
+    return C.text(ctx, s, x, y, size, S().ink, fname, align, track, per_char)
+
+
+def _dusk_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a dusk sky: the sky colour above, the glow at the horizon, and a large low sun that breathes"""
+    s = S()
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix()
+        g = cairo.LinearGradient(0, 0, 0, C.H * C.RS)
+        top, mid, low = s.col('sky'), s.col(col), s.col('glow')
+        g.add_color_stop_rgba(0, *top); g.add_color_stop_rgba(0.55, *mid); g.add_color_stop_rgba(1, *low)
+        ctx.set_source(g); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        r = C.H * (0.2 + 0.006 * math.sin(t * 0.8))
+        x, y = C.W * 0.7, C.H * 0.62
+        for q, a in ((1.9, 0.1), (1.4, 0.16), (1.0, 0.95)):
+            ctx.new_path(); ctx.arc(x, y, r * q, 0, C.TAU); C.fill(ctx, C.alpha(s.glow, a))
+
+
+def _outline_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: line (px, 3.2). A shape is its outline on the page; only the accent colour and ink are ever filled."""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, C.alpha(s.muted, fill[3] * 0.35))
+        return
+    ctx.new_path(); path_fn()
+    if _far(fill, s.accent) < 0.06 or _far(fill, s.primary) < 0.06:
+        C.fill(ctx, s.accent)
+    elif _lum(fill) < 0.22:
+        C.fill(ctx, s.ink)
+    else:
+        C.fill(ctx, s.paper if _plate(fill) else s.bg)
+    if outline:
+        ctx.new_path(); path_fn()
+        C.stroke(ctx, s.ink, (opt('line', 3.2) if lw is None else C.clamp(lw, 2.2, 4.0)) * _px(ctx))
+
+
+def _terrazzo_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a terrazzo floor: small angular chips of every brand colour set in the page colour, drifting very slowly"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        rng = random.Random(11)
+        names = ('primary', 'secondary', 'accent', 'soft', 'muted', 'paper')
+        dx, dy = (t * drift[0] * 0.5) % C.W, (t * drift[1] * 0.5) % C.H
+        for i in range(150):
+            x, y = (rng.uniform(0, C.W) + dx) % C.W, (rng.uniform(0, C.H) + dy) % C.H
+            r, n, rot = rng.uniform(9, 34), rng.randint(3, 5), rng.uniform(0, C.TAU)
+            c = C.mixc(base, s.col(names[i % len(names)]), 0.85)
+            ctx.new_path()
+            for j in range(n):
+                a = rot + j * C.TAU / n + rng.uniform(-0.3, 0.3)
+                q = r * rng.uniform(0.55, 1.0)
+                (ctx.move_to if j == 0 else ctx.line_to)(x + q * math.cos(a), y + q * math.sin(a))
+            ctx.close_path(); C.fill(ctx, c)
+
 
 MANNERS = {
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
@@ -721,4 +879,10 @@ MANNERS = {
     'notebook': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _ruled_backdrop},
     'shapes': {'backdrop': _shapes_backdrop},
     'memphis': {'backdrop': _memphis_backdrop},
+    'gradient': {'block': _gradient_block, 'title': _plain_title, 'backdrop': _gradient_backdrop},
+    'deco': {'block': _hud_block, 'title': _hud_title, 'backdrop': _deco_backdrop},
+    'retro': {'backdrop': _retro_backdrop},
+    'shadow': {'block': _shadow_block, 'title': _shadow_title, 'backdrop': _dusk_backdrop},
+    'outline': {'block': _outline_block, 'title': _plain_title},
+    'terrazzo': {'backdrop': _terrazzo_backdrop},
 }

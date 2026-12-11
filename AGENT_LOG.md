@@ -12,9 +12,52 @@ Entry format:
 ```
 
 ## 2026-12-11 02:10 (Brasília) · Claude Code cloud thread (Opus 5.5, then Fable 5.2) · Comic-panel style, page seam, new widgets and scenes
-- Did: a 3:25 music film in a new comic-panel look drove these into the kit: `motionkit/comic.py` (panels, inked outlines that boil by blending two drawings, halftone, sfx lettering, balloons, focus lines) and `styles/comic-panel`; `transitions.page` (page-turn seam, in storyboard SEAMS and the docs); `camera.swing`/`swing_at`; `amb.swarm`; widgets `lens`, `receipt`, `receipt_strip`, `credit_card`, `key`, `padlock`, `stamp`, `count`; scenes browser-devtools and social-feed (new), map and sky-space (built). Checks: the safe check counts a clipped picture only where it shows and reports by tag and time span. RULES gained five bullets (push ends on a rest frame, clipped pictures, captions over busy text, big slides eased once over 0.45 s, a number that gains a digit). The film rendered with 0 check findings and 0 forensics findings.
+- Did: a 3:25 music film in a new comic-panel look drove these into the kit: `motionkit/comic.py` (panels, inked outlines that boil by blending two drawings, halftone, sfx lettering, balloons, focus lines) and `styles/comic-panel`; `transitions.page` (page-turn seam, in storyboard SEAMS and the docs); `camera.swing`/`swing_at`; `amb.swarm`; widgets `lens`, `receipt`, `receipt_strip`, `credit_card`, `key`, `padlock`, `stamp`, `count`; scenes browser-devtools and social-feed (new). (This session also built map and sky-space; another agent's versions landed on main first and were kept, the film keeps its own copies beside it.) Checks: the safe check counts a clipped picture only where it shows and reports by tag and time span. RULES gained five bullets (push ends on a rest frame, clipped pictures, captions over busy text, big slides eased once over 0.45 s, a number that gains a digit). The film rendered with 0 check findings and 0 forensics findings.
 - State: on main, merged with the other agents' work that landed meanwhile. comic-panel stays `recipe` until its first film is approved. The film was rendered before the merge.
 - Next: gaps the film found are in its `kit-notes.md` (a kit helper that blends two faces, several framings per scene, a typed-text kind forensics know about). A neutral comic-panel example film for the README once the style is approved.
+
+## 2026-12-11 00:05 (Brasília) · Claude Fable 5.2 (cloud thread, styles area) · Visual styles: manners, finishes, 54 built looks
+- Did: a brand now picks its drawing manner and its finish. `motionkit/manners.py` (23 manners: marker, crayon, hud,
+  blueprint, terminal, cutout, wash, glass, soft3d, neon, leaded, notebook, shapes, memphis, gradient, deco, retro,
+  shadow, outline, terrazzo ...; `look.block/ink/title/backdrop` ask the manner first), `motionkit/finish.py` (steps
+  applied by `finish.apply` in a film's `post()`: pixelate, one_bit, duotone, engrave, dust, crt, gloss, tint,
+  ascii_art, stitch, old_film, mosaic, led, false_colour, letterpress, spray, photocopy, facets, knit, studs, felt,
+  plus the fx ones). New status `built` (brand + manner + finish + sample sheet in the repo, no approved film yet).
+  54 built styles in `styles/`, each with `brand.json`, `style.md` (palette, line, type, texture, motion, watch for),
+  open-licence fonts with their licence text, and a sample sheet `docs/img/style-<name>.jpg`; all of them together
+  in `docs/img/styles-built.jpg`. `python -m motionkit.styles --sheet|--frame|--check` draw and check them.
+  `style.use(S)` makes a loaded brand current again (one film, many looks: `examples/style-reel`). The site lists
+  them with their sheets. Every sheet was looked at; pixel art, chalk, typed characters and cross-stitch also at
+  full size.
+- State: on main, `styles --check`, `catalog --missing`, `build_site` and `check_history` clean. Known limits: people
+  (`figure.py`) are drawn with their own flat colours in every style, they do not take the manner (in line manners
+  and palette finishes they stand out; dark trousers vanish on dark pages); the grid finishes (typed characters,
+  cross-stitch, mosaic, LED board, knitted, toy bricks, low poly) only carry display-size type; the style reel's
+  MP4 was handed to the maintainer, not uploaded.
+- Next: let `figure.py` and `faces.py` fill and stroke through `look._manner('block')` so characters join a style;
+  a first real film in any built style makes it `ready`; a 5-second demo per style for the site needs the
+  maintainer's OK and an upload; `synthwave-80s` is still a recipe (its manner is `neon.py`).
+
+## 2026-12-11 00:00 (Brasília) · Claude Fable 5.2 (cloud thread, motion area) · VFX, kinetic type, seams, easing, frame effects, camera
+- Did: six pieces, each with a named demo film whose `--check` and file forensics are clean: `motionkit/vfx.py` (21 drawn
+  effects: ring, rays, pop, sparks, puffs, dust, impact_star, bolt, glint, shine, swoosh, smoke, fire, embers, rain, snow,
+  streaks, focus_lines, ribbon, beam, spotlight; `examples/vfx-reel`), `motionkit/kinetic.py` (12 type moves;
+  `examples/type-reel`), nine shape seams in `transitions.py` (panels, slide, blinds, clock, tiles, dots, doors, spin,
+  glitch; `examples/seams-shapes`), `motionkit/ease.py` (all curve families, bezier, spring, steps, Keys, Path, arc;
+  `examples/ease-reel`), fourteen momentary frame effects in `fx.py` (zoom_blur, chroma, shockwave, bulge, ripple,
+  mosaic, blur, tilt_shift, streak, leak, letterbox, spot, grade, negative; `examples/fx-reel`), six camera moves
+  (roll, handheld, follow, crash, vertigo, orbit; `examples/camera-reel`). README, CRAFT §5, the make-video skill and
+  `site/demos.json` (a contact sheet per reel) follow. Sheets looked at; nothing watched at speed or heard.
+- State: on main. The reels' MP4s are not on the `demos` release (this box cannot upload release assets), so the site
+  shows their sheets only; the 1080p files were handed to the maintainer.
+- Next: upload the six reels to the `demos` release and switch their site entries from `still` to `video`; use the
+  new pieces in a real film (a shockwave and a crash zoom on a chorus hit, `kinetic.stack` for a title card);
+  `_sample` in `fx.py` is the slow part of bulge/ripple/shockwave (about 0.5 s a 1080p frame) if a film leans on them.
+
+## 2026-12-10 23:55 (Brasília) · Claude Code, Claude Fable 5.2 (cloud) · Places: vehicles, buildings, props, eleven scenes
+- Did: three new modules, each with a sheet command and anchors, no words: `motionkit/vehicles.py` (five kinds of car from the side, the front and the rear, left-hand drive in every view; bus, truck, bicycle, motorbike, a plain `rider`, `roof_kit` for a taxi, a police car, an ambulance or a rack, `train` and `track`, `plane`, `car_top`), `motionkit/buildings.py` (house, shop, apartment, tower, skyline, trees, street lamp, traffic light, road signs, bus stop, bench, fences, road with a crossing), `motionkit/props.py` (living room, kitchen, shop, bedroom, office and cafe furniture; phone, laptop, monitor, whiteboard, cups). Eleven scenes made `ready` with them: street-car, living-room, coffee-kitchen, shop-shelf, doorstep, road-trip (new: the world scrolls past a car in layers), city-street (new: an avenue with traffic in both lanes and a bus), on-call-bedroom, cowork-cafe, meeting-room, open-office. Rules added in RULES (Places); README, `scenes/README.md`, the gallery (`site/demos.json`) and the sheets in `docs/img/` updated.
+- State: on main. `python -m motionkit.scenes --check`: 22 ready, 0 problems, both formats; `python -m motionkit.catalog --missing`: nothing; site check clean. Every sheet was rendered and looked at, landscape and vertical. Not checked: no film uses these parts yet, so nothing was rendered as video and no film-level `--check` ran on them; motion (wheels, traffic, paper, breathing duvet) was judged from still frames only.
+- Next: a short neutral example film on `road-trip` or `city-street` with the kit's own people in the car and at the stop (the scenes show stand-ins); the recipes still open in this area (service-counter, map with `car_top`, keynote-stage, investor-boardroom, sky-space); a top view for bus and truck; the owner reviews the sheets.
 
 ## 2026-12-10 (Brasília) · Claude Opus 5.5 (cloud, Claude Duet) · fx.glitch_slices for #18
 - Did: `motionkit/fx.py` gained `glitch_slices(fr, k, seed, bands, px, split)`: bands shoved sideways from a seeded generator, an optional colour split per band, mirror-filled so no edge shows; CRAFT §5 names it for a digital break. Tested in numpy (same seed gives the same pixels, edges and tiny frames, about 3 ms a frame at 1080p); nothing rendered (no cairo in the cloud box).

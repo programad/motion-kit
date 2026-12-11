@@ -47,6 +47,7 @@ class Style:
     """a loaded brand: every colour as an attribute (S.primary), outline, shadow, radius, grain, pattern, hand"""
     def __init__(self, d, base='.'):
         self.raw = d
+        self.base = base
         self.name = d['name']
         self.colors = {k: core.hexc(v) for k, v in d['colors'].items()}
         for k, v in self.colors.items():
@@ -81,6 +82,23 @@ class Style:
 
 
 CURRENT = Style(DEFAULTS)
+_KIT_FONTS = dict(core.FONTS)
+
+
+def use(S):
+    """make an already loaded brand the current one again: for a film that changes its look between shots
+    (load each brand once, keep the results, call use() first thing in a shot and in post())"""
+    global CURRENT
+    if S is CURRENT:
+        return S
+    CURRENT = S
+    core.HAND.update({k: S.hand[k] for k in ('wobble', 'boil', 'misreg', 'text')})
+    base = getattr(S, 'base', '.')
+    want = dict(_KIT_FONTS, **{n: os.path.join(base, p) for n, p in S.raw['fonts'].items()})
+    for name in set(core.FONTS) | set(want):
+        if name in want and core.FONTS.get(name) != want[name]:
+            core.add_font(name, want[name])
+    return S
 
 
 def load(path):

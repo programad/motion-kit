@@ -1,0 +1,47 @@
+{
+ "name": "Toy bricks",
+ "colors": {
+  "bg": "#F4F4F4",
+  "ink": "#1B1B1B",
+  "paper": "#FFFFFF",
+  "primary": "#D01012",
+  "secondary": "#0057A8",
+  "accent": "#FFCF00",
+  "soft": "#00852B",
+  "muted": "#9BA19D",
+  "wall": "#D9E4EC",
+  "floor": "#A0A5A9",
+  "wood": "#A06B3D",
+  "metal": "#6C6E68",
+  "screen": "#1B1B1B",
+  "night": "#0A3463",
+  "sky": "#8FD1F0",
+  "skin": "#F6C89F",
+  "alarm": "#D01012",
+  "ok": "#00852B",
+  "glow": "#FFCF00",
+  "plant": "#00852B"
+ },
+ "fonts": {
+  "display": "fonts/TitanOne-Regular.ttf",
+  "text": "fonts/Poppins-Bold.ttf",
+  "text-medium": "fonts/Poppins-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "studs",
+   {
+    "cell": 20,
+    "colors": "brand"
+   }
+  ]
+ ]
+}

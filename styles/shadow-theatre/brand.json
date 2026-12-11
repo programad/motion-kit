@@ -1,0 +1,55 @@
+{
+ "name": "Shadow theatre",
+ "colors": {
+  "bg": "#F28A5B",
+  "ink": "#1B1024",
+  "paper": "#FFF1D6",
+  "primary": "#1B1024",
+  "secondary": "#3A1F3D",
+  "accent": "#FFD27A",
+  "soft": "#C8553D",
+  "muted": "#6B3A4A",
+  "wall": "#B8503F",
+  "floor": "#3A1F3D",
+  "wood": "#3A1F3D",
+  "metal": "#5A3550",
+  "screen": "#FFE9B8",
+  "night": "#1B1024",
+  "sky": "#5B3A8C",
+  "skin": "#3A1F3D",
+  "alarm": "#FFD27A",
+  "ok": "#FFD27A",
+  "glow": "#FFD98A",
+  "plant": "#2A1830"
+ },
+ "fonts": {
+  "display": "fonts/CinzelDecorative-Bold.ttf",
+  "text": "fonts/CrimsonText-Bold.ttf",
+  "text-medium": "fonts/CrimsonText-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 4,
+ "grain": 0.03,
+ "pattern": "sun",
+ "manner": "shadow",
+ "finish": [
+  [
+   "glow",
+   {
+    "threshold": 0.8,
+    "strength": 0.35,
+    "radius": 30
+   }
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.3
+   }
+  ]
+ ]
+}

@@ -1,0 +1,40 @@
+{
+ "name": "Editorial line",
+ "colors": {
+  "bg": "#FBF7EF",
+  "ink": "#16161D",
+  "paper": "#FFFFFF",
+  "primary": "#FF5A36",
+  "secondary": "#16161D",
+  "accent": "#FF5A36",
+  "soft": "#E9E2D2",
+  "muted": "#8C8778",
+  "wall": "#F3EDE0",
+  "floor": "#E9E2D2",
+  "wood": "#CFC6B0",
+  "metal": "#D9D4C7",
+  "screen": "#16161D",
+  "night": "#16161D",
+  "sky": "#F3EDE0",
+  "skin": "#FBF7EF",
+  "alarm": "#FF5A36",
+  "ok": "#16161D",
+  "glow": "#FF5A36",
+  "plant": "#E9E2D2"
+ },
+ "fonts": {
+  "display": "fonts/PlayfairDisplaySC-Bold.ttf",
+  "text": "fonts/Poppins-Medium.ttf",
+  "text-medium": "fonts/Poppins-Medium.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 10,
+ "grain": 0.008,
+ "pattern": "none",
+ "manner": "outline",
+ "finish": []
+}

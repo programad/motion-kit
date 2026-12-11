@@ -374,6 +374,20 @@ broken; the others are for whoever writes the film (you, or Claude).
   rover's wheels turn by distance over radius, its tread lugs travel with the ground. A hovering bot drifts from side
   to side and leans; it never bobs up and down. `python -m motionkit.robots` fails if a planted foot slides more than
   0.5 px or a wheel's rim does not travel the distance. **check**
+- **A family is told apart by silhouette, not by colour.** Every robot kind has its own head around the same screen
+  (`head_style=`: box with ears, visor helmet, dome on a collar, hood with a brow; two kinds carry the screen on the
+  body), and long arms hang close to the body (`hang` in `robots.KINDS`): arms held out at rest read as a scarecrow.
+  A hand is stout (a palm and three short fingers, or two thick claws); thin splayed fingers read as a spider.
+- **A walk seen from the front falls near one line.** Feet that step at standing width waddle; `robots.walk_to`
+  narrows the track on the way (`track` in `robots.KINDS`, only as far as the legs reach) and opens it again on the
+  last steps. A flying thing's ground shadow shrinks and pales with height (`robots.shadow_k`) but is never lost.
+- **A walk that starts or stops is planned step by step.** A stride that only fades in or out lets a planted foot
+  slide. `robots.walk_to()` puts every foot down once, from an opening step to a closing step taken standing, and
+  `robot(steps=)` draws it; the sheet command stops when a planted foot moves, both feet are in the air, or a leg is
+  stretched past its length. **check**
+- **What hangs follows late.** A load under a drone or a hook is drawn with `robots.sling()` at the angle from
+  `robots.swing_at()`: it lags a start, swings on past a stop and settles, worked out from time alone so every
+  frame gives the same answer. Never rigid under its carrier, never a sine on a loop. **check**
 - **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
   line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
   While walking the hips close up under the body and the knees bend the way it goes.
@@ -399,6 +413,19 @@ broken; the others are for whoever writes the film (you, or Claude).
   **check** (a turn to the left mirrors a turn to the right; no jump along the turn)
 - **A robot that talks follows the words**, like a person: `talk=robots.talk_level(speech.lipsync(words), t)` on its
   face, or on the `'speak'` screen (voice bars). The mouth is shut before, between and after the words. **check**
+- **A claw reaches what it works**: the button, the knob, the thing handed over is a point, and the arm is solved to
+  it (`robots.robot(reach={'r': (x, y)}, reach_k=)`), on top of any pose and eased in; never a pose that happens to
+  end near the thing. Two robots that hand something over reach the same point, and the thing is drawn there.
+  A target further than the arm is long is not reached (the arm stretches towards it): move the robot. **check**
+- **What rides on a belt moves with the belt**: `robots.conveyor(dist=)` moves its lugs and turns its rollers by the
+  same `dist` a film adds to the x of the things on it. One number drives both, so nothing slips. **check**
+- **A robot switches on and off in steps**: `robots.robot(..., **robots.boot_at(t, t0))` (dark screen, loading, the
+  face; the slumped body straightens) and `shutdown_at`. Never cut from an off robot to an on one inside a shot.
+- **A held thing is drawn under the claws that hold it** and the claws end on its sides: `robot(hold=)` draws the prop
+  first, then the arms. Drawn on top, the box hid both hands and looked glued to the chest (first pose sheet).
+- **A character that faces left is the mirror image, drawn with a real mirror** (`ctx.scale(-u, u)`), not with
+  `core.at(sx=-u)`: `at` keeps a scale above zero, so the mirrored pet was drawn as a hairline and the sheet showed
+  empty places. Every side-view character gets a left-facing row on its sheet.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
@@ -493,9 +520,52 @@ broken; the others are for whoever writes the film (you, or Claude).
   and pumps the elbows and pushes off sooner (a longer step with the old timing asked the ankle for more than 40
   degrees). 0 is the walk as it was, to the pixel. Move the person by the same `dist`; the stride is the pose's
   `'_stride'`.
+- **An animal is not a box on sticks.** A trunk that is a rounded bar and legs that are even strips read as a table,
+  whatever the head says. The trunk and the neck are one smooth ring through withers, back, croup, buttock, flank,
+  belly, brisket, breast, throat and crest (`animals.body_outline`, per-kind numbers in `prof=`: `dip`, `wither`,
+  `croup`, `tuck`, `sag`, `breast`), so the neck flows out of the shoulders and the belly rises to the flank; a leg
+  has a width at every joint (thigh or shoulder, the muscle under it, hock or knee, thin cannon, fetlock, hoof or paw)
+  and the hind leg stands bent at the hock. The check fails when that ring crosses itself or goes under the ground in
+  any pose. A fleece is one scalloped ring too, and dark legs are stockings from the hock down, not trousers.
+- **A small animal is shown at the size a film uses it.** On a to-scale line-up a cat is 25 px and has no face:
+  the family sheet shows the small kinds again closer, and at 60 px.
+- **An animal's secondary motion lives in the spine, the head, the tail and the ears, never in a bob of the body.**
+  In a gallop the back arches as the hind feet come under and stretches as the forefeet reach (the hips slide, the
+  outline changes; the shoulders keep their height: the check fails on `the shoulders bob`). In a walk the head
+  nods twice a cycle and turns against the neck so the face stays level. On a halt (`settle=`) the head goes on a
+  little, and the tail and ears swing on link after link and die out; each of these is zero at `settle=0` and at
+  `settle=1`, so nothing pops when the halt starts or when the film goes back to the stand. Breathing moves the
+  belly line, not the back.
 - **A sitting or lying animal shows its haunch and hind paw.** With the hind leg only folded away behind the body, a
   sit read as a plank leaning on two legs; the haunch (a round thigh over the hip) and the paw in front of it grow
   in with the pose (`h_fold`), inside the body's outline.
+- **A rider sits on the animal's back, from the rig.** `animals.ride(ctx, rig, height)` seats a person of the figure
+  rig on `anchor(rig, 'back')`, facing the way the animal faces, with reins from the hand to the mouth; the person
+  and the animal keep their real sizes (a horse of 1.55 m at the withers, a person of 1.7 m).
+- **A person who turns on the spot steps round, one foot at a time.** A yaw that changes under two planted feet
+  slides both feet sideways (the body spins like a sign). `figure.turn_step(style, u, a, b)` pivots on one planted
+  foot while the other lifts and comes round, then on that one; draw it with `yaw=p['_yaw']` and `person()` moves
+  the body by the pose's `'_shift'` so the pivot foot stays exactly where it is. Give it 0.6 s or more.
+  `turnstep_report` fails a pivot foot that moves on the screen. (`turn_yaw` alone is for a head-and-body turn of a
+  person cut off above the feet, or one who is walking.)
+- **Sitting down, the feet stay where the person stood and the hips go back to the seat.** A blend from standing to
+  a seated pose slides the feet forward under a body that sinks on the spot. `figure.sit_down(style, u)` keeps
+  both feet on their spots: the trunk leans forward, the hips travel back and down, the trunk comes up; standing
+  up is `1 - u`. `person()` moves the body back by the pose's `'_fwd'`, so the film keeps the standing ground point
+  and puts the seat at `seat_x(build, x, height, yaw)`, `seat_y(build, y, height)`. `sit_report` fails a foot that
+  moves and an end that is not `'sit-chair'`. (`blend()` does not ease `foot` or `reach` targets: a pose blended
+  from planted feet keeps the first pose's feet.)
+- **A person who walks while holding something is a gait plus a pose's arms.** `figure.with_arms(p, name, style)`
+  puts the arms and hands of a named pose (`'carry'`, `'phone-ear'`, `'phone-look'`, `'point-at'`) on a walk, a run,
+  the stairs or a turn; `sides='R'` leaves the other arm swinging. The prop is still drawn from the hands
+  (`held_between`, `grip`, then `hand_over`), so it travels with the body and never floats beside it.
+- **A driver is posed by the numbers that drive the car.** `figure.drive(style, press, steer)` seats the person,
+  puts the right foot on the pedal by `press` and both hands on the rim at ten and two, turning WITH the wheel by
+  `steer` (the palm is aimed at the rim, not the wrist); the wheel is drawn from `figure.wheel_of(rig)`, which places
+  it on the line through the two palms (a broad build's arms
+  stand off the trunk and reach a little short of an aimed point, so the wheel follows the hands). The film uses
+  the same `press` and `steer` for the car's speed and its turn. `drive_report` fails a hand off the rim, an arm or
+  a leg past its reach and a joint past its limit over every press and steer on every build.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
@@ -527,6 +597,25 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A solid object is one colour, shaded**: a button, a cap or a drum is one fill with a gradient across its side, a
   bevel at its rim and a soft highlight, never a separate band of another shade across it (owner: "the brake button has
   a horizontal stripe ... it should be just one color with a shade and a bevel").
+- **Build a place from the kit's parts**: vehicles (`motionkit/vehicles.py`), buildings and street furniture
+  (`motionkit/buildings.py`), furniture and things (`motionkit/props.py`). Each takes the point on the ground under its
+  middle, returns anchors (where a driver, a visitor, a cup or the film's words go) and writes no words. A new part
+  goes into its module with a line on the module's sheet (`python -m motionkit.vehicles --sheet`, `buildings`, `props`).
+- **Sizes come from a person**: a front door is taller than the person who uses it (a house is about 3.3 persons
+  wide), a car is about 2.5 persons long, a bus about 5, a street lamp about 2.3 tall, a bus shelter 1.35. Set the
+  scene's `person_h` first and size everything from it, so the cast fits the door, the seat and the car.
+- **Traffic keeps right**: seen from across a road, the near lane runs to the right and the far lane to the left;
+  a bus on the far side shows the camera its side without doors (`bus(side='street')`), and the driver of a car that
+  points left is on the camera's side.
+- **Nothing in a crowd of things is half there**: a vehicle or a guest that the dial brings in is fully in or fully
+  out when the dial rests, and eases in only while the dial moves (`road-trip`, `city-street`: thresholds in steps).
+- **A moving road moves everything by one number**: the distance travelled turns the wheels, runs the dashes and
+  slides every layer at its own share (`road-trip`: far land 0.04, houses 0.3, the verge 1, the near bushes 1.7), so
+  easing that one number stops the car and the world together.
+- **A scene's own geometry is not an anchor**: `layout()` returns the anchors a film uses; anything else the scene
+  needs goes into `A['_']`, which the check and the films leave alone.
+- **A dark room is lit, not dimmed**: draw the room in its colours, lay the night over it, then open it with the
+  light that the story switches on (`on-call-bedroom`: the phone's glow reaches the whole room).
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)

@@ -7,7 +7,8 @@ a **recipe** when it is written down and the first film in it still has to build
 
 Every built style has a sample sheet: the same two style frames, four people and six ready scenes, drawn at full size with the
 style's manner and finish (`python -m motionkit.styles --sheet out/sheet.jpg <name>`; `--frame out/one.png <name>
---shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). Its style page
+--shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). All the sheets on one
+page: [docs/STYLES.md](../docs/STYLES.md) (`python -m motionkit.styles --gallery docs/STYLES.md` writes it). Its style page
 says palette, line, type, texture, motion and what to watch for.
 
 | Style | Status | Good for |
@@ -43,6 +44,33 @@ says palette, line, type, texture, motion and what to watch for.
 | [swiss-poster](swiss-poster/style.md) | built | corporate statements, typography-led films |
 | [kawaii](kawaii/style.md) | built | cute mascots, self-care, gentle onboarding |
 | [ink-wash](ink-wash/style.md) | built | reflective pieces, poetry, a quiet ending |
+| [grainy-gradient](grainy-gradient/style.md) | built | brand films, app and wellness promos, title cards |
+| [art-deco](art-deco/style.md) | built | luxury, premieres, gala openers, a grand title card |
+| [retro-rainbow](retro-rainbow/style.md) | built | feel-good songs, food, travel, throwback jokes |
+| [typed-characters](typed-characters/style.md) | built | hacker jokes, developer songs, a glitch or dream sequence |
+| [cross-stitch](cross-stitch/style.md) | built | home and craft, holiday greetings, a proverb, folk songs |
+| [silent-film](silent-film/style.md) | built | slapstick, stories told with title cards, flashbacks |
+| [mosaic](mosaic/style.md) | built | travel, history, food, a word revealed tile by tile |
+| [led-board](led-board/style.md) | built | scores, countdowns, concerts, big announcements |
+| [heat-camera](heat-camera/style.md) | built | energy, servers running hot, science explainers |
+| [night-vision](night-vision/style.md) | built | night scenes, on-call stories, found-footage moments |
+| [letterpress](letterpress/style.md) | built | invitations, premium brands, a quiet title, credits |
+| [street-stencil](street-stencil/style.md) | built | manifestos, music, street brands, slogans |
+| [vaporwave](vaporwave/style.md) | built | internet nostalgia, lo-fi music, dream sequences |
+| [kraft-paper](kraft-paper/style.md) | built | coffee and food, small shops, handmade products |
+| [shadow-theatre](shadow-theatre/style.md) | built | fables, legends, bedtime stories, an ending |
+| [editorial-line](editorial-line/style.md) | built | essays, magazine-style explainers, calm brand films |
+| [photocopy-zine](photocopy-zine/style.md) | built | punk and indie music, rants, gig posters |
+| [gold-foil](gold-foil/style.md) | built | awards, year-in-review, milestones, premium launches |
+| [x-ray](x-ray/style.md) | built | looking inside things, audits, debugging stories |
+| [terrazzo](terrazzo/style.md) | built | interiors, lifestyle, cafes, friendly product films |
+| [woodblock](woodblock/style.md) | built | travel, seasons, nature, calm narrated stories |
+| [felt-craft](felt-craft/style.md) | built | children's stories, holiday cards, cosy brands |
+| [vector-arcade](vector-arcade/style.md) | built | retro game jokes, space, synth music, countdowns |
+| [pastel-on-black](pastel-on-black/style.md) | built | night stories, lullabies, dreams, gentle songs |
+| [low-poly](low-poly/style.md) | built | games, maps and travel, landscapes, abstract openers |
+| [knitted](knitted/style.md) | built | winter holidays, greetings, end-of-year messages |
+| [toy-bricks](toy-bricks/style.md) | built | building and making, step-by-step explainers |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 | [comic-panel](comic-panel/style.md) | recipe | music videos with a story, a chain of disasters, a reveal |
 

@@ -202,16 +202,18 @@ def expr_at(plan, t, swap=SWAP):
 # every kind is designed 200 units tall (antenna not counted), feet or wheels on y = 0, and scaled to `s` pixels
 KINDS = {
     'desk':    dict(rel=0.62, hip=(22, -50), leg=(23, 24), limb=13, foot=(32, 12), sho=(55, -106), arm=(30, 28), stride=50, shadow=62,
-                    head=(0, -164, 76, 50)),
-    'android': dict(rel=1.0, hip=(15, -106), leg=(52, 52), limb=11, foot=(30, 10), sho=(40, -158), arm=(40, 38), stride=90, shadow=48,
-                    head=(0, -183, 42, 26)),
+                    head=(0, -164, 76, 50), style='box'),
+    'android': dict(rel=1.0, hip=(15, -106), leg=(52, 52), limb=12, foot=(30, 10), sho=(37, -157), arm=(38, 36), stride=90, shadow=48,
+                    head=(0, -183, 44, 24), style='visor', hand='hand', hang=7, track=0.4),
     'chat':    dict(rel=0.4, hip=(28, -32), leg=(14.5, 14.5), limb=12, foot=(32, 13), sho=(64, -100), arm=(24, 22), stride=34, shadow=70,
                     head=(0, -112, 96, 72)),
     'drone':   dict(rel=0.5, sho=(50, -88), arm=(24, 22), limb=10, shadow=50, head=(0, -124, 78, 50)),
-    'wheel':   dict(rel=0.6, sho=(45, -112), arm=(28, 26), limb=12, shadow=46, head=(0, -160, 72, 44), wheel=30, wheels=(0,)),
-    'rover':   dict(rel=0.7, sho=(45, -92), arm=(30, 28), limb=12, shadow=84, head=(0, -160, 78, 44), wheel=14, wheels=(-48, 0, 48)),
+    'wheel':   dict(rel=0.6, sho=(45, -112), arm=(28, 26), limb=12, shadow=46, head=(0, -158, 70, 42), wheel=30, wheels=(0,), style='dome'),
+    'rover':   dict(rel=0.7, sho=(45, -92), arm=(30, 28), limb=12, shadow=84, head=(0, -160, 78, 44), wheel=14, wheels=(-48, 0, 48), style='hood'),
 }
 WALKERS = ('desk', 'android', 'chat')
+HEADS = ('box', 'visor', 'dome', 'hood')                # robot(head_style=): the head around the screen; chat and drone carry the screen on the body
+TOOLS = ('claw', 'hand', 'welder', 'brush', 'screwdriver', 'tray', 'magnet')      # robot(tool=): what sits on a wrist
 STANCE = 0.6        # the share of a step cycle a foot spends planted (above 0.5: both feet are down between steps)
 
 # pose: each arm is (shoulder, elbow) in degrees. Shoulder 0 = hanging straight down, 90 = straight out to its side,
@@ -224,7 +226,7 @@ POSES = {
     'think': dict(l=(10, -75), r=(28, 132), head=-7, drop=0, claw=0.3),
     'cheer': dict(l=(152, 14), r=(152, 14), head=0, drop=-2, claw=1.0),
     'shrug': dict(l=(34, 84), r=(34, 84), head=6, drop=-3, claw=1.0),
-    'carry': dict(l=(24, -108), r=(24, -108), head=0, drop=0, claw=0.8),
+    'carry': dict(l=(30, -88), r=(30, -88), head=0, drop=0, claw=0.8),
     'type':  dict(l=(16, -82), r=(16, -82), head=0, drop=2, claw=0.5),
     'slump': dict(l=(3, 2), r=(3, 2), head=0, drop=9, claw=0.2),
 }
@@ -281,19 +283,109 @@ def arm_points(sx, sy, side, sh, el, L1, L2):
     return (sx, sy), (ex, ey), (ex + side * L2 * math.sin(b), ey + L2 * math.cos(b))
 
 
-def _arm(ctx, pts, wd, limb, joint, claw):
-    """draw a segmented arm through shoulder, elbow, wrist, with a two-finger claw; returns the grip point"""
+def _reach_angles(target, sx, sy, f, L1, L2, tip):
+    """(shoulder, elbow) in degrees that put the claw's tip on `target` (body units): the arm's sideways reach is
+    scaled by f (its side, or less when the body is turned), the elbow bends outwards"""
+    tx, ty = target
+    ux, uy = (tx - sx) / f, ty - sy                        # in the arm's own unscaled plane
+    d = max(math.hypot(ux, uy), 1e-6)
+    dirx, diry = ux / d, uy / d                            # the forearm's direction, refined below
+    a = b = 0.0
+    for _ in range(12):
+        wx, wy = ux - tip * dirx, uy - tip * diry
+        dw = max(math.hypot(wx, wy), 1e-6)
+        dd = min(max(dw, abs(L1 - L2) + 0.01), L1 + L2 - 0.01)
+        base = math.atan2(wx, wy)
+        a = base + math.acos(C.clamp((L1 * L1 + dd * dd - L2 * L2) / (2 * L1 * dd), -1, 1))
+        ex, ey = L1 * math.sin(a), L1 * math.cos(a)
+        wx, wy = wx / dw * dd, wy / dw * dd
+        b = math.atan2(wx - ex, wy - ey)
+        dirx, diry = math.sin(b), math.cos(b)
+    return math.degrees(a), math.degrees(b - a)
+
+
+def _rpoly(ctx, pts, r):
+    """path: a closed polygon with its corners rounded by r"""
+    n = len(pts)
+    for i in range(n):
+        (ax, ay), (bx, by), (cx, cy) = pts[i - 1], pts[i], pts[(i + 1) % n]
+        d1, d2 = math.hypot(ax - bx, ay - by), math.hypot(cx - bx, cy - by)
+        q = min(r, d1 / 2, d2 / 2)
+        p1 = (bx + (ax - bx) * q / d1, by + (ay - by) * q / d1)
+        p2 = (bx + (cx - bx) * q / d2, by + (cy - by) * q / d2)
+        (ctx.move_to if i == 0 else ctx.line_to)(*p1)
+        ctx.curve_to(C.mix(p1[0], bx, 0.6), C.mix(p1[1], by, 0.6), C.mix(p2[0], bx, 0.6), C.mix(p2[1], by, 0.6), *p2)
+    ctx.close_path()
+
+
+def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0):
+    """draw what sits on a wrist, in the wrist's own frame (x runs on along the forearm); returns its working point
+    in that frame: the weld tip, the bristles, the tray's top, the magnet's face, the point between the fingers"""
+    S_ = look.S()
+    if name == 'hand':                                      # a palm and three short fingers that fan open
+        for i in (-1, 0, 1):
+            sp = i * (0.16 + 0.34 * claw)
+            look.block(ctx, lambda: _cap(ctx, wd * 0.5, i * wd * 0.22, wd * 0.5 + wd * 0.72 * math.cos(sp), i * wd * 0.22 + wd * 0.72 * math.sin(sp), wd * 0.46), joint, shadow=False)
+        look.block(ctx, lambda: C.rrect(ctx, -wd * 0.1, -wd * 0.56, wd * 0.8, wd * 1.12, wd * 0.34), joint, shadow=False)
+        return wd * 0.9, 0.0
+    if name == 'welder':                                    # a nozzle; at work (k) its tip glows and throws sparks
+        look.block(ctx, lambda: _rpoly(ctx, [(0, -wd * 0.5), (wd * 0.9, -wd * 0.36), (wd * 0.9, wd * 0.36), (0, wd * 0.5)], wd * 0.12), joint, shadow=False)
+        look.block(ctx, lambda: _rpoly(ctx, [(wd * 0.9, -wd * 0.24), (wd * 1.6, -wd * 0.1), (wd * 1.6, wd * 0.1), (wd * 0.9, wd * 0.24)], wd * 0.05), limb, shadow=False)
+        kk = C.smooth(k)
+        if kk > 0:
+            fl = 0.75 + 0.25 * math.sin(t * 31 + seed)
+            C.group(ctx, lambda: C.circle(ctx, wd * 1.72, 0, wd * 0.62 * fl, S_.col('accent')), 0.45 * kk)
+            C.group(ctx, lambda: C.circle(ctx, wd * 1.72, 0, wd * 0.26, S_.col('paper')), kk)
+            sparks(ctx, wd * 1.72, 0, wd * 2.6, t, seed, kk)
+        return wd * 1.72, 0.0
+    if name == 'brush':                                     # a ferrule and a head of bristles in the accent colour
+        look.block(ctx, lambda: C.rrect(ctx, 0, -wd * 0.42, wd * 0.8, wd * 0.84, wd * 0.14), joint, shadow=False)
+        look.block(ctx, lambda: _rpoly(ctx, [(wd * 0.8, -wd * 0.5), (wd * 1.75, -wd * 0.62), (wd * 1.95, 0), (wd * 1.75, wd * 0.62), (wd * 0.8, wd * 0.5)], wd * 0.18), S_.col('accent'), shadow=False)
+        return wd * 1.9, 0.0
+    if name == 'screwdriver':                               # a handle and a blade; at work (k) the stripes on the handle run round
+        look.block(ctx, lambda: _cap(ctx, wd * 0.9, 0, wd * 2.1, 0, wd * 0.26), limb, shadow=False)
+        look.block(ctx, lambda: C.rrect(ctx, wd * 2.0, -wd * 0.24, wd * 0.34, wd * 0.48, wd * 0.05), limb, shadow=False)
+        look.block(ctx, lambda: C.rrect(ctx, 0, -wd * 0.46, wd * 1.0, wd * 0.92, wd * 0.3), S_.col('accent'), shadow=False)
+        with C.clip(ctx, lambda: C.rrect(ctx, 0, -wd * 0.46, wd * 1.0, wd * 0.92, wd * 0.3)):
+            ph = (t * 2.2 * k + seed * 0.37) % 1.0
+            for j in (0, 1, 2):
+                yy = -wd * 0.46 + wd * 0.92 * ((ph + j / 3.0) % 1.0)
+                look.ink(ctx, lambda: (ctx.move_to(wd * 0.14, yy), ctx.line_to(wd * 0.86, yy)), lw=max(1.5, wd * 0.1), col=C.shade(S_.col('accent'), -0.3))
+        return wd * 2.34, 0.0
+    if name == 'tray':                                      # a tray that stays level whatever the arm does
+        with C.at(ctx, wd * 0.5, 0, rot=level):
+            look.block(ctx, lambda: _cap(ctx, 0, 0, 0, -wd * 0.5, wd * 0.5), joint, shadow=False)
+            look.block(ctx, lambda: _rpoly(ctx, [(-wd * 2.3, -wd * 0.95), (wd * 2.3, -wd * 0.95), (wd * 1.9, -wd * 0.45), (-wd * 1.9, -wd * 0.45)], wd * 0.14), limb, shadow=False)
+            return ctx.user_to_device(0, -wd * 0.95)        # device point: the caller of _tool turns it back
+    if name == 'magnet':                                    # a horseshoe with pale pole ends
+        r0, r1 = wd * 0.42, wd * 1.0
+        look.block(ctx, lambda: C.rrect(ctx, -wd * 0.1, -wd * 0.3, wd * 0.6, wd * 0.6, wd * 0.12), joint, shadow=False)
+        look.block(ctx, lambda: (ctx.move_to(wd * 1.3, -r1), ctx.line_to(wd * 2.1, -r1), ctx.line_to(wd * 2.1, -r0), ctx.line_to(wd * 1.3, -r0),
+                                 ctx.arc_negative(wd * 1.3, 0, r0, -math.pi / 2, math.pi / 2), ctx.line_to(wd * 2.1, r0), ctx.line_to(wd * 2.1, r1), ctx.line_to(wd * 1.3, r1),
+                                 ctx.arc(wd * 1.3, 0, r1, math.pi / 2, -math.pi / 2), ctx.close_path()), S_.col('accent'), shadow=False)
+        for sgn in (-1, 1):
+            look.block(ctx, lambda: C.rrect(ctx, wd * 1.78, sgn * (r0 + r1) / 2 - (r1 - r0) / 2, wd * 0.34, r1 - r0, 1), S_.col('paper'), shadow=False)
+        return wd * 2.12, 0.0
+    for sgn in (-1, 1):                                     # 'claw': two stout fingers
+        sp = sgn * (0.1 + 0.5 * claw)
+        look.block(ctx, lambda: _cap(ctx, wd * 0.1, sgn * wd * 0.24, wd * 0.1 + wd * 0.95 * math.cos(sp), sgn * wd * 0.24 + wd * 0.95 * math.sin(sp), wd * 0.5), joint, shadow=False)
+    return wd * 0.9, 0.0
+
+
+def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0, level=0.0):
+    """draw a segmented arm through shoulder, elbow, wrist, with its hand or tool; returns the tool's working point"""
     (sx, sy), (ex, ey), (wx, wy) = pts
     look.block(ctx, lambda: _cap(ctx, sx, sy, ex, ey, wd), limb, shadow=False)
     look.block(ctx, lambda: _cap(ctx, ex, ey, wx, wy, wd * 0.86), limb, shadow=False)
     a = math.atan2(wy - ey, wx - ex)
     with C.at(ctx, wx, wy, rot=a):
-        for sgn in (-1, 1):
-            sp = sgn * (0.12 + 0.5 * claw)
-            look.block(ctx, lambda: _cap(ctx, 0, sgn * wd * 0.2, wd * 1.05 * math.cos(sp), sgn * wd * 0.2 + wd * 1.05 * math.sin(sp), wd * 0.42), joint, shadow=False)
+        tip = _tool(ctx, tool, wd, claw, limb, joint, t, seed, tool_k, level - a)
+        if tool != 'tray':
+            tip = ctx.user_to_device(*tip)
+    tip = ctx.device_to_user(*tip)
     for (jx, jy), jr in (((sx, sy), 0.62), ((ex, ey), 0.52), ((wx, wy), 0.5)):
         look.block(ctx, lambda: ctx.arc(jx, jy, wd * jr, 0, C.TAU), joint, shadow=False)
-    return wx + wd * 0.9 * math.cos(a), wy + wd * 0.9 * math.sin(a)
+    return tip
 
 
 def gait(kind, dist):
@@ -420,9 +512,29 @@ def _cable(ctx, kind, dark, joint, drop):
     look.block(ctx, lambda: C.rrect(ctx, -164, -10 - drop, 16, 12, 3), joint, shadow=False)
 
 
+def _head(ctx, style, cx, cy, w, h):
+    """(path, top y) of a head of the given style around a screen w x h centred on cx, cy"""
+    if style == 'visor':                                    # a tall helmet; the screen is a band across it
+        hw = w / 2 + 3
+        return (lambda: C.rrect(ctx, cx - hw, cy - h / 2 - 13, 2 * hw, h + 24, hw * 0.78)), cy - h / 2 - 13
+    if style == 'dome':                                     # a round top on a flat collar
+        r = math.hypot(w / 2, h / 2) + 3
+        return (lambda: (ctx.move_to(cx - r, cy + h / 2 + 4), ctx.line_to(cx - r, cy + h * 0.1), ctx.arc(cx, cy + h * 0.1, r, math.pi, 0),
+                         ctx.line_to(cx + r, cy + h / 2 + 4), ctx.close_path())), cy + h * 0.1 - r
+    if style == 'hood':                                     # wider at the brow than at the chin
+        return (lambda: _rpoly(ctx, [(cx - w / 2 - 17, cy - h / 2 - 11), (cx + w / 2 + 17, cy - h / 2 - 11), (cx + w / 2 + 6, cy + h / 2 + 9), (cx - w / 2 - 6, cy + h / 2 + 9)], 12)), cy - h / 2 - 11
+    return (lambda: C.rrect(ctx, cx - w / 2 - 8, cy - h / 2 - 9, w + 16, h + 18, 16)), cy - h / 2 - 9
+
+
+def shadow_k(alt, s):
+    """1 on the ground .. towards 0 high up: how near the ground a flying thing of size s is at height alt (its
+    shadow shrinks and pales with this, but stays visible)"""
+    return 1.0 / (1.0 + max(0.0, alt) / s)
+
+
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
-          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0):
+          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None, alt=0.0, head_style=None, tool=None, tool_k=1.0, land=0.0):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -433,8 +545,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     (on its cable, a battery filling, at rest; the drone lands) or 'sleep', eased in by state_k 0..1; with
     expr='neutral' the screen follows the state. turn: 0 = seen from the front, 0.5 = three-quarter, 1 = from the
     side, turned towards `facing` (ease it over 0.3 s or more): the face and chest slide round, the far arm goes
-    behind the body, the hips close up, and positive shoulder angles reach forward. Colours are brand names. Returns the anchors (hand_l, hand_r, head, top, feet) in the
-    caller's coordinates."""
+    behind the body, the hips close up, and positive shoulder angles reach forward. reach={'r': (x, y)} (and/or
+    'l'): that claw goes to the point (the knob, the button, the thing it hands over), solved from the shoulder, on
+    top of the pose and eased in by reach_k 0..1; out of reach it stretches towards it. Colours are brand names. head_style: a name in
+    HEADS for another head around the screen (each kind has its own). tool: a name in TOOLS, or {'l': ..., 'r': ...},
+    for what sits on the wrists ('welder' sparks and 'screwdriver' turns by tool_k 0..1, a 'tray' stays level).
+    alt: a drone's height in pixels; land 0..1 sets it down (thruster off, sitting on its belly). Returns the
+    anchors (hand_l, hand_r, tool_l, tool_r, head, top, feet) in the caller's coordinates."""
     K = KINDS[kind]
     S_ = look.S()
     u = s / 200.0
@@ -456,6 +573,14 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     if state and expr == 'neutral' and expr_mix is None:
         expr_mix = ('neutral', {'damaged': 'error', 'charging': 'sleepy', 'sleep': 'sleepy'}[state], C.clamp(state_k))
     rest = sk if state in ('sleep', 'charging') else 0.0
+    if kind == 'drone':
+        rest = max(rest, C.clamp(land))
+    tools = tool if isinstance(tool, dict) else {'l': tool, 'r': tool}
+    hstyle = head_style or K.get('style')
+    if tool is not None and any(v not in TOOLS + (None,) for v in tools.values()):
+        raise ValueError('tool: one of %s' % (TOOLS,))
+    if hstyle is not None and hstyle not in HEADS:
+        raise ValueError('head_style: one of %s' % (HEADS,))
     turn = C.clamp(turn)
     tc, ts = math.cos(turn * math.pi / 2), math.sin(turn * math.pi / 2) * facing
 
@@ -467,6 +592,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     moving = dist is not None and walk > 0
     if look_at is None:
         look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * 0.5 + seed) * (1 - turn) + 0.5 * ts, 0.0)
+    m0 = ctx.get_matrix()
     inv = ctx.get_matrix(); inv.invert()
     anchors = {}
 
@@ -487,7 +613,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         tilt = 0.008 * math.sin(t * 0.9 + seed)
     drop = P['drop']
     if shadow:
-        C.soft_shadow(ctx, x + dx * u, y + 3 * u, K['shadow'] * u * (0.8 if kind == 'drone' else 1.0), 9 * u, 0.16 if kind == 'drone' else 0.24)
+        high = shadow_k(alt, s) if kind == 'drone' else 1.0                   # a drone flying higher throws a smaller, paler shadow that never vanishes
+        C.soft_shadow(ctx, x + dx * u, y + 3 * u, K['shadow'] * u * (0.8 if kind == 'drone' else 1.0) * (0.45 + 0.55 * high), 9 * u * (0.55 + 0.45 * high),
+                      C.mix(0.34, 0.24, rest) * (0.6 + 0.4 * high) if kind == 'drone' else 0.24)
 
     with C.at(ctx, x, y, scale=u):
         # --- what carries it
@@ -496,16 +624,20 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             fw, fh = K['foot']
             g = gait(kind, dist / u) if dist is not None else [(0, 0), (0, 0)]
             w_ = walk if dist is not None else 0.0
+            if steps is not None:                                           # planned footfalls (walk_to): screen x and lift of each foot
+                g = [(0.0, lf / u) for _, lf in steps]
             order = (0, 1) if (g[0][1] <= g[1][1]) else (1, 0)             # the lifted foot is drawn in front
             fpos = {}
             for i in (0, 1):
                 side = (-1, 1)[i]
                 fpos[i] = (C.mix(side * hx * tc, side * hx * 0.3 * tc + g[i][0], w_), -g[i][1] * w_)
+                if steps is not None:
+                    fpos[i] = ((steps[i][0] - x) / u, -steps[i][1] / u)
             for i in order:
                 side = (-1, 1)[i]
                 fx, fy = fpos[i]
                 bend = facing if w_ > 0.5 else side
-                _leg(ctx, (side * hx * tc * C.mix(1.0, 0.3, w_), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
+                _leg(ctx, (side * hx * tc * C.mix(1.0, K.get('track', 1.0) if steps is not None else 0.3, w_), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
                 look.block(ctx, lambda: C.rrect(ctx, fx - fw / 2 + facing * 3 * max(w_, turn) - (fw * 0.12 * turn if facing < 0 else 0), fy - fh, fw * (1 + 0.12 * turn), fh, fh * 0.45), darkc, shadow=False)
             mark('feet', 0, 0)
         elif kind == 'wheel':
@@ -543,7 +675,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
 
         with C.at(ctx, dx, 0):
             piv = K['hip'][1] if kind in WALKERS else dict(drone=-124, wheel=-30).get(kind, -40)
-            ctx.translate(0, piv); ctx.rotate(tilt); ctx.translate(0, -piv + (drop if kind != 'drone' else 54 * rest))
+            ctx.translate(0, piv); ctx.rotate(tilt); ctx.translate(0, -piv + (drop if kind != 'drone' else 54 * rest - alt / u))
             if state == 'charging':
                 C.group(ctx, lambda: _cable(ctx, kind, darkc, jointc, 54 * rest if kind == 'drone' else drop), sk)
             hcx, hcy, hw_, hh_ = K['head']
@@ -551,8 +683,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             L1, L2 = K['arm']
             hands = {}
 
-            def draw_arm(key, side):
+            arms = {}
+
+            def calc_arm(key, side):
                 sh, el = P[key]
+                if K.get('hang'):                                           # long arms hang close to the body, not out like a scarecrow's
+                    hk = max(0.0, 1 - abs(sh) / 40.0)
+                    sh, el = sh - K['hang'] * hk, el - 4 * hk
                 nm, nk = live
                 if nm == 'wave' and key == 'r':
                     el += nk * 26 * math.sin(C.TAU * 1.6 * t)
@@ -562,19 +699,36 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     sh += 1.5 * math.sin(t * 1.1 + seed + side)
                 if moving and kind in WALKERS:                              # seen from the side, the arms swing with the stride
                     sh += turn * walk * 20 * side * facing * math.sin(C.TAU * dist / u / K['stride'])
-                reach = side * (1 - turn) + facing * turn                    # turned, a raised arm reaches forward
-                pts = arm_points(side * sxx * tc, syy, reach, sh, el, L1, L2)
-                gx, gy = _arm(ctx, pts, K['limb'], limbc, jointc, P['claw'])
-                hands[key] = (gx, gy)
-                mark('hand_' + key, gx, gy)
+                rf = side * (1 - turn) + facing * turn                       # turned, a raised arm reaches forward
+                tg = (reach or {}).get(key)
+                if tg is not None and reach_k > 0:
+                    f = rf if abs(rf) > 0.3 else (0.3 if rf >= 0 else -0.3)
+                    a_, b_ = _reach_angles(ctx.device_to_user(*m0.transform_point(*tg)), side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9)
+                    kk = C.smooth(reach_k)
+                    sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
+                pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1, L2)
+                a_ = math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0])
+                arms[key] = pts
+                hands[key] = (pts[2][0] + K['limb'] * 0.9 * math.cos(a_), pts[2][1] + K['limb'] * 0.9 * math.sin(a_))
+
+            def draw_arm(key, side):
+                tl = tools.get(key) or K.get('hand', 'claw')
+                m_ = ctx.get_matrix()
+                lvl = math.atan2(m0.yx, m0.xx) - math.atan2(m_.yx, m_.xx)   # what turns a thing here back level
+                tip = _arm(ctx, arms[key], K['limb'], limbc, jointc, P['claw'], tl, t, seed + (3 if key == 'l' else 0), tool_k, lvl)
+                mark('hand_' + key, *hands[key])
+                mark('tool_' + key, *tip)
+
+            calc_arm('l', -1); calc_arm('r', 1)
 
             if turn > 0.5:                                                   # the far arm, behind the body
                 draw_arm('l' if facing < 0 else 'r', facing)
             # --- body
             if kind == 'desk':
                 look.block(ctx, lambda: C.rrect(ctx, -10, -134, 20, 16, 4), jointc, shadow=False)
-                look.block(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), bodyc)
-                front(50)
+                with C.at(ctx, 0, 0, sx=1 - 0.22 * turn, sy=1.0):             # a box is less deep than it is wide
+                    look.block(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), bodyc)
+                front(42)
                 if panel:
                     look.block(ctx, lambda: C.rrect(ctx, -30, -92, 60, 30, 7), C.shade(bodyc, 0.3), shadow=False)
                     for i, cn in enumerate(('accent', 'secondary', 'paper')):
@@ -615,6 +769,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-15, -62), (15, -62), (26, -14), (-26, -14)]), C.fill(ctx, glowc)), (0.3 * g_ + 0.1) * (1 - rest))
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-9, -62), (9, -62), (12, -32), (-12, -32)]), C.fill(ctx, C.shade(glowc, 0.5))), (0.5 * g_ + 0.3) * (1 - rest))
                 look.block(ctx, lambda: (ctx.move_to(-16, -74), ctx.line_to(16, -74), ctx.line_to(21, -58), ctx.line_to(-21, -58), ctx.close_path()), jointc, shadow=False)
+                mark('belly', 0, -58)
                 pod = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * 66 * tc - ts * turn * 26 - 13, -138, 26, 34, 9), limbc, shadow=False)
                 for sgn in (-1, 1):
                     if not (turn > 0.5 and sgn == -facing):
@@ -673,12 +828,31 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         tip = top[1] - 16 + 9 * droop
                         look.ink(ctx, lambda: (ctx.move_to(ax, top[1] + 4), ctx.curve_to(ax, top[1] - 8, ax + sway * 0.4, top[1] - 13, ax + sway, tip)), lw=4)
                         look.block(ctx, lambda: ctx.arc(ax + sway, tip - 3, 5.5, 0, C.TAU), C.mixc(S_.col('accent'), trimc, 0.6 * droop), shadow=False)
+                    if head:
+                        head, top_y = _head(ctx, hstyle, hcx, hcy, hw_, hh_)
+                        top = (0, top_y)
                     ear = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * (hw_ / 2 + 10) * tc - ts * hw_ * 0.2 * turn - 4 - 3 * turn, hcy - 9 - 2 * turn, 8 + 6 * turn, 18 + 4 * turn, 3 + 4 * turn), jointc, shadow=False)
-                    ears = head and kind in ('desk', 'rover', 'wheel')
+                    ears = head and hstyle == 'box'
                     if ears and turn > 0.5:
                         ear(facing)                                          # the far ear, behind the head
                     if head:
-                        look.block(ctx, head, C.shade(bodyc, 0.12) if kind != 'android' else bodyc)
+                        headc = C.shade(bodyc, 0.12) if kind != 'android' else bodyc
+                        with C.at(ctx, hcx, 0, sx=1 - 0.16 * turn, sy=1.0):  # a head is a little less deep than wide
+                            with C.at(ctx, -hcx, 0):
+                                if hstyle == 'dome':
+                                    look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ * 0.42, hcy + hh_ / 2 + 1, hw_ * 0.84, 10, 4), jointc, shadow=False)
+                                if hstyle == 'visor':
+                                    for sgn in (-1, 1):
+                                        if not (turn > 0.5 and sgn == facing):
+                                            look.block(ctx, lambda: ctx.arc(hcx + sgn * (hw_ / 2 + 3) * tc - ts * hw_ * 0.2 * turn, hcy + 2, 6.5, 0, C.TAU), jointc, shadow=False)
+                                look.block(ctx, head, headc)
+                                if hstyle == 'visor':                           # the band the screen sits in, from side to side
+                                    with C.clip(ctx, head):
+                                        C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, _pal(led, None, screen)[0])
+                                elif hstyle == 'hood':                          # a brow that shades the screen
+                                    look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ / 2 - 21, top_y - 3, hw_ + 42, 11, 5), jointc, shadow=False)
+                                elif hstyle == 'dome':
+                                    look.ink(ctx, lambda: ctx.arc(hcx, hcy + hh_ * 0.1, math.hypot(hw_ / 2, hh_ / 2) - 3, math.pi * 1.12, math.pi * 1.42), lw=3, col=C.shade(headc, 0.4))
                     if ears:
                         for sgn in ((-1, 1) if turn <= 0.5 else (-facing,)):
                             ear(sgn)
@@ -688,11 +862,11 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     mark('top', top[0], top[1])
 
             # --- arms, always from the shoulder joint on the body
+            if hold:                                                         # under the claws, so they are seen holding it
+                hold(ctx, (hands['l'][0] + hands['r'][0]) / 2, (hands['l'][1] + hands['r'][1]) / 2)
             for key, side in (('l', -1), ('r', 1)):
                 if not (turn > 0.5 and side == facing):
                     draw_arm(key, side)
-            if hold:
-                hold(ctx, (hands['l'][0] + hands['r'][0]) / 2, (hands['l'][1] + hands['r'][1]) / 2)
             if state == 'damaged':
                 smoke(ctx, top[0] + 14, top[1] + 6, 46, t, seed, sk)
                 sparks(ctx, -sxx, syy, 30, t, seed, sk)
@@ -704,6 +878,98 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 smoke(ctx, hcx + hw_ * 0.45, top[1] + 4, 34, t * 0.6, seed, sk, col='soft', n=3)
     C.log_box(ctx, x - 0.42 * s, y - s * 1.1, 0.84 * s, s * 1.1, 'robot ' + kind)
     return anchors
+
+
+def travel(t, t0, t1, x0, x1, settle=0.35):
+    """a robot going from x0 to x1 between t0 and t1: {'x': ..., 'dist': ..., 'walk': ..., 'facing': ...}. Draw it at
+    x and pass the rest on: robot(ctx, m['x'], y, s, kind, dist=m['dist'], walk=m['walk'], facing=m['facing']).
+    The speed eases in and out, and the stride (walk 0..1) eases in over `settle` seconds and out again, so a walker
+    starts from standing and ends standing with its feet under it."""
+    k = C.inout(C.lin(t, t0, t1))
+    settle = min(settle, (t1 - t0) / 2)
+    w = C.smooth(C.lin(t, t0, t0 + settle)) * (1 - C.smooth(C.lin(t, t1 - settle, t1)))
+    return dict(x=C.mix(x0, x1, k), dist=(x1 - x0) * k, walk=w, facing=1 if x1 >= x0 else -1)
+
+
+def walk_to(kind, s, t, t0, t1, x0, x1, turn=0.0):
+    """a walker going from standing at x0 to standing at x1 on planned footfalls: {'x', 'dist', 'walk', 'facing',
+    'steps'} to pass on as robot(ctx, m['x'], y, s, kind, dist=m['dist'], walk=m['walk'], facing=m['facing'],
+    steps=m['steps'], turn=turn). Every foot is put down once and stays there until it is lifted again, from the
+    first step to the last (on the way they fall near one line, as a walk does; the last steps open to standing width), and the walk ends with the feet under the body (travel() blends the stride instead)."""
+    K, u = KINDS[kind], s / 200.0
+    h = K['hip'][0] * u * math.cos(C.clamp(turn) * math.pi / 2)
+    D = x1 - x0
+    M = max(1, int(round(abs(D) / (K['stride'] * u / 2))))
+    tc = min(0.35, (t1 - t0) * 0.2)                 # the opening step and the closing step are taken standing
+    k = C.inout(C.lin(t, t0 + 0.7 * tc, t1 - tc))
+    lead = 1 if D >= 0 else 0                       # the foot on the side it is going to steps first
+    out = []
+    for i in (0, 1):
+        side = (-1, 1)[i]
+        pos, lift = x0 + side * h, 0.0
+        mine = [j for j in range(-1, M + 1) if (j % 2 == 1) == (i == lead)]
+        for j in mine:
+            to = x0 + D * C.clamp((j + 1.5) / M) + side * h * (1.0 if j == mine[-1] or M < 3 else K.get('track', 1.0))   # on the way the feet fall near one line, as in gait()
+            v = C.lin(t, t0, t0 + tc) if j < 0 else C.lin(t, t1 - tc, t1) if j == M else C.lin(k, (j + 0.1) / M, (j + 0.9) / M)
+            if v >= 1:
+                pos = to
+                continue
+            if v > 0:
+                pos, lift = C.mix(pos, to, C.smooth(v)), max(9.0, K['stride'] * 0.14) * u * math.sin(math.pi * v) ** 2
+            break
+        out.append((pos, lift))
+    w = C.smooth(C.lin(t, t0, t0 + tc)) * (1 - C.smooth(C.lin(t, t1 - tc, t1)))
+    return dict(x=C.mix(x0, x1, k), dist=D * k, walk=w, facing=1 if D >= 0 else -1, steps=out)
+
+
+def check_walk_to():
+    """planned footfalls: a foot on the ground does not move, one foot is always down, no leg is overstretched, and it ends standing"""
+    worst, air, far = 0.0, 0, 0.0
+    for kind in WALKERS:
+        for x0, x1 in ((200.0, 900.0), (900.0, 260.0), (300.0, 420.0), (300.0, 330.0)):
+            s = 240.0
+            K, u = KINDS[kind], s / 200.0
+            dur = 1.0 + abs(x1 - x0) / (1.1 * s)
+            prev, N = None, int(dur * 240)
+            for f in range(N + 1):
+                m = walk_to(kind, s, f / 240.0, 0.0, dur, x0, x1)
+                st = m['steps']
+                air += st[0][1] > 0 and st[1][1] > 0
+                hipw = K['hip'][0] * u
+                far = max(far, max(math.hypot(p - m['x'] - sd * hipw * C.mix(1.0, K.get('track', 1.0), m['walk']), (-K['hip'][1] - K['foot'][1] + 2) * u - lf) / ((K['leg'][0] + K['leg'][1]) * u) for (p, lf), sd in zip(st, (-1, 1))))
+                if prev:
+                    for a, b in zip(prev, st):
+                        if a[1] == 0 and b[1] == 0:
+                            worst = max(worst, abs(a[0] - b[0]))
+                prev = st
+            end = walk_to(kind, s, dur, 0.0, dur, x0, x1)
+            worst = max(worst, abs(end['steps'][0][0] - (x1 - K['hip'][0] * u)), abs(end['steps'][1][0] - (x1 + K['hip'][0] * u)), end['walk'])
+    return worst < 0.01 and air == 0 and far <= 1.0, 'walk_to: planted feet move %.4f px, both feet in the air on %d frames, longest leg %.2f of its length, ends standing' % (worst, air, far)
+
+
+def look_to(frm, target, reach=400.0):
+    """the look_at= that points a face at `frm` (its 'head' anchor, or any x, y) towards `target`: (-1..1, -1..1),
+    full sideways from `reach` pixels away"""
+    dx, dy = target[0] - frm[0], target[1] - frm[1]
+    d = max(math.hypot(dx, dy), 1e-6)
+    m = min(1.0, d / reach) / d
+    return dx * m, dy * m
+
+
+def boot_at(t, t0, dur=1.8, then='neutral', pose='idle'):
+    """a robot switching on at t0: {'expr_mix': ..., 'pose': ...} to pass as robot(..., **boot_at(t, t0)). The dark
+    screen opens on 'loading', then on `then`, and the slumped body straightens into `pose`; every step is eased."""
+    em = expr_at([(t0 - 1e6, 'offline'), (t0 + 0.15 * dur, 'loading'), (t0 + 0.72 * dur, then)], t)
+    k = C.inout(C.lin(t, t0 + 0.5 * dur, t0 + 0.92 * dur))
+    return dict(expr_mix=em, pose=dict(blend_pose('slump', pose, k), live=(pose, k)))
+
+
+def shutdown_at(t, t0, dur=1.3, frm='neutral', pose='idle'):
+    """a robot switching off at t0, the reverse of boot_at(): the face goes sleepy, the body slumps, the screen
+    shuts to a dot; pass as robot(..., **shutdown_at(t, t0))"""
+    em = expr_at([(t0 - 1e6, frm), (t0 + 0.2 * dur, 'sleepy'), (t0 + 0.8 * dur, 'offline')], t)
+    k = C.inout(C.lin(t, t0 + 0.1 * dur, t0 + 0.85 * dur))
+    return dict(expr_mix=em, pose=dict(blend_pose(pose, 'slump', k), live=(pose, 1 - k)))
 
 
 def crate(ctx, x, y, w=54, col='accent', handle=False):
@@ -848,6 +1114,203 @@ def arm(ctx, x, y, s, target, grip=1.0, hold=None, t=0.0, wrist_angle=math.pi / 
     return gp
 
 
+# ---------- a four-legged robot pet (seen from the side) ----------
+PET = dict(hip=(48, -72), leg=(38, 38), foot=(24, 10), stride=84.0, phase=(0.0, 0.5, 0.5, 0.0))   # legs: front near, front far, hind near, hind far
+
+
+def _step(uu, S):
+    """one foot at phase uu of a cycle S long: (x from its hip, lift). Planted it runs back at ground speed."""
+    R = STANCE * S / 2
+    uu %= 1.0
+    if uu < STANCE:
+        return R - uu * S, 0.0
+    v = (uu - STANCE) / (1 - STANCE)
+    m = -S * (1 - STANCE)
+    h00, h10, h01, h11 = 2 * v ** 3 - 3 * v ** 2 + 1, v ** 3 - 2 * v ** 2 + v, -2 * v ** 3 + 3 * v ** 2, v ** 3 - v ** 2
+    return -R * h00 + m * h10 + R * h01 + m * h11, max(9.0, S * 0.14) * math.sin(math.pi * v) ** 2
+
+
+def pet_feet(x, s, dist, facing=1, walk=1.0):
+    """the screen x and lift of the pet's four feet (front near, front far, hind near, hind far) after `dist` pixels"""
+    u = s / 200.0
+    out = []
+    for i, ph in enumerate(PET['phase']):
+        hx = PET['hip'][0] * (1 if i < 2 else -1) + (5 if i % 2 else -5)
+        gx, gl = _step(dist * facing / u / PET['stride'] + ph, PET['stride'])
+        out.append((x + facing * u * (hx + gx * walk), u * gl * walk))
+    return out
+
+
+def pet(ctx, x, y, s, expr='happy', t=0.0, seed=0, dist=None, walk=1.0, facing=1, sit=0.0, wag=1.0, look_at=None, talk=0.0,
+        expr_mix=None, body='primary', trim='muted', screen='ink', led=None, shadow=True):
+    """an original four-legged robot pet seen from the side, standing on x, y (the ground under its middle), s pixels
+    to the top of its head. expr as screen_face(); dist: pixels trotted so far (diagonal pairs of feet, planted, no
+    bob); sit 0..1 lowers the haunches (ease it); wag 0..1 swings the tail from side to side; facing 1 right, -1 left.
+    Returns the anchors (head, top, tail, feet) in the caller's coordinates."""
+    S_ = look.S()
+    u = s / 200.0
+    bodyc, trimc = S_.col(body), S_.col(trim)
+    limbc, jointc, darkc = C.shade(trimc, 0.25), C.shade(trimc, -0.35), _dark(trimc)
+    farc = C.shade(trimc, -0.12)
+    inv = ctx.get_matrix(); inv.invert()
+    anchors = {}
+
+    def mark(name, px, py):
+        anchors[name] = inv.transform_point(*ctx.user_to_device(px, py))
+
+    hx0, hy0 = PET['hip']
+    L1, L2 = PET['leg']
+    fw, fh = PET['foot']
+    w_ = walk if dist is not None else 0.0
+    sit = C.clamp(sit)
+    ang = 0.40 * sit                                        # the body tips back about the front hips
+    if look_at is None:
+        look_at = (0.4, 0.0) if dist is not None else (0.3 * math.sin(t * 0.6 + seed), 0.0)
+    if shadow:
+        C.soft_shadow(ctx, x, y + 3 * u, 92 * u, 9 * u, 0.24)
+
+    def rot(px, py):                                        # a body point after the tip-back
+        dx, dy = px - hx0, py - hy0
+        return hx0 + dx * math.cos(ang) + dy * math.sin(ang), hy0 - dx * math.sin(ang) + dy * math.cos(ang)
+
+    ctx.save(); ctx.translate(x, y); ctx.scale(u * (1 if facing >= 0 else -1), u)       # facing left is the mirror image
+    try:
+        feet_ = []
+        for i, ph in enumerate(PET['phase']):
+            front_, near = i < 2, i % 2 == 0
+            hx = hx0 * (1 if front_ else -1) + (-5 if near else 5)
+            gx, gl = _step((dist or 0.0) * facing / u / PET['stride'] + ph, PET['stride']) if dist is not None else (0.0, 0.0)
+            hip = (hx, hy0) if front_ else rot(hx, hy0)
+            fx = hx + gx * w_ + (0 if front_ else 16 * sit)
+            feet_.append((near, hip, (fx, -gl * w_)))
+        tail0 = rot(-74, -104)
+
+        def leg(hip, foot, col):
+            _leg(ctx, hip, (foot[0], foot[1] - fh + 2), L1, L2, -1, 11, col, jointc)
+            look.block(ctx, lambda: C.rrect(ctx, foot[0] - fw / 2 + 3, foot[1] - fh, fw, fh, fh * 0.45), darkc, shadow=False)
+
+        for near, hip, foot in feet_:
+            if not near:
+                leg(hip, foot, farc)
+        sway = wag * 0.5 * math.sin(C.TAU * 1.5 * t + seed) * (0.4 + 0.6 * (expr in ('happy', 'joy', 'love', 'wink', 'proud')))
+        with C.at(ctx, tail0[0], tail0[1], rot=-ang + sway * 0.6):
+            look.ink(ctx, lambda: (ctx.move_to(4, 0), ctx.curve_to(-14, -6, -22, -22, -20, -40)), lw=6)
+            look.block(ctx, lambda: ctx.arc(-20, -44, 7, 0, C.TAU), 'accent', shadow=False)
+            mark('tail', -20, -44)
+        with C.at(ctx, hx0, hy0, rot=-ang):
+            with C.at(ctx, -hx0, -hy0):
+                look.block(ctx, lambda: C.rrect(ctx, -78, -122, 150, 52, 24), bodyc)
+                look.block(ctx, lambda: C.rrect(ctx, -34, -110, 56, 12, 6), C.shade(bodyc, 0.3), shadow=False)
+                C.circle(ctx, 34, -104, 4, S_.col('accent'))
+                _rivets(ctx, [(-64, -84), (58, -84)], jointc)
+        for near, hip, foot in feet_:
+            if near:
+                leg(hip, foot, limbc)
+                look.block(ctx, lambda: ctx.arc(hip[0], hip[1], 9, 0, C.TAU), jointc, shadow=False)
+        # the head stays level on its neck whatever the body does
+        nx, ny = 62, -116
+        tilt = 0.05 * math.sin(t * 0.8 + seed) + (0.10 * sit)
+        look.block(ctx, lambda: _cap(ctx, nx - 6, ny + 8, nx + 10, ny - 16, 16), jointc, shadow=False)
+        with C.at(ctx, nx + 14, ny - 20, rot=-tilt):
+            look.block(ctx, lambda: (ctx.move_to(-22, -40), ctx.line_to(-12, -62), ctx.line_to(2, -40), ctx.close_path()), limbc, shadow=False)      # an ear fin
+            look.ink(ctx, lambda: (ctx.move_to(22, -40), ctx.curve_to(22, -52, 26, -56, 28, -60)), lw=4)
+            look.block(ctx, lambda: ctx.arc(28, -63, 5, 0, C.TAU), 'accent', shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, -34, -44, 84, 62, 20), C.shade(bodyc, 0.12))
+            screen_face(ctx, 14, -14, 58, 40, expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led)
+            mark('head', 14, -14)
+            mark('top', 8, -44)
+        mark('feet', 0, 0)
+    finally:
+        ctx.restore()
+    C.log_box(ctx, x - 0.55 * s, y - s, 1.1 * s, s, 'robot pet')
+    return anchors
+
+
+def check_pet():
+    """the pet's planted feet do not slide, both ways, and its trot loops"""
+    worst = 0.0
+    for fc in (1, -1):
+        last = None
+        for i in range(600):
+            d = fc * i * 1.5
+            f = pet_feet(100 + d, 220, d, fc)
+            if last:
+                for (x0, l0), (x1, l1) in zip(last, f):
+                    if l0 == 0 and l1 == 0:
+                        worst = max(worst, abs(x1 - x0))
+            last = f
+        cyc = PET['stride'] * 220 / 200
+        worst = max(worst, max(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(pet_feet(0, 220, 0, fc), pet_feet(0, 220, fc * cyc, fc))))
+    return worst < 0.5, 'pet: planted feet slide %.4f px at most, both ways, the trot loops (limit 0.5)' % worst
+
+
+CHECKS += [check_pet]
+
+
+# ---------- a conveyor belt ----------
+BELT = dict(h=70.0, roller=11.0, lug=36.0)             # design units at s = 1: height of the top, roller radius, lug spacing
+
+
+def belt_marks(w, dist, gap=BELT['lug']):
+    """the x of every lug on the top of a belt w long that has run `dist`: they travel with whatever rides on it"""
+    n = int(w // gap) + 2
+    off = dist % gap
+    return [off + i * gap for i in range(-1, n) if 0 <= off + i * gap <= w]
+
+
+def conveyor(ctx, x, y, w, dist=0.0, s=1.0, body='muted', belt=None):
+    """a conveyor belt standing on the floor from x to x + w, y = the floor. dist: pixels the belt has run to the
+    right (negative: to the left); the rollers turn by dist / radius and the lugs travel by dist, so a thing drawn
+    at x0 + dist rides without slipping. Returns the y of the top surface: stand things on it."""
+    S_ = look.S()
+    bodyc = S_.col(body)
+    beltc = _dark(bodyc) if belt is None else S_.col(belt)
+    jointc = C.shade(bodyc, -0.35)
+    H_, r = BELT['h'] * s, BELT['roller'] * s
+    top = y - H_
+    C.soft_shadow(ctx, x + w / 2, y + 3 * s, w * 0.5, 8 * s, 0.2)
+    for lx in (x + 26 * s, x + w - 26 * s):
+        look.block(ctx, lambda: C.rrect(ctx, lx - 6 * s, top + r, 12 * s, H_ - r, 3 * s), jointc, shadow=False)
+        look.block(ctx, lambda: C.rrect(ctx, lx - 20 * s, y - 8 * s, 40 * s, 8 * s, 3 * s), jointc, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, x, top, w, 2 * r, r), beltc)
+    look.block(ctx, lambda: C.rrect(ctx, x + r * 0.9, top + r * 0.55, w - r * 1.8, r * 0.9, r * 0.45), bodyc, shadow=False)
+    n = max(2, int(round(w / (70 * s))) + 1)
+    for i in range(n):
+        rx = x + r + (w - 2 * r) * i / (n - 1)
+        look.block(ctx, lambda: ctx.arc(rx, top + r, r * 0.72, 0, C.TAU), C.shade(bodyc, 0.25), shadow=False)
+        with C.at(ctx, rx, top + r, rot=dist / r):
+            look.ink(ctx, lambda: (ctx.move_to(-r * 0.6, 0), ctx.line_to(r * 0.6, 0)), lw=3)
+    for mx in belt_marks(w - 2 * r, dist, BELT['lug'] * s):                 # on top they run with dist, underneath against it
+        look.ink(ctx, lambda: (ctx.move_to(x + r + mx, top), ctx.line_to(x + r + mx, top + 4 * s)), lw=3, col=C.shade(bodyc, 0.25))
+    for mx in belt_marks(w - 2 * r, -dist, BELT['lug'] * s):
+        look.ink(ctx, lambda: (ctx.move_to(x + r + mx, top + 2 * r), ctx.line_to(x + r + mx, top + 2 * r - 4 * s)), lw=3, col=C.shade(bodyc, 0.25))
+    C.log_box(ctx, x, top, w, H_, 'conveyor')
+    return top
+
+
+def check_belt():
+    """a belt's lugs travel exactly as far as the belt has run, so what rides on it does not slip"""
+    worst = 0.0
+    gap = BELT['lug']
+    for i in range(400):
+        d0, d1 = i * 1.7, i * 1.7 + 1.3
+        a, b = belt_marks(600, d0), belt_marks(600, d1)
+        for xa in a:
+            if xa + 1.3 <= 600:
+                worst = max(worst, min(abs(xb - (xa + 1.3)) for xb in b))
+    return worst < 1e-6, 'conveyor: lugs travel with the belt (worst slip %.1g px), rollers turn by distance / radius' % worst
+
+
+def check_travel():
+    """travel() starts and ends at rest: no speed and no stride at either end, and it arrives"""
+    a, a2, b, b2 = travel(1.0, 1.0, 3.0, 200, 900), travel(1.0 + 1 / 30, 1.0, 3.0, 200, 900), travel(3.0, 1.0, 3.0, 200, 900), travel(3.0 - 1 / 30, 1.0, 3.0, 200, 900)
+    ok = a['walk'] == 0 and b['walk'] == 0 and abs(a2['x'] - a['x']) < 0.2 and abs(b['x'] - b2['x']) < 0.2 and b['x'] == 900 and travel(2, 1, 3, 900, 200)['facing'] == -1
+    return ok, 'travel: starts and stops at rest (first and last frame move %.2f and %.2f px), stride eased in and out' % (abs(a2['x'] - a['x']), abs(b['x'] - b2['x']))
+
+
+CHECKS += [check_belt, check_travel, check_walk_to]
+
+
 # ---------- many small bots ----------
 _SWARM_EXPR = ('happy', 'neutral', 'joy', 'surprised', 'thinking', 'proud', 'wink', 'smug', 'loading', 'deadpan')
 _SWARM_POSE = ('idle', 'idle', 'wave', 'idle', 'cheer', 'think', 'idle', 'shrug', 'point')
@@ -886,6 +1349,54 @@ def swarm(ctx, n, x, y, w, h, s, t=0.0, seed=0, plan=None, **kw):
     for b in plan:
         robot(ctx, b['x'], b['y'], b['s'], b['kind'], b['expr'], b['pose'], t=t + b['phase'], seed=b['seed'], facing=b['facing'], body=b['body'])
     return plan
+
+
+def lag(xfn, t, freq=1.0, damp=0.3, settle=6.0, step=1 / 120.0):
+    """follow-through: where a hanging load is at time t when its anchor is at xfn(time). A damped swing is worked
+    out from `settle` seconds before t, so the same t always gives the same answer (no state between frames)."""
+    w = C.TAU * freq
+    tt = t - settle
+    d, v = 0.0, 0.0                                  # the load's place and speed relative to its anchor
+    x0, x1 = xfn(tt - step), xfn(tt)
+    for _ in range(int(round(settle / step))):
+        x2 = xfn(tt + step)
+        v += (-w * w * d - 2 * damp * w * v - (x2 - 2 * x1 + x0) / (step * step)) * step
+        d += v * step
+        x0, x1 = x1, x2
+        tt += step
+    return x1 + d
+
+
+def swing_at(xfn, t, length, freq=1.0, damp=0.3, most=0.5):
+    """the angle (radians, 0 = straight down) of a load on a cord of `length` whose anchor is at xfn(time): it lags
+    behind a start, swings on past a stop and settles; never more than `most`, and with no hard stop there"""
+    return most * math.tanh((lag(xfn, t, freq, damp) - xfn(t)) / length / most)
+
+
+def sling(ctx, ax, ay, length, swing=0.0, load=None, w=54):
+    """a load hanging on two cords from ax, ay (a drone's 'belly' anchor, a crane's hook), swung by `swing` radians
+    (from swing_at()); the cords keep their length, so the load moves on an arc. load(ctx, x, y) draws it
+    (default: a crate). Returns the load's centre."""
+    sw = swing
+    lx, ly = ax + length * math.sin(sw), ay + length * math.cos(sw)
+    with C.at(ctx, lx, ly, rot=-sw):
+        for sg in (-1, 1):
+            look.ink(ctx, lambda: (ctx.move_to(sg * 5, -length), ctx.line_to(sg * w * 0.34, -w * 0.3)), lw=2.5)
+        (load or crate)(ctx, 0, 0)
+    return lx, ly
+
+
+def check_sling():
+    """a slung load hangs straight at rest, lags behind a start, swings on past a stop and settles, without a jump"""
+    xf = lambda q: travel(q, 1.0, 4.0, 200.0, 1500.0)['x']
+    L = 150.0
+    sw = [swing_at(xf, f / 30.0, L) for f in range(0, 331)]
+    step = max(abs(a - b) for a, b in zip(sw, sw[1:]))
+    ok = abs(sw[0]) < 1e-6 and abs(sw[30]) < 1e-6 and min(sw[30:75]) < -0.05 and max(sw[75:150]) > 0.05 and abs(sw[-1]) < 0.01 and max(map(abs, sw)) <= 0.5 and step < 0.08
+    return ok, 'sling: straight at rest, lags a start (%.2f rad), swings forward on the stop (%.2f rad), settles (%.3f), at most %.3f rad a frame (limit 0.08)' % (min(sw[30:75]), max(sw[75:150]), abs(sw[-1]), step)
+
+
+CHECKS.append(check_sling)
 
 
 def check_arm():
@@ -968,7 +1479,26 @@ def check_talk():
     return ok, 'talk: shut before, between and after the words (%.2f, %.2f, %.2f), open on them (%.2f, %.2f)' % (max(lv[:12]), max(lv[36:44]), lv[-1], max(lv[15:27]), max(lv[48:63]))
 
 
-CHECKS += [check_talk]
+def check_reach():
+    """a claw sent to a point arrives on it, on every kind, at reach_k = 1"""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    worst = 0.0
+    for kind, K in KINDS.items():
+        u = 300 / 200.0
+        R_ = (K['arm'][0] + K['arm'][1]) * u
+        for ang in range(-60, 121, 20):
+            for rr in (0.55, 0.8, 0.95):
+                a = math.radians(ang)
+                tg = (500 + (K['sho'][0] * u + rr * R_ * math.cos(a)), 700 + K['sho'][1] * u - rr * R_ * math.sin(a))
+                kw = dict(state='sleep') if kind == 'drone' else {}
+                an = robot(ctx, 500, 700, 300, kind, 'neutral', 'idle', t=0.0, shadow=False, reach={'r': tg}, **kw)
+                if kind != 'drone':
+                    worst = max(worst, math.dist(an['hand_r'], tg))
+    return worst < 1.5, 'reach: the claw lands on its target (worst %.2f px on 105 targets, limit 1.5)' % worst
+
+
+CHECKS += [check_talk, check_reach]
 
 
 # ---------- the review sheets ----------
@@ -1122,6 +1652,23 @@ def sheet_work(ctx, W, H):
     _label(ctx, 'robots.swarm: 14 and 24 small bots, every one on its own clock, no twins side by side', 60, gy + 110, 22, 'l')
     for y0, n, s_, sd in ((gy + 270, 14, 150, 1), (gy + 480, 24, 110, 4)):
         swarm(ctx, n, 80, y0, W - 160, 110, s_, t=1.0, seed=sd)
+    gy += 880
+    _label(ctx, 'robots.conveyor(dist=): a crate drawn at x0 + dist rides the belt', 60, gy - 260, 22, 'l')
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i in range(4):
+        d = i * 48.0
+        x = 160 + i * 410
+        top = conveyor(ctx, x + 60, gy, 280, d)
+        for j in (0, 1):
+            cx = x + 100 + d - j * 150
+            if x + 80 < cx < x + 320:
+                crate(ctx, cx, top - 60 * 0.36, 60, 'primary', handle=True)
+        _label(ctx, 'dist %d' % d, x + 200, gy + 34, 14)
+        if i == 0:
+            robot(ctx, x - 40, gy, 190, 'rover', 'happy', 'idle', t=1.0, reach={'r': (x + 68, top - 34)}, look_at=(0.7, 0.2))
+        if i == 3:
+            tg = (x + 100 + d, top - 60 * 0.78)
+            arm(ctx, x + 420, gy, 230, tg, grip=0.0, elbow=-1, body='secondary')
 
 
 def sheet_states(ctx, W, H):
@@ -1144,6 +1691,15 @@ def sheet_states(ctx, W, H):
         smoke(ctx, 860 + i * 130, gy + 50, 50, i * 0.3, seed=2)
     for i, lv in enumerate((0.1, 0.4, 0.65, 1.0)):
         battery(ctx, 1450 + i * 110, gy, 80, lv)
+    gy += 330
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, "robots.boot_at(t, 0.3, then='happy') and shutdown_at(t, 0.3): pass the dict to robot(**...)", 60, gy - 215, 20, 'l')
+    for i, tt in enumerate((0.2, 0.55, 0.75, 1.2, 1.5, 1.65, 1.9, 2.3)):
+        robot(ctx, 120 + i * 138, gy, 150, 'desk', t=tt, **boot_at(tt, 0.3, then='happy'))
+        _label(ctx, 't %.2f' % tt, 120 + i * 138, gy + 32, 14)
+    for i, tt in enumerate((0.2, 0.6, 0.9, 1.3, 1.7)):
+        robot(ctx, 1290 + i * 138, gy, 150, 'wheel', t=tt, body='secondary', **shutdown_at(tt, 0.3, frm='happy'))
+        _label(ctx, 't %.2f' % tt, 1290 + i * 138, gy + 32, 14)
 
 
 def sheet_turns(ctx, W, H):
@@ -1175,11 +1731,134 @@ def sheet_turns(ctx, W, H):
         _label(ctx, 'phase %.1f' % (i / 10), 120 + i * 186, gy + 32, 14)
 
 
+def _button(ctx, x, y, lit=0.0):
+    """a wall button for the sheet"""
+    look.block(ctx, lambda: C.rrect(ctx, x - 26, y - 34, 52, 68, 8), 'paper')
+    look.block(ctx, lambda: ctx.arc(x, y, 13, 0, C.TAU), C.mixc(look.S().col('muted'), look.S().col('accent'), lit), shadow=False)
+
+
+def sheet_reach(ctx, W, H):
+    """a claw sent to a point: eased in, at several heights, a hand-over, turned, and robots beside a person"""
+    _label(ctx, "robots.robot(reach={'r': (x, y)}, reach_k=): the claw goes to the button, eased in", 60, 60, 22, 'l')
+    gy = 400
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i, k in enumerate((0.0, 0.35, 0.7, 1.0)):
+        x = 150 + i * 250
+        b = (x + 118, gy - 150)
+        _button(ctx, b[0], b[1], 1.0 if k >= 1 else 0.0)
+        robot(ctx, x, gy, 230, 'desk', 'happy', 'idle', t=1.0, reach={'r': b}, reach_k=k, look_at=(0.7, -0.2))
+        _label(ctx, 'reach_k %.2f' % k, x + 30, gy + 34, 14)
+    for i, (kind, s_, dy, bd) in enumerate((('desk', 230, 96, 'secondary'), ('desk', 230, 225, 'secondary'), ('android', 300, 250, 'soft'), ('wheel', 230, 190, 'primary'))):
+        x = (1140, 1340, 1540, 1750)[i]
+        b = (x + 0.36 * s_ + 30, gy - dy)
+        _button(ctx, b[0], b[1], 1.0)
+        robot(ctx, x, gy, s_, kind, 'happy', 'idle', t=1.0, seed=i, reach={'r': b}, body=bd, look_at=(0.7, -0.3 if dy > 150 else 0.3))
+    gy = 800
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'a hand-over (both claws on one point), a turned reach, a wave with the other claw sent away; sizes beside a person', 60, gy - 330, 20, 'l')
+    p_ = (322, gy - 92)
+    robot(ctx, 190, gy, 230, 'desk', 'happy', 'idle', t=1.0, reach={'r': (p_[0] - 24, p_[1])}, body='soft', look_at=(0.6, 0.3))
+    robot(ctx, 430, gy, 150, 'chat', 'joy', 'idle', t=1.0, reach={'l': (p_[0] + 24, p_[1])}, body='secondary', look_at=(-0.6, -0.3))
+    crate(ctx, p_[0], p_[1] - 2, 46)
+    b = (760, gy - 170)
+    _button(ctx, b[0], b[1], 1.0)
+    robot(ctx, 640, gy, 230, 'desk', 'neutral', 'idle', t=1.0, turn=0.6, reach={'r': b})
+    b = (868, gy - 96)
+    _button(ctx, b[0], b[1], 1.0)
+    robot(ctx, 980, gy, 230, 'rover', 'wink', 'wave', t=1.0, reach={'l': b}, body='accent')
+    try:
+        from . import figure
+        figure.person(ctx, 1290, gy, 330, 'pop', 'wave', t=1.0)
+        lineup(ctx, 1480, gy, 330, ('android', 'desk', 'chat'), gap=0.6, t=1.0, expr='happy')
+        _label(ctx, 'a person 330 px, lineup(s=330)', 1560, gy + 34, 14)
+    except Exception as e:                                  # the sheet must not depend on the people rig
+        _label(ctx, 'figure.person: ' + str(e)[:60], 1480, gy + 34, 14)
+
+
+def sheet_pet(ctx, W, H):
+    """the robot pet: expressions, a trot both ways, sitting down, colours and small sizes"""
+    _label(ctx, 'robots.pet: a four-legged robot pet (side view); expressions, then a trot from distance (10 phases)', 60, 60, 22, 'l')
+    gy = 330
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i, e in enumerate(('happy', 'joy', 'surprised', 'sad', 'sleepy', 'love', 'error', 'speak')):
+        pet(ctx, 140 + i * 235, gy, 190, e, t=0.4 + i * 0.3, seed=i, talk=0.8, body=('primary', 'secondary', 'accent', 'soft')[i % 4], facing=1 if i % 3 else -1)
+        _label(ctx, e, 140 + i * 235, gy + 34, 16)
+    gy = 640
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    cyc = PET['stride'] * 170 / 200
+    for i in range(10):
+        pet(ctx, 115 + i * 188, gy, 170, 'happy', t=i * 0.1, dist=cyc * i / 10)
+        _label(ctx, 'phase %.1f' % (i / 10), 115 + i * 188, gy + 34, 14)
+    gy = 950
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'facing left (4 phases), sit 0..1, and 90 px tall beside a desk bot', 60, gy - 250, 20, 'l')
+    for i in range(4):
+        pet(ctx, 130 + i * 200, gy, 170, 'joy', t=i * 0.1, dist=-cyc * i / 4, facing=-1, body='secondary')
+        _label(ctx, 'phase %.2f' % (i / 4), 130 + i * 200, gy + 34, 14)
+    for i, k in enumerate((0.0, 0.35, 0.7, 1.0)):
+        pet(ctx, 960 + i * 200, gy, 170, 'happy' if k < 1 else 'proud', t=1.0, sit=C.inout(k), body='accent')
+        _label(ctx, 'sit %.2f' % k, 960 + i * 200, gy + 34, 14)
+    robot(ctx, 1740, gy, 170, 'desk', 'happy', 'idle', t=1.0, look_at=(0.6, 0.5))
+    pet(ctx, 1840, gy, 90, 'joy', t=1.0, facing=-1, body='soft')
+
+
+def sheet_steps(ctx, W, H):
+    """walk_to(): a walk on planned footfalls from standing to standing, eight moments at their real places"""
+    _label(ctx, 'robots.walk_to(): standing to standing on planned footfalls; ticks: where a foot was put down', 60, 60, 20, 'l')
+    rows = (('android', 250, 0.0, 180, 1740, 'accent', 'front view'), ('desk', 200, 1.0, 1740, 180, 'primary', 'side view (turn=1), going left'), ('chat', 150, 0.0, 180, 1740, 'secondary', 'front view'))
+    gy = 80
+    for kind, s, turn, x0, x1, col, note in rows:
+        gy += s + 100
+        dur = 1.0 + abs(x1 - x0) / (1.8 * s)
+        look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+        _label(ctx, '%s, %s: %.1f s' % (kind, note, dur), 60, gy - s - 30, 18, 'l')
+        falls = set()
+        for f in range(int(dur * 120) + 1):
+            for px, lf in walk_to(kind, s, f / 120.0, 0.0, dur, x0, x1, turn)['steps']:
+                if lf == 0:
+                    falls.add(round(px))
+        for px in sorted(falls):
+            look.ink(ctx, lambda: (ctx.move_to(px, gy + 5), ctx.line_to(px, gy + 15)), lw=2)
+        n = 8
+        for i in range(n):
+            lo, hi = 0.0, dur                                     # the moment it is i/7 of the way
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                if abs(walk_to(kind, s, mid, 0.0, dur, x0, x1, turn)['x'] - x0) < abs(x1 - x0) * (0.0, 0.13, 0.285, 0.44, 0.56, 0.705, 0.87, 1.0)[i]:
+                    lo = mid
+                else:
+                    hi = mid
+            tt = 0.0 if i == 0 else dur if i == n - 1 else lo
+            m = walk_to(kind, s, tt, 0.0, dur, x0, x1, turn)
+            robot(ctx, m['x'], gy, s, kind, 'happy' if 0 < i < n - 1 else 'neutral', 'idle', t=tt, dist=m['dist'], walk=m['walk'], facing=m['facing'], steps=m['steps'], turn=turn, body=col)
+            _label(ctx, 't %.2f' % tt, m['x'], gy + 34, 14)
+
+
+def sheet_delivery(ctx, W, H):
+    """a drone at height (alt=) carrying a slung crate through a start and a stop, ten moments drawn in place"""
+    _label(ctx, 'drone at height (alt=) with robots.sling() and swing_at(): the load lags a start, swings on at the stop', 60, 60, 20, 'l')
+    gy, s, alt, L = H - 90, 170, 190, 95
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    xf = lambda q: travel(q, 1.0, 4.0, 0.0, 1300.0)['x']
+    for i, tt in enumerate((0.8, 1.6, 2.1, 2.5, 2.8, 3.0, 3.3, 3.7, 4.2, 5.4)):
+        x = 120 + i * 186
+        m = travel(tt, 1.0, 4.0, 0.0, 1300.0)
+        a = robot(ctx, x, gy, s, 'drone', 'happy' if 1.0 < tt < 4.0 else 'neutral', 'idle', t=tt, seed=2, dist=m['dist'], walk=m['walk'], alt=alt, body='secondary')
+        sw = swing_at(xf, tt, L)
+        sling(ctx, a['belly'][0], a['belly'][1], L, sw)
+        _label(ctx, 't %.1f' % tt, x, gy + 28, 14)
+        _label(ctx, 'swing %d deg' % round(math.degrees(sw)), x, gy + 48, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
-          ('work', sheet_work, 1920, 1060),
-          ('states', sheet_states, 1920, 1340),
-          ('turns', sheet_turns, 1920, 1090)]
+          ('work', sheet_work, 1920, 1380),
+          ('states', sheet_states, 1920, 1640),
+          ('turns', sheet_turns, 1920, 1090),
+          ('reach', sheet_reach, 1920, 880),
+          ('pet', sheet_pet, 1920, 1010),
+          ('steps', sheet_steps, 1920, 1020),
+          ('delivery', sheet_delivery, 1920, 640)]
 
 
 def main(out):

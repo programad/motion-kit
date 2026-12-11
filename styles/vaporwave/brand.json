@@ -1,0 +1,62 @@
+{
+ "name": "Vaporwave",
+ "colors": {
+  "bg": "#2B1055",
+  "ink": "#FDF6FF",
+  "paper": "#3D1A78",
+  "primary": "#FF71CE",
+  "secondary": "#01CDFE",
+  "accent": "#FFFB96",
+  "soft": "#B967FF",
+  "muted": "#8F7FBF",
+  "wall": "#4A2A8C",
+  "floor": "#1C0B3A",
+  "wood": "#C77DAB",
+  "metal": "#BFC8F0",
+  "screen": "#120626",
+  "night": "#160830",
+  "sky": "#7A3FC2",
+  "skin": "#F7C3D8",
+  "alarm": "#FF4F8B",
+  "ok": "#05FFA1",
+  "glow": "#FFFB96",
+  "plant": "#05FFA1"
+ },
+ "fonts": {
+  "display": "fonts/Audiowide-Regular.ttf",
+  "text": "fonts/Poppins-SemiBold.ttf",
+  "text-medium": "fonts/Poppins-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 16,
+ "grain": 0.04,
+ "pattern": "lights",
+ "manner": "gradient",
+ "manner_opts": {
+  "turn": 0.7
+ },
+ "finish": [
+  [
+   "rgb_split",
+   {
+    "px": 3
+   }
+  ],
+  [
+   "scanlines",
+   {
+    "strength": 0.1
+   }
+  ],
+  [
+   "glow",
+   {
+    "strength": 0.35
+   }
+  ]
+ ]
+}

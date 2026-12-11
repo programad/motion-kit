@@ -1,0 +1,54 @@
+{
+ "name": "Typed characters",
+ "colors": {
+  "bg": "#0A0F0D",
+  "ink": "#E8FFE8",
+  "paper": "#16221C",
+  "primary": "#39FF88",
+  "secondary": "#33C8FF",
+  "accent": "#FFD23F",
+  "soft": "#1F6B4A",
+  "muted": "#5E7A6B",
+  "wall": "#12241C",
+  "floor": "#0C1612",
+  "wood": "#8A5A2B",
+  "metal": "#7FA394",
+  "screen": "#061009",
+  "night": "#050807",
+  "sky": "#103A4A",
+  "skin": "#F0B890",
+  "alarm": "#FF4D4D",
+  "ok": "#39FF88",
+  "glow": "#E8FFE8",
+  "plant": "#2FBF6A"
+ },
+ "fonts": {
+  "display": "fonts/RussoOne-Regular.ttf",
+  "text": "fonts/IBMPlexMono-Bold.ttf",
+  "text-medium": "fonts/IBMPlexMono-Bold.ttf",
+  "mono": "fonts/IBMPlexMono-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 8,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "ascii_art",
+   {
+    "cell": 24,
+    "boost": 1.7
+   }
+  ],
+  [
+   "glow",
+   {
+    "strength": 0.25
+   }
+  ]
+ ]
+}

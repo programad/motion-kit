@@ -1,0 +1,49 @@
+{
+ "name": "Photocopy zine",
+ "colors": {
+  "bg": "#F1F1EE",
+  "ink": "#101012",
+  "paper": "#FFFFFF",
+  "primary": "#101012",
+  "secondary": "#55555A",
+  "accent": "#F4F000",
+  "soft": "#B9B9B4",
+  "muted": "#77777A",
+  "wall": "#D8D8D4",
+  "floor": "#8E8E8A",
+  "wood": "#5A5A58",
+  "metal": "#A0A0A0",
+  "screen": "#101012",
+  "night": "#1A1A1C",
+  "sky": "#E4E4E0",
+  "skin": "#DADAD4",
+  "alarm": "#101012",
+  "ok": "#55555A",
+  "glow": "#F4F000",
+  "plant": "#5A5A58"
+ },
+ "fonts": {
+  "display": "fonts/Anton-Regular.ttf",
+  "text": "fonts/SpaceMono-Bold.ttf",
+  "text-medium": "fonts/SpaceMono-Bold.ttf"
+ },
+ "outline": 5,
+ "bold_outline": true,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.05,
+ "pattern": "none",
+ "finish": [
+  [
+   "photocopy",
+   {
+    "keep": "accent",
+    "toner": "ink",
+    "paper": "paper"
+   }
+  ]
+ ]
+}

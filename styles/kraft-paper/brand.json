@@ -1,0 +1,57 @@
+{
+ "name": "Kraft paper",
+ "colors": {
+  "bg": "#C49A6C",
+  "ink": "#1F1A17",
+  "paper": "#F7F1E3",
+  "primary": "#F7F1E3",
+  "secondary": "#1F1A17",
+  "accent": "#D9432F",
+  "soft": "#E8D5B0",
+  "muted": "#7A5F42",
+  "wall": "#B98C5E",
+  "floor": "#9C7448",
+  "wood": "#7A5230",
+  "metal": "#D8D2C4",
+  "screen": "#1F1A17",
+  "night": "#3A2A1E",
+  "sky": "#E8D5B0",
+  "skin": "#F0D2B0",
+  "alarm": "#D9432F",
+  "ok": "#F7F1E3",
+  "glow": "#F7F1E3",
+  "plant": "#4E6B3A"
+ },
+ "fonts": {
+  "display": "fonts/PermanentMarker-Regular.ttf",
+  "text": "fonts/PatrickHand-Regular.ttf",
+  "text-medium": "fonts/PatrickHand-Regular.ttf",
+  "hand": "fonts/PermanentMarker-Regular.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 12,
+ "grain": 0.05,
+ "pattern": "none",
+ "manner": "marker",
+ "hand": {
+  "wobble": 2.2,
+  "boil": 6,
+  "misreg": [
+   0,
+   0
+  ],
+  "text": 0.35
+ },
+ "finish": [
+  [
+   "paper",
+   {
+    "amount": 0.14
+   }
+  ]
+ ]
+}

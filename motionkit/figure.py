@@ -2857,7 +2857,7 @@ POSES = {
                           handR='fist', handL='fist'),
     'point-up': dict(armR=dict(flex=172, abd=14, elbow=6), armL=dict(flex=-4, abd=8, elbow=16), handR='point'),
     'point-at': dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20), handR='point'),
-    'thumbs-up': dict(armR=dict(flex=14, abd=26, elbow=98, twist=-20), armL=dict(flex=0, abd=8, elbow=10), handR='thumb'),
+    'thumbs-up': dict(armR=dict(flex=35, abd=20, elbow=80, twist=-40), armL=dict(flex=0, abd=8, elbow=10), handR='thumb'),
 }
 HANDS_UP = ('cheer', 'wave', 'phone-ear', 'point-up')   # the poses whose hands are meant to be at the head's height
 SEATED = ('sit', 'sit-chair', 'sit-type')
@@ -3283,6 +3283,232 @@ def jump_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=22
     return bad
 
 
+def turn_step(style, u, a=0.0, b=90.0):
+    """Turning on the spot from yaw a to yaw b with two small steps, u = 0..1 over 0.6 s or more: the body pivots on
+    one planted foot while the other lifts and comes round, then on that one while the first follows, so no foot
+    slides sideways under a body that spins like a sign. Returns a pose; draw it with yaw=p['_yaw'] (person() moves
+    the body by the pose's '_shift' so the planted foot stays where it is). The person ends a little to the side of
+    where they began, as a real turn does: p['_shift'] at u = 1 says how far (hu)."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    u = clamp(u)
+    first = 'L' if b >= a else 'R'                 # the pivot foot of the first half
+    mid = (a + b) / 2
+    half = 0 if u < .5 else 1
+    w = smooth(u * 2 - half)
+    yaw = lerp(a, mid, w) if half == 0 else lerp(mid, b, w)
+    drop = .02 * L
+    p = pose(drop=drop, lean=2 * math.sin(math.pi * u))
+    other = 'R' if first == 'L' else 'L'
+    piv = first if half == 0 else other
+    flat = (B['heel'] - B['foot'] * .3, -B['ankle'], 0.0)
+    # where a planted foot's ankle is under the body (f, s), from the rig itself; its screen x is
+    # f cos(yaw) - s sin(yaw), and holding it still means moving the body by what that changes
+    r0 = Rig(style, pose(drop=drop, footR=flat, footL=flat), 1.0)
+    g = lambda nm, th: r0.J['ankle' + nm][0] * math.cos(rad(th)) - r0.J['ankle' + nm][1] * math.sin(rad(th))
+    shift = g(first, a) - g(first, mid if half else yaw)
+    if half:
+        shift += g(other, mid) - g(other, yaw)
+    p['_shift'], p['_yaw'], p['_contact'] = shift, yaw, {}
+    for nm in 'RL':
+        if nm == piv:
+            p['foot' + nm] = flat
+            p['_contact'][nm] = ('flat', None)
+        else:                                       # the free foot: lifted a little, toes down, set down again
+            h = math.sin(math.pi * w) ** 1.2
+            p['foot' + nm] = (B['heel'] - B['foot'] * .3, -B['ankle'] - (.3 * B['foot'] + .03 * L) * h, -14 * h)
+            p['_contact'][nm] = ('swing' if 0 < w < 1 else 'flat', None)
+    return p
+
+
+def turnstep_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), turns=((0, 90), (90, 0), (0, 180), (90, -90)), steps=80):
+    """Problems of the turn on the spot as strings (empty when sound): a planted foot that moves on the screen, a
+    foot under the ground, a joint past its limit, a yaw that jumps."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        for a, b in turns:
+            held, py = None, None
+            for i in range(steps + 1):
+                p = turn_step(st, i / steps, a, b)
+                log = Log()
+                q = dict(p); q['yaw'] = p['_yaw']; q['x'] = p['_shift']
+                r = Rig(st, q, 1.0, log)
+                if log.clamped or log.gaps:
+                    bad.append(f'{n} turn {a} to {b} at {i}/{steps}: {(log.clamped + log.gaps)[0]}')
+                if py is not None and abs(p['_yaw'] - py) > 3.2 * abs(b - a) / steps:
+                    bad.append(f'{n} turn {a} to {b} at {i}/{steps}: the yaw jumps {p["_yaw"] - py:.1f} degrees')
+                py = p['_yaw']
+                for nm in 'RL':
+                    if max(r.J['heel' + nm][2], r.J['toe' + nm][2]) > 6e-3:
+                        bad.append(f'{n} turn {a} to {b} at {i}/{steps}: foot {nm} is under the ground')
+                piv = [nm for nm in 'RL' if p['_contact'][nm][0] == 'flat']
+                if len(piv) == 1:
+                    x = r.proj(r.J['ankle' + piv[0]])[0]
+                    if held and held[0] == piv[0] and abs(x - held[1]) > 2.5e-3:
+                        bad.append(f'{n} turn {a} to {b} at {i}/{steps}: the planted foot {piv[0]} slides {x - held[1]:.4f} hu')
+                    held = (piv[0], x)
+                else:
+                    held = None
+    return bad
+
+
+def sit_down(style, u, pose_to='sit-chair'):
+    """Sitting down as a pose, u = 0 (standing) to 1 (seated), over 0.7 s or more; standing up is the same run
+    backward (1 - u). The feet stay planted where the person stood: the trunk leans forward, the hips go back and
+    down to the seat, and the trunk comes up again. person() moves the body back by the pose's '_fwd' itself, so
+    the film keeps one ground point (the standing one) from start to end and goes on drawing sit_down(st, 1.0) while
+    the person sits. The seat is behind that point: seat_x(build, x, height, yaw) and seat_y(build, y, height)."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    u = clamp(u)
+    w = smooth(u)
+    end = named(pose_to, style)
+    back = B['thigh'] * .96                                # how far the hips end up behind the standing point
+    stand = pose(drop=.02 * L)
+    p = blend(stand, {kk: v for kk, v in end.items() if kk[:4] != 'foot'}, w)
+    for kk in ('handR', 'handL'):
+        if end.get(kk) is not None:
+            p[kk] = hand_shape((None, end[kk], w))
+    # the hips come down a little ahead of going back, on one curve; the lean peaks in the middle (the head stays
+    # over the feet while the weight is on them)
+    p['drop'] = lerp(.02 * L, end['drop'], smooth(clamp(u * 1.08)))
+    p['lean'] = end['lean'] * w + 30 * math.sin(math.pi * u) ** 1.3
+    p['_fwd'] = -back * w
+    p['_contact'] = {}
+    for nm in 'RL':
+        f_end = end['foot' + nm][0]
+        p['foot' + nm] = (f_end - back * (1 - w), -B['ankle'], 0.0)     # the same spot on the floor all the way
+        p['_contact'][nm] = ('flat', None)
+    return p
+
+
+def seat_x(build, x, height, yaw=0.0):
+    """the screen x of the middle of the seat for sit_down(): behind the point the person stood on, by the hips'
+    travel (use with seat_y for its top)"""
+    st = STYLES[build] if isinstance(build, str) else build
+    return x - st['build']['thigh'] * .96 * math.cos(rad(yaw)) * height / stature(st)
+
+
+def sit_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=80):
+    """Problems of sitting down as strings (empty when sound): a foot that moves on the floor or leaves it, a joint
+    past its limit, a leg past its reach, an end that is not the seated pose."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        first = None
+        for i in range(steps + 1):
+            p = sit_down(st, i / steps)
+            log = Log()
+            r = Rig(st, p, 1.0, log)
+            if log.clamped or log.gaps:
+                bad.append(f'{n} sit at {i}/{steps}: {(log.clamped + log.gaps)[0]}')
+            spots = [(r.J[q + nm][0] + p['_fwd'], r.J[q + nm][2]) for nm in 'RL' for q in ('heel', 'toe')]
+            first = first or spots
+            for (x, y), (x0, y0) in zip(spots, first):
+                if abs(x - x0) > 4e-3 or abs(y) > 6e-3:      # under half a pixel on a person 600 px tall
+                    bad.append(f'{n} sit at {i}/{steps}: a foot moves {x - x0:.4f} hu or is {y:.4f} hu off the floor')
+                    break
+        end, want = Rig(st, sit_down(st, 1.0), 1.0), Rig(st, named('sit-chair', st), 1.0)
+        gap = max(abs(a - b) for kk in want.J if kk[:5] not in ('angle', 'pitch') for a, b in zip(end.J[kk], want.J[kk]))
+        if gap > 1e-6:
+            bad.append(f'{n} sit: ends {gap:.4f} hu away from the seated pose')
+    return bad
+
+
+def with_arms(p, name, style, yaw=90.0, sides='RL'):
+    """A moving pose (walk, run, stairs, turn_step, sit_down) with the arms and hands of a named pose: walking while
+    carrying a box ('carry'), on the phone ('phone-ear', 'phone-look'), pointing the way. sides='R' takes one arm
+    and leaves the other swinging. The legs, the lean and the distance stay the gait's own."""
+    q = named(name, style, yaw=yaw)
+    out = dict(p)
+    for nm in sides:
+        for key in ('arm', 'hand', 'reach'):
+            out[key + nm] = copy.deepcopy(q[key + nm])
+    return out
+
+
+def drive(style, press=0.0, steer=0.0, brake=0.0):
+    """A driver as a pose from the numbers that drive the car: press 0..1 the right foot on the accelerator, brake
+    0..1 the same foot on the other pedal (the film draws that pedal from sole() too), steer -90..90 degrees the
+    wheel turned (+ to the driver's right: the right hand goes down the rim, the left one up). Both hands grip the
+    rim at ten and two and turn WITH it; the wheel itself comes from the pose, wheel_of(rig), so hands and rim
+    cannot come apart. Seated like 'sit-chair' (seat_y gives the seat), leaning back a little."""
+    B = style['build']
+    p = named('sit-chair', style)
+    L = B['thigh'] + B['shin']
+    arm = B['upper'] + B['fore']
+    hipY = -(B['ankle'] + L) + p['drop']
+    lean = -8.0
+    sh = lean_rot((0.0, 0.0, hipY - B['torso']), (0.0, 0.0, hipY), lean)
+    cf, cy, r, tilt = sh[0] + arm * .7, sh[2] + B['torso'] * .3, B['torso'] * .3, 24.0
+    p['lean'] = lean
+    for nm, at in (('R', 60.0), ('L', -60.0)):
+        up = r * math.cos(rad(at + clamp(steer, -90, 90)))      # how far up the rim's slope this hand is
+        p['reach' + nm] = (cf - up * math.sin(rad(tilt)), cy - up * math.cos(rad(tilt)))
+        p['arm' + nm] = dict(abd=10)
+        p['hand' + nm] = 'grip'
+    aim = {nm: p['reach' + nm] for nm in 'RL'}
+    for _ in range(3):          # it is the palm that belongs on the rim, not the wrist: aim the wrist short by the hand
+        r0 = Rig(style, p, 1.0)
+        for nm in 'RL':
+            h, w = r0.J['hand' + nm], r0.J['wrist' + nm]
+            p['reach' + nm] = (aim[nm][0] - (h[0] - w[0]), aim[nm][1] - (h[2] - w[2]))
+    p['footR'] = pedal_foot(style, max(clamp(press), clamp(brake)))
+    p['_wheel'] = (cf, cy, r, tilt, tuple(r * math.cos(rad(at + clamp(steer, -90, 90))) for at in (60.0, -60.0)))
+    return p
+
+
+def wheel_of(rig):
+    """the steering wheel of a drive() pose on the screen, placed FROM the two hands that hold it:
+    (x, y, radius, (top x, top y), (bottom x, bottom y)): the hub, the rim's radius in px, and the two ends of the
+    rim as a side view shows it (a slanted line through both grips); the column runs on from the hub away from
+    the driver. (A broad build's arms stand off its trunk and reach a little short of where the pose aimed: the
+    wheel follows the hands, never the other way round.)"""
+    cf, cy, r, tilt, ups = rig.p['_wheel']
+    th = rad(rig.p['yaw'])
+    ux, uy = -math.sin(rad(tilt)) * math.cos(th), -math.cos(rad(tilt))         # up the rim's slope, on the screen
+    a, b = rig.screen('handR'), rig.screen('handL')         # the palms: the rim runs through the grips
+    k = rig.k
+    # with the hands apart on the rim, the rim's slope is the line through them (eased in from the pose's own tilt,
+    # which holds while the hands are level with each other)
+    dx, dy = (a[0] - b[0]) * (1 if ups[0] >= ups[1] else -1), (a[1] - b[1]) * (1 if ups[0] >= ups[1] else -1)
+    sep = math.hypot(dx, dy)
+    w = smooth(sep / max(r * k * .5, 1e-6))
+    if sep > 1e-6:
+        ux, uy = lerp(ux, dx / sep, w), lerp(uy, dy / sep, w)
+    n = math.hypot(ux, uy) or 1.0
+    ux, uy = ux / n, uy / n
+    hx = (a[0] + b[0]) / 2 - ux * (ups[0] + ups[1]) / 2 * k
+    hy = (a[1] + b[1]) / 2 - uy * (ups[0] + ups[1]) / 2 * k
+    return (hx, hy, r * k, (hx + ux * r * k, hy + uy * r * k), (hx - ux * r * k, hy - uy * r * k))
+
+
+def drive_report(names=None, n=9):
+    """Problems of the driver as strings (empty when sound): over every press and steer, a joint past its limit, an
+    arm that cannot reach the rim or a leg its pedal, a hand that is not on the rim."""
+    bad = []
+    for nme in names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']:
+        st = STYLES[nme]
+        for i in range(n):
+            for j in range(n):
+                press, steer = i / (n - 1), -90 + 180 * j / (n - 1)
+                log = Log()
+                p = drive(st, press, steer)
+                r = Rig(st, p, 1.0, log)
+                if log.clamped or log.gaps:
+                    bad.append(f'{nme} drive press {press:.2f} steer {steer:.0f}: {(log.clamped + log.gaps)[0]}')
+                hx, hy, rr, top, bot = wheel_of(r)
+                for nm in 'RL':
+                    w = r.screen('hand' + nm)
+                    ax, ay = (top[0] - bot[0]) / (2 * rr), (top[1] - bot[1]) / (2 * rr)
+                    off = abs((w[0] - hx) * ay - (w[1] - hy) * ax)
+                    along = abs((w[0] - hx) * ax + (w[1] - hy) * ay)
+                    if off > .06 or along > rr * 1.12:
+                        bad.append(f'{nme} drive press {press:.2f} steer {steer:.0f}: hand {nm} is {max(off, along - rr):.3f} hu off the rim')
+    return bad
+
+
 STAIR = (.56, .15, .025, 38.0)     # a foot is planted this share of the cycle; the hip's drop in rises and in leg lengths; the push-off's pitch
 
 
@@ -3384,10 +3610,11 @@ def stairs_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=
 
 def moves_sheet(path, names=('pop-sam', 'pop-iris')):
     """the review sheet of the one-off moves: a jump in twelve steps (ground line, the contact shadow shrinking
-    under the arc), a climb up a drawn flight of stairs in ten steps, and the tired and the hurried walk, on two
+    under the arc), a climb up drawn flights of stairs, a turn on the spot (half a turn, and front to back), sitting
+    down on a stool placed from the body, and the tired and the hurried walk, on two
     builds from the side. Prints the findings of the jump, stair and gait checks and returns their count."""
     cw, ch, lw, cols = 152, 300, 80, 12
-    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 4)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 7)
     c = cairo.Context(s)
     c.set_source_rgb(.95, .94, .9); c.paint()
     c.select_font_face('sans-serif'); c.set_font_size(13)
@@ -3433,6 +3660,51 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
                 person(c, x0 + d * k, gy, Hs, n, stairs(st, d), yaw=0)
         label(n[4:] or n, 'stairs')
         row += 1
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        k = H / stature(st)
+        for half, (ya, yb) in enumerate(((0, 180), (90, -90))):
+            for j in range(6):
+                p = turn_step(st, j / 5, ya, yb)
+                x = lw + (half * 6 + j) * cw + cw / 2
+                shadow(x + p['_shift'] * k, gy, H)
+                person(c, x, gy, H, n, p, yaw=p['_yaw'])
+        label(n[4:] or n, 'turn on the spot')
+        row += 1
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        stride = walk(st, 0.0)['_stride']
+        for j in range(cols):                        # walking with the arms of a named pose, the prop from the hands
+            x = lw + j * cw + cw / 2
+            shadow(x, gy, H)
+            what = 'carry' if j < 6 else 'phone-ear'
+            r = person(c, x, gy, H, n, with_arms(walk(st, stride * (j % 6) / 6), what, st, sides='RL' if j < 6 else 'R'), yaw=0 if j % 6 < 3 else 50)
+            if j < 6:
+                bx, by, bw = held_between(r)
+                bw = max(bw - r.k * st['build']['hand'] * .2, H * .2)
+                _prop(c, bx - bw / 2, by - H * .13, bx + bw / 2, by + H * .07, (.62, .5, .4, 1), 3)
+                hand_over(c, r, 'R', None)
+                if bw > H * .21:
+                    hand_over(c, r, 'L', None)
+            else:
+                gx, gy2, ga, gs = grip(r, 'R')
+                c.save(); c.translate(gx, gy2); c.rotate(ga + math.pi / 2)
+                _prop(c, -gs * .75, -gs * .16, gs * .75, gs * .16, (.2, .21, .28, 1), 2)
+                c.restore()
+                hand_over(c, r, 'R')
+        label(n[4:] or n, 'walk + arms')
+        row += 1
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        for half, yw in enumerate((0, 60)):
+            for j in range(6):
+                x = lw + (half * 6 + j) * cw + cw / 2 + 24
+                sx_, sy_ = seat_x(n, x, H, yw), seat_y(n, gy, H, 'sit-chair')
+                _prop(c, sx_ - H * .12, sy_, sx_ + H * .1, sy_ + 8, (.62, .5, .4, 1))
+                _prop(c, sx_ - H * .02, sy_ + 6, sx_ + H * .02, gy, (.62, .5, .4, 1), 1)
+                person(c, x, gy, H, n, sit_down(st, j / 5), yaw=yw)
+        label(n[4:] or n, 'sit down')
+        row += 1
         for e, nm in ((-1.0, 'tired walk'), (1.0, 'hurried walk')):
             gy = 24 + row * ch + ch - 26
             ground(gy)
@@ -3444,7 +3716,7 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
             label(n[4:] or n, nm)
             row += 1
     s.write_to_png(path)
-    bad = jump_report() + stairs_report()
+    bad = jump_report() + stairs_report() + turnstep_report() + sit_report()
     for kw in (dict(energy=-1.0), dict(energy=1.0), dict(energy=.5)):
         bad += gait_report(walk, **kw)
     for b in bad[:12]:
@@ -3810,8 +4082,11 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
             if p.get('reach' + side[-1]) is None:
                 p[side] = {**p[side], 'flex': p[side].get('flex', 0) + 3 * n(0.22, i), 'elbow': p[side].get('elbow', 0) + 4 * n(0.27, i + 2)}
     k = height / stature(st)
-    # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person
-    p['x'], p['y'], p['yaw'] = x, y - p.get('_lift', 0.0) * k, yaw
+    # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person;
+    # a turn on the spot pivots on one foot and then the other: '_shift' (hu) moves the body so that foot stays put
+    # sitting down takes the hips back over planted feet: '_fwd' (hu) moves the body along its own facing
+    p['x'], p['y'], p['yaw'] = (x + (p.get('_shift', 0.0) + p.get('_fwd', 0.0) * math.cos(rad(yaw))) * k,
+                                y - p.get('_lift', 0.0) * k, yaw)
     r = Rig(st, p, k, log)
     r.lift = p.get('_lift', 0.0) * k
     face = EXPR[expr] if isinstance(expr, str) else expr
@@ -4169,7 +4444,7 @@ def poses_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(0, 60), po
         c.move_to(6, 24 + i * ch + ch / 2 + 16); c.show_text(f'yaw {y}')
     for j, name in enumerate(poses):
         c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 16); c.show_text(name)
-    # the last row: a seated driver's foot and its pedal from one press value, and a hand closing on a wheel's rim
+    # the last row: a driver from two numbers, the pedal drawn from the foot and the wheel from the pose the hands hold
     i, n = len(rows), names[0]
     st = STYLES[n]
     H = 168 * height_of(n) / height_of('pop')
@@ -4181,25 +4456,21 @@ def poses_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(0, 60), po
         sy = seat_y(n, gy, H, 'sit-chair')
         _prop(c, x - H * .16, sy, x + H * .1, sy + 9, wood)
         _prop(c, x - H * .16, sy - H * .3, x - H * .12, sy + 4, wood, 2)
-        p = named('sit-chair', st)
-        p['footR'] = pedal_foot(st, press)
-        p['lean'] = -6
-        p['armR'] = dict(flex=62, abd=8, elbow=38)
-        p['armL'] = dict(flex=58, abd=8, elbow=44)
-        p['handR'] = p['handL'] = ('open', 'grip', smooth(press))
+        p = drive(st, press, steer=-80 + 160 * press)
         r = person(c, x, gy, H, n, p, yaw=0)
         px, py, pa = sole(r, 'R')
         c.save(); c.translate(px, py); c.rotate(pa)           # the pedal: a plate under the ball of the foot, on its arm
         _prop(c, -H * .05, 1, H * .05, 6, dark, 2)
         c.restore()
         c.set_source_rgba(*dark); c.set_line_width(3); c.move_to(px, py + 4); c.line_to(px + H * .12, gy - H * .16); c.stroke()
-        gx, gy2, ga, gs = grip(r, 'R')                       # the wheel's rim passes through the grip
-        c.set_line_width(gs * .22); c.set_line_cap(cairo.LINE_CAP_ROUND)
-        c.move_to(gx - math.cos(ga) * gs * 1.1, gy2 - math.sin(ga) * gs * 1.1); c.line_to(gx + math.cos(ga) * gs * 1.1, gy2 + math.sin(ga) * gs * 1.1); c.stroke()
-        hand_over(c, r, 'R')
-        c.set_source_rgb(.1, .1, .12); c.move_to(x - cw * .5, 24 + i * ch + 30); c.show_text(f'pedal_foot press {press:.1f}')
+        hx, hy, hr, top, bot = wheel_of(r)                   # the wheel comes from the pose the hands are on
+        c.set_line_width(H * .028); c.set_line_cap(cairo.LINE_CAP_ROUND)
+        c.move_to(*top); c.line_to(*bot); c.stroke()
+        c.set_line_width(H * .02); c.move_to(hx, hy); c.line_to(hx + H * .16, hy + H * .1); c.stroke()
+        hand_over(c, r, 'R'); hand_over(c, r, 'L')
+        c.set_source_rgb(.1, .1, .12); c.move_to(x - cw * .5, 24 + i * ch + 30); c.show_text(f'drive press {press:.1f} steer {-80 + 160 * press:.0f}')
     c.move_to(6, 24 + i * ch + ch / 2); c.show_text('driver')
-    for b in pedal_report():
+    for b in pedal_report() + drive_report():
         bad += 1
         print('PEDAL CHECK', b)
     s.write_to_png(path)

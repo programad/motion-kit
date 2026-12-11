@@ -189,11 +189,36 @@ def _contrast_bad(S):
     return ''
 
 
+def gallery(path):
+    """write the picture book of every built and ready style: name, what it is for, its first line and its sample sheet"""
+    lines = ['# Style gallery', '',
+             'Every look the kit draws today, with its sample sheet: the same title frame, card frame, four people and six',
+             'ready scenes, drawn through the style\'s tokens, drawing manner and finish. This page is written by',
+             '`python -m motionkit.styles --gallery docs/STYLES.md`; a style\'s own page says palette, line, type, texture,',
+             'motion and what to watch for. To use one: copy its `brand.json` beside your film (with its `fonts/`), and end',
+             'the film with `def post(fr, t): return finish.apply(fr, t)`.', '']
+    rows = [(s, f, b) for s, f, b in all_styles() if (f.get('status') or '').split()[:1] in (['ready'], ['built'])]
+    lines += ['All of them, one title frame each:', '', '![every built style](img/styles-built.jpg)', '']
+    for slug, f, body in rows:
+        first = ' '.join(l.strip() for l in body.strip().split('\n\n')[0].splitlines() if not l.startswith('-'))
+        lines += [f"## {f.get('name', slug)}", '',
+                  f"`{slug}` · {f.get('status').split()[0]} · [style page](../styles/{slug}/style.md)", '',
+                  first, '', f"Good for: {f.get('good_for', '')}.", '']
+        pv = f.get('preview')
+        if pv and os.path.exists(os.path.join(os.path.dirname(DIR), pv)):
+            lines += [f"![{f.get('name', slug)}]({os.path.relpath(os.path.join(os.path.dirname(DIR), pv), os.path.dirname(os.path.abspath(path)))})", '']
+    open(path, 'w').write('\n'.join(lines))
+    return f'{path}: {len(rows)} styles'
+
+
 def main():
     """print the styles that mention every word given on the command line"""
     args = sys.argv[1:]
     if '--check' in args:
         return 1 if check() else 0
+    if '--gallery' in args:
+        print(gallery(args[args.index('--gallery') + 1]))
+        return 0
     if '--sheet' in args or '--frame' in args:
         flag = '--sheet' if '--sheet' in args else '--frame'
         path, slug = args[args.index(flag) + 1], args[args.index(flag) + 2]

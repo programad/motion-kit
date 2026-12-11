@@ -1,0 +1,91 @@
+{
+ "name": "Night vision",
+ "colors": {
+  "bg": "#1E1E1E",
+  "ink": "#F0F0F0",
+  "paper": "#303030",
+  "primary": "#DADADA",
+  "secondary": "#9A9A9A",
+  "accent": "#8C8C8C",
+  "soft": "#666666",
+  "muted": "#7A7A7A",
+  "wall": "#2C2C2C",
+  "floor": "#161616",
+  "wood": "#4A4A4A",
+  "metal": "#6A6A6A",
+  "screen": "#D0D0D0",
+  "night": "#0C0C0C",
+  "sky": "#242424",
+  "skin": "#CFCFCF",
+  "alarm": "#FFFFFF",
+  "ok": "#B0B0B0",
+  "glow": "#FFFFFF",
+  "plant": "#505050"
+ },
+ "fonts": {
+  "display": "fonts/Rajdhani-Bold.ttf",
+  "text": "fonts/ShareTechMono-Regular.ttf",
+  "text-medium": "fonts/ShareTechMono-Regular.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 6,
+ "grain": 0.1,
+ "pattern": "none",
+ "finish": [
+  [
+   "false_colour",
+   {
+    "colors": [
+     [
+      0.0,
+      0.03,
+      0.0
+     ],
+     [
+      0.05,
+      0.3,
+      0.08
+     ],
+     [
+      0.3,
+      0.85,
+      0.3
+     ],
+     [
+      0.85,
+      1.0,
+      0.8
+     ]
+    ]
+   }
+  ],
+  [
+   "glow",
+   {
+    "threshold": 0.6,
+    "strength": 0.5
+   }
+  ],
+  [
+   "crt",
+   {
+    "split": 0,
+    "scan": 0.12,
+    "roll": 10,
+    "bleed": 1.0,
+    "noise": 0.05,
+    "curve": 0
+   }
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.75
+   }
+  ]
+ ]
+}

@@ -168,7 +168,7 @@ def back(ctx, t, dial=0.0, **o):
                 C.group(ctx, lambda x=x, kind=kind, col=col, i=i: vehicles.car(ctx, x, fy, L * 0.86, kind, col, roll=dist + t * 380, facing=-1, lights=n, shadow=False), a)
     # the car: the wheels keep the road, the body rides the bumps
     if o.get('car', True):
-        moving = C.clamp(abs(C.velocity(lambda tt: _dist(tt, o), t)) / 200) if o.get('dist') is not None else 1.0
+        moving = C.clamp(o.get('moving', 1.0))          # 0 when the film has stopped the car: the body rests
         lift = L * 0.006 * moving * (C.noise1(dist / (L * 0.9), 3) + 1)
         vehicles.car(ctx, cx, cy, L, o.get('car_kind', 'hatch'), o.get('car_col', 'primary'), roll=dist, facing=1,
                      driver=o.get('driver', True), lights=n, lift=lift, pitch=0.004 * moving * C.noise1(dist / (L * 1.3), 9))

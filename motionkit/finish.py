@@ -207,10 +207,378 @@ def tint(fr, t=0.0, color=(1.0, 0.9, 0.7), amount=0.2):
     out[..., :3] *= 1 - amount + _bgr(color) / 255 * amount
     return np.clip(out, 0, 255).astype(np.uint8)
 
+_masks = {}
+
+
+def ascii_art(fr, t=0.0, cell=22, ramp=' .:-=+*#%@', ink=None, back=(0.02, 0.03, 0.03), boost=1.25):
+    """the picture typed out: a grid of characters, denser where the picture is brighter, each in its cell's colour
+    (or all in `ink`). cell = the height of a character in px at 1080p. Words in the film turn into texture: keep
+    them very large, or leave this step to shots without words."""
+    import cairo
+    from . import core as C
+    h, w = fr.shape[:2]
+    ch = max(6, int(round(cell * h / 1080)))
+    cw = max(4, int(round(ch * 0.56)))
+    gh, gw = h // ch, w // cw
+    key = (ch, cw, ramp)
+    if key not in _masks:
+        ms = []
+        old = C.RS
+        C.RS = 1.0
+        for g in ramp:
+            sf = cairo.ImageSurface(cairo.FORMAT_ARGB32, cw, ch)
+            cx = cairo.Context(sf)
+            if g.strip():
+                cx.new_path(); C.text_path(cx, g, cw / 2, ch * 0.8, ch * 0.62, 'mono', 'c')
+                cx.set_source_rgba(1, 1, 1, 1); cx.fill()
+            sf.flush()
+            ms.append(np.ndarray((ch, cw, 4), np.uint8, sf.get_data())[..., 3].astype(np.float32) / 255)
+        C.RS = old
+        _masks[key] = np.stack(ms)
+    masks = _masks[key]
+    sm = fr[:gh * ch, :gw * cw, :3].astype(np.float32).reshape(gh, ch, gw, cw, 3).mean(axis=(1, 3))
+    lum = (sm[..., 2] * 0.299 + sm[..., 1] * 0.587 + sm[..., 0] * 0.114) / 255
+    idx = np.clip((lum ** 0.8 * len(ramp)).astype(int), 0, len(ramp) - 1)
+    m = masks[idx].transpose(0, 2, 1, 3).reshape(gh * ch, gw * cw)[..., None]
+    if ink is not None:
+        col = np.broadcast_to(_bgr(ink), (gh, gw, 3))
+    else:
+        col = np.clip(sm / np.maximum(sm.max(-1, keepdims=True), 40) * 255 * np.clip(lum[..., None] * boost + 0.45, 0, 1), 0, 255)
+    col = np.repeat(np.repeat(col, ch, 0), cw, 1)
+    b = _bgr(back)
+    out = fr.copy()
+    out[..., :3] = b.astype(np.uint8)
+    out[:gh * ch, :gw * cw, :3] = (b + (col - b) * m).astype(np.uint8)
+    return out
+
+
+def stitch(fr, t=0.0, cell=12, cloth=(0.93, 0.9, 0.82), colors=None, bare=0.07):
+    """the picture as cross-stitch: one X of thread per square of cloth, in a fixed palette of threads; squares the
+    colour of the cloth stay bare. cell = px per stitch at 1080p (12 gives 160 by 90 stitches)."""
+    h, w = fr.shape[:2]
+    c = max(4, int(round(cell * h / 1080)))
+    hh, ww = h // c, w // c
+    sm = np.median(fr[:hh * c, :ww * c].reshape(hh, c, ww, c, 4).transpose(0, 2, 1, 3, 4).reshape(hh, ww, c * c, 4), axis=2).astype(np.float32)[..., :3]
+    if colors:
+        pal = np.array([_bgr(p) for p in ramp(colors)], np.float32)
+        flat = sm.reshape(-1, 3)
+        idx = np.empty(len(flat), np.int32)
+        for i in range(0, len(flat), 65536):
+            idx[i:i + 65536] = ((flat[i:i + 65536, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+        sm = pal[idx].reshape(hh, ww, 3)
+    cl = _bgr(cloth)
+    sewn = (np.sqrt(((sm - cl) ** 2).mean(-1)) / 255 > bare).astype(np.float32)
+    key = ('x', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        d1, d2 = np.abs(x - y) / 1.414, np.abs(x + y - c) / 1.414
+        th = c * 0.2
+        a1, a2 = np.clip((th - d1) / 1.2 + 0.5, 0, 1), np.clip((th - d2) / 1.2 + 0.5, 0, 1)
+        lit = 1 - 0.22 * np.clip(d1 / th, 0, 1) * a1                           # each thread is round: darker at its sides
+        lit2 = 1 - 0.22 * np.clip(d2 / th, 0, 1) * a2
+        cov = np.maximum(a1, a2)
+        shade = np.where(a2 >= a1, lit2 * 1.0, lit * 0.86)                     # the under thread sits in shadow
+        edge = np.minimum(np.minimum(x, y), np.minimum(c - x, c - y))
+        weave = 1 - 0.1 * np.clip(1.5 - edge, 0, 1)                            # the cloth's own grid of holes
+        _masks[key] = (cov, shade, weave)
+    cov, shade, weave = (np.tile(a, (hh, ww)) for a in _masks[key])
+    col = np.repeat(np.repeat(sm, c, 0), c, 1)
+    on = np.repeat(np.repeat(sewn, c, 0), c, 1) * cov
+    res = (cl * weave[..., None]) * (1 - on[..., None]) + col * shade[..., None] * on[..., None]
+    out = fr.copy()
+    out[..., :3] = cl.astype(np.uint8)
+    out[:hh * c, :ww * c, :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+
+def old_film(fr, t=0.0, flicker=0.07, scratches=0.6, dust=0.6, weave=2.0, fps=16):
+    """a worn film print: the light flickers, the frame weaves in the gate, thin scratches run down it and specks
+    of dust flash by. Each amount 0 (off) to 1. Pair it with duotone for sepia and a strong vignette."""
+    h, w = fr.shape[:2]
+    k = h / 1080
+    tick = int(t * fps)
+    rng = np.random.default_rng(tick + 77)
+    out = fr
+    if weave:
+        out = fx.shift(out, int(round(rng.normal(0, weave * 0.5 * k))), int(round(rng.normal(0, weave * k))))
+    o = out.astype(np.float32)
+    o[..., :3] *= 1 + rng.normal(0, flicker)
+    if scratches and rng.random() < scratches:
+        for _ in range(rng.integers(1, 3)):
+            x = int(rng.integers(0, w))
+            wd = max(1, int(round(rng.uniform(1, 2.2) * k)))
+            o[:, x:x + wd, :3] += rng.choice((-70.0, 90.0)) * rng.uniform(0.4, 1.0)
+    if dust:
+        ys, xs = np.mgrid[0:h, 0:w]
+        for _ in range(rng.poisson(3 * dust)):
+            x, y, r = rng.integers(0, w), rng.integers(0, h), rng.uniform(2, 7) * k
+            x0, x1, y0, y1 = max(0, int(x - r)), min(w, int(x + r) + 1), max(0, int(y - r)), min(h, int(y + r) + 1)
+            d = (xs[y0:y1, x0:x1] - x) ** 2 + (ys[y0:y1, x0:x1] - y) ** 2 < r * r
+            o[y0:y1, x0:x1, :3] = np.where(d[..., None], o[y0:y1, x0:x1, :3] * 0.25, o[y0:y1, x0:x1, :3])
+    return np.clip(o, 0, 255).astype(np.uint8)
+
+def _cells(fr, c):
+    """the frame as one median colour per c-px cell: (hh, ww, 3) float BGR"""
+    h, w = fr.shape[:2]
+    hh, ww = h // c, w // c
+    return np.median(fr[:hh * c, :ww * c].reshape(hh, c, ww, c, 4).transpose(0, 2, 1, 3, 4).reshape(hh, ww, c * c, 4), axis=2).astype(np.float32)[..., :3]
+
+
+def _paste(fr, res, back):
+    out = fr.copy()
+    out[..., :3] = np.asarray(back, np.float32).astype(np.uint8)
+    out[:res.shape[0], :res.shape[1], :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+
+def mosaic(fr, t=0.0, cell=18, grout=(0.85, 0.82, 0.76), vary=0.09, gap=0.14):
+    """the picture laid in small square tiles: each tile one colour, a little lighter or darker than its neighbour,
+    slightly bevelled, with grout between them. cell = px per tile at 1080p; gap = share of a tile that is grout."""
+    h, w = fr.shape[:2]
+    c = max(5, int(round(cell * h / 1080)))
+    sm = _cells(fr, c)
+    hh, ww = sm.shape[:2]
+    sm = sm * (1 + (_static(hh, ww, 41)[..., None] - 0.5) * 2 * vary)
+    key = ('tile', c, gap)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        edge = np.minimum(np.minimum(x, y), np.minimum(c - x, c - y))
+        g = max(1.0, c * gap / 2)
+        cov = np.clip(edge - g + 0.5, 0, 1)                                       # 1 on the tile, 0 in the grout
+        bevel = 1 + 0.1 * np.clip(1 - (np.minimum(x, y) - g) / (c * 0.18), 0, 1) - 0.13 * np.clip(1 - (np.minimum(c - x, c - y) - g) / (c * 0.18), 0, 1)
+        _masks[key] = (cov, bevel)
+    cov, bevel = (np.tile(a, (hh, ww))[..., None] for a in _masks[key])
+    col = np.repeat(np.repeat(sm, c, 0), c, 1)
+    gr = _bgr(grout)
+    return _paste(fr, gr * (1 - cov) + col * bevel * cov, gr)
+
+
+def led(fr, t=0.0, cell=14, back=(0.03, 0.03, 0.04), off=0.07, gain=1.25):
+    """the picture on a board of round lamps: one lamp per cell, lit in the cell's colour, unlit lamps faintly
+    visible. cell = px per lamp at 1080p (14 gives 137 by 77 lamps). Follow it with glow."""
+    h, w = fr.shape[:2]
+    c = max(4, int(round(cell * h / 1080)))
+    sm = np.clip(_cells(fr, c) * gain, 0, 255)
+    hh, ww = sm.shape[:2]
+    key = ('lamp', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        d = np.hypot(x - c / 2, y - c / 2)
+        _masks[key] = np.clip((c * 0.4 - d) / 1.2 + 0.5, 0, 1) * (1 - 0.25 * d / (c * 0.4))
+    m = np.tile(_masks[key], (hh, ww))[..., None]
+    col = np.maximum(np.repeat(np.repeat(sm, c, 0), c, 1), 255 * off)
+    b = _bgr(back)
+    return _paste(fr, b + (col - b) * m, b)
+
+
+def false_colour(fr, t=0.0, colors=((0.02, 0.0, 0.15), (0.45, 0.0, 0.6), (0.95, 0.2, 0.25), (1.0, 0.75, 0.1), (1.0, 1.0, 0.9)), soft=0.0):
+    """brightness read as colour along a ramp of colours, dark to light: a heat camera, night vision, an X-ray, a
+    sunset poster. soft: px of blur at 1080p before the reading (a heat camera sees no sharp edge)."""
+    h, w = fr.shape[:2]
+    lum = _lum(fr)
+    if soft:
+        from .depth import blur_array
+        f = 4
+        sm = fx._small(fr, f)
+        lum = fx._upscale(blur_array(sm, soft * h / 1080 / f), h, w)
+        lum = (lum[..., 2] * 0.299 + lum[..., 1] * 0.587 + lum[..., 0] * 0.114) / 255
+    pal = np.array([_bgr(c) for c in colors], np.float32)
+    x = np.clip(lum, 0, 1) * (len(pal) - 1)
+    i = np.clip(x.astype(int), 0, len(pal) - 2)
+    k = (x - i)[..., None]
+    out = fr.copy()
+    out[..., :3] = (pal[i] * (1 - k) + pal[i + 1] * k).astype(np.uint8)
+    return out
+
+
+def letterpress(fr, t=0.0, paper=(0.96, 0.95, 0.92), depth=1.0, keep=0.0, light=-0.8):
+    """the picture pressed into thick paper with no ink: dark shapes sink, light ones stand, and only the light
+    from one side shows them. keep: 0..1 of the picture's own colour left in the hollows (0: blind, paper only)."""
+    h, w = fr.shape[:2]
+    from .depth import blur_array
+    k = h / 1080
+    f = 2
+    sm = fx._small(fr, f)
+    hgt = blur_array(sm, 1.2 * k)                                                  # the pressed surface, edges eased
+    z = (hgt[..., 2] * 0.299 + hgt[..., 1] * 0.587 + hgt[..., 0] * 0.114) / 255
+    dx, dy = np.cos(light), np.sin(light)
+    sh = int(max(1, round(2 * k)))
+    rel = (z - np.roll(np.roll(z, int(round(dx * sh)), 1), int(round(dy * sh)), 0)) * 4.0 * depth
+    wide = blur_array(np.repeat(rel[..., None], 4, 2), 3 * k)[..., 0]
+    up = fx._upscale(np.repeat(((rel * 0.7 + wide * 0.6) * 127 + 127)[..., None], 4, 2), h, w)[..., 0] / 127 - 1
+    p = _bgr(paper)
+    base = p * (1 - keep) + fr[..., :3].astype(np.float32) * keep if keep else np.broadcast_to(p, (h, w, 3))
+    tooth = 1 + (_static(h, w, 23, soft=1)[..., None] - 0.5) * 0.035
+    out = fr.copy()
+    out[..., :3] = np.clip(base * tooth * (1 + np.clip(up, -1, 1)[..., None] * 0.22), 0, 255).astype(np.uint8)
+    return out
+
+
+def spray(fr, t=0.0, levels=3, wall=None, speck=0.5, bleed=5.0, seed=5, colors=None):
+    """the picture sprayed through stencils: each colour flattened to a few tones, edges fuzzed with overspray
+    and specks of paint thrown past them. colors: the cans of paint (every pixel takes the nearest; 'brand' in a
+    brand file), else `levels` tones a channel. wall: a colour multiplied in as the concrete behind (None: the picture's own)."""
+    h, w = fr.shape[:2]
+    k = h / 1080
+    n1 = _static(h // 4 + 1, w // 4 + 1, seed, soft=2)
+    n = fx._upscale(np.repeat((n1 * 255)[..., None], 4, 2), h, w)[..., 0] / 255 - 0.5
+    fine = _static(h, w, seed + 1) - 0.5
+    d = bleed * k
+    ys, xs = np.mgrid[0:h, 0:w]
+    sx = np.clip(xs + (n * 6 + fine * 2.2) * d, 0, w - 1).astype(np.int32)        # ragged, dusty edges
+    sy = np.clip(ys + (np.roll(n, 97, 1) * 6 + np.roll(fine, 31, 0) * 2.2) * d, 0, h - 1).astype(np.int32)
+    src = fr
+    if colors:                                              # one can of paint per colour: the nearest one wins
+        pal = np.array([_bgr(p) for p in ramp(colors, shades=(0.6, 1.0), tint=0.5)], np.float32)
+        f = 3
+        sm = fr[::f, ::f, :3].astype(np.float32)
+        flat = sm.reshape(-1, 3)
+        idx = np.empty(len(flat), np.int32)
+        for i in range(0, len(flat), 65536):
+            idx[i:i + 65536] = ((flat[i:i + 65536, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+        src = fr.copy()
+        src[..., :3] = pal[idx].reshape(sm.shape).repeat(f, 0).repeat(f, 1)[:h, :w].astype(np.uint8)
+    o = src[sy, sx].astype(np.float32)
+    q = 255 / levels
+    if not colors:
+        o[..., :3] = np.round(o[..., :3] / q) * q
+    if speck:
+        far = src[np.clip(sy + int(14 * k), 0, h - 1), np.clip(sx - int(22 * k), 0, w - 1)].astype(np.float32)
+        dots = (_static(h // 2 + 1, w // 2 + 1, seed + 2).repeat(2, 0).repeat(2, 1)[:h, :w] > 1 - 0.012 * speck)[..., None]
+        o[..., :3] = np.where(dots, far[..., :3], o[..., :3])
+    if wall is not None:
+        tex = 0.86 + 0.14 * _static(h // 2 + 1, w // 2 + 1, seed + 3, soft=3).repeat(2, 0).repeat(2, 1)[:h, :w]
+        o[..., :3] *= (_bgr(wall) / 255) * tex[..., None]
+    return np.clip(o, 0, 255).astype(np.uint8)
+
+def photocopy(fr, t=0.0, toner=(0.07, 0.07, 0.08), paper=(0.95, 0.95, 0.93), cut=0.52, keep=None, reach=0.3, wear=0.5):
+    """a photocopy of a photocopy: black toner or bare paper and nothing between, edges eaten, toner specks, a
+    faint streak down the sheet. keep: one colour that survives (a highlighter drawn on the copy afterwards)."""
+    h, w = fr.shape[:2]
+    lum = _lum(fr)
+    n = _static(h // 2 + 1, w // 2 + 1, 61, soft=1).repeat(2, 0).repeat(2, 1)[:h, :w]
+    fine = _static(h, w, 62)
+    ink = np.clip((cut + (n - 0.5) * 0.22 * wear - lum) * 14 + 0.5, 0, 1)
+    ink = np.where(fine > 1 - 0.004 * wear, 1.0, ink)                              # specks of stray toner
+    ink = np.where((fine < 0.05 * wear) & (n > 0.62), ink * 0.2, ink)              # places where the toner did not take
+    streak = 1 - 0.06 * wear * (np.sin(np.arange(w) * 0.011 + 1.3) > 0.93)
+    p, k = _bgr(paper), _bgr(toner)
+    res = (p * streak[None, :, None]) * (1 - ink[..., None]) + k * ink[..., None]
+    if keep is not None:
+        src = fr[..., :3].astype(np.float32)
+        d = np.sqrt(((src - _bgr(keep)) ** 2).mean(-1)) / 255
+        m = np.clip(1 - d / reach, 0, 1)[..., None]
+        res = res * (1 - m) + (res * (_bgr(keep) / 255) * 0.25 + _bgr(keep) * 0.75) * m
+    out = fr.copy()
+    out[..., :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+def facets(fr, t=0.0, cell=54, vary=0.07, edge=0.05):
+    """the picture in flat triangles, like a low-polygon model: each square of the grid is cut along one diagonal
+    (the cut alternates) and each half takes its own average colour, a little lighter or darker than its neighbour."""
+    h, w = fr.shape[:2]
+    c = max(8, int(round(cell * h / 1080)))
+    hh, ww = h // c, w // c
+    key = ('tri', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        _masks[key] = ((x + y < c).astype(np.float32), (x > y).astype(np.float32))      # the two ways to cut a square
+    ma, mb = _masks[key]
+    cells = fr[:hh * c, :ww * c, :3].astype(np.float32).reshape(hh, c, ww, c, 3).transpose(0, 2, 1, 3, 4)   # hh ww c c 3
+    flip = ((np.add.outer(np.arange(hh), np.arange(ww)) % 2) == 0)[..., None, None]
+    m = np.where(flip, ma[None, None], mb[None, None])                                   # hh ww c c
+    up = (cells * m[..., None]).sum((2, 3)) / m.sum((2, 3))[..., None]
+    dn = (cells * (1 - m[..., None])).sum((2, 3)) / (1 - m).sum((2, 3))[..., None]
+    up = up * (1 + (_static(hh, ww, 71)[..., None] - 0.5) * 2 * vary)
+    dn = dn * (1 + (_static(hh, ww, 72)[..., None] - 0.5) * 2 * vary - edge)
+    res = up[:, :, None, None, :] * m[..., None] + dn[:, :, None, None, :] * (1 - m[..., None])
+    res = res.transpose(0, 2, 1, 3, 4).reshape(hh * c, ww * c, 3)
+    out = fr.copy()
+    out[:hh * c, :ww * c, :3] = np.clip(res, 0, 255).astype(np.uint8)
+    return out
+
+
+def knit(fr, t=0.0, cell=16, colors=None, wool=0.5):
+    """the picture knitted: one V-shaped stitch of wool per cell, in the cell's colour (colors: the balls of wool,
+    every stitch takes the nearest; 'brand' in a brand file). cell = px per stitch at 1080p. wool: 0..1 of fuzz."""
+    h, w = fr.shape[:2]
+    c = max(6, int(round(cell * h / 1080))) // 2 * 2
+    sm = _cells(fr, c)
+    hh, ww = sm.shape[:2]
+    if colors:
+        pal = np.array([_bgr(p) for p in ramp(colors, shades=(0.7, 1.0), tint=0.4)], np.float32)
+        flat = sm.reshape(-1, 3)
+        idx = np.empty(len(flat), np.int32)
+        for i in range(0, len(flat), 65536):
+            idx[i:i + 65536] = ((flat[i:i + 65536, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+        sm = pal[idx].reshape(hh, ww, 3)
+    key = ('knit', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        xx = np.abs(x - c / 2)                                                     # a V: two strands leaning to the middle
+        d = np.abs((y - c * 0.1) - (c / 2 - xx) * 1.5) / 1.8                       # distance to the strand's centre line
+        d = np.minimum(d, np.abs((y + c - c * 0.1) - (c / 2 - xx) * 1.5) / 1.8)    # and to the stitch above, which overlaps
+        th = c * 0.26
+        strand = np.clip((th - d) / 1.5 + 0.5, 0, 1)
+        _masks[key] = 0.62 + 0.38 * strand * (1 - 0.35 * np.clip(d / th, 0, 1)) - 0.1 * (xx < 1.0)
+    m = np.tile(_masks[key], (hh, ww))[..., None]
+    col = np.repeat(np.repeat(sm, c, 0), c, 1)
+    fuzz = 1 + (_static(hh * c, ww * c, 81)[..., None] - 0.5) * 0.16 * wool
+    return _paste(fr, col * m * fuzz, sm.mean((0, 1)) * 0.6)
+
+
+def studs(fr, t=0.0, cell=30, colors=None):
+    """the picture built from small plastic bricks seen from above: one square brick per cell with a round stud on
+    it, lit from the upper left. colors: the box of bricks (every cell takes the nearest colour)."""
+    h, w = fr.shape[:2]
+    c = max(8, int(round(cell * h / 1080)))
+    sm = _cells(fr, c)
+    hh, ww = sm.shape[:2]
+    if colors:
+        pal = np.array([_bgr(p) for p in ramp(colors, shades=(0.7, 1.0), tint=0.4)], np.float32)
+        flat = sm.reshape(-1, 3)
+        idx = ((flat[:, None, :] - pal[None]) ** 2).sum(-1).argmin(1)
+        sm = pal[idx].reshape(hh, ww, 3)
+    key = ('stud', c)
+    if key not in _masks:
+        y, x = np.mgrid[0:c, 0:c].astype(np.float32) + 0.5
+        d = np.hypot(x - c / 2, y - c / 2)
+        r = c * 0.3
+        on = np.clip((r - d) / 1.2 + 0.5, 0, 1)
+        rim = np.clip(1 - np.abs(d - r) / (c * 0.07), 0, 1)
+        side = ((x - c / 2) + (y - c / 2)) / (r * 1.414)                           # -1 upper left .. 1 lower right
+        lit = 1 + on * 0.06 - rim * side * 0.22
+        drop = np.clip(1 - np.abs(np.hypot(x - c / 2 - c * 0.05, y - c / 2 - c * 0.05) - r) / (c * 0.09), 0, 1) * (1 - on) * 0.14
+        seam = np.minimum(np.minimum(x, y), np.minimum(c - x, c - y))
+        _masks[key] = (lit - drop) * (1 - 0.16 * np.clip(1.2 - seam, 0, 1))
+    m = np.tile(_masks[key], (hh, ww))[..., None]
+    return _paste(fr, np.repeat(np.repeat(sm, c, 0), c, 1) * m, (20, 20, 20))
+
+
+def felt(fr, t=0.0, amount=0.5, seed=7):
+    """wool felt: the whole picture covered in short fibres lying every way, so flat colour looks soft and matt"""
+    h, w = fr.shape[:2]
+    key = ('felt', h, w, seed)
+    if key not in _masks:
+        a = _static(h, w, seed) - 0.5
+        f = np.zeros((h, w), np.float32)
+        for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1)):                           # smear the noise four ways: short fibres
+            g = a.copy() if (dx, dy) == (1, 0) else np.roll(a, 37 * dx + 11, 1)
+            acc = np.zeros_like(g)
+            for i in range(-3, 4):
+                acc += np.roll(np.roll(g, i * dx, 1), i * dy, 0)
+            f = np.where(np.abs(acc) > np.abs(f), acc, f)
+        _masks[key] = f / (np.abs(f).max() + 1e-6)
+    o = fr.astype(np.float32)
+    o[..., :3] *= 1 + _masks[key][..., None] * 0.3 * amount
+    return np.clip(o, 0, 255).astype(np.uint8)
+
 
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
-    'gloss': gloss, 'tint': tint,
+    'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
+    'mosaic': mosaic, 'led': led, 'false_colour': false_colour, 'letterpress': letterpress, 'spray': spray, 'photocopy': photocopy,
+    'facets': facets, 'knit': knit, 'studs': studs, 'felt': felt,
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

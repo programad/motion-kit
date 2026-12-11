@@ -104,6 +104,22 @@ Aim for one visible effect every one to two seconds, and never an effect that me
   faster than you arrived), cross the screen on an `inout_`, never linear. `out_back` is friendly, `out_expo` is
   sharp, a `spring` is soft and alive, `out_bounce` is a dropped object and never a person. Things that travel move
   on an arc (`ease.arc`) or a route (`ease.Path`), not a straight line.
+- **The whole frame, for a moment** (`fx.py` in `post()`, k eased from 0 and back): a `shockwave` or `zoom_blur`
+  on the biggest hit of the song (once or twice a film, not every bar), `spot` or `tilt_shift` to say where to look,
+  `grade` when the mood turns inside a shot, `letterbox` when it gets serious, `ripple` for a memory or heat,
+  `mosaic` or `negative` for one beat of break. They bend lyrics too, so keep type out of their strongest second.
+- **The camera is an actor** (`camera.py`): a slow push or pull on every shot is the floor. On top of it, by
+  meaning: `crash` on the reveal, `follow` when a thing travels, `handheld` when it gets personal or tense, `roll`
+  when something is wrong, `vertigo` for the moment of realisation (once a film), `orbit` to keep a long hold alive.
+- **Feelings without a face change** (`vfx.emote`): one mark over a head on the word (`question`, `sweat`, `idea`,
+  `anger`, `zzz`) reads faster than any expression at phone size. One at a time, and never on every line.
+- **The pen explains** (`lines.py`): in an explainer, a line that draws itself is the narrator's finger. `circle_it`
+  or `underline` the word as it is said, `callout` the part being named, wire a diagram one `connector` per sentence
+  and only then let `pulse` run. A drawn line takes 0.4 to 0.8 s; start it on the beat before the word.
+- **Things arrive, ask and go** (`moves.py`): nothing is simply there. Pick the entrance by what the thing is: a
+  sign `swing`s, a note `unfold`s, a card `flip`s, a weight `drop`s, a badge `pop`s. Point with one `emphasis` on the
+  word (`nod` yes, `shake` no, `tada` the win, `heartbeat` the worry), and take a thing away with the exit that fits
+  (`fall` for what failed, `fly` for what shipped). One move per thing per moment; three at once is noise.
 - **The finish** (`post`): a light vignette and grain hold the film together.
 
 ## 6. Check it as a viewer, then as an inspector

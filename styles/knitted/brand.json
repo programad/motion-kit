@@ -1,0 +1,47 @@
+{
+ "name": "Knitted",
+ "colors": {
+  "bg": "#B8312F",
+  "ink": "#2B2D42",
+  "paper": "#F3E9D2",
+  "primary": "#FDF6E3",
+  "secondary": "#1E5631",
+  "accent": "#F2C14E",
+  "soft": "#8C1C13",
+  "muted": "#C98B6B",
+  "wall": "#A52A2A",
+  "floor": "#1E5631",
+  "wood": "#7A4B2A",
+  "metal": "#D9D3C7",
+  "screen": "#2B2D42",
+  "night": "#2B2D42",
+  "sky": "#3A6EA5",
+  "skin": "#F0C8A0",
+  "alarm": "#F2C14E",
+  "ok": "#1E5631",
+  "glow": "#F2C14E",
+  "plant": "#1E5631"
+ },
+ "fonts": {
+  "display": "fonts/PressStart2P-Regular.ttf",
+  "text": "fonts/Silkscreen-Bold.ttf",
+  "text-medium": "fonts/Silkscreen-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "knit",
+   {
+    "cell": 16,
+    "colors": "brand"
+   }
+  ]
+ ]
+}

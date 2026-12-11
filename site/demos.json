@@ -8,6 +8,42 @@
    "mood": "clean, friendly, quiet",
    "about": "The kit's own look as it ships: flat fills, light lines at most, a warm paper page. The tour and review films use it.",
    "source": "examples/blank/brand.json"
+  },
+  {
+   "id": "moves-reel-sheet",
+   "title": "Moves reel, every preset",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/moves-reel.jpg",
+   "blurb": "Fourteen entrances, eleven exits and twelve emphasis moves on the same card, one call each.",
+   "source": "examples/moves-reel"
+  },
+  {
+   "id": "vfx-reel-2-sheet",
+   "title": "VFX reel, part two",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/vfx-reel-2.jpg",
+   "blurb": "Explosion, firework, confetti, splash, bubbles, an electric arc, and ten emote marks over a head.",
+   "source": "examples/vfx-reel-2"
+  },
+  {
+   "id": "lines-reel-sheet",
+   "title": "Lines reel, the pen",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/lines-reel.jpg",
+   "blurb": "Paths and words that draw themselves, circles and ticks by hand, arrows, callouts, and a diagram wired box by box.",
+   "source": "examples/lines-reel"
   }
  ],
  "situations": [
@@ -30,6 +66,11 @@
    "id": "people",
    "name": "People and acting",
    "blurb": "The cast, their faces, outfits, gestures and lip sync."
+  },
+  {
+   "id": "characters",
+   "name": "Robots, mascots and animals",
+   "blurb": "The rest of the cast: a robot family, shape mascots, four-legged animals and birds."
   },
   {
    "id": "places",
@@ -422,6 +463,222 @@
    "image": "img/docs/ease-reel.jpg",
    "blurb": "Eighteen easing curves on the same trip, each with its graph; a route, an arc and keyed values.",
    "source": "examples/ease-reel"
+  },
+  {
+   "id": "fx-reel-sheet",
+   "title": "FX reel, every frame effect",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/fx-reel.jpg",
+   "blurb": "Fourteen effects on the finished frame, each for a moment: zoom blur, shockwave, bulge, ripple, mosaic, tilt shift, streaks, letterbox, grade.",
+   "source": "examples/fx-reel"
+  },
+  {
+   "id": "camera-reel-sheet",
+   "title": "Camera reel, every move",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/camera-reel.jpg",
+   "blurb": "One place in depth, seven camera moves: keys, a Dutch roll, handheld, follow, a crash zoom, the dolly zoom, an orbit.",
+   "source": "examples/camera-reel"
+  },
+  {
+   "id": "robots-family-sheet",
+   "title": "The robot family",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-family.jpg",
+   "blurb": "Six kinds of robot at their relative sizes, from a chat bot and a drone to a rover and a tall android, on two brands.",
+   "source": "motionkit/robots.py"
+  },
+  {
+   "id": "robots-screens-sheet",
+   "title": "Robot screen faces",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-screens.jpg",
+   "blurb": "Sixteen expressions and five machine states on a screen face, a blend from one to the next, and a face that talks.",
+   "source": "motionkit/robots.py"
+  },
+  {
+   "id": "robots-gaits-sheet",
+   "title": "How each robot gets around",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-gaits.jpg",
+   "blurb": "Ten phases each of a walk, a tracked roll, a one-wheel roll and a hover; the phase comes from the distance covered.",
+   "source": "motionkit/robots.py"
+  },
+  {
+   "id": "robots-work-sheet",
+   "title": "Robots at work",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-work.jpg",
+   "blurb": "An arm that picks a crate and places it, a swarm of small bots with no twins side by side, and a conveyor.",
+   "source": "motionkit/robots.py"
+  },
+  {
+   "id": "animals-family-sheet",
+   "title": "The animal family",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-family.jpg",
+   "blurb": "Thirteen animals from a horse to a mouse, side on, in three looks.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "animals-gaits-sheet",
+   "title": "Walk, trot, gallop",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-gaits.jpg",
+   "blurb": "A dog, a cat and a horse through one cycle of each gait, twelve phases a row, on a ground line.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "animals-birds-sheet",
+   "title": "Birds",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-birds.jpg",
+   "blurb": "A songbird, a duck and a crow: expressions, a walk where the head thrusts, the wing beat, a glide and a flock.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "animals-ride-sheet",
+   "title": "A rider on an animal",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-ride.jpg",
+   "blurb": "A person seated on a horse at a walk and a trot, on a cow and on a bear, hands on the reins.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "mascots-shapes-sheet",
+   "title": "Mascot shapes",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/mascots-shapes.jpg",
+   "blurb": "Twelve body shapes for a mascot, from a blob and a drop to a star and a bolt, each with arms and legs that stay attached.",
+   "source": "motionkit/mascots.py"
+  },
+  {
+   "id": "mascots-gestures-sheet",
+   "title": "Mascot gestures",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/mascots-gestures.jpg",
+   "blurb": "Every gesture by name, from a wave and a shrug to a facepalm and a push, with the half-way pose under each.",
+   "source": "motionkit/mascots.py"
+  },
+  {
+   "id": "mascots-pairs-sheet",
+   "title": "Two mascots at a time",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/mascots-pairs.jpg",
+   "blurb": "A high-five and a hand-over where the hands meet at one point, small crowds, and a mascot that peeks over a card.",
+   "source": "motionkit/mascots.py"
+  },
+  {
+   "id": "mascots-one-sheet",
+   "title": "One mascot, defined once",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/mascots-one.jpg",
+   "blurb": "A single mascot's own sheet: its expressions, gestures, walk, a jump, sizes from 250 to 50 px and a meeting of two.",
+   "source": "motionkit/mascots.py"
+  },
+  {
+   "id": "figure-run-sheet",
+   "title": "People running",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/figure-run.jpg",
+   "blurb": "Three of the cast through a run cycle, twelve phases a row, from the side, at an angle and from the front.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-poses-sheet",
+   "title": "Poses for people",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/figure-poses.jpg",
+   "blurb": "Sitting, typing, kneeling, crouching, leaning, carrying, on the phone, arms crossed, pointing, and driving, from the side and at an angle.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-hands-sheet",
+   "title": "Hand shapes",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/figure-hands.jpg",
+   "blurb": "Seven hand shapes (open, fist, point, thumb, grip, flat, mitten) on an arm that is down, forward, bent and up.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "figure-moves-sheet",
+   "title": "Moves for people",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/figure-moves.jpg",
+   "blurb": "A jump, climbing stairs, turning on the spot, a walk with a box, sitting down, a tired walk and a hurried one.",
+   "source": "motionkit/figure.py"
   }
  ]
 }

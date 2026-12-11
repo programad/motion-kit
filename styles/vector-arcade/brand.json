@@ -1,0 +1,65 @@
+{
+ "name": "Vector arcade",
+ "colors": {
+  "bg": "#000000",
+  "ink": "#D8FFE4",
+  "paper": "#06120A",
+  "primary": "#3DFF7A",
+  "secondary": "#39C6FF",
+  "accent": "#FF4FD8",
+  "soft": "#1F7A3E",
+  "muted": "#3E6E50",
+  "wall": "#04100A",
+  "floor": "#020805",
+  "wood": "#3DFF7A",
+  "metal": "#39C6FF",
+  "screen": "#000000",
+  "night": "#000000",
+  "sky": "#020A12",
+  "skin": "#D8FFE4",
+  "alarm": "#FF4040",
+  "ok": "#3DFF7A",
+  "glow": "#D8FFE4",
+  "plant": "#3DFF7A"
+ },
+ "fonts": {
+  "display": "fonts/Audiowide-Regular.ttf",
+  "text": "fonts/ShareTechMono-Regular.ttf",
+  "text-medium": "fonts/ShareTechMono-Regular.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 2,
+ "grain": 0.0,
+ "pattern": "none",
+ "manner": "hud",
+ "manner_opts": {
+  "line": 2.4,
+  "tint": 0.03,
+  "brackets": 0
+ },
+ "finish": [
+  [
+   "glow",
+   {
+    "threshold": 0.35,
+    "strength": 0.8,
+    "radius": 20
+   }
+  ],
+  [
+   "crt",
+   {
+    "split": 0,
+    "scan": 0.08,
+    "roll": 0,
+    "bleed": 0.8,
+    "noise": 0.01,
+    "curve": 0.35
+   }
+  ]
+ ]
+}

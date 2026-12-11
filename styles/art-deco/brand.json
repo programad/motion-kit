@@ -1,0 +1,57 @@
+{
+ "name": "Art deco",
+ "colors": {
+  "bg": "#0F1B2D",
+  "ink": "#F3E3B3",
+  "paper": "#16263D",
+  "primary": "#D4AF37",
+  "secondary": "#1F8A70",
+  "accent": "#D4AF37",
+  "soft": "#8C6A1F",
+  "muted": "#8A93A6",
+  "wall": "#1B2E48",
+  "floor": "#0A1320",
+  "wood": "#7A5A1E",
+  "metal": "#D4AF37",
+  "screen": "#0A1320",
+  "night": "#070D17",
+  "sky": "#1B2E48",
+  "skin": "#E8C9A0",
+  "alarm": "#C8553D",
+  "ok": "#1F8A70",
+  "glow": "#F3E3B3",
+  "plant": "#1F8A70"
+ },
+ "fonts": {
+  "display": "fonts/PlayfairDisplaySC-Bold.ttf",
+  "text": "fonts/Rajdhani-SemiBold.ttf",
+  "text-medium": "fonts/Rajdhani-SemiBold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 2,
+ "grain": 0.02,
+ "pattern": "fans",
+ "manner": "deco",
+ "manner_opts": {
+  "line": 2.6,
+  "tint": 0.12
+ },
+ "finish": [
+  [
+   "glow",
+   {
+    "strength": 0.3
+   }
+  ],
+  [
+   "vignette",
+   {
+    "strength": 0.35
+   }
+  ]
+ ]
+}

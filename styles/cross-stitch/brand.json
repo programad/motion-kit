@@ -1,0 +1,48 @@
+{
+ "name": "Cross-stitch",
+ "colors": {
+  "bg": "#EFE6D2",
+  "ink": "#3A2A2A",
+  "paper": "#FBF6EA",
+  "primary": "#C0392B",
+  "secondary": "#2E6F8E",
+  "accent": "#E0A526",
+  "soft": "#E8B4B8",
+  "muted": "#8E8272",
+  "wall": "#E3D2B0",
+  "floor": "#B98A5E",
+  "wood": "#8A5A3A",
+  "metal": "#A9A9B0",
+  "screen": "#34495E",
+  "night": "#2C3E50",
+  "sky": "#BFDCE8",
+  "skin": "#EDBF9C",
+  "alarm": "#C0392B",
+  "ok": "#5B8C3E",
+  "glow": "#F5D76E",
+  "plant": "#5B8C3E"
+ },
+ "fonts": {
+  "display": "fonts/Silkscreen-Bold.ttf",
+  "text": "fonts/Silkscreen-Bold.ttf",
+  "text-medium": "fonts/Silkscreen-Bold.ttf"
+ },
+ "outline": 0,
+ "shadow": [
+  0,
+  0
+ ],
+ "radius": 0,
+ "grain": 0.0,
+ "pattern": "none",
+ "finish": [
+  [
+   "stitch",
+   {
+    "cell": 14,
+    "cloth": "bg",
+    "colors": "brand"
+   }
+  ]
+ ]
+}

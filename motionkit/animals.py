@@ -20,24 +20,24 @@ from . import look
 from . import faces
 
 _SLACK = 1.006                              # a standing leg is this much longer than hip to ankle: nearly straight
-_HOCK = 1.02                                # the hind leg keeps a little bend at the hock
+_HOCK = 1.07                                # the hind leg stands bent: the hock sits back of the line from hip to foot
 _STRETCH = 1.085                            # a leg at full stride may be this much longer than at rest (cartoon IK)
 U = 300.0                                   # the rig is authored with the withers 300 units above the ground
 TAU = C.TAU
 
 # lengths are fractions of the height at the withers; a_* are angles in radians
 KINDS = {
-    'dog': dict(body=0.95, chest=0.24, rump=0.2, neck=0.36, a_neck=0.95, neck_r=(0.17, 0.125), head=0.165, a_head=0.12,
+    'dog': dict(prof=dict(tuck=0.42, breast=0.08, dip=0.05), body=0.95, chest=0.24, rump=0.2, neck=0.36, a_neck=0.95, neck_r=(0.17, 0.125), head=0.165, a_head=0.12,
                 muzzle=0.25, muzzle_r=0.08, ear=('flop', 0.26, 0.125, 2.6), tail=(0.55, 0.95, 0.14, 0.05, 0.022),
                 leg_w=(0.075, 0.052), paw=(0.13, 0.055), stride=0.8, coat='accent', eye=0.034),
-    'cat': dict(body=0.92, chest=0.25, rump=0.24, neck=0.24, a_neck=0.75, neck_r=(0.2, 0.17), head=0.235, a_head=0.05,
+    'cat': dict(cheek=0.6, prof=dict(dip=-0.06, tuck=0.2, wither=0.0, croup=0.06), body=0.92, chest=0.25, rump=0.24, neck=0.24, a_neck=0.75, neck_r=(0.2, 0.17), head=0.235, a_head=0.05,
                 muzzle=0.1, muzzle_r=0.09, ear=('point', 0.23, 0.2, 0.2), tail=(0.95, 0.35, 0.26, 0.055, 0.04),
                 leg_w=(0.075, 0.055), paw=(0.13, 0.055), stride=0.75, coat='muted', eye=0.04, whiskers=True),
-    'horse': dict(body=0.8, chest=0.205, rump=0.21, neck=0.54, a_neck=0.88, neck_r=(0.18, 0.1), head=0.105, a_head=0.85,
+    'horse': dict(flare=True, prof=dict(wither=0.1, dip=0.12, croup=0.06, tuck=0.2, breast=0.1), body=0.8, chest=0.205, rump=0.21, neck=0.54, a_neck=0.88, neck_r=(0.18, 0.1), head=0.105, a_head=0.85,
                   muzzle=0.27, muzzle_r=0.07, ear=('point', 0.12, 0.075, 0.05), tail=(0.62, -1.15, -0.06, 0.075, 0.05),
                   leg_w=(0.055, 0.036), paw=(0.085, 0.06), hoof=True, stride=0.95, coat='primary', eye=0.027,
                   mane=True, dark_tail=True),
-    'cow': dict(body=1.02, chest=0.275, rump=0.265, neck=0.3, a_neck=0.3, neck_r=(0.2, 0.15), head=0.135, a_head=0.62,
+    'cow': dict(prof=dict(dip=0.04, wither=0.08, croup=0.08, tuck=0.06, sag=0.05, breast=0.12), body=1.02, chest=0.275, rump=0.265, neck=0.3, a_neck=0.3, neck_r=(0.2, 0.15), head=0.135, a_head=0.62,
                 muzzle=0.21, muzzle_r=0.1, ear=('leaf', 0.17, 0.1, 1.25), tail=(0.62, -1.4, -0.02, 0.022, 0.018),
                 leg_w=(0.07, 0.05), paw=(0.1, 0.06), hoof=True, stride=0.8, coat='paper', eye=0.024, horns=0.14,
                 patches=True, tuft=True, nose='soft'),
@@ -45,27 +45,42 @@ KINDS = {
                   muzzle=0.17, muzzle_r=0.085, ear=('leaf', 0.15, 0.085, 1.7), tail=(0.12, -0.6, 0.0, 0.05, 0.04),
                   leg_w=(0.045, 0.036), paw=(0.075, 0.05), hoof=True, stride=0.6, coat='paper', eye=0.022, wool=True,
                   skin='ink'),
-    'goat': dict(body=0.9, chest=0.23, rump=0.22, neck=0.33, a_neck=0.9, neck_r=(0.15, 0.1), head=0.115, a_head=0.45,
+    'goat': dict(prof=dict(tuck=0.2, sag=0.04, croup=0.06), body=0.9, chest=0.23, rump=0.22, neck=0.33, a_neck=0.9, neck_r=(0.15, 0.1), head=0.115, a_head=0.45,
                  muzzle=0.19, muzzle_r=0.075, ear=('leaf', 0.16, 0.08, 1.75), tail=(0.14, 1.1, 0.1, 0.045, 0.03),
                  leg_w=(0.05, 0.036), paw=(0.075, 0.05), hoof=True, stride=0.7, coat='secondary', eye=0.024, horns=0.2,
                  beard=True),
-    'pig': dict(body=1.0, chest=0.33, rump=0.325, neck=0.2, a_neck=0.12, neck_r=(0.29, 0.22), head=0.2, a_head=0.22,
+    'pig': dict(prof=dict(dip=-0.04, tuck=0.04, sag=0.06, wither=0.0), body=1.0, chest=0.33, rump=0.325, neck=0.2, a_neck=0.12, neck_r=(0.29, 0.22), head=0.2, a_head=0.22,
                 muzzle=0.17, muzzle_r=0.105, ear=('point', 0.2, 0.17, 0.75), tail=(0.3, 0.9, 1.15, 0.024, 0.018),
                 leg_w=(0.08, 0.06), paw=(0.09, 0.055), hoof=True, stride=0.55, coat='soft', eye=0.022, snout=True),
-    'fox': dict(body=0.98, chest=0.2, rump=0.18, neck=0.3, a_neck=0.7, neck_r=(0.15, 0.115), head=0.155, a_head=0.15,
+    'fox': dict(cheek=0.8, mask=True, prof=dict(tuck=0.38, dip=0.03, breast=0.06), body=0.98, chest=0.2, rump=0.18, neck=0.3, a_neck=0.7, neck_r=(0.15, 0.115), head=0.155, a_head=0.15,
                 muzzle=0.23, muzzle_r=0.055, ear=('point', 0.2, 0.15, 0.25), tail=(0.72, -0.6, 0.11, 0.055, 0.1),
                 leg_w=(0.06, 0.042), paw=(0.11, 0.05), stride=0.85, coat='primary', eye=0.032, dark_legs=True, tuft=True),
-    'bear': dict(body=0.85, chest=0.34, rump=0.34, neck=0.26, a_neck=0.3, neck_r=(0.28, 0.2), head=0.2, a_head=0.3,
+    'bear': dict(prof=dict(wither=0.14, dip=0.02, tuck=0.08, sag=0.03, croup=0.0), body=0.85, chest=0.34, rump=0.34, neck=0.26, a_neck=0.3, neck_r=(0.28, 0.2), head=0.2, a_head=0.3,
                  muzzle=0.17, muzzle_r=0.09, ear=('leaf', 0.1, 0.12, 0.3), tail=(0.08, 0.2, 0.0, 0.05, 0.04),
                  leg_w=(0.11, 0.09), paw=(0.17, 0.07), stride=0.7, coat='muted', eye=0.024),
-    'deer': dict(body=0.78, chest=0.19, rump=0.2, neck=0.44, a_neck=1.05, neck_r=(0.14, 0.085), head=0.1, a_head=0.4,
+    'deer': dict(prof=dict(tuck=0.36, wither=0.06, dip=0.08, breast=0.1, croup=0.06), body=0.78, chest=0.19, rump=0.2, neck=0.44, a_neck=1.05, neck_r=(0.14, 0.085), head=0.1, a_head=0.4,
                  muzzle=0.19, muzzle_r=0.06, ear=('leaf', 0.17, 0.09, 1.0), tail=(0.1, 0.9, 0.0, 0.04, 0.03),
                  leg_w=(0.042, 0.028), paw=(0.07, 0.05), hoof=True, stride=0.95, coat='accent', eye=0.026, horns=0.26, antlers=True),
+    'mouse': dict(prof=dict(dip=-0.1, tuck=0.0, wither=0.0), body=1.1, chest=0.34, rump=0.36, neck=0.2, a_neck=0.25, neck_r=(0.3, 0.22), head=0.25, a_head=0.2,
+                  muzzle=0.2, muzzle_r=0.07, ear=('leaf', 0.24, 0.3, 0.35), tail=(1.3, 0.15, 0.09, 0.03, 0.015),
+                  leg_w=(0.075, 0.06), paw=(0.16, 0.06), stride=0.6, coat='muted', eye=0.04, whiskers=True),
+    'lion': dict(mask=True, prof=dict(tuck=0.36, wither=0.08, dip=0.08, breast=0.08), body=0.98, chest=0.27, rump=0.23, neck=0.3, a_neck=0.7, neck_r=(0.2, 0.17), head=0.2, a_head=0.12,
+                 muzzle=0.13, muzzle_r=0.1, ear=('leaf', 0.09, 0.11, 0.35), tail=(0.85, -0.9, 0.2, 0.03, 0.025),
+                 leg_w=(0.09, 0.07), paw=(0.16, 0.065), stride=0.85, coat='accent', eye=0.028, tuft=True, ruff=True),
+    'giraffe': dict(prof=dict(wither=0.12, dip=0.0, tuck=0.3, breast=0.15, croup=0.0), body=0.52, chest=0.15, rump=0.14, neck=0.72, a_neck=1.22, neck_r=(0.1, 0.055), head=0.065, a_head=0.45,
+                    muzzle=0.13, muzzle_r=0.04, ear=('leaf', 0.08, 0.04, 1.2), tail=(0.36, -1.35, -0.02, 0.014, 0.012),
+                    leg_w=(0.04, 0.026), paw=(0.05, 0.035), hoof=True, stride=0.9, coat='accent', eye=0.016, horns=0.05,
+                    patches=True, tuft=True),
 }
+
+# the outline of the trunk, as fractions of the chest / rump radius: dip = the back sinks between withers and croup
+# (negative = it arches), wither / croup = they stand above the back, tuck = the belly rises toward the flank,
+# sag = the belly hangs, breast = the chest comes forward of the shoulder. A kind overrides what differs: `prof=`.
+_PROF = dict(dip=0.07, wither=0.05, croup=0.03, tuck=0.24, sag=0.0, breast=0.0)
 
 # the height at the withers in metres, to draw a cast to scale
 SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goat': 0.72, 'pig': 0.65, 'fox': 0.4, 'bear': 1.0,
-         'deer': 1.0}
+         'deer': 1.0, 'mouse': 0.06, 'lion': 1.1, 'giraffe': 3.0}
 
 # sh, hip: how far the shoulders / the hips drop to the ground (0..1); f_foot, h_foot: the feet move forward
 # (0..1 of what the leg can reach along the ground); h_fold 1 = the hind leg folds under the body; neck, head: radians (neck + lifts, head
@@ -194,6 +209,15 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
         return sh_, hp, xs
 
     sh, hip, homes = stance_of(po)
+    offs, beta, lift = GAITS[gait]
+    Ls = stride_of(kind, U, gait)
+    cyc = (dist / Ls) if dist is not None else 0.0
+    live = (1 - C.inout(C.clamp(settle))) if dist is not None else 0.0      # how much of the gait is left while it halts
+    # the spine works in a gallop: it arches as the hind feet come under (the hips come forward), and stretches as the
+    # forefeet reach. The back changes shape; the shoulders stay at their height (no bounce).
+    flex = math.cos(TAU * (cyc - 0.9)) * live if gait == 'gallop' else 0.0
+    if flex:
+        hip = (hip[0] + flex * body * 0.075, hip[1]); sh = (sh[0] - flex * body * 0.015, sh[1])
     step_lift = [0.0] * 4
     ab = pose.get('_ab') if isinstance(pose, dict) else None
     if ab:                                                      # between two poses a foot that must move takes a step:
@@ -205,9 +229,6 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
                 step_lift[i] = L(0.05) * math.sin(math.pi * u) ** 2
     f_top = (sh[0], sh[1] + chest * 0.2)
     h_top = (hip[0], hip[1] + rump * 0.2)
-    offs, beta, lift = GAITS[gait]
-    Ls = stride_of(kind, U, gait)
-    cyc = (dist / Ls) if dist is not None else 0.0
     feet = []
     for i, (name, top) in enumerate((('nh', h_top), ('nf', f_top), ('fh', h_top), ('ff', f_top))):
         home = homes[i]
@@ -251,7 +272,16 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
             else:
                 hi = mid
         a_neck = C.mix(a_neck, lo, po['neck_down'])
-    a_neck += 0.035 * step + 0.012 * math.sin(t * 1.1 + seed)
+    # the head nods, not the body: twice a cycle in a walk (down as a forefoot takes the weight), hardly in a trot,
+    # once a stride with the spine in a gallop; the face stays level because the head turns against the neck
+    nod = {'walk': 0.065 * math.sin(TAU * 2 * cyc + 0.6), 'trot': 0.015 * step}.get(gait, 0.07 * flex) * live
+    stop = 0.12 * math.sin(math.pi * settle) * (1 - settle) if dist is not None else 0.0   # the feet stop, the head goes on a little
+    a_neck += nod - stop + 0.012 * math.sin(t * 1.1 + seed)
+    a_head += 0.6 * nod - 0.5 * stop
+    ear_swing = 0.0
+    if dist is not None:                                        # ears follow: they lag the nod, and swing on when it stops
+        ear_swing = (0.12 if p['ear'][0] == 'flop' else 0.04) * math.sin(TAU * 2 * cyc - 0.5) * live \
+            - 0.5 * math.sin(max(0.0, settle * TAU * 1.3 - 0.4)) * (1 - settle) ** 2
     hd = (nb[0] + nl * math.cos(a_neck), nb[1] - nl * math.sin(a_neck))
     ear = ex[4] if ears is None else {'up': -1.0, 'rest': 0.0, 'back': 1.0, 'droop': 2.0}.get(ears, ears)
     ear = ear + po['ear'] if ear < 1.5 else ear
@@ -262,11 +292,14 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     a0 = tl[1] + po['tail'] + ex[6] * (0.5 if tl[1] > 0 else 0.15)
     for j in range(n):
         sway = (0.10 + 0.32 * wag) * math.sin(t * (2.2 + 9 * wag) + seed - j * 0.55) * (j + 1) / n   # follow-through
-        sway += 0.10 * math.sin(TAU * 2 * cyc - j * 0.6) * (j + 1) / n if dist is not None else 0.0
+        if dist is not None:
+            sway += 0.10 * math.sin(TAU * 2 * cyc - j * 0.6) * (j + 1) / n * live
+            # the body stops, the tail goes on: every link starts a little after the one before, and it dies out
+            sway += 0.55 * math.sin(max(0.0, settle * TAU * 1.5 - j * 0.3)) * (1 - settle) ** 2 * (j + 1) / n
         a = a0 + tl[2] * j + sway
         q = chain[-1]
         chain.append((q[0] - L(tl[0]) / n * math.cos(a), min(q[1] - L(tl[0]) / n * math.sin(a), -L(tl[3]))))   # it lies on the ground, never in it
-    return dict(kind=kind, p=p, sh=sh, hip=hip, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd,
+    return dict(kind=kind, p=p, sh=sh, hip=hip, flex=flex, ear_swing=ear_swing, breath=(breath - 1) / 0.022, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd,
                 a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], back=((sh[0] + hip[0]) / 2,
                 (sh[1] + hip[1]) / 2 - (chest + rump) / 2), paw_h=ph_h)
 
@@ -329,6 +362,69 @@ def _chain(ctx, pts, radii):
             ctx.line_to(*corner(i, 1))
     ctx.arc(pts[0][0], pts[0][1], radii[0], th[0] + math.pi / 2, th[0] + 3 * math.pi / 2)
     ctx.close_path()
+
+
+def _spline(ctx, pts):
+    """adds a closed smooth curve through the points to the path as ONE outline. Every handle is a third of its own
+    chord, so two points close together never throw a loop."""
+    n = len(pts)
+    def tan(i):
+        a, b = pts[(i - 1) % n], pts[(i + 1) % n]
+        d = math.hypot(b[0] - a[0], b[1] - a[1]) or 1e-6
+        return ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
+    ctx.new_sub_path(); ctx.move_to(*pts[0])
+    for i in range(n):
+        p1, p2 = pts[i], pts[(i + 1) % n]
+        h = math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 3
+        t1, t2 = tan(i), tan(i + 1)
+        ctx.curve_to(p1[0] + t1[0] * h, p1[1] + t1[1] * h, p2[0] - t2[0] * h, p2[1] - t2[1] * h, p2[0], p2[1])
+    ctx.close_path()
+
+
+def body_outline(g):
+    """the trunk and the neck of a rig as one ring of points (rig units): withers, back, croup, buttock, thigh, flank,
+    belly, brisket, breast, throat, the end of the neck, crest. `_PROF` and the kind's `prof=` shape it."""
+    p = g['p']
+    pf = dict(_PROF); pf.update(p.get('prof', {}))
+    sh, hip, rc, rr = g['sh'], g['hip'], g['chest'], g['rump']
+    B = math.hypot(sh[0] - hip[0], sh[1] - hip[1]) or 1e-6
+    ex, ey = (sh[0] - hip[0]) / B, (sh[1] - hip[1]) / B
+    nx, ny = ey, -ex                                            # up, out of the back
+    P = lambda u, v: (hip[0] + ex * u + nx * v, hip[1] + ey * u + ny * v)
+    nb, hd = g['neck_base'], g['head']
+    nl = math.hypot(hd[0] - nb[0], hd[1] - nb[1]) or 1e-6
+    dx, dy = (hd[0] - nb[0]) / nl, (hd[1] - nb[1]) / nl
+    mx, my = dy, -dx                                            # the side of the crest
+    r0, r1 = p['neck_r'][0] * U, p['neck_r'][1] * U
+    def out(q):                                                 # the neck never dents the chest: a point inside it goes to its rim
+        d = math.hypot(q[0] - sh[0], q[1] - sh[1]) or 1e-6
+        k = max(1.0, rc * 1.03 / d)
+        return (sh[0] + (q[0] - sh[0]) * k, sh[1] + (q[1] - sh[1]) * k)
+    rn = C.mix(r0, r1, 0.4)
+    c1 = out((nb[0] + dx * nl * 0.36 + mx * rn, nb[1] + dy * nl * 0.36 + my * rn))
+    t1 = out((nb[0] + dx * nl * 0.44 - mx * rn, nb[1] + dy * nl * 0.44 - my * rn))
+    c2 = (hd[0] + mx * r1, hd[1] + my * r1); t2 = (hd[0] - mx * r1, hd[1] - my * r1)
+    tip = (hd[0] + dx * r1 * 0.7, hd[1] + dy * r1 * 0.7)
+    pf['dip'] -= 0.3 * g.get('flex', 0.0)                       # arched when it gathers, hollow when it stretches
+    pf['tuck'] += 0.08 * g.get('flex', 0.0)
+    pf['sag'] += 0.035 * g.get('breath', 0.0)                    # it breathes with the belly, the back stays where it is
+    fl = rr * (1 - pf['tuck'])
+    back = (c1[0] - hip[0]) * ex + (c1[1] - hip[1]) * ey - (B - 0.02 * rc)      # an upright neck: the crest stays ahead of the withers
+    if back < 0:
+        c1 = (c1[0] - back * ex, c1[1] - back * ey)
+    # round the chest the order is brisket, breast, throat: a neck that hangs (grazing) takes the breast down with it
+    ang = lambda q: math.atan2(-((q[0] - sh[0]) * nx + (q[1] - sh[1]) * ny), (q[0] - sh[0]) * ex + (q[1] - sh[1]) * ey)
+    polar = lambda r, a: (sh[0] + r * (math.cos(a) * ex - math.sin(a) * nx), sh[1] + r * (math.cos(a) * ey - math.sin(a) * ny))
+    a1 = ang(t1)
+    if a1 > 1.1:
+        t1 = polar(math.hypot(t1[0] - sh[0], t1[1] - sh[1]), 1.1)
+    if ang(t2) > 1.1 and math.hypot(t2[0] - sh[0], t2[1] - sh[1]) < rc * 2.2:
+        t2 = polar(max(math.hypot(t2[0] - sh[0], t2[1] - sh[1]), math.hypot(t1[0] - sh[0], t1[1] - sh[1]) * 1.03), 1.1)
+    breast = polar(rc * (0.955 + pf['breast']), C.clamp(min(a1, 1.1) + 0.25, 0.23, 1.35))
+    return [(q[0], min(q[1], 0.0)) for q in [P(B - 0.12 * rc, rc * (1 + pf['wither'])), P(B * 0.5, (rc + rr) / 2 * (1 - pf['dip'])), P(0.05 * rr, rr * (1 + pf['croup'])),
+            P(-0.78 * rr, 0.6 * rr), P(-1.0 * rr, -0.12 * rr), P(-0.62 * rr, -0.84 * rr), P(0.45 * rr + 0.12 * B, -fl),
+            P(B * 0.58, -C.mix(fl, rc, 0.7) * (1 + pf['sag'])), P(B + 0.05 * rc, -rc * 1.03), breast,
+            t1, t2, tip, c2, c1]]
 
 
 def _line(ctx, fn, w, col=None):
@@ -406,7 +502,8 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     coat = C.shade(coat, tint) if tint else coat
     far = C.shade(coat, -0.24)
     skin = C.mixc(s.col(p['skin']), coat, 0.12) if p.get('skin') else coat
-    legc = skin if p.get('wool') else (C.mixc(s.ink, coat, 0.35) if p.get('dark_legs') else coat)
+    legc = skin if p.get('wool') else coat
+    stock = C.mixc(s.ink, coat, 0.35)
     dark = C.mixc(s.ink, coat, 0.25)
     light = C.mixc(coat, s.paper, 0.55)
     L = lambda v: v * U
@@ -423,15 +520,24 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
 
     def leg(f, col):
         a, j, e = f['top'], f['joint'], f['ankle']
+        # the width at every joint: a thigh (or a shoulder), the muscle under it, the hock (or the knee), the thin
+        # cannon, the fetlock; then the paw or the hoof
+        pts = [a, C_mid(a, j, 0.55), j, C_mid(j, e, 0.45), e]
+        rad = [w0 * 1.9, w0 * 1.45, (w0 + w1) * 0.5, w1 * 0.84, w1] if f['hind'] else [w0 * 1.5, w0 * 1.2, (w0 + w1) * 0.52, w1 * 0.84, w1]
         def path():
             if not p.get('hoof'):
-                pr = phh * 0.62
-                _chain(ctx, [a, j, e, (e[0] + pl * 0.62, e[1] + phh - pr)], [w0 * (1.35 if f['hind'] else 1.15), (w0 + w1) / 2, w1, pr])
+                pr = phh * 0.7
+                _chain(ctx, pts + [(e[0] + pl * 0.62, e[1] + phh - pr)], rad + [pr])
             else:
-                _chain(ctx, [a, j, e], [w0 * (1.35 if f['hind'] else 1.15), (w0 + w1) / 2, w1])
+                _chain(ctx, pts, rad[:-1] + [w1 * 1.08])
                 C.poly(ctx, _pos([(e[0] - w1, e[1] - 2), (e[0] + w1, e[1] - 2), (e[0] + w1 * 1.25 + pl * 0.12, e[1] + phh),
                                   (e[0] - w1 * 1.15, e[1] + phh)]))
         look.block(ctx, path, col, shadow=False)
+        if p.get('dark_legs'):                                    # stockings from the hock and the knee down
+            pr = phh * 0.7
+            look.block(ctx, lambda: _chain(ctx, [C_mid(a, j, 0.9), j, pts[3], e, (e[0] + pl * 0.62, e[1] + phh - pr)],
+                                           [rad[2] * 1.1, rad[2] * 1.04, rad[3] * 1.04, w1 * 1.04, pr * 1.03]),
+                       C.shade(stock, -0.24 if f['far'] else 0.0), shadow=False)
         if 'socks' in markings and not p.get('hoof'):
             pr = phh * 0.62
             look.block(ctx, lambda: _chain(ctx, [C_mid(j, e, 0.6), e, (e[0] + pl * 0.62, e[1] + phh - pr)], [w1 * 1.05, w1, pr]),
@@ -448,12 +554,15 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     tl = p['tail']; ch = g['tail']; n = len(ch) - 1
     tcol = dark if p.get('dark_tail') else (far if not p.get('wool') else coat)
     def tail_path():
-        _chain(ctx, ch, [C.mix(L(tl[3]), L(tl[4]), j / n) for j in range(n + 1)])
+        if tl[4] > tl[3]:
+            _chain(ctx, ch, [L(tl[3]) + (L(tl[4]) - L(tl[3])) * math.sin(math.pi * (j / n) ** 0.8) ** 0.7 * 1.25 for j in range(n)] + [L(tl[3]) * 0.6])
+        else:
+            _chain(ctx, ch, [C.mix(L(tl[3]), L(tl[4]), j / n) for j in range(n + 1)])
         if p.get('tuft') and tl[4] < tl[3]:
             ctx.new_sub_path(); ctx.arc(ch[-1][0], ch[-1][1] + L(0.03), L(0.045), 0, TAU)
     look.block(ctx, tail_path, tcol if tl[4] < tl[3] else coat, shadow=False)
     if tl[4] > tl[3]:                                            # a brush: its tip is light
-        look.block(ctx, lambda: _cap(ctx, ch[-2], ch[-1], L(tl[4]) * 0.9, L(tl[4])), light, shadow=False)
+        look.block(ctx, lambda: _chain(ctx, [C_mid(ch[-3], ch[-2], 0.6), ch[-2], ch[-1]], [L(tl[4]) * 1.0, L(tl[4]) * 0.86, L(tl[3]) * 0.62]), light, shadow=False)
     if p.get('mane'):
         nb, hd = g['neck_base'], g['head']
         ux, uy = hd[0] - nb[0], hd[1] - nb[1]; d = math.hypot(ux, uy); nx, ny = uy / d, -ux / d
@@ -466,17 +575,18 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     sh, hip = g['sh'], g['hip']
     def body_path():
         if not p.get('wool'):                                     # rump, back, withers, neck, throat, chest, belly: one line
-            _chain(ctx, [hip, sh, g['head']], [g['rump'], g['chest'], L(p['neck_r'][1])])
+            _spline(ctx, body_outline(g))
         else:
-            _cap(ctx, sh, hip, g['chest'], g['rump'])
-            mx, my = (sh[0] + hip[0]) / 2, (sh[1] + hip[1]) / 2
+            mx, my = (sh[0] + hip[0]) / 2, (sh[1] + hip[1]) / 2   # a fleece: one scalloped ring, not a ring of discs
             rot = math.atan2(sh[1] - hip[1], sh[0] - hip[0])
-            for i in range(16):
-                a = i * TAU / 16
-                ex_, ey_ = (L(p['body']) / 2 + g['chest'] * 0.72) * math.cos(a), g['chest'] * 0.86 * math.sin(a)
-                ctx.new_sub_path()
-                ctx.arc(mx + ex_ * math.cos(rot) - ey_ * math.sin(rot), my + ex_ * math.sin(rot) + ey_ * math.cos(rot),
-                        L(0.085), 0, TAU)
+            ring = []
+            for i in range(30):
+                a = i * TAU / 30
+                kk = 1.0 if i % 2 == 0 else 0.9
+                ex_ = (L(p['body']) / 2 + g['chest'] * 0.72 + L(0.085)) * math.cos(a) * kk
+                ey_ = (g['chest'] * 0.86 + L(0.085)) * math.sin(a) * kk
+                ring.append((mx + ex_ * math.cos(rot) - ey_ * math.sin(rot), min(my + ex_ * math.sin(rot) + ey_ * math.cos(rot), 0.0)))
+            _spline(ctx, ring)
     if p.get('wool'):
         look.block(ctx, lambda: _cap(ctx, g['neck_base'], g['head'], L(p['neck_r'][0]), L(p['neck_r'][1])), skin, shadow=False)
     look.block(ctx, body_path, coat)
@@ -519,12 +629,14 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     hr, ml, mr = L(p['head']), L(p['muzzle']), L(p['muzzle_r'])
     et, eln, ew, ea = p['ear']
     ctx.save(); ctx.translate(*g['head']); ctx.rotate(g['a_head'])
+    if p.get('ruff'):                                             # a mane all round the head
+        look.block(ctx, lambda: C.oval(ctx, -hr * 0.35, hr * 0.05, hr * 1.45, hr * 1.6), dark, shadow=False)
     e = g['ear']
     if e > 1.5:
         ea_now = C.mix(ea, 2.75, 0.8) if et != 'flop' else ea + 0.25
     else:
         ea_now = ea + (0.75 * e if e > 0 else 0.5 * e * (1.6 if et == 'flop' else 1.0))
-    ea_now += 0.05 * math.sin(t * 2.6 + seed * 1.7) + (0.5 * faces.blink(t * 0.6, seed + 3, 5.1) - 0.5) * 0.3
+    ea_now += g['ear_swing'] + 0.05 * math.sin(t * 2.6 + seed * 1.7) + (0.5 * faces.blink(t * 0.6, seed + 3, 5.1) - 0.5) * 0.3
     ear_base = (-hr * 0.42, -hr * 0.72) if et != 'flop' else (-hr * 0.62, -hr * 0.42)
     ecol = far if not p.get('skin') else C.shade(skin, 0.12)
     if et != 'flop':
@@ -557,8 +669,18 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
         look.block(ctx, lambda: _leaf(ctx, (hr * 0.45 + ml * 0.35, my + mr * 0.7), math.pi - 0.15 + jaw_open, L(0.13), L(0.07), True),
                    C.shade(head_col, -0.18), shadow=False)
     def head_path():
-        _cap(ctx, (0, 0), (hr * 0.5 + ml, my), hr, mr)
+        if p.get('flare'):                                        # a long face that widens again at the lips
+            _chain(ctx, [(0, 0), (hr * 0.5 + ml * 0.62, my * 0.8), (hr * 0.5 + ml, my)], [hr, mr * 0.9, mr * 1.1])
+        else:
+            _cap(ctx, (0, 0), (hr * 0.5 + ml, my), hr, mr)
+    if p.get('cheek'):                                            # the fur of the cheek, a point behind the jaw
+        look.block(ctx, lambda: _leaf(ctx, (hr * 0.05, hr * 0.45), 2.25, hr * (0.75 + p['cheek'] * 0.5), hr * 0.8, True),
+                   light if p.get('mask') else head_col, shadow=False)
     look.block(ctx, head_path, head_col, shadow=False)
+    if p.get('mask'):                                             # light under the muzzle and the chin
+        ctx.save(); ctx.new_path(); head_path(); ctx.clip()
+        ctx.new_path(); C.oval(ctx, hr * 0.5 + ml * 0.55, my + mr * 1.15, ml * 0.95 + hr * 0.3, mr * 1.05)
+        C.fill(ctx, light); ctx.restore()
     tip = (hr * 0.5 + ml, my)
     if p.get('snout'):
         look.block(ctx, lambda: C.oval(ctx, tip[0] + mr * 0.72, tip[1], mr * 0.42, mr * 0.95), C.shade(head_col, -0.14), shadow=False)
@@ -602,6 +724,7 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     ctx.restore()
     inv = ctx.get_matrix(); inv.invert()
     g['screen'] = {name: inv.transform_point(*q) for name, q in g['screen'].items()}
+    g['flip'], g['size'] = bool(flip), size
     return g
 
 
@@ -614,6 +737,12 @@ def anchor(rig_, name):
     """where a thing attaches, in the coordinates `animal` was drawn in: 'back' (a rider, a saddle), 'mouth' (a
     stick, a leash end), 'collar' (a leash, a bell), 'eye', 'head', 'tail'. rig_ is what `animal` returned."""
     return rig_['screen'][name]
+
+
+def _cross(a, b, c, d):
+    """True when the segments a-b and c-d cross"""
+    o = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return o(a, b, c) * o(a, b, d) < 0 and o(c, d, a) * o(c, d, b) < 0
 
 
 def check(size=300.0, verbose=True):
@@ -645,7 +774,10 @@ def check(size=300.0, verbose=True):
             if worst > 0.5:
                 bad.append(f'{kind} {gait}: a planted foot slides {worst:.2f} px')
             a, b = rig(kind, 'stand', 0.0, gait), rig(kind, 'stand', Ls, gait)
-            gap = max(math.hypot(f['ankle'][0] - h['ankle'][0], f['ankle'][1] - h['ankle'][1]) for f, h in zip(a['feet'], b['feet']))
+            gap = max([math.hypot(f['ankle'][0] - h['ankle'][0], f['ankle'][1] - h['ankle'][1]) for f, h in zip(a['feet'], b['feet'])] +
+                      [math.hypot(a[n_][0] - b[n_][0], a[n_][1] - b[n_][1]) for n_ in ('head', 'hip', 'sh')])
+            if abs(max(rig(kind, 'stand', Ls * i_ / 24, gait)['sh'][1] for i_ in range(24)) - min(rig(kind, 'stand', Ls * i_ / 24, gait)['sh'][1] for i_ in range(24))) > 1e-6:
+                bad.append(f'{kind} {gait}: the shoulders bob')
             if gap * k > 0.5:
                 bad.append(f'{kind} {gait}: the cycle does not loop ({gap * k:.2f} px)')
             if verbose:
@@ -655,10 +787,13 @@ def check(size=300.0, verbose=True):
             e_ = rig(kind, 'stand', d_, 'walk', settle=1.0)
             if max(math.hypot(a['ankle'][0] - b['ankle'][0], a['ankle'][1] - b['ankle'][1]) for a, b in zip(st['feet'], e_['feet'])) * k > 0.5:
                 bad.append(f'{kind}: a settled walk does not end in the stand')
+            if max(math.hypot(st[n_][0] - e_[n_][0], st[n_][1] - e_[n_][1]) for n_ in ('head', 'hip', 'sh')) * k > 0.5 or \
+                    math.hypot(st['tail'][-1][0] - e_['tail'][-1][0], st['tail'][-1][1] - e_['tail'][-1][1]) * k > 0.5 or abs(e_['ear_swing']) > 1e-6:
+                bad.append(f'{kind}: head, tail or ears of a settled walk are not those of the stand')
             prev = None
             for i in range(16):
                 g = rig(kind, 'stand', d_, 'walk', settle=i / 15)
-                pts = [f['joint'] for f in g['feet']] + [f['ankle'] for f in g['feet']]
+                pts = [f['joint'] for f in g['feet']] + [f['ankle'] for f in g['feet']] + [g['head'], g['tail'][-1]]
                 if prev and max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(prev, pts)) * k > 0.16 * size:
                     bad.append(f'{kind}: a joint jumps while it comes to a halt')
                 prev = pts
@@ -673,6 +808,16 @@ def check(size=300.0, verbose=True):
             prev = pts
         for pose in POSES:
             g = rig(kind, pose)
+            ring = body_outline(g)                               # the trunk: one ring that never crosses itself or the ground
+            if max(q[1] for q in ring) > 1.0:
+                bad.append(f'{kind} {pose}: the body outline goes under the ground')
+            m = len(ring)
+            for i_ in range(m):
+                for j_ in range(i_ + 2, m):
+                    if i_ == 0 and j_ == m - 1:
+                        continue
+                    if _cross(ring[i_], ring[(i_ + 1) % m], ring[j_], ring[(j_ + 1) % m]):
+                        bad.append(f'{kind} {pose}: the body outline crosses itself (points {i_} and {j_})')
             for f in g['feet']:
                 if abs(f['ground'][1]) * k > 0.5:
                     bad.append(f'{kind} {pose}: a foot is {f["ground"][1] * k:.1f} px off the ground')
@@ -990,6 +1135,29 @@ def front(ctx, x, y, size, kind='dog', expr='neutral', t=0.0, look_at=(0.0, 0.0)
     ctx.restore()
 
 
+def ride(ctx, rig_, height, build='pop', t=0.0, reins=True, **person):
+    """a person from `motionkit.figure` in the saddle of the animal `animal(...)` just drew (pass what it returned):
+    the hips rest on its back at every pose and phase, the person faces the way it faces, the hands hold reins that
+    run to its mouth. height: the person's standing height in px (a horse at 1.55 m carries a person of 1.7 m)."""
+    from . import figure
+    bx, by = anchor(rig_, 'back')
+    fl = -1 if rig_['flip'] else 1
+    y0 = by + height * 0.03
+    gy = y0 + (1000.0 - figure.seat_y(build, 1000.0, height, 'sit'))
+    kw = dict(legR=dict(flex=42, knee=50, ankle=0), legL=dict(flex=42, knee=50, ankle=0), armR=dict(flex=42, elbow=38),
+              armL=dict(flex=42, elbow=38))
+    kw.update(person)
+    pr = figure.person(ctx, bx + fl * rig_['size'] * 0.06, gy, height, build, 'sit', yaw=0.0 if fl == 1 else 180.0, t=t, **kw)
+    if reins:
+        try:
+            hand = pr.screen('handR')
+        except Exception:
+            hand = None
+        if hand:
+            leash(ctx, hand, anchor(rig_, 'mouth'), slack=0.06, lw=max(2.5, height * 0.012))
+    return pr
+
+
 def leash(ctx, hand, collar_pt, slack=0.18, col='ink', lw=5.0):
     """a lead from a hand to a collar (`anchor(rig, 'collar')`): it hangs in a curve, more with more slack, and
     follows both ends, so the dog and its person stay tied together whatever they do"""
@@ -1190,14 +1358,16 @@ def _sheets(out):
         look.label(ctx, "herd('sheep', 7, ...): uneven gaps, sizes, tints, poses; far ones first      anchor(rig, 'mouth' | 'back' | 'collar')", 16, y0 + 384, 14, align='l')
         y1 = y0 + 400
         _band(ctx, 0, y1, W_, 250, y1 + 190)
-        d2 = animal(ctx, 1010, y1 + 190, 92, 'dog', pose='sit', collar='primary', markings=('socks', 'patches'), expr='happy', t=0.6, seed=4)
+        d2 = animal(ctx, 1040, y1 + 190, 92, 'dog', pose='sit', collar='primary', markings=('socks', 'patches'), expr='happy', t=0.6, seed=4)
         leash(ctx, (1180, y1 + 40), anchor(d2, 'collar'))
         C.rect(ctx, 1174, y1 + 30, 12, 160, look.S().col('muted'))
-        animal(ctx, 800, y1 + 190, 84, 'cat', markings=('stripes', 'socks'), coat='accent', t=0.2, seed=8)
+        animal(ctx, 880, y1 + 190, 70, 'cat', markings=('stripes', 'socks'), coat='accent', t=0.2, seed=8)
+        hs = animal(ctx, 680, y1 + 190, 104, 'horse', dist=40, gait='trot', t=0.4, seed=6)
+        ride(ctx, hs, 112, 'pop', t=0.4)
         for i in range(3):
             tt = i * 0.14
-            animal(ctx, 110 + i * 200, y1 + 190, 84, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt * 2.4, dur=0.5), t=0.3, seed=2)
-        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t): eases, eye changes behind a blink      markings=('stripes', 'socks')      collar=, leash(...)", 16, y1 + 222, 14, align='l')
+            animal(ctx, 100 + i * 170, y1 + 190, 76, 'cat', expr=acting([(0.0, 'neutral'), (0.2, 'surprised')], tt * 2.4, dur=0.5), t=0.3, seed=2)
+        look.label(ctx, "acting([(0, 'neutral'), (0.2, 'surprised')], t): eased           ride(ctx, rig, height)       markings=('stripes', 'socks')    collar=, leash(...)", 16, y1 + 222, 14, align='l')
         C.rect(ctx, 1240, y1, W_ - 1240, 250, look.S().col('secondary'))
         for i in range(4):
             fish(ctx, 1340 + i * 165, y1 + 70, 130, t=i * 0.3, coat='accent', seed=1)
@@ -1217,23 +1387,67 @@ def _sheets(out):
             front(ctx, i * cw + cw / 2, gy, 140, kd, expr=nm, t=0.9 + i * 0.37, seed=i, tilt=0.22 if nm == 'thinking' else 0.0)
             look.label(ctx, f'{kd} {nm}', i * cw + cw / 2, gy + 30, 14)
     s.write_to_png(base + '-front.png'); made.append(base + '-front.png')
+    # riders and leads: a person on the back, a dog on a lead, both ways round
+    W, chh = 1920, 470
+    s, ctx = _page(W, chh * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        y0 = bi * chh; gy = y0 + chh - 60
+        _band(ctx, 0, y0, W, chh, gy)
+        for i, (kd, fl, gt, d, sz) in enumerate((('horse', False, 'walk', 120, 225), ('horse', True, 'trot', 300, 225),
+                                                 ('cow', False, 'walk', 60, 190), ('bear', True, 'walk', 200, 190))):
+            x = 250 + i * 475
+            r = animal(ctx, x, gy, sz, kd, dist=d, gait=gt, t=0.5 + i, flip=fl, seed=i)
+            ride(ctx, r, sz, t=0.5 + i, reins=kd == 'horse')
+            look.label(ctx, kd + ', ' + gt + (', flip' if fl else ''), x, gy + 38, 17)
+    s.write_to_png(base + '-ride.png'); made.append(base + '-ride.png')
+    # secondary motion: the spine in a gallop, a halt with follow-through
+    n = 10; cw, chh = 192, 230
+    s, ctx = _page(cw * n, chh * 3 * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        for ri, (kd, what) in enumerate((('horse', 'gallop'), ('dog', 'gallop'), ('dog', 'halt'))):
+            y0 = (bi * 3 + ri) * chh; gy = y0 + chh - 44
+            _band(ctx, 0, y0, cw * n, chh, gy)
+            size = 100 if kd == 'horse' else 92
+            for i in range(n):
+                if what == 'gallop':
+                    Ls = stride_of(kd, size, 'gallop')
+                    animal(ctx, i * cw + cw * 0.45, gy, size, kd, dist=Ls * i / n, gait='gallop', t=i / n, seed=1)
+                else:
+                    Ls = stride_of(kd, size, 'walk')
+                    d = Ls * min(i, 3) / 8
+                    animal(ctx, i * cw + cw * 0.45, gy, size, kd, dist=d, gait='walk', t=i / 8, seed=1, settle=C.clamp((i - 3) / 6))
+            look.label(ctx, f'{kd} gallop: the back arches as the hind feet come under and stretches as the forefeet reach; the shoulders stay level'
+                       if what == 'gallop' else 'dog walk, then a halt (settle 0 .. 1): the feet step to the stand, the head goes on a little, the tail and the ears swing on and die out',
+                       12, gy + 30, 14, align='l')
+    s.write_to_png(base + '-motion.png'); made.append(base + '-motion.png')
     # 1. the family to scale, on a hand-drawn style too (drawn last: that style brings its own label font)
-    W_, H_ = 1920, 330
+    W_, H_ = 1920, 560
     s, ctx = _page(W_, H_ * 3)
     for bi, b in enumerate(brands + [os.path.join(root, 'styles', 'marker-whiteboard', 'brand.json')]):
         style.load(b)
-        y0 = bi * H_; gy = y0 + H_ - 70
-        _band(ctx, 0, y0, W_, H_, gy)
-        px = 100                                               # px per metre
-        x = 40
-        for kd in ('horse', 'cow', 'bear', 'deer', 'pig', 'sheep', 'goat', 'dog', 'fox', 'cat'):
+        y0 = bi * H_; gy = y0 + 300
+        _band(ctx, 0, y0, W_, 360, gy)
+        px = 98                                               # px per metre: the large animals to scale
+        x = 30
+        for kd in ('horse', 'cow', 'lion', 'bear', 'deer', 'goat', 'sheep', 'pig'):
             size = SCALE[kd] * px
             wd = (KINDS[kd]['body'] + 0.9) * size
             animal(ctx, x + wd * 0.42, gy, size, kd, t=1.0 + x * 0.01, seed=x)
-            look.label(ctx, kd, x + wd * 0.42, gy + 42, 17)
-            x += wd + 24
-        animal(ctx, 1810, gy, 70, 'dog', flip=True, t=0.4, expr='happy', seed=2)
-        look.label(ctx, 'flip=True', 1810, gy + 42, 17)
+            look.label(ctx, kd, x + wd * 0.42, gy + 40, 17)
+            x += wd + 14
+        animal(ctx, 1790, gy, 3.0 * px * 0.6, 'giraffe', t=0.4, seed=2, flip=True)
+        look.label(ctx, 'giraffe x0.6', 1790, gy + 40, 17)
+        gy = y0 + 500                                         # the small ones closer, each at the size a film would use
+        _band(ctx, 0, y0 + 360, W_, 200, gy)
+        x = 60
+        for kd, size in (('dog', 118), ('fox', 104), ('cat', 96), ('mouse', 66), ('pig', 100), ('sheep', 104), ('cat', 60), ('fox', 60)):
+            wd = (KINDS[kd]['body'] + 0.9) * size
+            x += KINDS[kd]['tail'][0] * size * (0.5 if KINDS[kd]['tail'][0] < 1 else 1.0)
+            animal(ctx, x + wd * 0.42, gy, size, kd, t=1.0 + x * 0.01, seed=x)
+            look.label(ctx, kd + (' (60 px)' if size == 60 else ''), x + wd * 0.42, gy + 36, 17)
+            x += wd + 26
     s.write_to_png(base + '-family.png'); made.append(base + '-family.png')
     return made
 

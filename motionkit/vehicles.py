@@ -628,6 +628,299 @@ def motorbike(ctx, x, y, L, col='primary', roll=0.0, facing=1, lights=0.0, box=F
     return A
 
 
+def roof_kit(ctx, a, L, kind='taxi', t=0.0, on=1.0, facing=1):
+    """What a service car wears on its roof, drawn on the anchors a that car() returned (L the car's length). kind:
+    'taxi' (a blank lit box), 'police' (a light bar, two colours flashing in turn while on > 0), 'ambulance' (one
+    beacon turning), 'rack' (two bars: stand a parcel or a board on the returned `top`). Returns anchors: box, top."""
+    s = look.S()
+    rx, ry = a['roof']
+    if kind == 'taxi':
+        b = (rx - L * 0.06, ry - L * 0.05, L * 0.12, L * 0.045)
+        if on > 0.01:
+            _glow(ctx, rx, b[1] + b[3] / 2, L * 0.1, s.accent, 0.4 * on)
+        look.block(ctx, lambda: C.rrect(ctx, *b, L * 0.012), C.mixc(s.paper, s.accent, 0.25 + 0.5 * on), shadow=False)
+        C.rect(ctx, rx - L * 0.02, ry - L * 0.008, L * 0.04, L * 0.01, C.mixc(s.ink, s.muted, 0.3))
+        return {'box': (b[0] + L * 0.012, b[1] + L * 0.008, b[2] - L * 0.024, b[3] - L * 0.016), 'top': (rx, b[1])}
+    if kind == 'police':
+        b = (rx - L * 0.085, ry - L * 0.034, L * 0.17, L * 0.03)
+        k = 0.5 + 0.5 * math.sin(t * 2 * math.pi * 1.6)
+        left, right = C.smooth(k) * on, C.smooth(1 - k) * on
+        ca, cb = _tone('alarm'), s.primary
+        if on > 0.01:
+            _glow(ctx, b[0] + b[2] * 0.25, b[1], L * 0.16, ca, 0.6 * left)
+            _glow(ctx, b[0] + b[2] * 0.75, b[1], L * 0.16, cb, 0.6 * right)
+        C.rect(ctx, b[0], b[1], b[2] / 2, b[3], C.mixc(C.mixc(ca, s.ink, 0.45), C.mixc(ca, s.paper, 0.3), left), L * 0.01)
+        C.rect(ctx, b[0] + b[2] / 2, b[1], b[2] / 2, b[3], C.mixc(C.mixc(cb, s.ink, 0.45), C.mixc(cb, s.paper, 0.3), right), L * 0.01)
+        C.rect(ctx, rx - L * 0.012, b[1], L * 0.024, b[3], C.mixc(s.paper, s.ink, 0.2))
+        return {'box': b, 'top': (rx, b[1])}
+    if kind == 'ambulance':
+        r = L * 0.022
+        k = (0.5 + 0.5 * math.sin(t * 2 * math.pi * 1.3)) * on
+        ca = _tone('alarm')
+        if on > 0.01:
+            _glow(ctx, rx, ry - r, L * 0.2, ca, 0.65 * k)
+        C.rect(ctx, rx - r * 1.3, ry - r * 0.5, r * 2.6, r * 0.6, C.mixc(s.ink, s.muted, 0.3), r * 0.2)
+        look.block(ctx, lambda: C.rrect(ctx, rx - r, ry - r * 2.3, r * 2, r * 2, r * 0.8), C.mixc(C.mixc(ca, s.ink, 0.35), C.mixc(ca, s.paper, 0.35), k), shadow=False)
+        return {'box': (rx - r, ry - r * 2.3, r * 2, r * 2), 'top': (rx, ry - r * 2.3)}
+    metal = _tone('metal')
+    for dx in (-0.1, 0.1):
+        C.rect(ctx, rx + dx * L - L * 0.008, ry - L * 0.03, L * 0.016, L * 0.034, C.mixc(metal, s.ink, 0.3))
+    C.rect(ctx, rx - L * 0.16, ry - L * 0.038, L * 0.32, L * 0.014, metal, L * 0.006)
+    return {'box': (rx - L * 0.16, ry - L * 0.038, L * 0.32, L * 0.014), 'top': (rx, ry - L * 0.038)}
+
+
+def _limb(ctx, a, b, length, bend, col, w):
+    """a two-part limb from a to b whose parts add up to `length`: the joint goes to the `bend` side (1 or -1)"""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d = max(1e-3, min(math.hypot(dx, dy), length * 0.999))
+    hgt = math.sqrt(max((length / 2) ** 2 - (d / 2) ** 2, 0))
+    mx, my = a[0] + dx / 2, a[1] + dy / 2
+    nx, ny = -dy / math.hypot(dx, dy or 1e-3) if (dx or dy) else 0, dx / math.hypot(dx or 1e-3, dy) if (dx or dy) else 0
+    j = (mx + nx * hgt * bend, my + ny * hgt * bend)
+    C.line(ctx, [a, j, b], col, w)
+    return j
+
+
+def rider(ctx, a, L, col='secondary', facing=1, helmet='ink', skin=None, lean=0.0):
+    """A plain rider on the anchors a that bicycle() or motorbike() returned (L that vehicle's length): hips on the
+    saddle, hands on the grip, feet on the pedals (they turn with the wheels) or the peg, a helmet. A stand-in for the
+    film's own character; lean (-1..1) tips the body back or forward. Returns anchors: head, head_r, hip, shoulder."""
+    s = look.S()
+    f = 1 if facing >= 0 else -1
+    body = s.col(col)
+    sk = s.col(skin) if skin else C.mixc(s.paper, s.accent, 0.2)
+    legs = C.mixc(s.ink, s.muted, 0.25)
+    sx, sy = a['saddle']
+    gx, gy = a['grip']
+    reach = abs(gx - sx)
+    hip = (sx, sy - L * 0.02)
+    sh = (sx + f * reach * (0.42 + 0.2 * lean), sy - reach * 0.92)
+    w = reach * 0.17
+    feet = a['pedals'] if 'pedals' in a else [a['peg'], a['peg']]
+    thigh = reach * 1.32 if 'pedals' in a else reach * 1.05
+    _limb(ctx, hip, feet[1], thigh, -f, C.mixc(legs, s.ink, 0.25), w)                  # the far leg, behind the frame's near side
+    arm = math.hypot(gx - sh[0], gy - sh[1]) * 1.05
+    _limb(ctx, sh, (gx, gy), arm, f, C.mixc(body, s.ink, 0.25), w * 0.8)        # the far arm
+    C.line(ctx, [hip, sh], body, w * 1.9)
+    _limb(ctx, hip, feet[0], thigh, -f, legs, w)
+    C.line(ctx, [(feet[0][0] - f * w * 0.5, feet[0][1] - w * 0.2), (feet[0][0] + f * w * 1.1, feet[0][1] - w * 0.2)], C.mixc(s.ink, s.muted, 0.1), w * 0.9)
+    _limb(ctx, sh, (gx, gy), arm, f, body, w * 0.8)
+    C.circle(ctx, gx, gy, w * 0.5, sk)
+    hr = reach * 0.24
+    hd = (sh[0] + f * hr * 0.35, sh[1] - hr * 1.35)
+    C.line(ctx, [sh, hd], sk, w * 0.7)
+    C.circle(ctx, *hd, hr, sk)
+    if helmet:
+        hc = s.col(helmet) if helmet != 'ink' else C.mixc(s.ink, s.muted, 0.15)
+        with C.clip(ctx, lambda: ctx.rectangle(hd[0] - hr * 2, hd[1] - hr * 2, hr * 4, hr * 2.05)):
+            C.circle(ctx, hd[0], hd[1], hr * 1.14, hc)
+        C.rect(ctx, min(hd[0], hd[0] + f * hr * 1.5), hd[1] - hr * 0.08, hr * 1.5, hr * 0.2, hc, hr * 0.1)
+    return {'head': hd, 'head_r': hr, 'hip': hip, 'shoulder': sh}
+
+
+def train(ctx, x, y, L, cars=3, col='paper', stripe='primary', roll=0.0, facing=1, lights=0.0, riders=None, shadow=True):
+    """A commuter train from the side, its wheels on the rail at y, x the middle, L the whole length: `cars` carriages
+    with a row of windows, two doors each and a stripe, a sloped cab at the front (facing). riders as on the bus. Draw
+    track() first. Returns anchors: windows [(x, y, w, h)], nose, roof (y), cars [(x of each carriage's middle)]."""
+    s = look.S()
+    f = 1 if facing >= 0 else -1
+    body_col, st = s.col(col), s.col(stripe)
+    c = L / cars
+    gap = c * 0.02
+    hb, ht = 0.055, 0.3                                        # the body's bottom and shoulder, in carriage lengths
+    inside = C.mixc(s.ink, body_col, 0.25)
+    glass = C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.2)
+    metal = _tone('metal')
+    wins, mids = [], []
+    if shadow:
+        C.soft_shadow(ctx, x, y, L * 0.52, c * 0.035, 0.28)
+    for ci in range(cars):
+        lead = ci == cars - 1                                   # the cab is the last one along the facing
+        mx = x + f * (ci - (cars - 1) / 2) * c
+        mids.append(mx)
+
+        def P(u, v, mx=mx):
+            return (mx + f * u * c, y - v * c)
+        u0, u1 = -0.5 + gap / c, 0.5 - gap / c
+        body = [P(u0, hb), P(u0, ht), P(u0 + 0.02, ht + 0.02), P(u1 - 0.02, ht + 0.02), P(u1, ht), P(u1, hb)]
+        if lead:
+            body = [P(u0, hb), P(u0, ht), P(u0 + 0.02, ht + 0.02), P(u1 - 0.2, ht + 0.02), P(u1 - 0.02, hb + 0.09), P(u1, hb + 0.03), P(u1, hb)]
+            if lights > 0.01:
+                lx, ly = P(u1 - 0.012, hb + 0.045)
+                _beam(ctx, lx, ly, f, c * 0.7, c * 0.22, C.mixc(s.paper, s.accent, 0.35), lights)
+        for u in (-0.36, -0.27, 0.27, 0.36):                    # the bogies' wheels, behind the skirt
+            wheel(ctx, P(u, 0)[0], y - c * 0.03, c * 0.03, roll * f, hub='metal', spokes=4)
+        C.rect(ctx, min(P(-0.42, 0)[0], P(-0.21, 0)[0]), y - c * 0.062, c * 0.21, c * 0.03, C.mixc(s.ink, s.muted, 0.25), c * 0.008)
+        C.rect(ctx, min(P(0.21, 0)[0], P(0.42, 0)[0]), y - c * 0.062, c * 0.21, c * 0.03, C.mixc(s.ink, s.muted, 0.25), c * 0.008)
+        if ci < cars - 1:
+            jx = P(0.5, 0)[0]
+            C.rect(ctx, jx - gap * 1.2, y - c * 0.26, gap * 2.4, c * 0.2, C.mixc(s.ink, s.muted, 0.2), gap * 0.4)
+        look.block(ctx, lambda body=body: _rpoly(ctx, body, c * 0.018), body_col, shadow=False)
+        with C.clip(ctx, lambda body=body: _rpoly(ctx, body, c * 0.018)):
+            C.rect(ctx, mx - c, y - c * 0.135, c * 2, c * 0.035, st)
+            C.rect(ctx, mx - c, y - c * 0.09, c * 2, c * 0.04, C.alpha(s.ink, 0.12))
+            for u in ((-0.44, -0.33, -0.1, 0.01, 0.12) + (() if lead else (0.35,))):
+                b = (min(P(u, 0)[0], P(u + 0.09, 0)[0]), y - c * 0.275, c * 0.09, c * 0.1)
+                wins.append(b)
+                with C.clip(ctx, lambda b=b: C.rrect(ctx, *b, c * 0.008)):
+                    C.rect(ctx, *b, C.mixc(inside, C.mixc(s.paper, s.accent, 0.4), 0.75 * lights))
+                    hx_, hy_, r_ = b[0] + b[2] / 2, b[1] + b[3] * 0.6, b[3] * 0.26
+                    if riders is True and len(wins) % 3 != 1:
+                        bust(ctx, hx_, hy_, r_)
+                    elif callable(riders):
+                        riders(ctx, len(wins) - 1, hx_, hy_, r_)
+                    C.rect(ctx, *b, glass)
+            for u in (-0.215, 0.235):
+                b = (min(P(u, 0)[0], P(u + 0.085, 0)[0]), y - c * 0.285, c * 0.085, c * 0.215)
+                C.rect(ctx, *b, C.mixc(body_col, s.ink, 0.35), c * 0.006)
+                for q in (0, 1):
+                    C.rect(ctx, b[0] + 1 + q * b[2] / 2, b[1] + 1, b[2] / 2 - 2, b[3] - 2, C.mixc(body_col, s.ink, 0.06), c * 0.004)
+                    C.rect(ctx, b[0] + b[2] * (0.09 + 0.5 * q), b[1] + b[3] * 0.08, b[2] * 0.32, b[3] * 0.45, C.mixc(inside, _tone('sky'), 0.25), c * 0.003)
+            if lead:
+                ws = [P(u1 - 0.185, ht - 0.005), P(u1 - 0.055, hb + 0.115), P(u1 - 0.14, hb + 0.115), P(u1 - 0.24, ht - 0.005)]
+                ctx.new_path(); _rpoly(ctx, ws, c * 0.008); C.fill(ctx, inside)
+                d_ = P(u1 - 0.175, hb + 0.165)
+                with C.clip(ctx, lambda ws=ws: _rpoly(ctx, ws, c * 0.008)):
+                    bust(ctx, d_[0], d_[1], c * 0.022)
+                ctx.new_path(); _rpoly(ctx, ws, c * 0.008); C.fill(ctx, glass)
+        if lead:
+            lx, ly = P(u1 - 0.012, hb + 0.045)
+            lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+            look.block(ctx, lambda: C.rrect(ctx, lx - c * 0.012, ly - c * 0.012, c * 0.022, c * 0.024, c * 0.006), lamp, shadow=False)
+            if lights > 0.01:
+                _glow(ctx, lx, ly, c * 0.08, lamp, 0.55 * lights)
+            nose = P(u1, hb + 0.05)
+    return {'windows': wins, 'nose': nose, 'roof': y - c * 0.32, 'cars': mids, 'top': y - c * 0.32}
+
+
+def track(ctx, y, x0=None, x1=None, scroll=0.0, h=None):
+    """A railway track from the side: the rail's top is at y, sleepers and ballast under it, moving left as scroll
+    grows. h: the height of the sleepers and ballast (default a hundredth of the frame's width and a bit)."""
+    s = look.S()
+    x0 = -80 if x0 is None else x0
+    x1 = C.W + 80 if x1 is None else x1
+    h = h or C.W * 0.012
+    with C.bleed():
+        C.rect(ctx, x0, y + h * 0.5, x1 - x0, h * 1.6, C.mixc(_tone('floor'), s.ink, 0.35))
+        step = h * 2.6
+        xx = x0 - (scroll % step)
+        while xx < x1:
+            C.rect(ctx, xx, y + h * 0.3, h * 1.1, h * 0.7, C.mixc(_tone('wood'), s.ink, 0.35), h * 0.1)
+            xx += step
+        C.rect(ctx, x0, y, x1 - x0, h * 0.38, C.mixc(_tone('metal'), s.ink, 0.25))
+        C.rect(ctx, x0, y, x1 - x0, h * 0.1, C.alpha(s.paper, 0.35))
+    return {'rail': y}
+
+
+def plane(ctx, x, y, L, col='paper', tail='primary', facing=1, tilt=0.0, gear=0.0, lights=0.0, t=0.0, shadow=False):
+    """An airliner from the side. It flies, so (x, y) is the middle of its body and L its length; tilt (radians, nose
+    up positive) climbs or lands it; gear 0..1 lowers the wheels (then the ground is the returned `ground` y at tilt
+    0); lights 0..1 blinks the beacons at night. Returns anchors: nose, tail, windows (box of the whole row), fin
+    (the blank tail fin, for the film's mark), ground."""
+    s = look.S()
+    f = 1 if facing >= 0 else -1
+    body_col, tc = s.col(col), s.col(tail)
+    metal = _tone('metal')
+    R = L * 0.052
+    ctx.save()
+    ctx.translate(x, y); ctx.rotate(-tilt * f); ctx.translate(-x, -y)
+
+    def P(u, v):
+        return (x + f * u * L, y - v * L)
+
+    if shadow:
+        C.soft_shadow(ctx, x, y + L * 0.16, L * 0.45, L * 0.02, 0.22)
+    # the far wing and the far tailplane, a shade darker, behind the body
+    far = C.mixc(body_col, s.ink, 0.25)
+    C.poly(ctx, [P(0.06, 0.03), P(-0.13, 0.085), P(-0.18, 0.085), P(-0.08, 0.03)]); C.fill(ctx, far)
+    C.poly(ctx, [P(-0.38, 0.02), P(-0.48, 0.075), P(-0.5, 0.075), P(-0.45, 0.02)]); C.fill(ctx, far)
+    # the fin
+    fin = [P(-0.33, 0.04), P(-0.455, 0.2), P(-0.5, 0.2), P(-0.47, 0.03)]
+    look.block(ctx, lambda: _rpoly(ctx, fin, L * 0.012), tc, shadow=False)
+    # the wheels, when down
+    g = C.smooth(C.clamp(gear))
+    if g > 0.01:
+        for u, n in ((0.36, 1), (-0.06, 2)):
+            for q in range(n):
+                wx_, wy_ = P(u - q * 0.035, -0.052 - 0.045 * g)
+                C.line(ctx, [P(u - q * 0.035, -0.04), (wx_, wy_)], C.mixc(metal, s.ink, 0.3), L * 0.008)
+                wheel(ctx, wx_, wy_, L * 0.017, 0.0, spokes=4)
+    # the body: a tube with a round nose and a tail that sweeps up
+    body = [P(-0.5, 0.045), P(-0.36, 0.052), P(0.36, 0.052), P(0.46, 0.03), P(0.5, -0.008), P(0.455, -0.04), P(0.36, -0.052),
+            P(-0.2, -0.052), P(-0.42, -0.012)]
+    look.block(ctx, lambda: _rpoly(ctx, body, L * 0.03), body_col, shadow=False)
+    with C.clip(ctx, lambda: _rpoly(ctx, body, L * 0.03)):
+        C.rect(ctx, x - L, y + L * 0.012, 2 * L, L * 0.1, C.alpha(s.ink, 0.1))
+        C.rect(ctx, x - L, y + L * 0.004, 2 * L, L * 0.012, tc)
+    wb = (min(P(-0.3, 0)[0], P(0.33, 0)[0]), y - L * 0.03, L * 0.63, L * 0.018)
+    n = 22
+    for i in range(n):
+        C.rect(ctx, wb[0] + (i + 0.2) * wb[2] / n, wb[1], wb[2] / n * 0.55, wb[3], C.mixc(C.mixc(s.ink, body_col, 0.25), C.mixc(s.paper, s.accent, 0.4), 0.8 * lights), L * 0.003)
+    cw = [P(0.405, 0.03), P(0.445, 0.03), P(0.47, 0.008), P(0.41, 0.008)]
+    ctx.new_path(); _rpoly(ctx, cw, L * 0.004); C.fill(ctx, C.mixc(s.ink, body_col, 0.2))
+    for u in (0.34, -0.33):
+        d = (min(P(u, 0)[0], P(u + 0.018, 0)[0]), y - L * 0.034, L * 0.018, L * 0.05)
+        ctx.new_path(); C.rrect(ctx, *d, L * 0.004); C.stroke(ctx, C.alpha(s.ink, 0.25), L * 0.003)
+    # the near tailplane, the near wing and its engine
+    C.poly(ctx, [P(-0.37, 0.0), P(-0.49, -0.035), P(-0.515, -0.035), P(-0.45, 0.0)])
+    C.fill(ctx, C.mixc(body_col, s.ink, 0.1))
+    eng = [P(0.0, -0.065), P(0.0, -0.118), P(-0.1, -0.11), P(-0.1, -0.072)]
+    look.block(ctx, lambda: _rpoly(ctx, eng, L * 0.014), C.mixc(body_col, s.ink, 0.06), shadow=False)
+    C.rect(ctx, min(P(-0.012, 0)[0], P(0.004, 0)[0]), y + L * 0.063, L * 0.016, L * 0.057, tc, L * 0.004)
+    wing = [P(0.07, -0.02), P(-0.17, -0.1), P(-0.23, -0.1), P(-0.1, -0.02)]
+    look.block(ctx, lambda: _rpoly(ctx, wing, L * 0.01), C.mixc(body_col, s.ink, 0.12), shadow=False)
+    C.poly(ctx, [P(-0.17, -0.1), P(-0.23, -0.1), P(-0.245, -0.128), P(-0.222, -0.128)]); C.fill(ctx, tc)
+    if lights > 0.01:
+        k = C.smooth(C.clamp(math.sin(t * 2 * math.pi * 0.9) * 3)) * lights
+        _glow(ctx, *P(-0.03, 0.06), L * 0.05, _tone('alarm'), 0.8 * k)
+        C.circle(ctx, *P(-0.03, 0.056), L * 0.006, C.alpha(_tone('alarm'), 0.3 + 0.7 * k))
+        _glow(ctx, *P(-0.235, -0.115), L * 0.035, s.paper, 0.7 * (1 - k) * lights)
+    ctx.restore()
+    return {'nose': P(0.5, -0.008), 'tail': P(-0.5, 0.045), 'windows': wb, 'fin': (min(P(-0.47, 0)[0], P(-0.4, 0)[0]), y - L * 0.17, L * 0.07, L * 0.1),
+            'ground': y + L * (0.052 + 0.045 + 0.017)}
+
+
+def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kind='hatch', shadow=True):
+    """A car seen from straight above, its middle at (x, y), L its length, for maps and junctions seen from the sky.
+    heading in radians: 0 points right, positive turns clockwise on screen. kind: hatch, sedan, pickup, van (the roof
+    and the glass change). Returns anchors: roof (x, y), nose, tail."""
+    s = look.S()
+    body_col = s.col(col)
+    w = L * (0.46 if kind != 'van' else 0.48)
+    ctx.save()
+    ctx.translate(x, y); ctx.rotate(heading)
+    if shadow:
+        ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+        ctx.new_path(); C.rrect(ctx, -L / 2, -w / 2, L, w, L * 0.1); C.fill(ctx, C.alpha(s.ink, 0.18))
+        ctx.restore()
+    if lights > 0.01:
+        for sy_ in (-1, 1):
+            _beam(ctx, L * 0.48, sy_ * w * 0.3, 1, L * 0.7, L * 0.22, C.mixc(s.paper, s.accent, 0.35), lights)
+    dark = C.mixc(s.ink, s.muted, 0.2)
+    for ux in (-0.3, 0.3):                                      # the tyres peek out past the sills
+        for sy_ in (-1, 1):
+            C.rect(ctx, ux * L - L * 0.075, sy_ * w * 0.5 - L * 0.02, L * 0.15, L * 0.04, dark, L * 0.015)
+    look.block(ctx, lambda: C.rrect(ctx, -L / 2, -w / 2, L, w, L * 0.1), body_col, shadow=False)
+    glass = C.mixc(C.mixc(s.ink, body_col, 0.25), _tone('sky'), 0.25)
+    r0, r1 = {'hatch': (-0.33, 0.1), 'sedan': (-0.2, 0.08), 'pickup': (-0.05, 0.12), 'van': (-0.44, 0.2)}.get(kind, (-0.33, 0.1))
+    # windshield, rear glass, side glass, then the roof over them
+    C.poly(ctx, [(r1 * L, -w * 0.36), ((r1 + 0.13) * L, -w * 0.42), ((r1 + 0.13) * L, w * 0.42), (r1 * L, w * 0.36)]); C.fill(ctx, glass)
+    if kind != 'pickup':
+        C.poly(ctx, [(r0 * L, -w * 0.36), ((r0 - 0.07) * L, -w * 0.4), ((r0 - 0.07) * L, w * 0.4), (r0 * L, w * 0.36)]); C.fill(ctx, glass)
+    else:
+        C.rect(ctx, -L * 0.46, -w * 0.4, L * 0.37, w * 0.8, C.mixc(body_col, s.ink, 0.3), L * 0.02)
+    C.rect(ctx, r0 * L, -w * 0.43, (r1 - r0) * L, w * 0.86, glass, L * 0.02)
+    look.block(ctx, lambda: C.rrect(ctx, r0 * L, -w * 0.36, (r1 - r0) * L, w * 0.72, L * 0.035), C.mixc(body_col, s.paper, 0.08), shadow=False)
+    for sy_ in (-1, 1):
+        C.rect(ctx, (r1 + 0.06) * L, sy_ * w * 0.5 - (L * 0.03 if sy_ < 0 else 0), L * 0.035, L * 0.03, body_col, L * 0.01)       # mirrors
+        lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+        C.rect(ctx, L * 0.465, sy_ * w * 0.3 - L * 0.035, L * 0.025, L * 0.07, lamp, L * 0.01)
+        C.rect(ctx, -L * 0.49, sy_ * w * 0.3 - L * 0.035, L * 0.02, L * 0.07, C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake)), L * 0.008)
+    ctx.restore()
+    ch, sh_ = math.cos(heading), math.sin(heading)
+    return {'roof': (x + ch * (r0 + r1) / 2 * L, y + sh_ * (r0 + r1) / 2 * L), 'nose': (x + ch * L / 2, y + sh_ * L / 2), 'tail': (x - ch * L / 2, y - sh_ * L / 2)}
+
+
 # ---------- the review sheet ----------
 def _sheet_film(brand=None):
     import os, types
@@ -684,7 +977,48 @@ def _sheet_film(brand=None):
         motorbike(ctx, W * 0.55, gy, W * 0.3, 'accent', roll=t * 200)
         motorbike(ctx, W * 0.85, gy, W * 0.26, 'secondary', facing=-1, box=True, lights=0.0)
     two.__name__ = 'bicycle, motorbike, delivery bike'
-    shots += [facing, night, big, tr, two]
+    def service(ctx, t):
+        ground(ctx)
+        for i, (kind, k, c_) in enumerate((('sedan', 'taxi', 'accent'), ('suv', 'police', 'paper'), ('van', 'ambulance', 'paper'), ('hatch', 'rack', 'secondary'))):
+            L_ = W * 0.225
+            a = car(ctx, W * (0.13 + 0.245 * i), gy, L_, kind, c_)
+            roof_kit(ctx, a, L_, k, t=t + 0.15)
+    service.__name__ = 'roof kits: taxi, police, ambulance, rack'
+
+    def riders_(ctx, t):
+        ground(ctx)
+        a = bicycle(ctx, W * 0.2, gy, W * 0.3, roll=t * 200)
+        rider(ctx, a, W * 0.3)
+        a = motorbike(ctx, W * 0.55, gy, W * 0.3, 'accent', roll=t * 200)
+        rider(ctx, a, W * 0.3, 'primary')
+        a = motorbike(ctx, W * 0.85, gy, W * 0.26, 'secondary', facing=-1, box=True)
+        rider(ctx, a, W * 0.26, 'accent', facing=-1, helmet='primary')
+    riders_.__name__ = 'riders on the bicycle and the motorbikes'
+
+    def rail(ctx, t):
+        ground(ctx)
+        track(ctx, gy - H * 0.02, scroll=t * 300)
+        train(ctx, W * 0.5, gy - H * 0.02, W * 0.94, cars=3, riders=True, roll=t * 300)
+    rail.__name__ = 'train on its track'
+
+    def air(ctx, t):
+        ground(ctx)
+        plane(ctx, W * 0.27, H * 0.2, W * 0.44, tilt=0.14)
+        L_ = W * 0.62
+        plane(ctx, W * 0.6, gy - L_ * 0.114, L_, facing=-1, gear=1.0, tail='accent', shadow=True)
+    air.__name__ = 'plane: climbing; wheels down'
+
+    def above(ctx, t):
+        s = look.S()
+        with C.bleed():
+            C.rect(ctx, -50, -50, W + 100, H + 100, C.mixc(_tone('floor'), s.ink, 0.5))
+            for i in range(-1, 9):
+                C.rect(ctx, W * 0.14 * i, H * 0.5 - H * 0.008, W * 0.07, H * 0.016, C.alpha(s.paper, 0.7))
+        for i, kind in enumerate(('hatch', 'sedan', 'pickup', 'van')):
+            car_top(ctx, W * (0.14 + 0.24 * i), H * (0.28 if i % 2 else 0.72), W * 0.2, cols[i], heading=0.0 if i % 2 == 0 else math.pi, kind=kind)
+        car_top(ctx, W * 0.5, H * 0.5, W * 0.17, 'paper', heading=-0.6, lights=0.0)
+    above.__name__ = 'from above: hatch, sedan, pickup, van'
+    shots += [facing, night, big, tr, two, service, riders_, rail, air, above]
     return types.SimpleNamespace(DUR=float(len(shots)), SHOTS=[(float(i), float(i + 1), fn) for i, fn in enumerate(shots)], _dir=root)
 
 
