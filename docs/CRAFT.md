@@ -80,8 +80,15 @@ A checklist for every shot of the storyboard. A shot with fewer than five of the
 
 Aim for one visible effect every one to two seconds, and never an effect that means nothing:
 
-- **On hits**: a camera shake or punch, a flash, a ring or burst behind the thing that lands, confetti on a win.
-- **For things that move fast**: motion blur or stretch (`core.motion_blur`, `speed_stretch`).
+- **On hits**: a camera shake or punch, a flash, a ring or burst behind the thing that lands (`vfx.ring`, `vfx.pop`,
+  `vfx.impact_star`), dust under a landing (`vfx.dust`), a poof where a thing vanishes (`vfx.puffs`), sparks from a
+  short circuit (`vfx.sparks`), lightning for the outage (`vfx.bolt`), confetti on a win.
+- **For things that move fast**: motion blur or stretch (`core.motion_blur`, `speed_stretch`), the arc of a swing
+  (`vfx.swoosh`), a trail behind a thrown thing (`vfx.ribbon`), the world rushing past (`vfx.streaks`).
+- **For a thing the viewer must look at**: a glint or a band of light across it (`vfx.glint`, `vfx.shine`), focus
+  lines round it (`vfx.focus_lines`), a spotlight on it (`vfx.spotlight`).
+- **For a place with weather or heat**: `vfx.rain`, `vfx.snow`, `vfx.smoke`, `vfx.fire` with `vfx.embers`. They count
+  as the world moving (RULES, Motion), and they are already going on frame 1.
 - **For screens and lights**: a glow that fades up, blinking lights, a ticker that rolls numbers.
 - **For a digital break** (a screen fails, a signal drops, a beat in a synthwave or CRT film): a glitch on that
   one hit, never as a look, with `fx.glitch_slices` (bands shoved sideways, one seed per hit) or `fx.rgb_split`.

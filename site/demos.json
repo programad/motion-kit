@@ -350,6 +350,18 @@
    "image": "img/figure-scenes.jpg",
    "blurb": "Every skin tone stays readable on dark and light places.",
    "source": "motionkit/figure.py"
+  },
+  {
+   "id": "vfx-reel-sheet",
+   "title": "VFX reel, every effect",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/vfx-reel.jpg",
+   "blurb": "The 21 drawn effects of the kit, named: hits, sparks, dust, lightning, smoke, fire, rain, snow, light.",
+   "source": "examples/vfx-reel"
   }
  ]
 }

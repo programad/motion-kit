@@ -513,6 +513,7 @@ https://github.com/user-attachments/assets/8d4f4647-60d0-4482-811b-20108cca353c
 | a hand-drawn line | `"hand"` in `brand.json`, or `with core.hand():` | every outline wobbles and boils 8 to 12 times a second; the colour slips off its line; `fx.paper` under it |
 | acting | `core.anticipate`, `squash`, `follow`, `stagger`, `motion_blur` | a wind-up before the move, a soft landing that keeps its volume, loose parts that swing after, a blur on fast things |
 | depth | `with depth.layer(ctx, 0.2):`, `depth.blurred`, `depth.haze` | far, mid, subject and near layers slide at their own speed under the camera, hazed and out of focus |
+| effects with a reason | `vfx.pop`, `vfx.dust`, `vfx.sparks`, `vfx.smoke`, `vfx.fire`, `vfx.rain`, `vfx.bolt` ... | what a hit, a landing, a fire or a storm leaves in the air: 21 drawn effects, each one call ([below](#effects-hits-fire-weather-light)) |
 | a finish | `fx.glow`, `fx.scanlines`, `fx.halftone`, `fx.riso` | neon, a screen, newsprint, a three-ink print knocked off register on a hit |
 | a music bed | `BED = dict(mood='cozy')` in the film | a light, low background score made in code (keys, pad, bass, brushes): every demo has one, no service, MIT; `music.grid` gives its exact beats and bars to cut on |
 | beat hits you can see | `T.contact(t, hit)`, `T.ripple(t, hit, dist)` | a pose that winds up, strikes on the hit frame and rebounds; the same hit reaching the far parts of a place later |
@@ -563,6 +564,34 @@ places with ten of them, each named on screen:
 
 ![Every seam of the Seams demo: before, a quarter, the middle, three quarters, after](docs/img/seams.jpg)
 
+## Effects: hits, fire, weather, light
+
+`motionkit/vfx.py` draws what happens around a hit, a fast move, a fire or a storm, each as one call that is a pure
+function of time. A one-shot is fired at a moment and is gone when it ends; a continuous one is endless, never a
+loop, and already going on the first frame:
+
+```python
+from motionkit import vfx
+vfx.pop(ctx, t, hit, x, y)                         # ring + rays + dots behind the thing that lands
+vfx.dust(ctx, t, hit, x, ground_y)                 # low clouds skidding away from a landing
+vfx.sparks(ctx, t, hit, x, y)                      # streaks that arc under gravity and burn out
+vfx.smoke(ctx, t, x, y); vfx.fire(ctx, t, x, y)    # a chimney, a campfire: no t0, they are always going
+vfx.rain(ctx, t, ground=900)                       # slanted rain with splashes on the ground line
+```
+
+| When | Calls |
+|---|---|
+| on a hit | `ring`, `rays`, `pop`, `sparks`, `puffs`, `dust`, `impact_star`, `bolt` |
+| on something shiny or fast | `glint`, `shine` (a band of light across any shape), `swoosh` (the arc of a swing), `ribbon` (the trail of a moving point), `streaks`, `focus_lines` |
+| fire and light | `smoke`, `fire`, `embers`, `beam`, `spotlight` |
+| weather | `rain`, `snow` |
+
+Every one grows from nothing and eases away (the file check finds no pop in the demo), takes brand colour names, and
+draws the same pixels for the same seed. [examples/vfx-reel](examples/vfx-reel/film.py) shows them all, named on
+screen:
+
+![The VFX reel: twelve frames, every effect named](docs/img/vfx-reel.jpg)
+
 ## Checks on the rendered file
 
 `--check` looks at the film before it renders; some faults only show in the MP4. After every render,
@@ -589,6 +618,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
+| `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
 | `styles/` | every look the kit can make, ready or as a recipe |
 | `scenes/` | the places a film can happen in, ready or as a recipe, and which place suits which moment |
 | `.claude/skills/make-video/` | the guided skill (also installable as the `motionkit` plugin) |
