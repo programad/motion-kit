@@ -5,6 +5,18 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 11:55 (Brasília) · Claude Code cloud thread, Opus 5.5 · Preview first, render once
+- Did: new `motionkit/preview.py` (`python -m motionkit.preview film.py [--serve 8765] [--from/--to] [--fps 15]`):
+  half-size frames at the film's fps with a fast encoder, the same sound mix as the master (a stretch gets its own
+  slice of it), the film's `FADES`, no checks or forensics, and `preview.html`, a player with every shot on the seek
+  bar (frame step, shot jump, loop, slow speeds, `?t=`), served with byte ranges. `render.render` and `render.ends`
+  take fps/crf/preset (defaults unchanged). goat-on-my-car: preview in 87 s on 4 cores; forensics on the preview say
+  sync +0 ms at both ends, 0 findings; fades checked by brightness and loudness. The process is now: review and fix
+  on previews, send the preview MP4 itself with the reply, render the master once a preview is approved (make-video
+  skill step 10 and 11, RULES "Process", README, CLAUDE.md).
+- State: on main. The blank example still renders its master with 0 findings.
+- Next: nothing pending. A vertical (phone-frame) preview would need a vertical film; none exists yet.
+
 ## 2026-12-11 09:50 (Brasília) · Claude Code cloud thread, Opus 5.5 · Desk shots after the owner's second review
 - Did: `props.push_button` (a real 3D push button with a label plate); `late-night-desk` gets a desk top plane
   (`A['top']`), a monitor foot on it, mugs in one row with no overlaps and no half-faded mug at rest; RULES: things on a

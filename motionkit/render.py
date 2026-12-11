@@ -461,15 +461,15 @@ def seam_sheet(m, path, tw=320, steps=(0.0, 0.25, 0.5, 0.75, 1.0)):
 
 # ---------- rendering ----------
 def _chunk(args):
-    path, f0, f1, scale, out = args
+    path, f0, f1, scale, out, fps, crf, preset = (tuple(args) + (C.FPS, CRF, 'medium'))[:8]
     if _film is None:
         load(path)
     w, h = int(C.W * scale) // 2 * 2, int(C.H * scale) // 2 * 2
-    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{w}x{h}', '-r', str(C.FPS),
-                          '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', str(CRF), '-pix_fmt', 'yuv420p', out + '.part.mp4'],
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{w}x{h}', '-r', str(fps),
+                          '-i', '-', '-c:v', 'libx264', '-preset', preset, '-crf', str(crf), '-pix_fmt', 'yuv420p', out + '.part.mp4'],
                          stdin=subprocess.PIPE)
     for f in range(f0, f1):
-        p.stdin.write(frame(f / C.FPS, scale)[:h, :w].tobytes())
+        p.stdin.write(frame(f / fps, scale)[:h, :w].tobytes())
     p.stdin.close()
     if p.wait() != 0:
         raise RuntimeError(f'ffmpeg failed on frames {f0}-{f1}')
@@ -522,9 +522,11 @@ def audio_mix(m, out_path, tmp):
     return out_path
 
 
-def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
+def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None, fps=None, crf=None, preset='medium'):
+    """the frames in parallel chunks, then the sound; fps, crf and preset are lowered only by a preview (preview.py)"""
     t1 = m.DUR if t1 is None else t1
-    f0, f1 = int(round(t0 * C.FPS)), int(round(t1 * C.FPS))
+    fps, crf = fps or C.FPS, CRF if crf is None else crf
+    f0, f1 = int(round(t0 * fps)), int(round(t1 * fps))
     jobs = jobs or os.cpu_count() or 1
     n = max(1, min(jobs * 2, (f1 - f0) // 60 or 1))
     edges = np.linspace(f0, f1, n + 1).astype(int)
@@ -534,7 +536,7 @@ def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
     try:
         # the sound first: it takes seconds, and a bad cue should stop the render before the frames are drawn
         audio = audio_mix(m, os.path.join(tmp, 'audio.m4a'), tmp) if (t0 == 0 and t1 == m.DUR) else None
-        tasks = [(path, int(a), int(b), scale, os.path.join(tmp, f'c{i:03d}.mp4')) for i, (a, b) in enumerate(zip(edges, edges[1:]))]
+        tasks = [(path, int(a), int(b), scale, os.path.join(tmp, f'c{i:03d}.mp4'), fps, crf, preset) for i, (a, b) in enumerate(zip(edges, edges[1:]))]
         with mp.get_context('fork').Pool(jobs) as pool:
             parts = pool.map(_chunk, tasks)
         with open(os.path.join(tmp, 'list.txt'), 'w') as f:
@@ -550,7 +552,7 @@ def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
     return out
 
 
-def ends(src, fade_in, fade_out):
+def ends(src, fade_in, fade_out, crf=CRF, preset='medium'):
     """FADES = (in, out) in a film: the delivered file opens from black and closes to black, picture and sound
     together, over those seconds. Applied to the rendered file after the checks and the forensics, so frame 1 is
     still checked as the hook and the fade is never mistaken for a dip"""
@@ -566,7 +568,7 @@ def ends(src, fade_in, fade_out):
         return src
     tmp = src[:-4] + '.ends.mp4'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vf', ','.join(vf), '-af', ','.join(af), '-c:v', 'libx264',
-                    '-preset', 'medium', '-crf', str(CRF), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k',
+                    '-preset', preset, '-crf', str(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k',
                     '-movflags', '+faststart', tmp], check=True)
     os.replace(tmp, src)
     return src

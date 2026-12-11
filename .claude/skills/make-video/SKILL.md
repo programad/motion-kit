@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Make a motion-graphics video drawn in code (a promo, an ad, an explainer or a music video), from the idea to a rendered 1080p file, with Motion Kit. Guides the person through every choice (kind of video, subject, visual style, voice and music) with options and a recommendation, checks for any account or key before the step that needs it, then storyboards, builds, checks and renders. Use when someone wants to make a video with this kit, or asks how to start.
+description: Make a motion-graphics video drawn in code (a promo, an ad, an explainer or a music video), from the idea to a rendered 1080p file, with Motion Kit. Guides the person through every choice (kind of video, subject, visual style, voice and music) with options and a recommendation, checks for any account or key before the step that needs it, then storyboards, builds, checks, iterates on quick previews and renders the master once the preview is approved. Use when someone wants to make a video with this kit, or asks how to start.
 ---
 
 # Make a video
@@ -22,7 +22,8 @@ assistant. Where it says "a reviewer", use a sub-agent if your tool can start on
 (`docs/REVIEW.md`, "Who reviews").
 
 **Honesty.** You cannot watch video or hear audio. You review with still frames, contact sheets and the kit's
-checks, and you say what you could not check. A person watches the final render.
+checks, and you say what you could not check. A person reviews the film on quick previews and watches the
+final render, which is made only after they approve a preview.
 
 ## 0. The kit and the tools (no questions unless something is missing)
 
@@ -197,18 +198,28 @@ dots, doors, spin, glitch),
 listed in `SEAMS = {cut: tr.iris(...)}`. A plain cut is for action or a deliberate smash cut. Look at
 `--seams out/seams.png` (five frames across every seam) before the render.
 
-## 10. Render and deliver
+## 10. Preview, then render and deliver
 
-Before the render, go through `docs/CRAFT.md`, section 6, at full size. Then
+**Preview first.** Once the sheets and the checks look right, make a preview:
+`python -m motionkit.preview films/<slug>/film.py` (add `--serve 8765` to open its player). It draws every frame
+at half size with the whole soundtrack in sync and the film's `FADES`, skips the checks and the forensics, and is
+ready in a fraction of the render time. Send the person the preview MP4 itself with your reply (it plays on a
+phone; a local path or URL alone does not reach them), say which shots changed since the last one and what you
+could not check, and ask for numbered remarks (step 11). Fix them and send a new preview each round; a stretch can
+be previewed alone with `--from/--to`. A preview is never the delivery. Do not render the master until they approve
+a preview.
+
+**Then the master, once.** Before the render, go through `docs/CRAFT.md`, section 6, at full size. Then
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
 passes. After the render the forensics check the file itself (pops, jumps, frozen stretches, dips, and the sound
 within 20 ms of the song); a finding stops the delivery until it is fixed, and
 `python -m motionkit.forensics out/<slug>.mp4 --film films/<slug>/film.py --strip out/found.png` shows each one. If the person wants the file to open from black and close to black, set `FADES = (0.5, 1.5)` in the film: the render adds both fades, picture and sound, after the checks. Give them both files (the master and the small copy), say what you could not check, and ask them to
-watch it at normal speed, on a phone.
+watch it at normal speed, on a phone. Their remarks on the master go back through a preview before the next
+render.
 
 ## 11. Their remarks, and the kit grows
 
-Ask for remarks, numbered. For each: fix it in the film, and turn it into a rule in `docs/RULES.md` or a check
+Ask for remarks, numbered, on the preview (step 10). For each: fix it in the film, show it on a new preview, and turn it into a rule in `docs/RULES.md` or a check
 in code. A remark that a reviewer could have caught also goes into the brief in `docs/REVIEW.md`, and one that a
 storyboard could have shown goes into `motionkit/storyboard.py`. When they approve the film, harvest it: move every drawing, motion and effect another film could use
 into the kit, and every place into `scenes/` (a recipe scene it built becomes `status: ready`), each with a

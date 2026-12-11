@@ -693,6 +693,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Every remark becomes a rule here or a check in code**, in the same change as the fix. A fix that lives only in
   one film comes back.
 - **The agent cannot hear or watch.** It says what it could not check, and a person watches every final render.
+- **Preview first, render once.** A person reviews the film on a preview (`python -m motionkit.preview`: half
+  size, the whole sound in sync, the fades, a player with the shots marked), and every round of remarks is fixed and
+  shown on a new preview. The 1080p master and its small copy are rendered only after the preview is approved: a
+  full render with its checks and forensics takes many minutes, a preview a fraction of that. Send the preview MP4
+  itself with the reply (it plays on a phone), not only a path or a local URL. A preview is never a delivery.
 - **Deliver two files**: the 1080p master and a copy small enough to send (`--max-mb`).
 
 ## Music beds
