@@ -679,6 +679,17 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **No chair spoke under a shoe** (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird"): the
   five-star base turns so one spoke points straight forward between the feet and the next two pass outside them.
   `check` fails a spoke within half a shoe's width of a shoe on the floor; `--check` proves it. **check**
+- **What stands on the desk is drawn after its top** (owner, 11 Dec: "The monitor jumped to be behind the table"):
+  the monitor, its stand, the keyboard, a laptop and the things on the desk are always drawn over the top. `check`
+  fails any of them drawn under it; `--check` proves it on the orbit shot's frame. **check**
+- **No sliver of the room between an arm and the body** (owner, 11 Dec: a light spike by the wrist): at a desk the
+  arms rest against the sides, and a hanging arm behind the body gets the cloth between it and the body
+  (`rig.arm_web`, `figure.up_fn`). `workdesk.arm_gaps` finds room seen between the shoulders and the elbows while
+  the front shows; `--check` fails it in every build and view and proves it on the old drawing. **check**
+- **A same-coloured sleeve over the torso gets a seam, only where they overlap** (owner, 11 Dec: "an inner really
+  thin border just to differentiate the arms from the torso, but just where they intersect"): `figure.seamed`
+  paints the sleeve's edge a little darker than the cloth (`SEAM`, `SEAM_TONE`), clipped to the torso's outline,
+  for every person in every film. A bare arm over a shirt has none.
 - **Hands on keys curl onto them** (`'type'` hand shape): seen from behind and above, a flat hand stood up past the
   keyboard like a raised palm.
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are

@@ -76,7 +76,7 @@ def _st(build):
 # angle, the forearms turned in toward the keys (owner, 11 Dec: "The elbow is in front of the torso. That makes no
 # sense in this angle"): the old pose reached far forward and the upper arm ran across the chest in a side view.
 # A laptop's keys are narrower than a keyboard's, so the forearms turn in further.
-TYPING = {'monitor': dict(flex=12, elbow=80, twist=14), 'laptop': dict(flex=12, elbow=80, twist=20)}
+TYPING = {'monitor': dict(flex=12, abd=0, elbow=80, twist=14), 'laptop': dict(flex=12, abd=0, elbow=80, twist=20)}
 
 
 def posed(st, pose='sit-type', yaw=90.0, device='monitor'):
@@ -1036,6 +1036,8 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     probe = cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4)
     keep, C.FOCUS = C.FOCUS, None
     rig = F.person(cairo.Context(probe), x, y, height, st, pose_d, yaw=yaw, expr=exprs, t=t, seed=seed, palette=palette)
+    rig.torso_outline = None       # the probe drew the torso: the pieces below set it again when they draw it
+    rig.arm_web = True             # close the sliver of room between a far arm and the body (figure.up_fn)
     C.FOCUS = keep
     R.rig = rig
     face = F.EXPR[exprs]
@@ -1073,7 +1075,7 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
                        [O.box(K['f'] - K['d'] / 2, K['f'] + K['d'] / 2, -K['w'] / 2, K['w'] / 2, D['top'] - K['t'], D['top'])]))
         mparts, res = _monitor_parts(cam, L, dcol, screen, t or 0.0, on)
         pieces += mparts
-        on_top = ['keyboard', 'stand']
+        on_top = ['keyboard', 'stand', 'monitor']      # the screen stands over the top: drawn after it (owner, 11 Dec: "The monitor jumped to be behind the table")
     else:
         lparts, res = _laptop_parts(cam, L, _tone('metal') if device_col is None else dcol, screen, on)
         pieces += lparts
@@ -1236,6 +1238,48 @@ def screen_seen(cam, device='monitor', L=None):
     return max(0.0, cam.faces((-math.cos(b), 0.0, -math.sin(b))))
 
 
+def arm_gaps(R, size=600):
+    """slivers of the room seen between an arm and the body, as (area in px, box): the person alone is drawn again
+    on a clear surface, and every clear pixel there that no edge of the picture reaches, between the shoulders'
+    height and the elbows, and that the whole desk shot leaves clear too, belongs to one (owner, 11 Dec: a light
+    spike by the wrist in the orbit shot). R must have been drawn at x=size/2 on a clear size x size surface."""
+    import numpy as np
+    rig = R.rig
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    F.draw(cairo.Context(s), rig)
+    s.flush()
+    a = np.ndarray((size, s.get_stride() // 4), np.uint32, s.get_data())[:, :size] >> 24
+    empty = a < 8
+    reach = np.zeros_like(empty)
+    reach[0, :], reach[-1, :], reach[:, 0], reach[:, -1] = empty[0, :], empty[-1, :], empty[:, 0], empty[:, -1]
+    while True:
+        g = reach.copy()
+        g[1:] |= reach[:-1]
+        g[:-1] |= reach[1:]
+        g[:, 1:] |= reach[:, :-1]
+        g[:, :-1] |= reach[:, 1:]
+        g &= empty
+        if (g == reach).all():
+            break
+        reach = g
+    hole = empty & ~reach
+    B = rig.st['build']
+    ey = max(rig.screen('elbowR')[1], rig.screen('elbowL')[1]) + B['wElbow'] * rig.k * .6
+    sy = max(rig.screen('shR')[1], rig.screen('shL')[1]) + B['upper'] * rig.k * .3
+    hole[int(max(0, ey)):] = False
+    hole[:int(max(0, sy))] = False
+    full = getattr(R, 'surface', None)
+    if full is not None:
+        full.flush()
+        b = np.ndarray((size, full.get_stride() // 4), np.uint32, full.get_data())[:, :size] >> 24
+        hole &= b < 8
+    n = int(hole.sum())
+    if not n:
+        return None
+    ys, xs = np.nonzero(hole)
+    return n, (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+
+
 def _seg_dist(a, b, c, d):
     """the least distance between two segments ab and cd in a plane"""
     def pt(p, q, r):
@@ -1348,6 +1392,11 @@ def check(R, device='monitor'):
     # the desk is one box: its legs and panel hang under the top and are drawn before it, in every view (owner,
     # 11 Dec: "the vertical poles of the table ... should be behind the tabletop, not in front of it")
     if 'desk-top' in o:
+        # what stands on the top is drawn after it: a screen drawn under the top sank behind the desk (owner, 11
+        # Dec: "The monitor jumped to be behind the table")
+        for n_ in o[:o.index('desk-top')]:
+            if n_ in ('monitor', 'stand', 'keyboard', 'laptop', 'lid') or n_ in L['items']:
+                bad.append(f'order: {n_} stands on the desk top but is drawn under it')
         for n_ in o[o.index('desk-top') + 1:]:
             if n_.startswith('desk-leg') or n_ == 'desk-panel':
                 bad.append(f'order: {n_} drawn over the desk top it hangs under')
@@ -1476,6 +1525,33 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     R.L['chair'] = dict(R.L['chair'], spin=90.0)
     if not any('runs under the' in p for p in check(R)):
         bad.append('self-test: a spoke of the chair base under a shoe was not caught')
+    # the orbit shot's frame where the monitor sank behind the desk (t=1.5: yaw 32.5, pitch 12.75): a screen drawn
+    # under the top must be caught
+    R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=32.5, pitch=12.75, items=('mug', 'phone'))
+    R.order = ['monitor'] + [n for n in R.order if n != 'monitor']
+    if not any('monitor stands on the desk top but is drawn under it' in p for p in check(R)):
+        bad.append('self-test: a monitor drawn under the desk top was not caught')
+    # no sliver of the room between an arm and the body while the front shows (the orbit shot's frame, t=2.5,
+    # included), and the old drawing, with no cloth between a far arm and the body, is caught there
+    for b_ in builds:
+        for v_ in [v for v, (yw, _) in VIEWS.items() if yw > 0] + [(21.4, 12.3)]:
+            s3 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
+            kw = dict(view=v_) if isinstance(v_, str) else dict(yaw=v_[0], pitch=v_[1], items=('mug', 'phone'))
+            R = draw(cairo.Context(s3), 300, 560, 420, build=b_, **kw)
+            R.surface = s3
+            gp = arm_gaps(R)
+            if gp and gp[0] >= 6:
+                bad.append(f'{b_} {v_}: the room shows between an arm and the body ({gp[0]} px at {gp[1]})')
+    F.ARM_WEB = False
+    try:
+        s3 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
+        R = draw(cairo.Context(s3), 300, 560, 420, build='pop-sam', yaw=48, pitch=14)
+        R.surface = s3
+        gp = arm_gaps(R)
+        if not gp or gp[0] < 6:
+            bad.append('self-test: the room seen between a far arm and the body was not caught')
+    finally:
+        F.ARM_WEB = True
     # the coffee shot's own frame (desk reel, t=7.5: pop-sam, yaw 36, pitch 14, mug by the handle): the old hand,
     # an open grip pointing up past the handle, must be caught (owner, 11 Dec: "His fingers are still bent outwards")
     global WRIST_HANDLE

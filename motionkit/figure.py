@@ -502,6 +502,53 @@ def smooth_poly(cr, pts):
     cr.close_path()
 
 
+ARM_WEB = True      # cloth between a hanging arm behind the body and the body (up_fn; where rig.arm_web is set)
+SEAM = .022         # the seam between an arm and the torso of the same colour, in head units (about a pixel at 1080p)
+SEAM_TONE = .28      # how much darker than the cloth the seam is
+
+
+def seamed(fn, rig, st, which):
+    """An arm part that draws, where it lies over the torso and is the torso's own colour, a thin line a little
+    darker than the cloth along its edge: only there, never round the whole arm or the whole torso (owner, 11 Dec:
+    "can we have like an inner really thin border just to differentiate the arms from the torso, but just where
+    they intersect"). A bare arm (skin over a shirt) needs none. The line is the arm's own shape, grown by SEAM and
+    clipped to the torso's outline, painted under the arm."""
+    o = outfit_of(st)
+    if which == 'up':
+        same = o != 'tank'                     # a sleeve (short or long) is cloth over cloth
+    else:
+        same = o not in ('tee', 'tank')        # a long sleeve's forearm
+    if not same or o == 'layered':
+        return fn
+
+    def wrapped(cr, *a, **kw):
+        pts = getattr(rig, 'torso_outline', None)
+        if not pts:
+            return fn(cr, *a, **kw)
+        cr.push_group()
+        out = fn(cr, *a, **kw)
+        arm = cr.pop_group()
+        w = max(.8, SEAM * rig.k)
+        cr.save()
+        smooth_poly(cr, pts)
+        cr.clip()
+        cr.set_source_rgba(*mix(hexc(st['palette']['shirt']), hexc(st['palette'].get('shade', '#1D2033')), SEAM_TONE))
+        for i in range(8):
+            a_ = math.pi * i / 4
+            cr.save()
+            cr.translate(w * math.cos(a_), w * math.sin(a_))
+            cr.mask(arm)
+            cr.restore()
+        cr.restore()
+        cr.set_source(arm)
+        cr.paint()
+        return out
+    for at in ('arm', 'ring', 'dir'):
+        if hasattr(fn, at):
+            setattr(wrapped, at, getattr(fn, at))
+    return wrapped
+
+
 def arm_depths(rig, nm):
     """The sort depths of an arm's upper part and forearm (0 is the body's own depth). An upper arm that hangs
     beside the body (its depth near 0) is neither in front of it nor behind it, so it takes its forearm's side:
@@ -527,6 +574,8 @@ def draw(cr, rig, face=None, debug=False, only=None):
     """Draw one figure. Parts are sorted by depth; the far side is darkened smoothly (no swap pops at the front view).
     only: a set of part orders to draw alone (1 legs, 1.9 hanging hair, 2 torso, 3 neck and head, 4 upper arms,
     5 forearms and hands; (4, 'R') for one arm's part), for the layer checks."""
+    if only is None or 2 in only:
+        rig.torso_outline = None         # set again when the torso is drawn (seamed, up_fn)
     st, B, J, k = rig.st, rig.st['build'], rig.J, rig.k
     S = st['skin_set']
     pal = st['palette']
@@ -661,6 +710,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
             left.append((cx - ux * half * k, cy - uy * half * k))
             right.append((cx + ux * half * k, cy + uy * half * k))
         pts = left + list(reversed(right))
+        rig.torso_outline = pts          # for the seam an arm of the same colour draws where it crosses the body
         # trousers: the lower band
         n = len(prof)
         cut = st['waist'] + (SUIT_DROP if outfit_of(st) == 'suit' else 0)   # a suit's jacket runs over the hips
@@ -799,10 +849,25 @@ def draw(cr, rig, face=None, debug=False, only=None):
             sft = max(0.0, dome - SHOULDER_TOP) * w / 2 * rest
             return (sh[0] + dx / n * sft, sh[1] + dy / n * sft, sh[2])
 
-        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start, lift=lift, nm=nm):
+        def up_fn(cr, sh=sh, el=el, d=d_up, dome=dome, cap_start=cap_start, lift=lift, nm=nm, rest=rest):
             o = outfit_of(st)
             SH, SK = hexc(pal['shirt']), hexc(pal['skin'])
             S3, E3 = J['sh' + nm], J['elbow' + nm]
+            if ARM_WEB and getattr(rig, 'arm_web', False) and rest > .5 and getattr(rig, 'torso_outline', None) is None:
+                # a hanging arm behind a seated body at a desk (drawn before it; workdesk sets rig.arm_web): the cloth
+                # between the arm's inner side and the body, so a sliver of the room seen between them past the body does not read as a white spike
+                # (owner, 11 Dec, the desk orbit: a light triangle by the wrist)
+                sp = rig.proj((E3[0], 0.0, E3[2]))
+                dx, dy = sp[0] - el[0], sp[1] - el[1]
+                dn = math.hypot(dx, dy) or 1.0
+                g = min(dn, B['wElbow'] * k * 1.2)
+                ux, uy = dx / dn * g, dy / dn * g
+                cr.set_source_rgba(*tone(SH, el, ref))
+                bx, by = el[0] - sh[0], el[1] - sh[1]
+                bn = math.hypot(bx, by) or 1.0
+                e2 = (el[0] + bx / bn * B['wElbow'] * k * .5, el[1] + by / bn * B['wElbow'] * k * .5)   # round the elbow
+                cr.move_to(*sh[:2]); cr.line_to(*e2); cr.line_to(e2[0] + ux, e2[1] + uy); cr.line_to(sh[0] + ux, sh[1] + uy)
+                cr.close_path(); cr.fill()
             sl = lerp(.5, .3, smooth((lift - 60) / 90))
             if o == 'tank':              # a bare upper arm: a limb with a muscle and a rounded top
                 limb(cr, cap_start(B['wUpper'] * k), el, B['wUpper'] * k, B['wElbow'] * k, S['belly'] * .8 * k,
@@ -863,6 +928,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 draw_hand(cr, wr, hd, B['hand'] * k, hcol, side, th, S)
             else:
                 draw_hand_shape(cr, wr, hd, B['hand'] * k, hcol, rig.p['hand' + nm], rig.thumb_lat(nm), S)
+        up_fn, lo_fn = seamed(up_fn, rig, st, 'up'), seamed(lo_fn, rig, st, 'lo')
         up_fn.arm = lo_fn.arm = nm
         lo_fn.ring = outfit_of(st) not in ('tee', 'tank', 'layered')
         lo_fn.dir = (wr[0] - el[0], wr[1] - el[1])

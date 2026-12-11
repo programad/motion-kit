@@ -5,6 +5,15 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 21:45 UTC · Claude Code cloud thread, Opus 5.5 · Desk review 6: monitor order, arm slivers, sleeve seam
+- Owner: the monitor sank behind the desk in the orbit shot; a light spike by the wrist; asked for a thin seam where
+  a same-coloured arm crosses the torso. Fixed: the monitor joins what is drawn after the desk top; typing arms rest
+  against the sides (abd 0) and a far arm behind the body gets cloth between it and the body (`rig.arm_web`, set by
+  workdesk only); `figure.seamed` draws the seam for every figure in every film.
+- Checks: things on the desk drawn under the top; room between an arm and the body (`workdesk.arm_gaps`), each
+  with a self-test on the shot's own frame. Looked at the outfits and poses sheets and the reel's frames.
+- Next: owner reviews the live preview.
+
 ## 2026-12-11 21:10 UTC · Claude Code cloud thread, Opus 5.5 · Desk review 5: mug handle hand, chair base
 - Owner: the fingers round the mug handle still looked bent outward (coffee shot); a chair spoke crossed a shoe
   (over the shoulder). The handle hand now bends at the wrist to lie across the handle and is closed (new 'handle'
