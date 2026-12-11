@@ -135,7 +135,14 @@ def attach(shape):
     hl, hr = _span(shape, d['hip'])
     hcx = d.get('hip_cx', (hl + hr) / 2)
     hx = d.get('hip_x', min((hr - hl) * 0.26, 40))
-    yc = top + 0.3 * (fy - top)
+    yc = top + 0.3 * (fy - top)                          # where a hat sits: the first height wide enough to carry one,
+    for yy in range(top + 6, int(fy - 0.5 * fr)):        # never lower than the brows
+        l2, r2 = _span(shape, yy)
+        if r2 - l2 >= 84:
+            yc = max(yc, yy) if yy - top < 26 else yy
+            break
+    else:
+        yc = fy - 0.5 * fr
     cl, cr = _span(shape, yc)
     el, er = _span(shape, fy)
     ny = min(fy + fr * 1.08, -16)
@@ -144,6 +151,7 @@ def attach(shape):
              sh=((l + 9, d['sh']), (r - 9, d['sh'])), hips=((hcx - hx, d['hip']), (hcx + hx, d['hip'])),
              crown=((cl + cr) / 2, yc, max(30, (cr - cl) / 2)), ears=(el, er, fy), neck=(nl, nr, ny))
     reach = [(fx + 0.12 * fr, fy - 0.3 * fr), (fx + fr, fy + 0.62 * fr), (fx - HAND - 2, _clap_y(fx, fy, fr)), (fx + HAND + 2, _clap_y(fx, fy, fr))]
+    a['w'] = max(max(-_span(shape, yy)[0], _span(shape, yy)[1]) for yy in range(-200, 0, 12))
     a['arm'] = max([96] + [1.06 * math.hypot(px - sx, py - sy) for px, py in reach for sx, sy in ((l + 9, d['sh']), (r - 9, d['sh']))
                            if (px - fx) * (sx - fx) > 0 or abs(px - fx) < 0.2 * fr])        # long enough to reach the face and to clap
     _cache[shape] = a
@@ -384,12 +392,13 @@ def _scaled(ctx, k, fn):
 
 def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, color='primary', limbs='noodle',
            acc=(), acc_color='accent', emote=None, emote_k=1.0, walk=None, lean=0.0, lift=0.0, squash=(1.0, 1.0),
-           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, tag='mascot'):
+           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, tag='mascot'):
     """an original mascot: a body from SHAPES, a face from faces.EXPRESSIONS, limbs and a gesture from GESTURES.
     x, y: the ground point between the feet. s=1: about 250 px tall. gesture: a name, (a, b, k) or a plan
     [(time, name), ...]. walk: px walked so far (planted feet). lift, squash: from `jump`. acc: names from
     ACCESSORIES. emote: a name from EMOTES, eased by emote_k. limbs: 'noodle', 'stick' or None. vx: px a second, for
-    the cape. Returns the anchors hand, hand_l, hand_r, top, face (x, y in the caller's coordinates)."""
+    the cape. reach_to: a point in the caller's coordinates that the right hand goes to (reach_k 0..1 eases it; with
+    facing=-1 that hand is on the left of the picture). Returns the anchors hand, hand_l, hand_r, top, face (x, y in the caller's coordinates)."""
     a = attach(shape)
     P = _pose_of(shape, gesture, t)
     col = look.S().col(color)
@@ -415,6 +424,12 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
         px, py = p[0] * sxq, p[1] * syq
         return (px * cr - py * sr, by + px * sr + py * cr)
 
+    if reach_to is not None and reach_k > 0:                             # the caller's point, in the body's own frame
+        f = 1 if facing >= 0 else -1
+        lx, ly = (reach_to[0] - x) / (s * f), (reach_to[1] - y) / s - by
+        tgt = ((lx * cr + ly * sr) / sxq, (-lx * sr + ly * cr) / syq)
+        k = C.clamp(reach_k)
+        P = dict(P, R=(C.mix(P['R'][0], tgt[0], k), C.mix(P['R'][1], tgt[1], k)))
     anchors = {}
     with C.at(ctx, x, y):
         ctx.scale(s * (1 if facing >= 0 else -1), s)                    # facing -1 mirrors the whole mascot
@@ -494,10 +509,11 @@ def _cape(ctx, a, t, vx, col):
     (lx, sy), (rx, _) = a['sh']
     lag = C.clamp(-vx * 0.05, -46, 46) + 9 * C.wob(t - 0.3, 0.35)        # the hem follows a beat behind the body
     def path():
+        w = a['w'] + 30                                                   # the hem flares past the body's widest point
         ctx.move_to(lx + 8, sy - 6); ctx.line_to(rx - 8, sy - 6)
-        ctx.curve_to(rx + 26, sy + 40, rx + 30 + lag * 0.5, -20, rx + 22 + lag, 18)
-        ctx.curve_to(rx - 30 + lag, 30, lx + 30 + lag, 6, lx - 22 + lag, 18)
-        ctx.curve_to(lx - 30 + lag * 0.5, -20, lx - 26, sy + 40, lx + 8, sy - 6); ctx.close_path()
+        ctx.curve_to(rx + 30, sy + 30, w - 8 + lag * 0.5, -40, w + lag, 12)
+        ctx.curve_to(w * 0.4 + lag, 28, -w * 0.4 + lag, 2, -w + lag, 14)
+        ctx.curve_to(-w + 8 + lag * 0.5, -40, lx - 30, sy + 30, lx + 8, sy - 6); ctx.close_path()
     look.block(ctx, path, col)
 
 
@@ -538,15 +554,17 @@ def _wear(ctx, a, shape, acc, col, t, rot, dark):
                                                  (cx + w * 0.5, y0 - 26), (cx + w * 1.12, y0 - 50), (cx + w, y0)]), col, shadow=False)
         elif name == 'hat':
             w = min(cw, 60)
-            look.block(ctx, lambda: (C.rrect(ctx, cx - w * 0.72, cy - 62, w * 1.44, 66, 8), C.rrect(ctx, cx - w * 1.25, cy - 6, w * 2.5, 16, 8)), 'ink' if look.S().outline else dark, shadow=False)
+            hh = max(62, cy - ty + 12)                                               # tall enough to cover a pointed top
+            look.block(ctx, lambda: (C.rrect(ctx, cx - w * 0.72, cy - hh, w * 1.44, hh + 4, 8), C.rrect(ctx, cx - w * 1.25, cy - 6, w * 2.5, 16, 8)), 'ink' if look.S().outline else dark, shadow=False)
             look.block(ctx, lambda: C.rrect(ctx, cx - w * 0.72, cy - 22, w * 1.44, 14, 0), col, shadow=False, outline=False)
         elif name == 'cap':
             w = min(cw, 62)
+            hh = max(w, cy - ty + 10)
             def dome():
-                ctx.new_sub_path(); ctx.arc(cx, cy, w, math.pi, C.TAU); ctx.close_path()
+                ctx.new_sub_path(); ctx.save(); ctx.translate(cx, cy); ctx.scale(w, hh); ctx.arc(0, 0, 1, math.pi, C.TAU); ctx.restore(); ctx.close_path()
                 C.rrect(ctx, cx + w * 0.2, cy - 12, w * 1.35, 14, 7)
             look.block(ctx, dome, col, shadow=False)
-            look.block(ctx, lambda: ctx.arc(cx, cy - w, 6, 0, C.TAU), col, shadow=False)
+            look.block(ctx, lambda: ctx.arc(cx, cy - hh, 6, 0, C.TAU), col, shadow=False)
 
 
 # ---------- crowds and pairs ----------
@@ -562,6 +580,52 @@ def from_seed(seed):
     pick = r.choice(accs)
     return dict(shape=shape, color=color, limbs=r.choice(('noodle', 'noodle', 'stick')), acc=(pick,) if pick else (),
                 acc_color=next(c for c in cols[::-1] if c != color), seed=seed)
+
+
+def reach_of(shape, s=1.0):
+    """how far to the side of its middle a mascot's hand can reach at shoulder height, in px"""
+    a = attach(shape)
+    return (a['sh'][1][0] + a['arm'] * 0.97) * s
+
+
+def meet(ctx, xa, xb, y, t, t0, a, b, s=1.0, kind='high_five', hold=0.5):
+    """two mascots whose hands really meet at t0: a (keyword arguments for `mascot`) stands at xa and b at xb, facing
+    each other. kind 'high_five': both hands swing up and slap (a wind-up first, a spark at the hit); 'hand_over': a
+    holds a thing out, b takes it. Returns {'point', 'prop', 'gap', 'a', 'b'}: where the hands meet, where the prop is
+    now (draw it there), and the px between the two hands at this moment (0 while they touch)."""
+    aa, ab = attach(a.get('shape', 'blob')), attach(b.get('shape', 'blob'))
+    ba, bb = (34 if aa['floats'] else LEG), (34 if ab['floats'] else LEG)
+    span = xb - xa
+    ra, rb = reach_of(a.get('shape', 'blob'), s) * 0.9, reach_of(b.get('shape', 'blob'), s) * 0.9
+    mx = xa + span * ra / (ra + rb) if span > ra + rb else C.clamp((xa + xb) / 2, xb - rb, xa + ra)
+    sya, syb = y + s * (aa['sh'][1][1] - ba), y + s * (ab['sh'][1][1] - bb)      # the two shoulders, on the picture
+    sxa, sxb = xa + s * aa['sh'][1][0], xb - s * ab['sh'][1][0]
+    lo = max(sya - math.sqrt(max(0.0, (0.9 * s * aa['arm']) ** 2 - (mx - sxa) ** 2)),
+             syb - math.sqrt(max(0.0, (0.9 * s * ab['arm']) ** 2 - (sxb - mx) ** 2)))   # the highest point both can reach
+    my = max(lo, (sya + syb) / 2 - (0.6 * s * min(aa['arm'], ab['arm']) if kind == 'high_five' else 0.0))
+    my = min(my, min(sya + math.sqrt(max(0.0, (0.9 * s * aa['arm']) ** 2 - (mx - sxa) ** 2)), syb + math.sqrt(max(0.0, (0.9 * s * ab['arm']) ** 2 - (sxb - mx) ** 2))))
+    if kind == 'high_five':
+        k = C.anticipate(t, t0 - 0.45, 0.45, back=0.18) if t < t0 else 1 - C.smooth(C.lin(t, t0 + 0.12, t0 + 0.12 + hold))
+        k = min(k, 1.0)
+        ga = gb = 'idle'
+    else:
+        k = C.inout(C.lin(t, t0 - 0.5, t0)) * (1 - C.inout(C.lin(t, t0 + hold, t0 + hold + 0.45)))
+        ga, gb = ('hold', 'idle', C.inout(C.lin(t, t0 + hold, t0 + hold + 0.45))), ('idle', 'hold', C.inout(C.lin(t, t0, t0 + hold + 0.45)))
+    lean = 0.07 * max(k, 0)
+    ka = dict(dict(gesture=ga), **a)
+    kb = dict(dict(gesture=gb), **b)
+    off = 0.9 * HAND * s                                                 # palms touch: the mittens meet edge to edge
+    A = mascot(ctx, xa, y, s, t=t, reach_to=(mx - off, my), reach_k=k, lean=lean, facing=1, look_at=(0.8, 0), **ka)
+    B = mascot(ctx, xb, y, s, t=t, reach_to=(mx + off, my), reach_k=k, lean=lean, facing=-1, look_at=(0.8, 0), **kb)
+    ha, hb = A['hand_r'], B['hand_r']
+    if kind == 'high_five' and t0 <= t < t0 + 0.35:                      # the slap: a few short rays, eased out
+        u = (t - t0) / 0.35
+        for i in range(7):
+            an = -math.pi / 2 + (i - 3) * 0.5
+            look.ink(ctx, lambda an=an: (ctx.move_to(mx + s * (22 + 34 * u) * math.cos(an), my + s * (22 + 34 * u) * math.sin(an)),
+                                        ctx.line_to(mx + s * (34 + 44 * u) * math.cos(an), my + s * (34 + 44 * u) * math.sin(an))), lw=5 * (1 - u) + 0.5, col='accent')
+    prop = ha if t < t0 + hold * 0.5 else hb                              # the hands touch then, so the prop does not jump
+    return dict(point=(mx, my), prop=prop, gap=max(0.0, math.hypot(ha[0] - hb[0], ha[1] - hb[1]) - 2 * off), a=A, b=B)
 
 
 # ---------- the review sheets and the checks ----------
@@ -594,6 +658,15 @@ def checks():
     lifts = [jump(i / 60, 1.0)[0] for i in range(150)]
     if sum(1 for i in range(1, 149) if lifts[i] > lifts[i - 1] and lifts[i] >= lifts[i + 1] and lifts[i] > 1) != 1:
         bad.append('jump: more than one arc')
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    for kind in ('high_five', 'hand_over'):
+        for na in SHAPES:
+            for nb in ('blob', 'bolt', 'ghost'):
+                d = (reach_of(na) + reach_of(nb)) * 0.8
+                for tt in (2.0, 2.1):
+                    g = meet(ctx, 0, d, 0, tt, 2.0, dict(shape=na), dict(shape=nb), kind=kind)['gap']
+                    if g > 1.0:
+                        bad.append(f'meet {kind} {na}+{nb} at {tt}: the hands are {g:.1f} px apart')
     seen = {(from_seed(i)['shape'], from_seed(i)['color']) for i in range(48)}
     if len(seen) != 48:
         bad.append(f'from_seed: only {len(seen)} different mascots in 48 seeds')
@@ -723,6 +796,24 @@ def _sheets(out):
             mascot(ctx, 110 + i * 168, y, 0.56, n3, 'joy' if lf > 20 else 'happy', 'cheer' if lf > 20 else 'idle', t=tt, lift=lf * 0.56, squash=sq, color='accent')
         cap(ctx, 'jump: crouch, one arc, landing squash', 960, y + 46, 15)
     page(base + '-gait.png', 1160, gait)
+
+    def pairs(ctx, bi):
+        look.label(ctx, 'MASCOTS: two at a time. The hands meet at one point (checked); the prop rides the hand that has it', 50, 52, 24, 'ink', 'display', 'l')
+        A = dict(shape='blob', color='primary') if bi == 0 else dict(shape='egg', color='secondary', acc=('cap',))
+        B = dict(shape='drop', color='accent', limbs='stick') if bi == 0 else dict(shape='star', color='accent')
+        for r, kind in enumerate(('high_five', 'hand_over')):
+            y = 400 + r * 420
+            ground(ctx, y)
+            for i, tt in enumerate((1.5, 1.8, 2.0, 2.9) if r == 0 else (1.3, 1.8, 2.0, 3.1)):
+                x = 40 + i * 470
+                m = meet(ctx, x + 120, x + 330, y, tt, 2.0, dict(A, expr='joy' if abs(tt - 2.1) < 0.2 else 'happy'), B, s=0.62, kind=kind)
+                if kind == 'hand_over':
+                    px, py = m['prop']
+                    with C.at(ctx, px, py - 24, rot=0.2):
+                        look.block(ctx, lambda: C.star_path(ctx, 0, 0, 24, 12), 'soft' if bi == 0 else 'primary', shadow=False, lw=4)
+                cap(ctx, f't = {tt - 2.0:+.2f} s   gap {m["gap"]:.0f} px', x + 220, y + 40, 15)
+            cap(ctx, kind, 960, y - 300, 18)
+    page(base + '-pairs.png', 920, pairs)
     return made
 
 

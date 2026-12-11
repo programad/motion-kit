@@ -158,6 +158,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   (`walk=`), and the same command fails a planted foot that drifts 0.5 px a frame. **check**
 - **Mirror with a real flip.** `core.at` never scales below zero, so `sx=-1` draws nothing but a hairline; a
   left-facing character flips with `ctx.scale(-s, s)` (`facing=-1`), and the sheet shows left-facing ones.
+- **Two characters that touch share ONE point.** A high-five or a hand-over is aimed at a point both arms can reach
+  (`mascots.meet`), each hand stops a palm short of it so the mittens meet edge to edge, and a prop changes hands only
+  while they touch; the sheet prints the gap and the command fails a gap over 1 px. Standing too far apart shows as a
+  gap, so place the pair by `mascots.reach_of`. A hat sits at the first height wide enough to carry it and is tall
+  enough to cover a pointed top (a cap perched on the tip of a drop on the first sheet). **check**
 - **A gesture change is a blend of hand positions** (`mascots.gesture_at`, 0.35 s), never a swap of poses; a jump is
   ONE arc with a crouch before and a squash after (`mascots.jump`), never a loop; legless bodies `scoot` with a lean.
 - **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's
