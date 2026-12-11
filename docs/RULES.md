@@ -370,6 +370,28 @@ broken; the others are for whoever writes the film (you, or Claude).
   sticker brand, and shows every construction circle in a manner that draws each outline (hatch, chalk, marker).
   Rump, back, neck, throat, chest and belly are one path (`animals._chain`), and so is a leg with its paw and a
   tail; test a new character on a hand-drawn style from `styles/` as well as on the flat and the sticker brand.
+- **A prop is placed from the body that holds it, never the body from a guess.** A seat's top comes from
+  `figure.seat_y(build, y, height)` so the hips rest ON it; a thing in a hand is drawn at `figure.grip(rig, 'R')`
+  (the palm's middle and the direction of a bar held across it) and `figure.hand_over(ctx, rig, 'R')` then closes
+  the fingers over it, the thumb staying behind (a wheel's rim, a mug's handle, a phone); a box carried in both
+  hands is centred on `figure.held_between(rig)`; a desk or a counter's top sits under the wrists of `'sit-type'`
+  and `'lean'`. A seated person uses `'sit-chair'` or `'sit-type'`: both feet are solved flat onto the floor on
+  every build (the older `'sit'` keeps fixed angles, which leave the soles about 0.03 heads off the floor).
+- **A foot that pushes a pedal and the pedal are one curve.** `figure.pedal_foot(style, press)` turns the foot
+  about its heel, which stays on its spot on the floor, for press 0 to 1; the pedal is drawn at
+  `figure.sole(rig, 'R')` (the ball of the foot and the sole's angle), so the two cannot come apart.
+  `pedal_report` fails a heel that moves, a toe that rises while the pedal goes down and an ankle past its limit
+  (a short-legged build releases less far instead of breaking its ankle).
+- **Hands have a shape only where the shape says something.** The default hand is the mitten. A pose names a shape
+  per hand (`handR='point'`: `open`, `fist`, `point`, `thumb`, `grip`, `flat`), drawn in one colour as a palm, four
+  fingers side by side and a thumb, chunky enough for phone size; `blend()` (or `('open', 'fist', u)`) closes a
+  hand over time, never in one frame. The thumb's side comes from the arm, not from the facing: forward on a
+  hanging arm, on top of a level forearm, toward the back on a raised arm, turned by the arm's `pron` (90 = palm
+  down, for typing or a counter), and the left hand mirrors the right; a hand seen edge-on narrows instead of
+  flipping. `hand_report` checks the sides; `-hands.png` shows every shape at four arm angles from four views.
+- **A named pose that puts a hand at the head says so.** `'phone-ear'` and `'point-up'` are in `HANDS_UP`; every
+  other pose must keep both hands off the face from yaw 0 to 180 (`pose_report`), which is why the thumbs-up sits
+  at chest height. `-poses.png` fails a pose that asks a joint past its limit or leaves a foot off the ground.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

@@ -248,7 +248,7 @@ def default_pose():
     leg = dict(flex=0, abd=3, knee=2, ankle=0)
     return dict(x=0.0, y=0.0, yaw=0.0, lean=0.0, drop=0.0, nod=0.0, turn=0.0, tilt=0.0,
                 armR=dict(arm), armL=dict(arm), legR=dict(leg), legL=dict(leg),
-                footR=None, footL=None, reachR=None, reachL=None, face='neutral')
+                footR=None, footL=None, reachR=None, reachL=None, handR=None, handL=None, face='neutral')
 
 
 class Rig:
@@ -257,6 +257,7 @@ class Rig:
     def __init__(self, style, pose, scale, log=None):
         self.st, self.p, self.k = style, pose, scale
         self.log = log or Log()
+        self.T, self.hands = {}, {}
         self.solve()
 
     # -- projection ---------------------------------------------------------------------------
@@ -334,6 +335,12 @@ class Rig:
             Hd = v_add(W, v_scale(hd, B['hand'] * .55))
             J['elbow' + nm], J['wrist' + nm], J['hand' + nm] = E, W, Hd
             J['angles' + 'arm' + nm] = (flex - lean, abd, elbow)
+            # the thumb's side of the hand: square to the hand in the plane the elbow folds in (forward on a hanging
+            # arm, up on a forearm held level), turned about the hand by the forearm's own roll ('pron', + palm down)
+            t3 = forearm_dir(flex, abd, elbow + 98, twist, side)
+            hx = cross(hd, t3)
+            pr = rad(clamp(arm.get('pron', 0), -90, 180))
+            self.T[nm] = (hd, tuple(t3[i] * math.cos(pr) - side * hx[i] * math.sin(pr) for i in range(3)))
         self.J = J
 
     def clear_abd(self, S, flex, abd, side, lean):
@@ -379,6 +386,18 @@ class Rig:
             out['upper' + nm] = v_len(v_add(J['elbow' + nm], v_scale(J['sh' + nm], -1)))
             out['fore' + nm] = v_len(v_add(J['wrist' + nm], v_scale(J['elbow' + nm], -1)))
         return out
+
+    def thumb_lat(self, nm):
+        """-1..1: the side of hand 'R' or 'L' its thumb is on as this camera sees it (+ is clockwise from the
+        hand's direction on screen), and how square to the camera the palm is (0: the hand is edge-on)"""
+        th = rad(self.p['yaw'])
+        h, t = self.T[nm]
+        sx = lambda q: (q[0] * math.cos(th) - q[1] * math.sin(th), q[2])
+        (hx, hy), (tx, ty) = sx(h), sx(t)
+        n = math.hypot(hx, hy)
+        if n < 1e-6:
+            return 0.0
+        return clamp((-hy * tx + hx * ty) / n, -1, 1)
 
     def screen(self, name):
         """a joint on the screen (x, y): put a prop in a hand with screen("handR")"""
@@ -793,7 +812,12 @@ def draw(cr, rig, face=None, debug=False, only=None):
                     R3 = tuple(E3[i] + (C3[i] - E3[i]) * .8 for i in range(3))
                     R = rib_col(C)
                     tube(cr, rig, R3, C3, lerp(B['wElbow'] * .5 * bk, B['wWrist'] * .59, .8) * 1.02, B['wWrist'] * .6, (tone(R, wr, ref), tone(R, wr, ref)))
-            draw_hand(cr, wr, hd, B['hand'] * k, tone(hexc(pal['skin']), wr, ref), side, th, S)
+            hcol = tone(hexc(pal['skin']), wr, ref)
+            rig.hands[nm] = (wr, hd, B['hand'] * k, hcol)
+            if rig.p.get('hand' + nm) is None:
+                draw_hand(cr, wr, hd, B['hand'] * k, hcol, side, th, S)
+            else:
+                draw_hand_shape(cr, wr, hd, B['hand'] * k, hcol, rig.p['hand' + nm], rig.thumb_lat(nm), S)
         up_fn.arm = lo_fn.arm = nm
         lo_fn.ring = outfit_of(st) not in ('tee', 'tank', 'layered')
         lo_fn.dir = (wr[0] - el[0], wr[1] - el[1])
@@ -1322,6 +1346,88 @@ def draw_hand(cr, wr, hd, size, col, side, th, S):
     cr.arc(0, 0, 1, 0, 2 * math.pi)
     cr.restore()
     cr.fill()
+    cr.restore()
+
+
+# hand shapes: how far the four fingers and the index reach (0 curled, 1 straight), the thumb (0 tucked over the
+# fingers, 1 out at an angle, 2 straight out from the hand, -1 hidden behind what is held), flat (seen edge-on)
+HAND_SHAPES = {
+    'open':  dict(ext=1.0, idx=1.0, thumb=1.0, flat=0.0, spread=1.0),
+    'fist':  dict(ext=0.0, idx=0.0, thumb=0.0, flat=0.0, spread=0.0),
+    'point': dict(ext=0.0, idx=1.0, thumb=0.0, flat=0.0, spread=0.0),
+    'thumb': dict(ext=0.0, idx=0.0, thumb=2.0, flat=0.0, spread=0.0),
+    'grip':  dict(ext=.34, idx=.34, thumb=-1.0, flat=0.0, spread=0.0),
+    'flat':  dict(ext=1.0, idx=1.0, thumb=.6, flat=1.0, spread=0.0),
+    # the mitten's own outline as a shape: what a hand eases from and to when the other end is the default mitten
+    'mitten': dict(ext=.7, idx=.7, thumb=1.0, flat=0.0, spread=0.0),
+}
+_FINGERS = (.40, .46, .42, .33)      # index to little finger, in hand lengths past the knuckles
+
+
+def hand_shape(v):
+    """the numbers of a hand shape: a name from HAND_SHAPES, a dict of them, or (from, to, u) for a hand on its way
+    from one shape to another (u = 0..1, eased by the caller); None is the default mitten"""
+    if v is None:
+        return None
+    if isinstance(v, str):
+        return HAND_SHAPES[v]
+    if isinstance(v, dict):
+        return v
+    a, b, u = v
+    a, b = hand_shape(a or 'mitten'), hand_shape(b or 'mitten')
+    return {kk: lerp(a[kk], b[kk], u) for kk in a}
+
+
+def _capsule(cr, x0, y0, x1, y1, w):
+    """a round-ended bar from one point to another, as a path"""
+    a = math.atan2(y1 - y0, x1 - x0)
+    cr.new_sub_path()
+    cr.arc(x1, y1, w / 2, a - math.pi / 2, a + math.pi / 2)
+    cr.arc(x0, y0, w / 2, a + math.pi / 2, a + 3 * math.pi / 2)
+    cr.close_path()
+
+
+def draw_hand_shape(cr, wr, hd, size, col, shape, lat=1.0, S=None, part=None):
+    """A hand with grouped fingers and a thumb in one colour, in the shape given (see HAND_SHAPES). lat = -1..1 is
+    the side of the hand the thumb is on as the camera sees it and how much of the palm's width shows (0: edge-on).
+    part='fingers' draws the fingers alone: over a bar or a handle the hand grips, so the thumb stays behind it."""
+    F = hand_shape(shape)
+    a = math.atan2(hd[1] - wr[1], hd[0] - wr[0])
+    sg = 1 if lat >= 0 else -1
+    see = lerp(.62, 1.0, abs(lat)) * lerp(1.0, .55, clamp(F.get('flat', 0)))
+    hw = .37 * (S or {}).get('handW', 1) * see                       # the palm's half width as seen
+    cr.save()
+    cr.translate(hd[0], hd[1])
+    cr.rotate(a)
+    cr.scale(size, size)
+    cr.set_source_rgba(*col)
+    ext, idx, th = F['ext'], max(F['ext'], F['idx']), F['thumb']
+    if part != 'fingers':
+        # the palm: a rounded block from the wrist to the knuckles
+        r = min(hw, .2)
+        x0, x1 = -.52, .16
+        cr.new_sub_path()
+        cr.arc(x1 - r, -hw + r, r, -math.pi / 2, 0); cr.arc(x1 - r, hw - r, r, 0, math.pi / 2)
+        cr.arc(x0 + r, hw - r, r, math.pi / 2, math.pi); cr.arc(x0 + r, -hw + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+        cr.fill()
+        if th >= 0:
+            # the thumb leaves the palm's edge near the wrist; its sideways reach shrinks as the hand turns edge-on
+            t1 = clamp(th)
+            t2 = clamp(th - 1)
+            ang = rad(lerp(lerp(6, 38, t1), 90, t2))
+            ln = lerp(lerp(.2, .36, t1), .46, t2)
+            bx, by = lerp(lerp(.0, -.2, t1), -.16, t2), hw * lerp(.9, .7, t1)
+            _capsule(cr, bx, sg * by * abs(lat), bx + ln * math.cos(ang), sg * (by + ln * math.sin(ang)) * abs(lat), .24)
+            cr.fill()
+    # four fingers side by side, the index on the thumb's side; curled, they are a row of knuckles
+    fw = 2 * hw / 4
+    for i, ln in enumerate(_FINGERS):
+        e = idx if i == 0 else ext
+        y = sg * (hw - fw * (i + .5))
+        tip = .2 + ln * e
+        _capsule(cr, .04, y, max(tip - fw * .5, .06), y * (1 + .16 * F.get('spread', 0) * e), max(fw * 1.08, .12 * see))
+        cr.fill()
     cr.restore()
 
 
@@ -2734,8 +2840,27 @@ POSES = {
     'shrug':   dict(armR=dict(flex=12, abd=30, elbow=88, twist=-38), armL=dict(flex=12, abd=30, elbow=88, twist=-38)),
     # aimed across the picture by named(..., yaw=): pointed at the camera, the hand landed on the face
     'point':   dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20)),
+    # ---- everyday poses (the sheet: -poses.png). Seat heights, the kneel and the carry are fitted to the build by named()
+    'sit-chair': dict(lean=4, drop=None, armR=dict(flex=14, abd=10, elbow=52, twist=15), armL=dict(flex=12, abd=10, elbow=55, twist=15)),
+    'sit-type': dict(lean=7, nod=6, drop=None,
+                     armR=dict(flex=24, abd=8, elbow=64, pron=90), armL=dict(flex=22, abd=8, elbow=66, pron=90),
+                     handR='flat', handL='flat'),
+    'kneel':   dict(lean=5, drop=None, armR=dict(abd=5), armL=dict(flex=2, abd=8, elbow=14)),
+    'lean':    dict(lean=17, nod=-8, armR=dict(flex=12, abd=10, elbow=62, pron=90), armL=dict(flex=8, abd=10, elbow=66, pron=90),
+                    handR='flat', handL='flat', drop=None),
+    'carry':   dict(lean=-4, armR=dict(flex=8, abd=7, elbow=78), armL=dict(flex=8, abd=7, elbow=78), handR='open', handL='open'),
+    'phone-ear':  dict(turn=8, armR=dict(flex=58, abd=12, elbow=148, twist=18), armL=dict(flex=0, abd=8, elbow=10), handR='grip'),
+    'phone-look': dict(nod=17, armR=dict(flex=24, abd=4, elbow=98, twist=24), armL=dict(flex=0, abd=8, elbow=10), handR='grip'),
+    'arms-crossed': dict(lean=-2, armR=dict(flex=30, abd=4, elbow=98, twist=94, pron=60), armL=dict(flex=20, abd=4, elbow=102, twist=94, pron=60),
+                         handR='fist', handL='fist'),
+    'hands-on-hips': dict(armR=dict(flex=-30, abd=38, elbow=105, twist=85), armL=dict(flex=-30, abd=38, elbow=105, twist=85),
+                          handR='fist', handL='fist'),
+    'point-up': dict(armR=dict(flex=172, abd=14, elbow=6), armL=dict(flex=-4, abd=8, elbow=16), handR='point'),
+    'point-at': dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20), handR='point'),
+    'thumbs-up': dict(armR=dict(flex=14, abd=26, elbow=98, twist=-20), armL=dict(flex=0, abd=8, elbow=10), handR='thumb'),
 }
-HANDS_UP = ('cheer', 'wave')       # the poses whose hands are meant to be at the head's height
+HANDS_UP = ('cheer', 'wave', 'phone-ear', 'point-up')   # the poses whose hands are meant to be at the head's height
+SEATED = ('sit', 'sit-chair', 'sit-type')
 
 
 def aim_point(yaw):
@@ -2770,16 +2895,40 @@ def named(name, style, yaw=90.0, **kw):
     """A named pose fitted to a build and a view: seat and crouch heights come from the leg lengths, and a point is
     aimed across the picture at this yaw (person() passes its own)."""
     d = copy.deepcopy(POSES[name])
-    if name == 'point':
+    if name in ('point', 'point-at'):
         arm, a = aim_point(yaw)
         d['armR'] = {**d['armR'], 'abd': a}
         if arm == 'L':
             d = mirror(d)
+            d['handR'], d['handL'] = d.get('handL'), d.get('handR')
     B = style['build']
-    if name == 'sit':
+    if name == 'kneel':
+        # one knee on the ground: the hip comes down until the back knee rests there, the back foot stands on its
+        # toes (found by search: the pitch that puts the toe on the ground), the front foot is flat with its shin upright
+        d['drop'] = B['thigh'] + B['shin'] + B['ankle'] - (B['thigh'] * math.cos(rad(8)) + B['wKnee'] * .5)
+        shin = -8 - 96
+        kneeY = -B['wKnee'] * .5
+        ankY = kneeY + B['shin'] * math.cos(rad(shin))
+        best = min(range(-150, -59), key=lambda q: abs(ankY - math.sin(rad(q)) * (B['foot'] - B['heel']) + math.cos(rad(q)) * B['ankle']))
+        d['legL'] = dict(flex=-8, abd=3, knee=96, ankle=best - shin)
+        d['footR'] = (B['thigh'] * .86, -B['ankle'], 0.0)
+        # the hand rests on the front knee (a target, so it is on the knee on every build)
+        d['reachR'] = (B['thigh'] * .9, -(B['ankle'] + B['thigh'] + B['shin']) + d['drop'] - B['wThigh'] * .55)
+    if name == 'lean':
+        # leaning on a counter: both feet stay flat, one a little ahead; the forearms lie level on the counter's top
+        d['drop'] = .035 * (B['thigh'] + B['shin'])
+        d['footR'] = (-.25 * B['foot'], -B['ankle'], 0.0)
+        d['footL'] = (.55 * B['foot'], -B['ankle'], 0.0)
+    if name in SEATED:
         # the thigh is level: the hip drops by the thigh's length (seat = knee height)
         d['drop'] = B['thigh'] * .98
-        d['legR'] = {**d['legR']}
+        if name == 'sit':
+            d['legR'] = {**d['legR']}
+        else:
+            # the newer seats plant both feet flat on the floor (solved, so they are ON it on every build); 'sit'
+            # keeps its fixed angles, which leave the soles a few hundredths of a head off the floor
+            d['footR'] = (B['thigh'] * .99, -B['ankle'], 0.0)
+            d['footL'] = (B['thigh'] * .93, -B['ankle'], 0.0)
     if name == 'crouch':
         # the hip drops to 55 % of the leg; the feet stay flat on the ground and the knees are solved (IK)
         # (the joint-limit check refused deeper versions: they need more ankle bend than an ankle has)
@@ -3350,7 +3499,8 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
              'pop-nana', 'pop-leo'); a dict from pop_variant(...) for a person of your own
     pose     a name from POSES ('stand', 'contra', 'wave', 'cheer', 'crouch', 'sit', 'shrug', 'point') or a pose dict
-             (pose(...), walk(...), run(...), blend(...))
+             (pose(...), walk(...), run(...), blend(...)); the everyday ones: 'sit-chair', 'sit-type', 'kneel', 'lean', 'carry',
+             'phone-ear', 'phone-look', 'arms-crossed', 'hands-on-hips', 'point-up', 'point-at', 'thumbs-up'
     yaw      90 faces the camera, 0 is a side view facing right, 180 facing left, -90 from behind; turn with
              turn_yaw(t, t0, a, b) over at least 0.3 s
     expr     a name from EXPR, or a dict from expr_at([(t, name), ...], t) for an eased change
@@ -3500,7 +3650,77 @@ def blend(a, b, u):
                 out[key].setdefault(kk, a[key][kk])
         elif isinstance(v, (int, float)) and isinstance(a.get(key), (int, float)):
             out[key] = lerp(a[key], v, u)
+        elif key in ('handR', 'handL') and v != a.get(key):
+            out[key] = hand_shape((a.get(key), v, u))     # a hand closes or opens over the blend, never in a frame
     return out
+
+
+def seat_y(build, y, height, pose='sit'):
+    """the screen y of a seat's top for a person drawn seated ('sit', 'sit-chair', 'sit-type') on the ground point y at `height`:
+    draw the chair's seat with its top here and the hips rest ON it, not in it and not above it"""
+    st = STYLES[build] if isinstance(build, str) else build
+    B = st['build']
+    p = named(pose, st) if isinstance(pose, str) else pose
+    hip = B['ankle'] + B['thigh'] + B['shin'] - p['drop']
+    return y - (hip - B['wThigh'] * .5) * height / stature(st)
+
+
+def grip(rig, nm='R'):
+    """Where hand 'R' or 'L' holds a thing, on the screen: (x, y, angle, size). x, y is the middle of the palm, angle
+    the direction (radians) of a bar or a handle held across the hand, size the hand's length in px. Place the prop
+    from this (a wheel's rim, a mug's handle, a phone, a box's edge), never the hand from a guess; then
+    hand_over(ctx, rig, nm) closes the fingers over it."""
+    w, h = rig.proj(rig.J['wrist' + nm]), rig.proj(rig.J['hand' + nm])
+    return (h[0], h[1], math.atan2(h[1] - w[1], h[0] - w[0]) + math.pi / 2, rig.st['build']['hand'] * rig.k)
+
+
+def hand_over(ctx, rig, nm='R', part='fingers', shape=None):
+    """Draw hand 'R' or 'L' of a person already drawn once more, over a prop drawn after the person: the fingers
+    alone (part='fingers', the thumb and palm stay behind the prop: a grip) or the whole hand (part=None: a hand
+    lying on a box). Uses the hand's own shape, or `shape`."""
+    if nm not in rig.hands:
+        return
+    wr, hd, size, col = rig.hands[nm]
+    draw_hand_shape(ctx, wr, hd, size, col, shape or rig.p.get('hand' + nm) or 'grip', rig.thumb_lat(nm),
+                    rig.st['skin_set'], part=part)
+
+
+def held_between(rig):
+    """A thing carried in both hands, from the hands: (x, y, w) on the screen, the middle between the two palms and
+    the distance between them (0 in a side view, where one hand hides the other). Draw the box centred here, at
+    least as wide as w, then hand_over() the hands that are on the camera's side of it."""
+    a, b = rig.screen('handR'), rig.screen('handL')
+    return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, abs(a[0] - b[0]))
+
+
+PEDAL = (34.0, 12.0)     # a foot on a pedal: its pitch released and pressed to the floor (degrees, toes up)
+
+
+def pedal_foot(style, press, reach=.82, drop=None):
+    """A seated driver's foot on a pedal, from ONE number: press 0 (released) to 1 (floored). The heel stays on the
+    floor and the foot turns about it. Returns the foot for the pose (footR=pedal_foot(st, press)); after person(),
+    sole(rig, 'R') gives where the pedal's face is and its angle, so the pedal is drawn from the foot that pushes it
+    and the two can never come apart. reach: how far ahead the heel rests (1 = the leg straight)."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    drop = B['thigh'] * .98 if drop is None else drop
+    h = L - drop
+    far_ = math.sqrt(max((L * REACH_K) ** 2 - h * h, 0.0))
+    fa = far_ * clamp(reach, .3, .95) - (B['foot'] - B['heel']) * .5
+    hipY = -(B['ankle'] + L) + drop
+    up = PEDAL[0]
+    for _ in range(4):      # a short-legged build cannot lift its toes that far: released is as far as its ankle goes
+        up = min(up, _shin_angle(B, hipY, _ankle(B, fa, up, 'heel')) + LIMITS['ankle'][1] - 3)
+    pitch = lerp(up, up - (PEDAL[0] - PEDAL[1]), clamp(press))
+    af, ay = _ankle(B, fa, pitch, 'heel')
+    return (af, ay, pitch)
+
+
+def sole(rig, nm='R', u=.72):
+    """the sole of foot 'R' or 'L' on the screen: (x, y, angle), a point u of the way from heel to toe (the ball of
+    the foot at .72) and the sole's direction in radians: a pedal, a skateboard, a stair's tread is placed from this"""
+    a, b = rig.screen('heel' + nm), rig.screen('toe' + nm)
+    return (lerp(a[0], b[0], u), lerp(a[1], b[1], u), math.atan2(b[1] - a[1], b[0] - a[0]))
 
 
 # ================================================================ the review sheet and the hip check
@@ -3602,6 +3822,210 @@ def sheet(path, names=None):
         c.show_text(f'{n}: {STYLES[n]["note"]}   hips {ratio:.2f} {"FAIL" if bad else "ok"}')
     s.write_to_png(path)
     return fails
+
+
+EVERYDAY = ('sit-chair', 'sit-type', 'kneel', 'crouch', 'lean', 'carry', 'phone-ear', 'phone-look', 'arms-crossed',
+            'hands-on-hips', 'point-up', 'point-at', 'thumbs-up')
+
+
+def _prop(c, x0, y0, x1, y1, col, r=4):
+    """a plain rounded block for the review sheets (a seat, a counter, a box, a phone)"""
+    c.new_sub_path()
+    c.arc(x1 - r, y0 + r, r, -math.pi / 2, 0); c.arc(x1 - r, y1 - r, r, 0, math.pi / 2)
+    c.arc(x0 + r, y1 - r, r, math.pi / 2, math.pi); c.arc(x0 + r, y0 + r, r, math.pi, 3 * math.pi / 2)
+    c.close_path()
+    c.set_source_rgba(*col); c.fill()
+
+
+def poses_sheet(path, names=('pop-sam', 'pop-max', 'pop-iris'), yaws=(0, 60), poses=EVERYDAY):
+    """the everyday-pose review sheet: sitting, typing, kneeling, crouching, leaning, carrying, on the phone, arms
+    crossed, hands on hips, pointing and a thumbs-up, on three builds from the side and three-quarter, each with the
+    prop placed FROM the body (the seat under the hips, the counter under the forearms, the box between the hands,
+    the phone in the grip). Prints every pose that asks a joint past its limit or leaves a foot off the ground and
+    returns the count."""
+    cw, ch, lw = 160, 262, 80
+    rows = [(n, y) for n in names for y in yaws]
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(poses), 24 + ch * (len(rows) + 1))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    wood, dark = (.62, .5, .4, 1), (.2, .21, .28, 1)
+    bad = 0
+    for i, (n, y) in enumerate(rows):
+        st = STYLES[n]
+        H = 168 * height_of(n) / height_of('pop')
+        gy = 24 + i * ch + ch - 26
+        c.set_source_rgb(.72, .7, .64); c.set_line_width(2); c.move_to(lw, gy + 1); c.line_to(lw + cw * len(poses), gy + 1); c.stroke()
+        for j, name in enumerate(poses):
+            x = lw + j * cw + cw / 2 - (26 if name in ('lean', 'point-at', 'sit-type', 'carry', 'crouch') else 0)
+            c.save(); c.rectangle(lw + j * cw, 24 + i * ch, cw, ch); c.clip()
+            c.save(); c.translate(x, gy + 2); c.scale(H * .2, H * .028)
+            c.set_source_rgba(0, 0, 0, .16); c.arc(0, 0, 1, 0, 2 * math.pi); c.fill(); c.restore()
+            if name in SEATED:              # the stool goes in first, its top where seat_y says
+                sy = seat_y(n, gy, H, name)
+                _prop(c, x - H * .13, sy, x + H * .1, sy + 9, wood)
+                _prop(c, x - H * .03, sy + 6, x + H * .0, gy, wood, 1)
+            log = Log()
+            r = person(c, x, gy, H, n, name, yaw=y, log=log)
+            if log.clamped or log.gaps:
+                bad += 1
+                print(f'POSE LIMIT {n} {name} at yaw {y}:', (log.clamped + log.gaps)[0])
+            for nm in 'RL':
+                low = max(r.J['heel' + nm][2], r.J['toe' + nm][2])
+                if name != 'kneel' and abs(low) > .02 or low > .02:
+                    bad += 1
+                    print(f'POSE GROUND {n} {name}: foot {nm} is {low:.3f} hu from the ground')
+            if name == 'sit-type' or name == 'lean':    # the desk or counter top sits under the forearms
+                ty = max(r.screen('wristR')[1], r.screen('wristL')[1], r.screen('elbowR')[1] if name == 'lean' else 0) + r.k * st['build']['wWrist'] * .55
+                x0 = min(r.screen('elbowR')[0], r.screen('elbowL')[0]) + (H * .1 if name == 'sit-type' else -H * .04)
+                _prop(c, x0, ty, x0 + H * .42, ty + 8, wood)
+                _prop(c, x0 + H * .3, ty + 6, x0 + H * .34, gy, wood, 1)
+                hand_over(c, r, 'R', None); hand_over(c, r, 'L', None)
+            if name == 'carry':                         # the box sits between the palms
+                bx, by, bw = held_between(r)
+                w = max(bw - r.k * st['build']['hand'] * .2, H * .2)
+                _prop(c, bx - w / 2, by - H * .13, bx + w / 2, by + H * .07, wood, 3)
+                for nm in 'RL':
+                    if r.proj(r.J['hand' + nm])[2] >= -1e-6 or bw > H * .1:
+                        hand_over(c, r, nm, None)
+            if name in ('phone-ear', 'phone-look'):     # the phone lies along the grip
+                gx, gy2, ga, gs = grip(r, 'R')
+                c.save(); c.translate(gx, gy2); c.rotate(ga + (math.pi / 2 if name == 'phone-ear' else 0))
+                _prop(c, -gs * .75, -gs * .16, gs * .75, gs * .16, dark, 2)
+                c.restore()
+                hand_over(c, r, 'R')
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.move_to(6, 24 + i * ch + ch / 2); c.show_text(f'{n[4:] or n}')
+        c.move_to(6, 24 + i * ch + ch / 2 + 16); c.show_text(f'yaw {y}')
+    for j, name in enumerate(poses):
+        c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 16); c.show_text(name)
+    # the last row: a seated driver's foot and its pedal from one press value, and a hand closing on a wheel's rim
+    i, n = len(rows), names[0]
+    st = STYLES[n]
+    H = 168 * height_of(n) / height_of('pop')
+    gy = 24 + i * ch + ch - 26
+    c.set_source_rgb(.72, .7, .64); c.move_to(lw, gy + 1); c.line_to(lw + cw * len(poses), gy + 1); c.stroke()
+    for j in range(6):
+        press = j / 5
+        x = lw + j * cw * 2 + cw * .7
+        sy = seat_y(n, gy, H, 'sit-chair')
+        _prop(c, x - H * .16, sy, x + H * .1, sy + 9, wood)
+        _prop(c, x - H * .16, sy - H * .3, x - H * .12, sy + 4, wood, 2)
+        p = named('sit-chair', st)
+        p['footR'] = pedal_foot(st, press)
+        p['lean'] = -6
+        p['armR'] = dict(flex=62, abd=8, elbow=38)
+        p['armL'] = dict(flex=58, abd=8, elbow=44)
+        p['handR'] = p['handL'] = ('open', 'grip', smooth(press))
+        r = person(c, x, gy, H, n, p, yaw=0)
+        px, py, pa = sole(r, 'R')
+        c.save(); c.translate(px, py); c.rotate(pa)           # the pedal: a plate under the ball of the foot, on its arm
+        _prop(c, -H * .05, 1, H * .05, 6, dark, 2)
+        c.restore()
+        c.set_source_rgba(*dark); c.set_line_width(3); c.move_to(px, py + 4); c.line_to(px + H * .12, gy - H * .16); c.stroke()
+        gx, gy2, ga, gs = grip(r, 'R')                       # the wheel's rim passes through the grip
+        c.set_line_width(gs * .22); c.set_line_cap(cairo.LINE_CAP_ROUND)
+        c.move_to(gx - math.cos(ga) * gs * 1.1, gy2 - math.sin(ga) * gs * 1.1); c.line_to(gx + math.cos(ga) * gs * 1.1, gy2 + math.sin(ga) * gs * 1.1); c.stroke()
+        hand_over(c, r, 'R')
+        c.set_source_rgb(.1, .1, .12); c.move_to(x - cw * .5, 24 + i * ch + 30); c.show_text(f'pedal_foot press {press:.1f}')
+    c.move_to(6, 24 + i * ch + ch / 2); c.show_text('driver')
+    for b in pedal_report():
+        bad += 1
+        print('PEDAL CHECK', b)
+    s.write_to_png(path)
+    return bad
+
+
+def pedal_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=20):
+    """Problems of a foot on a pedal, as strings (empty when sound): pressed from 0 to 1 the heel must stay on its
+    spot on the floor, the toe must go down, and no joint may pass its limit or the leg its reach."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        heel0 = toe = None
+        for i in range(steps + 1):
+            p = named('sit-chair', st)
+            p['footR'] = pedal_foot(st, i / steps)
+            log = Log()
+            r = Rig(st, p, 1.0, log)
+            h, t = r.J['heelR'], r.J['toeR']
+            heel0 = heel0 or h
+            if log.clamped or log.gaps:
+                bad.append(f'{n} press {i / steps:.2f}: {(log.clamped + log.gaps)[0]}')
+            if abs(h[0] - heel0[0]) > 2.5e-3 or abs(h[2]) > 6e-3:
+                bad.append(f'{n} press {i / steps:.2f}: the heel leaves its spot ({h[0] - heel0[0]:.4f}, {h[2]:.4f} hu)')
+            if toe is not None and t[2] < toe - 1e-9:
+                bad.append(f'{n} press {i / steps:.2f}: the toe goes up while the pedal goes down')
+            toe = t[2]
+    return bad
+
+
+HAND_ARMS = [('down', dict(flex=4, abd=8, elbow=12)), ('forward', dict(flex=80, abd=6, elbow=10)),
+             ('bent', dict(flex=20, abd=8, elbow=95)), ('up', dict(flex=165, abd=18, elbow=8))]
+
+
+def hand_report(names=('pop', 'pop-max', 'pop-iris', 'cute')):
+    """Thumbs on the wrong side, as a list of strings (empty when sound): a hanging hand's thumb is on the side the
+    person faces, a forearm held level has its thumb on top, a raised arm's thumb is toward the back, and the left
+    hand is the right hand's mirror image in a front view."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        for yaw, fwd in ((0, 1), (180, -1)):
+            for an, want in (('down', (fwd, 0)), ('bent', (0, -1)), ('up', (-fwd, 0))):
+                arm = dict(HAND_ARMS)[an]
+                r = Rig(st, pose(yaw=yaw, armR=dict(arm), armL=dict(arm), handR='open', handL='open'), 1.0)
+                for nm in 'RL':
+                    t = r.T[nm][1]
+                    sx = (t[0] * math.cos(rad(yaw)) - t[1] * math.sin(rad(yaw)), t[2])
+                    if sx[0] * want[0] + sx[1] * want[1] < .5:
+                        bad.append(f'{n} hand {nm}, arm {an}, yaw {yaw}: the thumb points {sx[0]:.2f}, {sx[1]:.2f} on screen')
+        for an, arm in HAND_ARMS:
+            r = Rig(st, pose(yaw=90, armR=dict(arm), armL=dict(arm), handR='open', handL='open'), 1.0)
+            if abs(r.thumb_lat('R') + r.thumb_lat('L')) > 1e-6:
+                bad.append(f'{n} arm {an}: the left hand is not the mirror of the right in a front view')
+    return bad
+
+
+def hands_sheet(path, names=('pop-sam',), yaws=(0, 180, 60, 120)):
+    """the hand review sheet: every hand shape (open, fist, point, thumb, grip, flat, and the default mitten) at four
+    arm angles, facing right and left and three-quarter both ways (both hands show), drawn large; a last row shows a
+    hand closing from open to a fist in eased steps. Prints the thumb check's findings and returns their count."""
+    shapes = ['open', 'fist', 'point', 'thumb', 'grip', 'flat', None]
+    cw, ch, lw = 230, 190, 120
+    rows = [(n, y, a) for n in names for y in yaws for a in HAND_ARMS]
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * len(shapes), 24 + ch * (len(rows) + 1))
+    c = cairo.Context(s)
+    c.set_source_rgb(.95, .94, .9); c.paint()
+    c.select_font_face('sans-serif'); c.set_font_size(13)
+    H = 420
+
+    def cell(i, j, yaw, arm, shape, n):
+        x0, y0 = lw + j * cw, 24 + i * ch
+        c.save(); c.rectangle(x0 + 2, y0 + 2, cw - 4, ch - 4); c.clip()
+        r = Rig(STYLES[n], pose(yaw=yaw, armR=dict(arm), armL=dict(arm)), H / stature(STYLES[n]))
+        hx = (r.screen('handR')[0] + r.screen('handL')[0]) / 2
+        hy = (r.screen('handR')[1] + r.screen('handL')[1]) / 2
+        person(c, x0 + cw / 2 - hx * .93, y0 + ch / 2 - hy * .95, H, n, 'stand', yaw=yaw, armR=dict(arm), armL=dict(arm),
+               handR=shape, handL=shape)
+        c.restore()
+    for i, (n, y, (an, arm)) in enumerate(rows):
+        for j, sh in enumerate(shapes):
+            cell(i, j, y, arm, sh, n)
+        c.set_source_rgb(.1, .1, .12); c.move_to(6, 24 + i * ch + ch / 2); c.show_text(f'yaw {y}')
+        c.move_to(6, 24 + i * ch + ch / 2 + 16); c.show_text(f'arm {an}')
+    i = len(rows)
+    for j in range(len(shapes)):
+        u = smooth(j / (len(shapes) - 1))
+        cell(i, j, 0, dict(HAND_ARMS)['bent'], ('open', 'fist', u), names[0])
+    c.set_source_rgb(.1, .1, .12); c.move_to(6, 24 + i * ch + ch / 2); c.show_text('open to fist')
+    for j, sh in enumerate(shapes):
+        c.move_to(lw + j * cw + 6, 16); c.show_text(sh or 'mitten (default)')
+    s.write_to_png(path)
+    bad = hand_report()
+    for b in bad[:12]:
+        print('HAND CHECK', b)
+    return len(bad)
 
 
 TURN_MAX = 3.0
@@ -3940,6 +4364,8 @@ if __name__ == '__main__':
     o = scene_sheet(stem + '-scenes.png')
     g = gait_sheet(stem + '-run.png') + len(gait_report(walk))
     print(stem + '-run.png', f'{g} gait check failure{"s" if g != 1 else ""}')
+    g += poses_sheet(stem + '-poses.png') + hands_sheet(stem + '-hands.png')
+    print(stem + '-poses.png', stem + '-hands.png', f'{g} gait, pose limit and hand check failure{"s" if g != 1 else ""}')
     hands = pose_report()
     for b in hands:
         print('POSE CHECK %s %s at yaw %d: a hand over the face' % b)
