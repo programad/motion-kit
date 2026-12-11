@@ -438,6 +438,8 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A walk ends in a halt, not in a cut to the stand.** When an animal stops, keep passing its last `dist` and run
   `settle=` from 0 to 1 over about half a second: every foot steps to where it stands. Switching from the walk
   to the standing pose in one frame moved all four feet at once (seen on a test strip, 11 Dec). **check**
+- **Parts of one shape are wound the same way.** A leg traced one way round and its hoof the other punched a white
+  band where they overlapped (cairo's winding fill); every path helper of a character goes the way `ctx.arc` goes.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

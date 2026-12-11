@@ -53,7 +53,7 @@ KINDS = {
                 muzzle=0.17, muzzle_r=0.105, ear=('point', 0.2, 0.17, 0.75), tail=(0.3, 0.9, 1.15, 0.024, 0.018),
                 leg_w=(0.08, 0.06), paw=(0.09, 0.055), hoof=True, stride=0.55, coat='soft', eye=0.022, snout=True),
     'fox': dict(body=0.98, chest=0.2, rump=0.18, neck=0.3, a_neck=0.7, neck_r=(0.15, 0.115), head=0.155, a_head=0.15,
-                muzzle=0.23, muzzle_r=0.055, ear=('point', 0.2, 0.15, 0.25), tail=(0.85, -0.25, 0.05, 0.07, 0.11),
+                muzzle=0.23, muzzle_r=0.055, ear=('point', 0.2, 0.15, 0.25), tail=(0.72, -0.6, 0.11, 0.055, 0.1),
                 leg_w=(0.06, 0.042), paw=(0.11, 0.05), stride=0.85, coat='primary', eye=0.032, dark_legs=True, tuft=True),
     'bear': dict(body=0.85, chest=0.34, rump=0.34, neck=0.26, a_neck=0.3, neck_r=(0.28, 0.2), head=0.2, a_head=0.3,
                  muzzle=0.17, muzzle_r=0.09, ear=('leaf', 0.1, 0.12, 0.3), tail=(0.08, 0.2, 0.0, 0.05, 0.04),
@@ -313,19 +313,20 @@ def _chain(ctx, pts, radii):
         m = (th[i - 1] + d / 2) + side * math.pi / 2
         r = radii[i] / max(math.cos(d / 2), 0.4)
         return (pts[i][0] + r * math.cos(m), pts[i][1] + r * math.sin(m))
-    ctx.new_sub_path(); ctx.move_to(*off(0, th[0], 1))
+    # wound the same way as an arc from 0 to TAU, so it unions with the discs and capsules beside it
+    ctx.new_sub_path(); ctx.move_to(*off(0, th[0], -1))
     for i in range(1, n):                                         # out along one side
-        if turn(i) < 0:
-            ctx.arc_negative(pts[i][0], pts[i][1], radii[i], th[i - 1] + math.pi / 2, th[i - 1] + turn(i) + math.pi / 2)
-        else:
-            ctx.line_to(*corner(i, 1))
-    ctx.arc_negative(pts[-1][0], pts[-1][1], radii[-1], th[-1] + math.pi / 2, th[-1] - math.pi / 2)
-    for i in range(n - 1, 0, -1):                                 # and back along the other
         if turn(i) > 0:
-            ctx.arc_negative(pts[i][0], pts[i][1], radii[i], th[i - 1] + turn(i) - math.pi / 2, th[i - 1] - math.pi / 2)
+            ctx.arc(pts[i][0], pts[i][1], radii[i], th[i - 1] - math.pi / 2, th[i - 1] + turn(i) - math.pi / 2)
         else:
             ctx.line_to(*corner(i, -1))
-    ctx.arc_negative(pts[0][0], pts[0][1], radii[0], th[0] - math.pi / 2, th[0] - 3 * math.pi / 2)
+    ctx.arc(pts[-1][0], pts[-1][1], radii[-1], th[-1] - math.pi / 2, th[-1] + math.pi / 2)
+    for i in range(n - 1, 0, -1):                                 # and back along the other
+        if turn(i) < 0:
+            ctx.arc(pts[i][0], pts[i][1], radii[i], th[i - 1] + turn(i) + math.pi / 2, th[i - 1] + math.pi / 2)
+        else:
+            ctx.line_to(*corner(i, 1))
+    ctx.arc(pts[0][0], pts[0][1], radii[0], th[0] + math.pi / 2, th[0] + 3 * math.pi / 2)
     ctx.close_path()
 
 
