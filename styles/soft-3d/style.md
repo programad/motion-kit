@@ -1,16 +1,16 @@
 ---
 name: Soft 3D
-status: recipe
-good_for: toys, kids, playful consumer products
-mood: squishy, bright, tactile
+status: built
+good_for: toys, kids, playful consumer products, friendly app promos
+mood: cuddly, tactile, lit like a product shot
+brand: styles/soft-3d/brand.json
+preview: docs/img/style-soft-3d.jpg
 ---
-Rounded forms that look like clay or plastic, lit from the top left, with soft contact shadows and a shallow
-depth of field.
+Shapes that look moulded: each one lit from the top left, shaded on the far side, with a bright inner edge, a dark one opposite, and a soft contact shadow under it.
 
-- **Tokens**: pastel `bg`, saturated toy colours. Fonts, for example Fredoka or Baloo 2. `outline: 0`.
-- **Manner to build**: start from the lit cartoon's `shade.py` (light side, shadow side, highlight, contact
-  shadow), with rounder forms, a stronger highlight and a rim light.
-- **Finish to build**: a soft blur on the far layers (depth of field), parallax between layers, `fx.tilt` for
-  the camera turning in space.
-- **Motion**: squash and stretch on landings, a slow settle (`C.spring`). It is still drawn in 2D: for real 3D
-  models, pair the kit with a 3D tool.
+- **Palette**: a pale lilac page and candy colours: pink `primary`, aqua `secondary`, honey `accent`, lavender `soft`. The manner makes each colour's light and dark side itself, so tokens are the mid-tones.
+- **Line**: `"manner": "soft3d"`: no outline. `manner_opts`: `round` (how strongly a shape is lit and shaded, 0.5), `lift` and `dark` (the contact shadow). The shadow is soft and belongs to the look; it is never a hard offset. Very round corners (`radius: 36`).
+- **Type**: Titan One for display, Poppins SemiBold for text (both OFL).
+- **Texture**: `finish`: a faint vignette, almost no grain: the surfaces are smooth.
+- **Motion**: squash and stretch (`core.squash`), springy arrivals (`out_back`), slow turns of the whole picture with `fx.tilt`, layers at their own depth (`depth.py`).
+- **Watch for**: the kit draws in 2D, so the light is the same on every shape and nothing casts a shadow on a neighbour; large walls and floors are only graded, not rounded.

@@ -1,0 +1,12 @@
+{
+  "name": "Kawaii pastel",
+  "colors": {
+    "bg": "#FFF0F5", "ink": "#6B4E71", "paper": "#FFFFFF", "primary": "#FF9EBB", "secondary": "#A0E7E5",
+    "accent": "#FFE58A", "soft": "#CDB4FF", "muted": "#B9A9C4",
+    "wall": "#FFE1EC", "floor": "#E7D4F7", "wood": "#F3C6A5", "metal": "#D8D8E8", "screen": "#7D6A8A",
+    "night": "#7D6A8A", "sky": "#CDEFFF", "skin": "#FFD9C2", "alarm": "#FF7A8A", "ok": "#B4F8C8", "glow": "#FFE58A", "plant": "#B4F8C8"
+  },
+  "fonts": {"display": "fonts/MochiyPopOne-Regular.ttf", "text": "fonts/Poppins-Medium.ttf", "text-medium": "fonts/Poppins-Medium.ttf"},
+  "outline": 3, "shadow": [0, 0], "radius": 44, "grain": 0.006, "pattern": "dots",
+  "finish": []
+}

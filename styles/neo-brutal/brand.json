@@ -1,0 +1,12 @@
+{
+  "name": "Neo-brutal",
+  "colors": {
+    "bg": "#FFFDF5", "ink": "#000000", "paper": "#FFFFFF", "primary": "#FF4911", "secondary": "#3A86FF",
+    "accent": "#FFE600", "soft": "#B8FF9F", "muted": "#9E9E9E",
+    "wall": "#F1F0E6", "floor": "#DAD8C8", "wood": "#FFB86B", "metal": "#CFCFCF", "screen": "#1A1A1A",
+    "night": "#1A1A1A", "sky": "#A6E3FF", "skin": "#FFC9A6", "alarm": "#FF2E2E", "ok": "#2BD46A", "glow": "#FFE600", "plant": "#2BD46A"
+  },
+  "fonts": {"display": "fonts/ArchivoBlack-Regular.ttf", "text": "fonts/SpaceMono-Bold.ttf", "text-medium": "fonts/SpaceMono-Bold.ttf", "mono": "fonts/SpaceMono-Bold.ttf"},
+  "outline": 6, "bold_outline": true, "shadow": [12, 12], "shadow_color": "ink", "radius": 0, "grain": 0, "pattern": "grid",
+  "finish": []
+}

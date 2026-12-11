@@ -488,9 +488,6 @@ next. The recipes so far:
 - **80s synthwave**: neon on near-black, a perspective grid floor, chrome lettering with a gradient, glow and
   scanlines in the finish.
 - **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
-- **Soft 3D**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
-  example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,
-  pair it with a 3D tool.
 
 Built styles (the kit draws them today; each has a sample sheet in `docs/img/style-<name>.jpg` and waits for its
 first film): the list is in [styles/README.md](styles/README.md).

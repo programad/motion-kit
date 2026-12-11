@@ -1,0 +1,13 @@
+{
+  "name": "Bauhaus",
+  "colors": {
+    "bg": "#F2EAD8", "ink": "#1D1D1B", "paper": "#FBF6EA", "primary": "#D62828", "secondary": "#1D4E9E",
+    "accent": "#F4B41A", "soft": "#E8DCC0", "muted": "#8D8778",
+    "wall": "#E8DCC0", "floor": "#C9BC9C", "wood": "#B9773C", "metal": "#A6A294", "screen": "#1D1D1B",
+    "night": "#27272A", "sky": "#C7D8E8", "skin": "#E8B88F", "alarm": "#D62828", "ok": "#1D4E9E", "glow": "#F4B41A", "plant": "#3F7D4E"
+  },
+  "fonts": {"display": "fonts/Staatliches-Regular.ttf", "text": "fonts/Poppins-Medium.ttf", "text-medium": "fonts/Poppins-Medium.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 0, "grain": 0.025, "pattern": "shapes",
+  "manner": "shapes",
+  "finish": [["paper", {"amount": 0.08}]]
+}

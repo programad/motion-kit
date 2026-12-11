@@ -1,0 +1,13 @@
+{
+  "name": "Stained glass",
+  "colors": {
+    "bg": "#1B2A4E", "ink": "#12121A", "paper": "#F6EFD9", "primary": "#C8283C", "secondary": "#1F6FB5",
+    "accent": "#F0B323", "soft": "#7B4FA3", "muted": "#7F8FA8",
+    "wall": "#2F5D8C", "floor": "#3A2F5A", "wood": "#A8642C", "metal": "#9AA8B8", "screen": "#1A2440",
+    "night": "#1A2440", "sky": "#5FA8D8", "skin": "#EDBE96", "alarm": "#C8283C", "ok": "#2E9E5B", "glow": "#F0B323", "plant": "#2E9E5B"
+  },
+  "fonts": {"display": "fonts/CinzelDecorative-Bold.ttf", "text": "fonts/CrimsonText-Bold.ttf", "text-medium": "fonts/CrimsonText-Bold.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 8, "grain": 0.02, "pattern": "none",
+  "manner": "leaded",
+  "finish": [["glow", {"threshold": 0.7, "strength": 0.45, "radius": 26}], ["vignette", {"strength": 0.3}]]
+}

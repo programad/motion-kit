@@ -12,6 +12,12 @@ card, prop, scene and character that draws with look.* changes with it. No film 
     cutout     cut paper: each shape lifts off the sheet with a soft shadow (a style built around its shadow)
     wash       watercolour: a wash that pools darker at its edge and bleeds a little past the line
     glass      frosted panels: see-through fills, a light rim, a sheen from above, on a backdrop of slow colour
+    soft3d     toy-like solids: each shape lit from the top left, shaded on the far side, with a soft contact shadow
+    neon       a sign on a wall: every shape a glowing tube in its colour, titles lit, bricks behind
+    leaded     stained glass: panes that are brightest in the middle, held by a thick dark lead line
+    notebook   the marker hand on a ruled school page (pencil and ballpoint numbers come from the brand)
+    shapes     the default flat drawing on a backdrop of large plain shapes that turn slowly
+    memphis    the default drawing on a backdrop scattered with squiggles, zigzags, dots and triangles
 
 A manner is a dict of functions with the signatures of look.block, look.title, look.backdrop and look.ink; a part
 it leaves out is drawn the kit's default way. Add one: write the functions, put them in MANNERS, add a style folder.
@@ -505,6 +511,200 @@ def _glass_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
             g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.5 if i < 3 else 0.3); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
             ctx.set_source(g); ctx.paint()
 
+# ---------- soft 3D ----------
+def _soft3d_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: round (0..1 how strongly a shape is lit and shaded, 0.5), lift (px of the soft contact shadow, 10),
+    dark (the shadow's strength, 0.28)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u = _px(ctx)
+    rd = opt('round', 0.5)
+    if shadow and share < 0.5:
+        k = look._k(ctx)
+        f = C.RS * k ** 0.5 * shadow_k
+        lift, n = opt('lift', 10.0), 5
+        for i in range(n, 0, -1):
+            dx, dy = ctx.device_to_user_distance(lift * 0.5 * f, lift * f)
+            ctx.save(); ctx.translate(dx, dy); ctx.new_path(); path_fn()
+            C.src(ctx, C.alpha(s.shadow_color, opt('dark', 0.28) / n * 1.2)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.set_line_width(14.0 * i / n * 2 * u * k ** 0.5); ctx.stroke_preserve(); ctx.fill()
+            ctx.restore()
+    lit, dk = C.mixc(fill, (1, 1, 1, 1), 0.34 * rd), C.shade(fill, -0.36 * rd)
+    g = cairo.LinearGradient(x0, y0, x0 + (x1 - x0) * 0.7, y1)
+    g.add_color_stop_rgba(0, *lit); g.add_color_stop_rgba(0.45, *fill); g.add_color_stop_rgba(1, *dk)
+    ctx.new_path(); path_fn(); ctx.set_source(g); ctx.fill()
+    if share > 0.5:
+        return
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    m = min(x1 - x0, y1 - y0)
+    e = min(m * 0.12, 9 * u)
+    ctx.save(); ctx.translate(-e, -e); ctx.new_path(); path_fn()          # the shaded side turns away from the light
+    C.stroke(ctx, C.alpha(C.shade(fill, -0.5), 0.34 * rd * 2), e * 2.2); ctx.restore()
+    ctx.save(); ctx.translate(e, e); ctx.new_path(); path_fn()            # the lit side catches it
+    C.stroke(ctx, C.alpha((1, 1, 1, 1), 0.3 * rd * 2), e * 1.6); ctx.restore()
+    ctx.restore()
+
+
+# ---------- neon sign ----------
+def _neon_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: tube (px, 5), tint (0..1 of the colour inside the tube, 0.1)"""
+    from . import neon
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    ctx.new_path(); path_fn()
+    C.fill(ctx, C.mixc(s.bg, fill, 0.9 if _plate(fill) else _tint(share, opt('tint', 0.1), 0.5)))
+    if outline and share < 0.7:
+        col = _line_col(fill)
+        w = opt('tube', 5.0) if lw is None else min(lw, 6.0)
+        neon.line(ctx, path_fn, col, w=w * _px(ctx), glow=3.0, a=0.95 if _far(col, fill) < 0.01 else 0.6)
+
+
+def _neon_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type as a lit tube: a soft halo of its colour behind a bright core"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.primary
+    for wd, a in ((size * 0.22, 0.10), (size * 0.1, 0.2)):
+        ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char)
+        C.src(ctx, C.alpha(col, a)); ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.set_line_width(wd); ctx.stroke()
+    return C.text(ctx, s, x, y, size, C.mixc(col, (1, 1, 1, 1), 0.55), fname, align, track, per_char)
+
+
+def _wall_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a dark brick wall, still, a little lighter in the middle where the signs light it"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        mark = s.col(tint) if tint is not None else C.mixc(base, s.muted, 0.16)
+        bw, bh = 120, 46
+        ctx.new_path()
+        for j in range(-2, C.H // bh + 3):
+            ctx.rectangle(-300, j * bh, C.W + 600, 3)
+            for i in range(-3, C.W // bw + 4):
+                ctx.rectangle(i * bw + (bw / 2 if j % 2 else 0), j * bh, 3, bh)
+        C.fill(ctx, mark)
+        g = cairo.RadialGradient(C.W / 2, C.H / 2, 0, C.W / 2, C.H / 2, max(C.W, C.H) * 0.6)
+        c = s.primary
+        g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.10); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
+        ctx.set_source(g); ctx.paint()
+
+
+# ---------- stained glass ----------
+def _leaded_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: lead (px of the dark line between panes, 7), light (0..1 how bright a pane's middle is, 0.4)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    r = max(x1 - x0, y1 - y0) * 0.62
+    li = opt('light', 0.4)
+    a, b = C.mixc(fill, (1, 1, 1, 1), li), C.shade(fill, -0.28)
+    g = cairo.RadialGradient(cx - r * 0.15, cy - r * 0.2, 0, cx, cy, r)
+    g.add_color_stop_rgba(0, *a); g.add_color_stop_rgba(0.55, *fill); g.add_color_stop_rgba(1, *b)
+    ctx.new_path(); path_fn(); ctx.set_source(g); ctx.fill()
+    if outline:
+        ctx.new_path(); path_fn()
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        C.stroke(ctx, s.ink, (opt('lead', 7.0) if lw is None else max(lw, 4.0)) * _px(ctx) * look._k(ctx) ** 0.5)
+
+
+def _leaded_ink(ctx, path_fn, lw=None, col=None):
+    ctx.new_path(); path_fn()
+    C.stroke(ctx, S().col(col) if col is not None else S().ink, (5.0 if lw is None else lw) * _px(ctx) * look._k(ctx) ** 0.5)
+
+
+# ---------- backdrops of their own on the default drawing ----------
+def _ruled_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a page of a school notebook: ruled lines and a margin line, still"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        ctx.new_path()
+        for j in range(-4, C.H // 54 + 6):
+            ctx.rectangle(-300, j * 54 + 20, C.W + 600, 2.5)
+        C.fill(ctx, C.alpha(s.col(tint) if tint is not None else s.secondary, 0.3))
+        ctx.new_path(); ctx.rectangle(C.W * 0.075, -300, 3, C.H + 600)
+        C.fill(ctx, C.alpha(s.primary, 0.45))
+
+
+def _shapes_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a composition of large plain shapes (a disc, a quarter circle, a triangle, bars) that turn very slowly"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        W, H = C.W, C.H
+        m = min(W, H)
+        k = 0.16
+        c1, c2, c3, c4 = (C.mixc(base, s.col(n), k) for n in ('primary', 'accent', 'secondary', 'ink'))
+        with C.at(ctx, W * 0.84, H * 0.2, rot=t * 0.03):
+            ctx.new_path(); ctx.arc(0, 0, m * 0.3, 0, C.TAU); C.fill(ctx, c1)
+        with C.at(ctx, W * 0.1, H * 0.95, rot=math.sin(t * 0.05) * 0.06):
+            ctx.new_path(); ctx.move_to(0, 0); ctx.arc(0, 0, m * 0.52, -math.pi / 2, 0); ctx.close_path(); C.fill(ctx, c3)
+        with C.at(ctx, W * 0.6, H * 0.86, rot=-0.2 + math.sin(t * 0.04) * 0.05):
+            ctx.new_path(); C.poly(ctx, [(-m * 0.24, m * 0.2), (m * 0.24, m * 0.2), (0, -m * 0.22)]); C.fill(ctx, c2)
+        with C.at(ctx, W * 0.26, H * 0.2, rot=-0.5):
+            for i in range(4):
+                C.rect(ctx, -m * 0.25, i * m * 0.035, m * 0.5 - i * m * 0.06, m * 0.014, c4)
+
+
+def _memphis_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a scatter of squiggles, zigzags, dots, triangles and rings in the brand's colours, drifting"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        r = C.rnd(21)
+        names = ('primary', 'secondary', 'accent', 'soft', 'ink')
+        step = 240
+        span_x, span_y = (C.W // step + 3) * step, (C.H // step + 3) * step
+        for j in range(C.H // step + 3):
+            for i in range(C.W // step + 3):
+                x = (i * step + r.uniform(0, step * 0.6) + t * drift[0]) % span_x - step
+                y = (j * step + r.uniform(0, step * 0.6) + t * drift[1]) % span_y - step
+                kind, c = r.randrange(5), C.alpha(s.col(names[r.randrange(len(names))]), 0.5)
+                rot, z = r.uniform(0, 6.3) + t * r.uniform(-0.15, 0.15), r.uniform(0.7, 1.3)
+                with C.at(ctx, x, y, rot=rot, scale=z):
+                    ctx.new_path()
+                    if kind == 0:
+                        for q in range(5):
+                            ctx.line_to(-40 + q * 20, 10 if q % 2 else -10)
+                        C.stroke(ctx, c, 7)
+                    elif kind == 1:
+                        ctx.move_to(-36, 0)
+                        ctx.curve_to(-24, -26, -12, 26, 0, 0); ctx.curve_to(12, -26, 24, 26, 36, 0)
+                        C.stroke(ctx, c, 7)
+                    elif kind == 2:
+                        C.poly(ctx, [(-20, 16), (20, 16), (0, -20)]); C.fill(ctx, c)
+                    elif kind == 3:
+                        ctx.arc(0, 0, 17, 0, C.TAU); C.stroke(ctx, c, 7)
+                    else:
+                        for q in range(3):
+                            ctx.new_sub_path(); ctx.arc(-22 + q * 22, 0, 6, 0, C.TAU)
+                        C.fill(ctx, c)
+
 
 MANNERS = {
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
@@ -515,4 +715,10 @@ MANNERS = {
     'cutout': {'block': _cutout_block, 'title': _plain_title},
     'wash': {'block': _wash_block, 'title': _plain_title},
     'glass': {'block': _glass_block, 'title': _hud_title, 'backdrop': _glass_backdrop},
+    'soft3d': {'block': _soft3d_block, 'title': _plain_title},
+    'neon': {'block': _neon_block, 'title': _neon_title, 'backdrop': _wall_backdrop},
+    'leaded': {'block': _leaded_block, 'ink': _leaded_ink},
+    'notebook': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _ruled_backdrop},
+    'shapes': {'backdrop': _shapes_backdrop},
+    'memphis': {'backdrop': _memphis_backdrop},
 }

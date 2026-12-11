@@ -33,8 +33,17 @@ says palette, line, type, texture, motion and what to watch for.
 | [worn-tape](worn-tape/style.md) | built | throwbacks, music, found-footage jokes |
 | [duotone-poster](duotone-poster/style.md) | built | music, events, campaigns, opening titles |
 | [newsprint](newsprint/style.md) | built | news parodies, announcements, satire |
+| [soft-3d](soft-3d/style.md) | built | toys, kids, playful consumer products |
+| [neon-sign](neon-sign/style.md) | built | night life, music, a single big word |
+| [stained-glass](stained-glass/style.md) | built | legends, holidays, origin myths |
+| [notebook-sketch](notebook-sketch/style.md) | built | study notes, founder diaries, to-do humour |
+| [memphis-pop](memphis-pop/style.md) | built | launches, sales, upbeat songs |
+| [neo-brutal](neo-brutal/style.md) | built | developer products, changelogs, statements |
+| [bauhaus](bauhaus/style.md) | built | design stories, education, title sequences |
+| [swiss-poster](swiss-poster/style.md) | built | corporate statements, typography-led films |
+| [kawaii](kawaii/style.md) | built | cute mascots, self-care, gentle onboarding |
+| [ink-wash](ink-wash/style.md) | built | reflective pieces, poetry, a quiet ending |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
-| [soft-3d](soft-3d/style.md) | recipe | toys, kids, playful consumer products |
 
 ## Add a style
 

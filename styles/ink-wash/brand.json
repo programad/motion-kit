@@ -1,0 +1,14 @@
+{
+  "name": "Ink wash",
+  "colors": {
+    "bg": "#F2EDE0", "ink": "#1C1C1E", "paper": "#F8F4EA", "primary": "#2E2E32", "secondary": "#6A6A6E",
+    "accent": "#C8372D", "soft": "#B4B0A6", "muted": "#8E8A82",
+    "wall": "#E4DED0", "floor": "#C4BEB0", "wood": "#7A746A", "metal": "#9A968E", "screen": "#2E2E32",
+    "night": "#3A3A40", "sky": "#DDD8CC", "skin": "#D8CFC0", "alarm": "#C8372D", "ok": "#6A6A6E", "glow": "#C8372D", "plant": "#5E6258"
+  },
+  "fonts": {"display": "fonts/CrimsonText-Bold.ttf", "text": "fonts/CrimsonText-Bold.ttf", "text-medium": "fonts/CrimsonText-SemiBold.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 6, "grain": 0.016, "pattern": "none",
+  "manner": "wash", "manner_opts": {"thin": 0.3, "pool": 0.7, "bleed": 10, "line": 0},
+  "hand": {"wobble": 2.6, "boil": 0, "misreg": [0, 0], "text": 0.0},
+  "finish": [["paper", {"amount": 0.07}], ["vignette", {"strength": 0.14}]]
+}
