@@ -26,8 +26,14 @@ says palette, line, type, texture, motion and what to watch for.
 | [watercolour](watercolour/style.md) | built | gentle stories, wellbeing, travel, food |
 | [crayon](crayon/style.md) | built | children's content, family stories, playful promos |
 | [glass](glass/style.md) | built | SaaS launches, app promos, keynote openers |
+| [vintage-print](vintage-print/style.md) | built | heritage brands, history, food, crafts |
+| [engraving](engraving/style.md) | built | history, finance, institutions, a mock-serious joke |
+| [film-noir](film-noir/style.md) | built | mysteries, post-mortems, confessions |
+| [one-bit](one-bit/style.md) | built | nostalgia, computing history, lo-fi jokes |
+| [worn-tape](worn-tape/style.md) | built | throwbacks, music, found-footage jokes |
+| [duotone-poster](duotone-poster/style.md) | built | music, events, campaigns, opening titles |
+| [newsprint](newsprint/style.md) | built | news parodies, announcements, satire |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
-| [vintage-print](vintage-print/style.md) | recipe | heritage brands, history, food, crafts |
 | [soft-3d](soft-3d/style.md) | recipe | toys, kids, playful consumer products |
 
 ## Add a style

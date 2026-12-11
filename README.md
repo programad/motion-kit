@@ -487,8 +487,6 @@ next. The recipes so far:
 
 - **80s synthwave**: neon on near-black, a perspective grid floor, chrome lettering with a gradient, glow and
   scanlines in the finish.
-- **Vintage print**: paper texture, three or four inks, halftone shading, colour plates a little out of register,
-  a slight film weave.
 - **Flat vector**: no outline, no shadow, geometric shapes, clean out-cubic easing.
 - **Soft 3D**: shapes with a lit side and a shadow side, a highlight and a soft contact shadow (as in the goat
   example), parallax layers, the picture tilted in space with `fx.tilt`. The kit draws in 2D; for real 3D models,

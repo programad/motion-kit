@@ -1,0 +1,12 @@
+{
+  "name": "One bit",
+  "colors": {
+    "bg": "#D8D8D0", "ink": "#111114", "paper": "#FFFFFF", "primary": "#2A2A2E", "secondary": "#6E6E72",
+    "accent": "#A8A8A4", "soft": "#BEBEB8", "muted": "#7C7C7C",
+    "wall": "#C4C4BC", "floor": "#8C8C88", "wood": "#5E5E5C", "metal": "#9A9A98", "screen": "#18181C",
+    "night": "#202024", "sky": "#E6E6E0", "skin": "#C8C8C0", "alarm": "#111114", "ok": "#6E6E72", "glow": "#FFFFFF", "plant": "#6E6E72"
+  },
+  "fonts": {"display": "fonts/Silkscreen-Bold.ttf", "text": "fonts/Silkscreen-Regular.ttf", "text-medium": "fonts/Silkscreen-Regular.ttf", "mono": "fonts/VT323-Regular.ttf"},
+  "outline": 3, "shadow": [0, 0], "radius": 6, "grain": 0, "pattern": "none",
+  "finish": [["one_bit", {"cell": 3, "dark": "ink", "light": "paper", "contrast": 1.1}]]
+}

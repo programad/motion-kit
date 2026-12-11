@@ -1,0 +1,10 @@
+{
+  "name": "Duotone poster",
+  "colors": {
+    "bg": "#F4E9DC", "ink": "#1B1035", "paper": "#FFF8EE", "primary": "#5B2A86", "secondary": "#8E5FB8",
+    "accent": "#FF6B4A", "soft": "#D9B8E8", "muted": "#8A7A9A"
+  },
+  "fonts": {"display": "fonts/Anton-Regular.ttf", "text": "fonts/Poppins-SemiBold.ttf", "text-medium": "fonts/Poppins-SemiBold.ttf"},
+  "outline": 0, "shadow": [0, 0], "radius": 0, "grain": 0.045, "pattern": "none",
+  "finish": [["duotone", {"dark": "ink", "mid": "accent", "light": "paper"}], ["vignette", {"strength": 0.12}]]
+}

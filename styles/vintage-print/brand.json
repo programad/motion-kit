@@ -1,0 +1,65 @@
+{
+  "name": "Vintage print",
+  "colors": {
+    "bg": "#F3E9D2",
+    "ink": "#2A2440",
+    "paper": "#F6EDD8",
+    "primary": "#E8533A",
+    "secondary": "#2F6DB5",
+    "accent": "#F4B92E",
+    "soft": "#F2A48C",
+    "muted": "#9A948C",
+    "wall": "#EAD9B6",
+    "floor": "#C9B48A",
+    "wood": "#B4683C",
+    "metal": "#9AA7AF",
+    "screen": "#2A2440",
+    "night": "#34305A",
+    "sky": "#A9C8E0",
+    "skin": "#F0B894",
+    "alarm": "#E8533A",
+    "ok": "#2F6DB5",
+    "glow": "#F2B134",
+    "plant": "#5E9A4A"
+  },
+  "fonts": {
+    "display": "fonts/AbrilFatface-Regular.ttf",
+    "text": "fonts/OldStandard-Bold.ttf",
+    "text-medium": "fonts/OldStandard-Regular.ttf"
+  },
+  "outline": 0,
+  "shadow": [
+    0,
+    0
+  ],
+  "radius": 10,
+  "grain": 0.03,
+  "pattern": "none",
+  "finish": [
+    [
+      "riso",
+      {
+        "inks": [
+          "primary",
+          "secondary",
+          "accent"
+        ],
+        "paper": "bg",
+        "cell": 6,
+        "misreg": 4.0
+      }
+    ],
+    [
+      "paper",
+      {
+        "amount": 0.1
+      }
+    ],
+    [
+      "vignette",
+      {
+        "strength": 0.14
+      }
+    ]
+  ]
+}
