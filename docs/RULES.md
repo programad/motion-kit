@@ -381,6 +381,11 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A walk seen from the front falls near one line.** Feet that step at standing width waddle; `robots.walk_to`
   narrows the track on the way (`track` in `robots.KINDS`, only as far as the legs reach) and opens it again on the
   last steps. A flying thing's ground shadow shrinks and pales with height (`robots.shadow_k`) but is never lost.
+- **A tool belongs to the wrist, a prop to the tool.** A robot's welder, brush, screwdriver, tray or magnet is
+  `robots.robot(tool={'r': name})`, never a shape drawn near the hand; what it carries or works on is drawn at the
+  returned `tool_r` / `tool_l` point. A tray stays level whatever the arm does (**check**), a tool is drawn larger
+  than the wrist or it is lost at film size, and a drone that lands uses `robots.dock_at` (never rises, shadow only
+  grows: **check**).
 - **A walk that starts or stops is planned step by step.** A stride that only fades in or out lets a planted foot
   slide. `robots.walk_to()` puts every foot down once, from an opening step to a closing step taken standing, and
   `robot(steps=)` draws it; the sheet command stops when a planted foot moves, both feet are in the air, or a leg is

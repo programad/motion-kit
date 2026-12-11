@@ -322,6 +322,8 @@ def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0):
     """draw what sits on a wrist, in the wrist's own frame (x runs on along the forearm); returns its working point
     in that frame: the weld tip, the bristles, the tray's top, the magnet's face, the point between the fingers"""
     S_ = look.S()
+    if name not in ('hand', 'claw', None):                  # a tool is bigger than the wrist it sits on
+        wd = wd * 1.4
     if name == 'hand':                                      # a palm and three short fingers that fan open
         for i in (-1, 0, 1):
             sp = i * (0.16 + 0.34 * claw)
@@ -336,7 +338,7 @@ def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0):
             fl = 0.75 + 0.25 * math.sin(t * 31 + seed)
             C.group(ctx, lambda: C.circle(ctx, wd * 1.72, 0, wd * 0.62 * fl, S_.col('accent')), 0.45 * kk)
             C.group(ctx, lambda: C.circle(ctx, wd * 1.72, 0, wd * 0.26, S_.col('paper')), kk)
-            sparks(ctx, wd * 1.72, 0, wd * 2.6, t, seed, kk)
+            sparks(ctx, wd * 1.72, 0, wd * 1.5, t, seed, kk)
         return wd * 1.72, 0.0
     if name == 'brush':                                     # a ferrule and a head of bristles in the accent colour
         look.block(ctx, lambda: C.rrect(ctx, 0, -wd * 0.42, wd * 0.8, wd * 0.84, wd * 0.14), joint, shadow=False)
@@ -566,6 +568,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         live = (live[0], live[1] * (1 - sk))
         if kind == 'drone':                                # landed: the arms rest out to the sides, off the floor
             P['l'] = P['r'] = (C.mix(P['l'][0], 62, sk), C.mix(P['l'][1], 50, sk))
+    if kind == 'drone' and land > 0:
+        lk = C.smooth(C.clamp(land))
+        P['l'], P['r'] = (C.mix(P['l'][0], 62, lk), C.mix(P['l'][1], 50, lk)), (C.mix(P['r'][0], 62, lk), C.mix(P['r'][1], 50, lk))
     elif state == 'damaged':
         P['l'] = (C.mix(P['l'][0], 2 + 3 * math.sin(t * 1.7 + seed), sk), C.mix(P['l'][1], 3, sk))
         P['head'] += sk * (12 + 6 * glitch(t, seed))
@@ -1386,6 +1391,88 @@ def sling(ctx, ax, ay, length, swing=0.0, load=None, w=54):
     return lx, ly
 
 
+def crane_hook(ctx, x, y, drop, swing=0.0, load=None, w=54, sling_len=70.0, col='muted'):
+    """a crane's cable from x, y (the trolley) down `drop` pixels to a hook block, with a load slung under it. swing
+    (radians, from swing_at() of the trolley's x): the cable leans a little, the load under the hook swings fully.
+    load(ctx, x, y) draws the load (default: a crate; False: an empty hook). Returns (hook point, load centre)."""
+    S_ = look.S()
+    c = S_.col(col)
+    a = swing * 0.35
+    hx, hy = x + drop * math.sin(a), y + drop * math.cos(a)
+    look.ink(ctx, lambda: (ctx.move_to(x, y), ctx.line_to(hx, hy)), lw=3)
+    with C.at(ctx, hx, hy, rot=-a):
+        look.ink(ctx, lambda: (ctx.move_to(0, 8), ctx.line_to(0, 22), ctx.arc(-8, 22, 8, 0, math.pi * 0.9)), lw=5, col=C.shade(c, -0.35))
+        look.block(ctx, lambda: C.rrect(ctx, -13, -12, 26, 22, 6), C.shade(c, 0.1), shadow=False)
+        look.block(ctx, lambda: ctx.arc(0, -1, 4.5, 0, C.TAU), C.shade(c, -0.35), shadow=False)
+    px, py = hx + 28 * math.sin(a), hy + 28 * math.cos(a)
+    if load is False:
+        return (px, py), None
+    return (px, py), sling(ctx, px, py, sling_len, swing, load, w)
+
+
+PAD_H = 0.11        # a landing pad's height as a share of its width
+
+
+def pad(ctx, x, y, w=170.0, lit=0.0, t=0.0, col='muted'):
+    """a landing pad standing on x, y, w wide: a low deck with a ring of lights (lit 0..1: they brighten as a drone
+    comes in, and run round). Returns the y of its top: draw the drone on that, robot(ctx, x, top, ...)."""
+    S_ = look.S()
+    c = S_.col(col)
+    h = w * PAD_H
+    C.soft_shadow(ctx, x, y + 2, w * 0.56, h * 0.5, 0.2)
+    look.block(ctx, lambda: _rpoly(ctx, [(x - w * 0.5, y), (x - w * 0.42, y - h), (x + w * 0.42, y - h), (x + w * 0.5, y)], h * 0.3), C.shade(c, -0.3))
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.44, y - h - h * 0.3, w * 0.88, h * 0.5, h * 0.22), C.shade(c, 0.2), shadow=False)
+    n = 5
+    for i in range(n):
+        on = C.clamp(lit) * (0.55 + 0.45 * math.sin(C.TAU * (t * 0.8 - i / n)) ** 2)
+        C.circle(ctx, x + (i - (n - 1) / 2) * w * 0.17, y - h * 0.45, h * 0.16, C.mixc(C.shade(c, -0.55), S_.col('accent'), on))
+    return y - h - h * 0.3
+
+
+def dock_at(t, t0, dur, alt0):
+    """a drone coming down from alt0 to land between t0 and t0 + dur: {'alt': ..., 'land': ...} to pass on as
+    robot(ctx, x, top, s, 'drone', **dock_at(...)). The descent eases in and out, the thruster shuts off and the body
+    settles on its belly over the last third; the shadow grows as it comes down (robot draws that from alt)."""
+    k = C.inout(C.lin(t, t0, t0 + dur * 0.8))
+    return dict(alt=alt0 * (1 - k), land=C.smooth(C.lin(t, t0 + dur * 0.62, t0 + dur)))
+
+
+def check_dock():
+    """a docking drone starts and ends at rest, only comes down, and its shadow only grows"""
+    alt0, s, dur = 300.0, 160.0, 2.4
+    prev, worst, up, sh = None, 0.0, 0, 0
+    N = int(dur * 60) + 20
+    for f in range(-10, N):
+        m = dock_at(f / 60.0, 0.0, dur, alt0)
+        if prev:
+            d = prev['alt'] - m['alt']
+            worst = max(worst, abs(d))
+            up += d < -1e-9 or m['land'] < prev['land'] - 1e-9
+            sh += shadow_k(m['alt'], s) < shadow_k(prev['alt'], s) - 1e-9
+        prev = m
+    first = alt0 - dock_at(1 / 60.0, 0.0, dur, alt0)['alt']
+    end = dock_at(dur, 0.0, dur, alt0)
+    ok = up == 0 and sh == 0 and first < 0.5 and end['alt'] == 0 and end['land'] == 1 and worst < alt0 * 0.03
+    return ok, 'dock: starts at rest (first frame %.2f px), never rises (%d), shadow never shrinks (%d), fastest %.1f px a frame, ends landed' % (first, up, sh, worst)
+
+
+def check_tray():
+    """a tray on a wrist stays level and its top stays over the wrist joint whatever the arm and the body do"""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
+    worst = 0.0
+    for kind in KINDS:
+        for pz in POSES:
+            for tt in (0.0, 0.7, 1.9):
+                wd = KINDS[kind]['limb'] * 1.0
+                for rot in (0.0, 0.3, -0.5):
+                    with C.at(ctx, 0, 0, rot=rot):
+                        tip = _tool(ctx, 'tray', wd, 0.5, look.S().col('muted'), look.S().col('ink'), tt, 0, 1.0, -rot)
+                        cx, cy = ctx.user_to_device(wd * 1.4 * 0.5, 0)
+                    worst = max(worst, abs(tip[0] - cx), abs((cy - tip[1]) - wd * 1.4 * 0.95))
+    return worst < 0.01, 'tray: its top stays straight above the wrist at every forearm angle (worst %.4f px)' % worst
+
+
 def check_sling():
     """a slung load hangs straight at rest, lags behind a start, swings on past a stop and settles, without a jump"""
     xf = lambda q: travel(q, 1.0, 4.0, 200.0, 1500.0)['x']
@@ -1396,7 +1483,7 @@ def check_sling():
     return ok, 'sling: straight at rest, lags a start (%.2f rad), swings forward on the stop (%.2f rad), settles (%.3f), at most %.3f rad a frame (limit 0.08)' % (min(sw[30:75]), max(sw[75:150]), abs(sw[-1]), step)
 
 
-CHECKS.append(check_sling)
+CHECKS += [check_sling, check_dock, check_tray]
 
 
 def check_arm():
@@ -1834,6 +1921,52 @@ def sheet_steps(ctx, W, H):
             _label(ctx, 't %.2f' % tt, m['x'], gy + 34, 14)
 
 
+def sheet_tools(ctx, W, H):
+    """every wrist tool close up and in use, a tray kept level through a wave, a crane hook with a slung load, a drone docking on a pad"""
+    S_ = look.S()
+    _label(ctx, "robots.robot(tool=): what sits on a wrist, close up and in use (tool_k = 1: the welder sparks, the screwdriver turns)", 60, 60, 22, 'l')
+    limbc, jointc = C.shade(S_.col('muted'), 0.25), C.shade(S_.col('muted'), -0.35)
+    kinds = ('desk', 'android', 'drone', 'wheel', 'rover', 'chat', 'desk')
+    gy = 560
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i, tl in enumerate(TOOLS):
+        x = 130 + i * 262
+        with C.at(ctx, x - 70, 160, scale=2.3):
+            _arm(ctx, ((-6, 0), (10, 0), (30, 0)), 13, limbc, jointc, 0.7, tl, 0.4 + i, i, 1.0, 0.0)
+        _label(ctx, tl, x - 30, 236, 18)
+        kd = kinds[i]
+        a = robot(ctx, x - 30, gy, 250 if kd == 'android' else 200 if kd not in ('chat', 'drone') else 170, kd, 'thinking' if tl in ('welder', 'screwdriver') else 'happy',
+                  'present' if tl != 'welder' else blend_pose('present', 'idle', 0.45), t=0.3 + i * 0.37, seed=i, tool={'r': tl}, body=('primary', 'secondary', 'soft')[i % 3])
+        if tl == 'tray':
+            crate(ctx, a['tool_r'][0], a['tool_r'][1] - 15, 42)
+        _label(ctx, kd, x - 30, gy + 30, 14)
+    gy = 960
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'a tray stays level, carry to wave: the prop sits on the tool_r anchor', 60, gy - 300, 16, 'l')
+    for i, k in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
+        x = 120 + i * 168
+        a = robot(ctx, x, gy, 190, 'wheel', 'proud', blend_pose('carry', 'wave', k), t=1.0, tool={'r': 'tray'}, dist=40 * k if i else None, body='secondary')
+        crate(ctx, a['tool_r'][0], a['tool_r'][1] - 13, 36)
+        _label(ctx, 'k %.2f' % k, x, gy + 30, 14)
+    _label(ctx, 'crane_hook(): start, mid-run, stop', 940, gy - 300, 16, 'l')
+    look.block(ctx, lambda: C.rrect(ctx, 930, gy - 262, 440, 14, 4), 'muted', shadow=False)
+    xf = lambda q: travel(q, 1.0, 3.0, 0.0, 700.0)['x']
+    for i, tt in enumerate((0.8, 1.5, 2.6, 3.15)):
+        x = 985 + i * 110
+        sw = swing_at(xf, tt, 150)
+        look.block(ctx, lambda: C.rrect(ctx, x - 16, gy - 266, 32, 20, 5), 'ink', shadow=False)
+        (hk, ld) = crane_hook(ctx, x, gy - 246, 80, sw, w=44, sling_len=62)
+        C.soft_shadow(ctx, ld[0], gy + 2, 24, 5, 0.18)
+        _label(ctx, '%d deg' % round(math.degrees(sw)), x, gy + 30, 14)
+    _label(ctx, 'pad() + dock_at(): eased descent', 1440, gy - 300, 16, 'l')
+    for i, tt in enumerate((0.0, 1.0, 1.5, 2.6)):
+        x = 1475 + i * 126
+        m = dock_at(tt, 0.0, 2.4, 150.0)
+        top = pad(ctx, x, gy, 112, lit=C.lin(tt, 0.2, 1.2), t=tt)
+        robot(ctx, x, top, 100, 'drone', 'happy' if tt < 2.4 else 'proud', 'idle', t=tt, seed=1, body='primary', **m)
+        _label(ctx, 't %.1f' % tt, x, gy + 30, 14)
+
+
 def sheet_delivery(ctx, W, H):
     """a drone at height (alt=) carrying a slung crate through a start and a stop, ten moments drawn in place"""
     _label(ctx, 'drone at height (alt=) with robots.sling() and swing_at(): the load lags a start, swings on at the stop', 60, 60, 20, 'l')
@@ -1858,11 +1991,12 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('reach', sheet_reach, 1920, 880),
           ('pet', sheet_pet, 1920, 1010),
           ('steps', sheet_steps, 1920, 1020),
-          ('delivery', sheet_delivery, 1920, 640)]
+          ('delivery', sheet_delivery, 1920, 640),
+          ('tools', sheet_tools, 1920, 1020)]
 
 
-def main(out):
-    """draw every sheet on two brands and run the checks; returns the paths written"""
+def main(out, only=()):
+    """draw every sheet on two brands (or only the named ones) and run the checks; returns the paths written"""
     import os, cairo
     from . import style
     os.makedirs(os.path.dirname(os.path.abspath(out)) or '.', exist_ok=True)
@@ -1870,6 +2004,8 @@ def main(out):
     stem = out[:-4] if out.endswith('.png') else out
     paths = []
     for name, fn, W, H in SHEETS:
+        if only and name not in only:
+            continue
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H * 2)
         ctx = cairo.Context(surf)
         for j, brand in enumerate(('blank', 'kerfuffle')):
@@ -1884,7 +2020,7 @@ def main(out):
         surf.write_to_png(p); paths.append(p); print(p)
     looks = [n for n in ('chalkboard', 'blueprint', 'synthwave-80s', 'watercolour', 'pixel-art', 'glass', 'crayon', 'paper-cutout')
              if os.path.exists(os.path.join(root, 'styles', n, 'brand.json'))]
-    if looks:                                                # the same robots in other looks: nothing is redrawn
+    if looks and (not only or 'looks' in only):                                                # the same robots in other looks: nothing is redrawn
         W, H = 1920, 330
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H * len(looks))
         ctx = cairo.Context(surf)
@@ -1913,4 +2049,4 @@ def main(out):
 
 if __name__ == '__main__':
     import sys
-    main(sys.argv[1] if len(sys.argv) > 1 else 'out/robots.png')
+    main(sys.argv[1] if len(sys.argv) > 1 else 'out/robots.png', sys.argv[2:])
