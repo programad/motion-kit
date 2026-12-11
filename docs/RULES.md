@@ -604,7 +604,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   from the front shows its top as a plane (`late-night-desk`: `A['top']`, between `desk_y` and `desk_y + top`); every
   foot is on that plane, a thing further back stands higher on it, and two things never overlap unless one is
   clearly in front. A monitor stands on a foot on the desk top, joined to the screen by its neck ("the monitor
-  stand looks disconnected"). A thing fades in only while the dial moves, never rests half-faded.
+  stand looks disconnected"), and the neck goes behind the screen, never over it ("The monitor stand is in front of
+  the screen, not behind the screen"): draw it first, or clip it to below the screen's bottom edge. A thing fades in only while the dial moves, never rests half-faded.
 - **A held thing is gripped, not balanced** (owner: "he's not holding the coffee mug. The coffee mug is just placed
   on top of his hand"): place the prop from `figure.grip(rig)` (a mug's handle in the palm) and close the fingers over
   it with `figure.hand_over(ctx, rig)`; a hand that presses a button lands on its cap at the bottom of the move and

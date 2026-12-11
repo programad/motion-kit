@@ -164,7 +164,10 @@ def front(ctx, t, dial=0.0, **o):
     mx, my, mw, mh = A['monitor']
     cx, fy = mx + mw / 2, dy + top * 0.3
     metal = tone('metal')
-    look.block(ctx, lambda: C.poly(ctx, [(cx - 22, my + mh - 6), (cx + 22, my + mh - 6), (cx + 30, fy), (cx - 30, fy)]), metal)
+    # the neck goes behind the screen: it is clipped to below the monitor's bottom edge (drawn after the screen, it
+    # would otherwise lie over it)
+    with C.clip(ctx, lambda: ctx.rectangle(cx - 200, my + mh, 400, fy - my - mh + 60)):
+        look.block(ctx, lambda: C.poly(ctx, [(cx - 22, my + mh - 30), (cx + 22, my + mh - 30), (cx + 30, fy), (cx - 30, fy)]), metal)
     look.block(ctx, lambda: (ctx.save(), ctx.translate(cx, fy), ctx.scale(1, 0.22), ctx.arc(0, 0, mw * 0.16, 0, C.TAU), ctx.restore()),
                C.shade(metal, 0.1))
     kw, kh = A['screen'][2] * 0.8, top * 0.34
