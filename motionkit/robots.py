@@ -224,7 +224,7 @@ POSES = {
     'think': dict(l=(10, -75), r=(28, 132), head=-7, drop=0, claw=0.3),
     'cheer': dict(l=(152, 14), r=(152, 14), head=0, drop=-2, claw=1.0),
     'shrug': dict(l=(34, 84), r=(34, 84), head=6, drop=-3, claw=1.0),
-    'carry': dict(l=(24, -108), r=(24, -108), head=0, drop=0, claw=0.8),
+    'carry': dict(l=(30, -88), r=(30, -88), head=0, drop=0, claw=0.8),
     'type':  dict(l=(16, -82), r=(16, -82), head=0, drop=2, claw=0.5),
     'slump': dict(l=(3, 2), r=(3, 2), head=0, drop=9, claw=0.2),
 }
@@ -575,7 +575,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             L1, L2 = K['arm']
             hands = {}
 
-            def draw_arm(key, side):
+            arms = {}
+
+            def calc_arm(key, side):
                 sh, el = P[key]
                 nm, nk = live
                 if nm == 'wave' and key == 'r':
@@ -594,9 +596,15 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     kk = C.smooth(reach_k)
                     sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
                 pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1, L2)
-                gx, gy = _arm(ctx, pts, K['limb'], limbc, jointc, P['claw'])
-                hands[key] = (gx, gy)
-                mark('hand_' + key, gx, gy)
+                a_ = math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0])
+                arms[key] = pts
+                hands[key] = (pts[2][0] + K['limb'] * 0.9 * math.cos(a_), pts[2][1] + K['limb'] * 0.9 * math.sin(a_))
+
+            def draw_arm(key, side):
+                _arm(ctx, arms[key], K['limb'], limbc, jointc, P['claw'])
+                mark('hand_' + key, *hands[key])
+
+            calc_arm('l', -1); calc_arm('r', 1)
 
             if turn > 0.5:                                                   # the far arm, behind the body
                 draw_arm('l' if facing < 0 else 'r', facing)
@@ -718,11 +726,11 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     mark('top', top[0], top[1])
 
             # --- arms, always from the shoulder joint on the body
+            if hold:                                                         # under the claws, so they are seen holding it
+                hold(ctx, (hands['l'][0] + hands['r'][0]) / 2, (hands['l'][1] + hands['r'][1]) / 2)
             for key, side in (('l', -1), ('r', 1)):
                 if not (turn > 0.5 and side == facing):
                     draw_arm(key, side)
-            if hold:
-                hold(ctx, (hands['l'][0] + hands['r'][0]) / 2, (hands['l'][1] + hands['r'][1]) / 2)
             if state == 'damaged':
                 smoke(ctx, top[0] + 14, top[1] + 6, 46, t, seed, sk)
                 sparks(ctx, -sxx, syy, 30, t, seed, sk)
