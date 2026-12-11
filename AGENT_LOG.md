@@ -5,6 +5,24 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 19:20 (Brasília) · Claude Code cloud thread, Opus 5.5 · One 3D model for desk shots
+- Owner's second review of the desk reel (feet over the chair over the shoulder, stand past the desk, fingers bent
+  backward round a mug, the elbow and arm in front of the torso, a short laptop, a phone behind the hand from behind,
+  an off-centre chair post). Fixed in `motionkit/workdesk.py` with a new `motionkit/occlude.py`: every piece has 3D
+  volumes and the draw order comes from rays toward the lens (pieces that hide each other are cut in two); the chair
+  is one object (seat, seat sides, centred post on a bar under the seat, backrest behind the body's drawn rear); the
+  desk grows to hold the stand and clears the belly; typing arms hang at the side; the laptop has real ratios and
+  never gets much wider than the shoulders; handle fingers cross the bar toward the mug; the phone's screen is drawn
+  over the palm when the lens sees it.
+- New checks in `check`/`grip_problems`: order against the model, mutual pairs left uncut, body through furniture,
+  stand or laptop past the desk edge, laptop ratios, arms not hanging, backward fingers (`finger_problems`), phone
+  screen turned from the eyes. `--check` self-tests each. Rules in docs/RULES.md (Physical sense).
+- Looked at: sheets for pop-sam, cute, chunky and pop-iris; grips; every desk-reel shot's sense crops. `workdesk
+  --check`, `sense`, `render --check` (0 findings) and `catalog --missing` pass.
+- Not fixed, seen: from over the shoulder the near hand on the keys reads a little like a raised palm (foreshortened
+  flat hand); a later pass could draw the back of a flat hand shorter from above.
+- Next: owner reviews the live preview of examples/desk-reel.
+
 ## 2026-12-11 16:20 (Brasília) · Claude Code cloud thread, Opus 5.5 · Inward grips and chair layers
 - Owner review of the desk reel: the mug was held outward, and the feet showed behind the chair. Fixed in
   `motionkit/workdesk.py`: the palm faces the body's midline, fingers round the far side, thumb on the near side; the

@@ -623,7 +623,34 @@ broken; the others are for whoever writes the film (you, or Claude).
   behind the chair. Double check every angle."): its base against the feet, its back against the hips, every depth
   measured level at the floor, never at a height the camera's pitch can push forward or back. `check` fails a part
   that is nearer than the body but drawn under it, or behind it but drawn over it, in every build, view and device,
-  and `--check` proves it catches a chair base drawn under the feet. **check**
+  and `--check` proves it catches seat sides drawn under the feet. **check**
+- **One 3D model decides what covers what** (owner, 11 Dec: "Over the shoulder still has the foot in front of the
+  chair"; "the chair back cuts through his back"; "the elbow is in front of the torso"): every piece of a desk shot
+  has volumes in the person's frame (`motionkit/occlude.py`), and a piece is drawn after whatever it hides along the
+  camera's line, never by hand-made rules per view. A pair that hides each other is cut in two (the torso at the desk
+  top's height). `check` fails an order the model contradicts, a mutual pair left uncut, and any body part passing
+  through furniture; `--check` proves it catches seat sides drawn under the feet. **check**
+- **A chair is one object** (owner, 11 Dec: "The chair back connector to the chair seat is not horizontally centered,
+  and it is passing the limits of the seat"): the backrest's post rises from a bar under the seat, centred on it, and
+  the backrest stands behind the body's drawn rear, never through it. The seat's top hides nothing; its sides hide
+  what hangs behind them. **check**
+- **The desk holds what stands on it** (owner, 11 Dec: "the monitor stand is trespassing the limits of the table"):
+  the desk grows to hold the monitor's foot with a margin, and its near edge stays clear of the belly. `check` fails a
+  stand foot or a laptop past the desk top's edge; `--check` proves it. **check**
+- **A laptop has a real laptop's proportions** (owner, 11 Dec: "This laptop is too short ... The proportions of a
+  laptop are wrong"): base about 32 x 22 cm (16:10 screen), lid as tall as the base is deep, open about 105 degrees,
+  never much wider than the shoulders (a wide or round build turns its forearms in instead). **check**
+- **Typing arms hang at the side** (owner, 11 Dec: "In this angle ... the entire arm is in front of the torso"): the
+  elbow under the shoulder and beside the body, the forearm forward to the keys. `check` fails an upper arm more than
+  30 degrees forward or inside the shoulder line. **check**
+- **Fingers bend toward what they hold, never backward** (owner, 11 Dec: "The fingers are bending outwards. That's not
+  humanly possible."): the centre of each finger's curl lies inside the thing it wraps; through a mug's handle the
+  fingers cross the bar on the lens's side and end inside the loop. `finger_problems` fails a backward finger and
+  `--check` proves it. **check**
+- **A phone's screen faces the eyes that read it** (owner, 11 Dec: "the phone should probably be before the hand
+  because how the user is going to see the screen"): when the lens sees the screen it is drawn over the palm with the
+  fingertips on its border; when it sees the back, the hand lies over it. `grip_problems` fails a screen turned more
+  than `CHEAT_MAX` from the eyes; `--check` proves it. **check**
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
   the props; a picture on a turned screen is one affine map (`workdesk.on_face`), exact, and never shimmers.
 

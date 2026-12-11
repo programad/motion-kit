@@ -828,7 +828,8 @@ r.problems            # [] when the shot makes physical sense
 Views: `front`, `three-quarter`, `side`, `three-quarter-back`, `over-shoulder`, `behind`, `low-side` and
 `face-and-screen` (the screen cheated 35 degrees toward the lens, the most a person still reads it at: no single
 camera sees a face and the screen it faces square on). `workdesk.hold(ctx, rig, 'mug', how='body')` puts a mug, can,
-bottle or phone in any hand, with fingers that follow its surface round the edge from outside.
+bottle or phone in any hand, with fingers that follow its surface round the edge from outside. What covers what comes from one 3D
+model of the person, chair, desk and devices (`motionkit/occlude.py`), never from per-view rules.
 
 ![Every view, monitor and laptop](docs/img/workdesk-views.jpg)
 ![Every grip at every angle](docs/img/workdesk-grips.jpg)
