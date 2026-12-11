@@ -113,6 +113,9 @@ Aim for one visible effect every one to two seconds, and never an effect that me
   when something is wrong, `vertigo` for the moment of realisation (once a film), `orbit` to keep a long hold alive.
 - **Feelings without a face change** (`vfx.emote`): one mark over a head on the word (`question`, `sweat`, `idea`,
   `anger`, `zzz`) reads faster than any expression at phone size. One at a time, and never on every line.
+- **The pen explains** (`lines.py`): in an explainer, a line that draws itself is the narrator's finger. `circle_it`
+  or `underline` the word as it is said, `callout` the part being named, wire a diagram one `connector` per sentence
+  and only then let `pulse` run. A drawn line takes 0.4 to 0.8 s; start it on the beat before the word.
 - **Things arrive, ask and go** (`moves.py`): nothing is simply there. Pick the entrance by what the thing is: a
   sign `swing`s, a note `unfold`s, a card `flip`s, a weight `drop`s, a badge `pop`s. Point with one `emphasis` on the
   word (`nod` yes, `shake` no, `tada` the win, `heartbeat` the worry), and take a thing away with the exit that fits

@@ -32,6 +32,18 @@
    "image": "img/docs/vfx-reel-2.jpg",
    "blurb": "Explosion, firework, confetti, splash, bubbles, an electric arc, and ten emote marks over a head.",
    "source": "examples/vfx-reel-2"
+  },
+  {
+   "id": "lines-reel-sheet",
+   "title": "Lines reel, the pen",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/lines-reel.jpg",
+   "blurb": "Paths and words that draw themselves, circles and ticks by hand, arrows, callouts, and a diagram wired box by box.",
+   "source": "examples/lines-reel"
   }
  ],
  "situations": [

@@ -632,6 +632,28 @@ the same card, each named:
 
 ![The moves reel: every entrance, exit and emphasis named](docs/img/moves-reel.jpg)
 
+## Lines that draw themselves
+
+`motionkit/lines.py` is the pen: any path draws from its start to its end, a word is written, an arrow grows with
+its head on the tip, a diagram is wired box by box. Everything takes `k` (0 nothing .. 1 all there):
+
+```python
+k = C.smooth(C.lin(t, t0, t0 + 0.6))
+lines.draw_on(ctx, lambda: C.star_path(ctx, x, y, 190, 86), k, 'paper', 8)   # any cairo path
+lines.write_on(ctx, 'written', x, y, 150, k, 'paper')                        # outlines first, then it fills
+lines.circle_it(ctx, x, y, 235, 115, k)                                      # the oval a hand draws round it
+lines.arrow(ctx, a, b, k, 'accent', bend=0.3)                                # curved, dashed or two-headed
+lines.callout(ctx, (x, y), (lx, ly), k, 'the detail')                        # dot, leader, label
+lines.connector(ctx, a, b, k, 'elbow')                                       # the wire between two boxes
+lines.pulse(ctx, wire, t)                                                    # data running down that wire
+lines.marching(ctx, selection, t)                                            # marching dashes
+```
+
+Also `underline`, `cross_out`, `tick`, `bracket`, `hatch` (a pen filling a shape), `grid`, and `trim` / `point` to
+put your own thing on the tip of a line. [examples/lines-reel](examples/lines-reel/film.py) shows them all:
+
+![The lines reel: draw-on, write-on, hand marks, arrows, a wired diagram](docs/img/lines-reel.jpg)
+
 ## Camera moves
 
 One `Camera` moves every shot: eased keys, a punch and a shake on a hit, cuts. Six more moves are one call each:
@@ -744,6 +766,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/vfx-reel/` | a 21 s demo: the 21 drawn effects of `motionkit/vfx.py` (hits, sparks, smoke, fire, rain, lightning, light), each named on screen |
 | `examples/camera-reel/` | a 42 s demo: one place in depth and seven camera moves (keys, roll, handheld, follow, crash zoom, vertigo, orbit) |
 | `examples/moves-reel/` | a 24 s demo: every entrance, exit and emphasis of `moves.py` on the same card, and a small scene made of `moves.life` |
+| `examples/lines-reel/` | an 18 s demo: paths and words that draw themselves, marks by hand, arrows, callouts and a diagram wired with pulses |
 | `examples/vfx-reel-2/` | an 18 s demo: explosion, firework, confetti, splash, bubbles, electric arc and the ten emote marks |
 | `examples/fx-reel/` | a 33 s demo: the fourteen momentary frame effects of `fx.py`, one per place, eased in and out |
 | `examples/ease-reel/` | a 24 s demo: 18 easing curves side by side with their graphs, then a path, an arc and keyed values |
