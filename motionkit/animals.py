@@ -778,6 +778,117 @@ def swimmer_clip(ctx, y):
     ctx.new_path(); ctx.rectangle(-1e5, -1e5, 2e5, 1e5 + y); ctx.clip()
 
 
+def front(ctx, x, y, size, kind='dog', expr='neutral', t=0.0, look_at=(0.0, 0.0), talk=0.0, tilt=0.0, coat=None, seed=0,
+          shadow=True, tag=None, tint=0.0):
+    """the animal sitting, facing the camera (a close-up, a pet looking at its person). x, y: the ground under it;
+    size: its sitting height in px (to the top of the head, ears not counted). expr: any name of
+    `faces.EXPRESSIONS` (two eyes, the whole menu); tilt: the head tips to one side, in radians (a curious dog).
+    Made for the dog, cat, pig, cow, sheep and goat; a horse does not sit like this."""
+    if size < 1:
+        return
+    p = KINDS[kind]
+    s = look.S()
+    coat = s.col(coat or p['coat'])
+    if sum(coat[:3]) / 3 > 0.93:
+        coat = C.mixc(coat, s.col('muted'), 0.1)
+    coat = C.shade(coat, tint) if tint else coat
+    skin = C.mixc(s.col(p['skin']), coat, 0.12) if p.get('skin') else coat
+    back, light = C.shade(coat, -0.13), C.mixc(skin, s.paper, 0.6)
+    dark = C.mixc(s.ink, coat, 0.25)
+    ex = EXPRESSIONS.get(expr, EXPRESSIONS['neutral'])
+    k = size / U
+    r = C.clamp(52 + p['head'] * 150, 68, 88)
+    hy = -U + r
+    breath = 1 + 0.02 * math.sin(t * 1.7 + seed)
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k)
+    C.log_box(ctx, -125, -U - 60, 250, U + 60, tag or kind)
+    if shadow:
+        C.soft_shadow(ctx, 0, 2, 130, 14, 0.22)
+    tl = p['tail']                                                # the tail comes round from behind
+    n = 6; pts = [(60, -30)]
+    for j in range(n):
+        a = -0.2 - (0.25 + (0.3 if tl[1] > 0 else 0.0)) * j + (0.08 + 0.3 * ex[5]) * math.sin(t * (2.2 + 9 * ex[5]) + seed - j * 0.55) * (j + 1) / n
+        pts.append((pts[-1][0] + min(tl[0], 0.8) * U * 0.9 / n * math.cos(a), min(pts[-1][1] + min(tl[0], 0.8) * U * 0.9 / n * math.sin(a), -tl[3] * U)))
+    look.block(ctx, lambda: _chain(ctx, pts, [C.mix(tl[3] * U, tl[4] * U, j / n) for j in range(n + 1)]),
+               dark if p.get('dark_tail') else back, shadow=False)
+    hoof = p.get('hoof')
+    for sx in (-1, 1):                                            # the hind feet, out to the sides
+        look.block(ctx, lambda: C.oval(ctx, sx * 82, -15, 36, 15), C.mixc(s.ink, skin, 0.3) if hoof else skin, shadow=False)
+    if p.get('wool'):
+        def body():
+            _cap(ctx, (0, -150), (0, -78), 66 * breath, 90)
+            for i in range(14):
+                a = i * TAU / 14
+                ctx.new_sub_path(); ctx.arc(88 * math.cos(a), -105 + 78 * math.sin(a), 24, 0, TAU)
+    else:
+        body = lambda: _cap(ctx, (0, -150), (0, -78), 62 * breath, 88)
+    look.block(ctx, body, back if not p.get('wool') else coat)
+    if not p.get('wool'):
+        ctx.save(); ctx.new_path(); body(); ctx.clip()
+        ctx.new_path(); C.oval(ctx, 0, -120, 40, 70); C.fill(ctx, C.alpha(light, 0.8)); ctx.restore()      # the chest
+    lw_ = 22 * (p['leg_w'][0] / 0.075) ** 0.5
+    for sx in (-1, 1):                                            # the forelegs stand in front of the body
+        def leg():
+            if hoof:
+                _cap(ctx, (sx * 30, -150), (sx * 27, -24), lw_, lw_ * 0.8)
+            else:
+                _chain(ctx, [(sx * 30, -150), (sx * 27, -20), (sx * 29, -13)], [lw_, lw_ * 0.85, lw_ * 1.05])
+        look.block(ctx, leg, skin, shadow=False)
+        if hoof:
+            look.block(ctx, lambda: C.rrect(ctx, sx * 27 - lw_ * 0.85, -22, lw_ * 1.7, 22, 5), C.mixc(s.ink, skin, 0.3), shadow=False)
+    # ---- the head tips about the neck
+    ctx.translate(0, hy + r * 0.8); ctx.rotate(tilt + 0.02 * math.sin(t * 1.1 + seed)); ctx.translate(0, -(hy + r * 0.8))
+    et, eln, ew, ea = p['ear']
+    e = ex[4]
+    far = C.shade(coat, -0.24) if not p.get('skin') else C.shade(skin, 0.12)
+    def ears():
+        for sx in (-1, 1):
+            if et == 'flop':
+                a = 2.75 - (0.5 if e < 0 else 0) * -e + (0.2 if e > 1.5 else 0) + 0.04 * math.sin(t * 2.6 + seed + sx)
+                look.block(ctx, lambda: _leaf(ctx, (sx * r * 0.98, hy - r * 0.5), -sx * (a - 0.12), eln * U * 1.1, ew * U * 1.0, False), far, shadow=False)
+            else:
+                a0 = 0.45 if et == 'point' else 1.35
+                a = a0 + (0.55 * e if e <= 1.5 else 0.9) * (1 if e > 0 else 0.4) + 0.04 * math.sin(t * 2.6 + seed + sx)
+                look.block(ctx, lambda: _leaf(ctx, (sx * r * (0.58 if et == 'point' else 0.85), hy - r * (0.62 if et == 'point' else 0.3)), -sx * a,
+                                              eln * U * 1.25, ew * U * 1.3, et == 'point'), far if et != 'point' else skin, shadow=False)
+    if et != 'flop':
+        ears()
+    if p.get('horns'):
+        hn = p['horns'] * U
+        for sx in (-1, 1):
+            look.block(ctx, lambda: _chain(ctx, [(sx * r * 0.4, hy - r * 0.8), (sx * r * 0.62, hy - r * 0.8 - hn * 0.6), (sx * r * 0.55, hy - r * 0.8 - hn * 1.1)],
+                                           [hn * 0.2, hn * 0.14, hn * 0.05]), C.mixc(s.paper, s.col('muted'), 0.25), shadow=False)
+    long_ = p['muzzle'] > 0.15                                    # a long nose comes toward the camera as a bigger muzzle
+    mrx, mry = r * (0.5 if long_ else 0.4), r * (0.42 if long_ else 0.3)
+    def head():
+        ctx.new_sub_path(); ctx.arc(0, hy, r, 0, TAU); ctx.close_path()
+    look.block(ctx, lambda: _cap(ctx, (0, hy), (0, hy + r * (0.5 if long_ else 0.3)), r, mrx * 1.15), skin, shadow=False)
+    if p.get('wool'):                                             # a woolly cap
+        look.block(ctx, lambda: [(ctx.new_sub_path(), ctx.arc(i * r * 0.32, hy - r * 0.82 + abs(i) * r * 0.08, r * 0.27, 0, TAU)) for i in (-2, -1, 0, 1, 2)],
+                   coat, shadow=False)
+    mcy = hy + r * (0.5 if long_ else 0.36)
+    ctx.new_path(); C.oval(ctx, 0, mcy, mrx, mry)
+    C.fill(ctx, C.shade(skin, -0.14) if p.get('snout') else (C.mixc(light, s.col('primary'), 0.3) if p.get('nose') == 'soft' else light))
+    fink = 'ink' if sum(skin[:3]) / 3 > 0.38 else 'paper'
+    fy = hy - r * 0.02 + (r * 0.12 if long_ else 0)
+    if p.get('snout') or hoof:
+        for sx in (-1, 1):
+            C.circle(ctx, sx * mrx * 0.38, mcy - mry * 0.25, r * 0.05, dark)
+    else:
+        ctx.new_path(); C.oval(ctx, 0, mcy - mry * 0.55, r * 0.13, r * 0.09); C.fill(ctx, s.ink)       # the nose
+    faces.face(ctx, 0, fy, r * 0.95, expr if expr in faces.EXPRESSIONS else 'neutral', t=t, seed=seed, look_at=look_at,
+               ink=fink if not (fink == 'paper') else 'paper', white='paper' if fink == 'ink' else 'ink', talk=talk)
+    if p.get('whiskers'):
+        for sx in (-1, 1):
+            for a in (-0.2, 0.1):
+                _line(ctx, lambda: (ctx.move_to(sx * mrx * 0.8, mcy), ctx.line_to(sx * (mrx * 0.8 + r * 0.55), mcy + r * 0.55 * a)), 2.2)
+    if p.get('beard'):
+        look.block(ctx, lambda: _leaf(ctx, (0, mcy + mry * 0.8), math.pi, 34, 22, True), C.shade(skin, -0.18), shadow=False)
+    if et == 'flop':
+        ears()
+    ctx.restore()
+
+
 def herd(kind, n, x0, x1, y, size, seed=1, depth=0.12, poses=('stand', 'stand', 'eat', 'look_up', 'stand', 'eat')):
     """n animals between x0 and x1 that do not look copied: uneven gaps, sizes, tints, poses and idle timing, a few
     turned round, the far ones higher, smaller and first. Returns keyword sets, back to front:
@@ -981,6 +1092,19 @@ def _sheets(out):
             fish(ctx, 1340 + i * 165, y1 + 160, 110, t=i * 0.3 + 0.2, coat='soft', flip=True, seed=2, expr='surprised' if i == 2 else 'neutral')
         look.label(ctx, "fish(...): a wave that grows toward the tail", 1250, y1 + 236, 14, col='paper', align='l')
     s.write_to_png(base + '-scene.png'); made.append(base + '-scene.png')
+    # 7. sitting, facing the camera
+    cols = [('dog', 'neutral'), ('dog', 'joy'), ('dog', 'thinking'), ('cat', 'neutral'), ('cat', 'smug'), ('cat', 'shock'),
+            ('pig', 'happy'), ('cow', 'deadpan'), ('sheep', 'worried'), ('goat', 'wink'), ('cat', 'love'), ('dog', 'sad')]
+    cw, chh = 160, 250
+    s, ctx = _page(cw * len(cols), chh * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        y0 = bi * chh; gy = y0 + chh - 44
+        _band(ctx, 0, y0, cw * len(cols), chh, gy)
+        for i, (kd, nm) in enumerate(cols):
+            front(ctx, i * cw + cw / 2, gy, 140, kd, expr=nm, t=0.9 + i * 0.37, seed=i, tilt=0.22 if nm == 'thinking' else 0.0)
+            look.label(ctx, f'{kd} {nm}', i * cw + cw / 2, gy + 30, 14)
+    s.write_to_png(base + '-front.png'); made.append(base + '-front.png')
     return made
 
 

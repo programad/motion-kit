@@ -405,6 +405,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   a few round and draws the far ones first, higher and smaller. An animal changes expression through
   `animals.acting` (ears, tail and mouth ease; the eye changes behind a blink), and carries things at
   `animals.anchor(rig, 'mouth' | 'back' | 'collar')` so they move with the body part that holds them.
+- **A pet that looks at the camera is `animals.front`**, not the side view turned: it sits facing us with two eyes from
+  the `faces` menu, a head tilt and ears that hang beside the face (ears hung from the top of the head covered both
+  eyes on the first sheet).
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
