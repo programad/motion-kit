@@ -509,6 +509,10 @@ broken; the others are for whoever writes the film (you, or Claude).
   and puts the seat at `seat_x(build, x, height, yaw)`, `seat_y(build, y, height)`. `sit_report` fails a foot that
   moves and an end that is not `'sit-chair'`. (`blend()` does not ease `foot` or `reach` targets: a pose blended
   from planted feet keeps the first pose's feet.)
+- **A person who walks while holding something is a gait plus a pose's arms.** `figure.with_arms(p, name, style)`
+  puts the arms and hands of a named pose (`'carry'`, `'phone-ear'`, `'phone-look'`, `'point-at'`) on a walk, a run,
+  the stairs or a turn; `sides='R'` leaves the other arm swinging. The prop is still drawn from the hands
+  (`held_between`, `grip`, then `hand_over`), so it travels with the body and never floats beside it.
 
 ## Places (scenes)
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes

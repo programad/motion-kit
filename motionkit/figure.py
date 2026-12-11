@@ -3416,6 +3416,18 @@ def sit_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=80)
     return bad
 
 
+def with_arms(p, name, style, yaw=90.0, sides='RL'):
+    """A moving pose (walk, run, stairs, turn_step, sit_down) with the arms and hands of a named pose: walking while
+    carrying a box ('carry'), on the phone ('phone-ear', 'phone-look'), pointing the way. sides='R' takes one arm
+    and leaves the other swinging. The legs, the lean and the distance stay the gait's own."""
+    q = named(name, style, yaw=yaw)
+    out = dict(p)
+    for nm in sides:
+        for key in ('arm', 'hand', 'reach'):
+            out[key + nm] = copy.deepcopy(q[key + nm])
+    return out
+
+
 STAIR = (.56, .15, .025, 38.0)     # a foot is planted this share of the cycle; the hip's drop in rises and in leg lengths; the push-off's pitch
 
 
@@ -3521,7 +3533,7 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
     down on a stool placed from the body, and the tired and the hurried walk, on two
     builds from the side. Prints the findings of the jump, stair and gait checks and returns their count."""
     cw, ch, lw, cols = 152, 300, 80, 12
-    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 6)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 24 + ch * len(names) * 7)
     c = cairo.Context(s)
     c.set_source_rgb(.95, .94, .9); c.paint()
     c.select_font_face('sans-serif'); c.set_font_size(13)
@@ -3577,6 +3589,29 @@ def moves_sheet(path, names=('pop-sam', 'pop-iris')):
                 shadow(x + p['_shift'] * k, gy, H)
                 person(c, x, gy, H, n, p, yaw=p['_yaw'])
         label(n[4:] or n, 'turn on the spot')
+        row += 1
+        gy = 24 + row * ch + ch - 26
+        ground(gy)
+        stride = walk(st, 0.0)['_stride']
+        for j in range(cols):                        # walking with the arms of a named pose, the prop from the hands
+            x = lw + j * cw + cw / 2
+            shadow(x, gy, H)
+            what = 'carry' if j < 6 else 'phone-ear'
+            r = person(c, x, gy, H, n, with_arms(walk(st, stride * (j % 6) / 6), what, st, sides='RL' if j < 6 else 'R'), yaw=0 if j % 6 < 3 else 50)
+            if j < 6:
+                bx, by, bw = held_between(r)
+                bw = max(bw - r.k * st['build']['hand'] * .2, H * .2)
+                _prop(c, bx - bw / 2, by - H * .13, bx + bw / 2, by + H * .07, (.62, .5, .4, 1), 3)
+                hand_over(c, r, 'R', None)
+                if bw > H * .21:
+                    hand_over(c, r, 'L', None)
+            else:
+                gx, gy2, ga, gs = grip(r, 'R')
+                c.save(); c.translate(gx, gy2); c.rotate(ga + math.pi / 2)
+                _prop(c, -gs * .75, -gs * .16, gs * .75, gs * .16, (.2, .21, .28, 1), 2)
+                c.restore()
+                hand_over(c, r, 'R')
+        label(n[4:] or n, 'walk + arms')
         row += 1
         gy = 24 + row * ch + ch - 26
         ground(gy)
