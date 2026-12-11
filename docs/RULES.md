@@ -283,6 +283,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   letters) into shapes, and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so
   the eyes keep acting. M, B and P always close the lips; a pause hands the mouth back to the expression; nothing
   pops. `-mouths.png` shows every shape on several builds, expressions and head turns.
+- **A machine's face is a screen** (`robots.screen_face`): the same expression names as people's faces, drawn as lit
+  shapes on a dark screen, so a cast of people and bots acts with one vocabulary. A screen never swaps in one frame:
+  pass `expr_mix=robots.expr_at(plan, t)` (the old face shuts to a line, the new one opens, 0.3 s); switching off
+  (`'offline'`) is eased the same way. Lit shapes are strokes at least a tenth of the screen's half-height wide, or
+  they vanish at 60 px.
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 
 ## Places (scenes)
