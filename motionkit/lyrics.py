@@ -12,7 +12,9 @@ come out big, long rows small), and every word has its final place before it is 
 next word arrives.
 
 style: 'title' (the look's display type), 'label' (each word on its own label), 'band' (the flat way to read on any
-picture: each row on a solid strip in the colour `band`, ink by default, that grows word by word), 'plain'.
+picture: each row on a solid strip in the colour `band`, ink by default, that grows word by word), 'outline' (no
+plate at all: each word in `fill` with a thick outline and a hard shadow in `band`, so the picture shows round every
+letter; the way to put words over animation), 'plain'.
 """
 import math, re
 from . import core as C
@@ -162,6 +164,10 @@ class Block:
                                        look.S().col(self.band))                                       # covers type
                             if phase != 'strip':
                                 C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname)
+                        elif self.style == 'outline':           # lettering: a thick ink outline and a hard
+                            ink = look.S().col(self.band)        # shadow, no plate: the picture shows round every letter
+                            C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname,
+                                   outline=(s * 0.11, ink), shadow=(s * 0.04, s * 0.06, ink))
                         else:                                   # 'plain'
                             C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname)
                 C.group(ctx, one, a)

@@ -83,7 +83,7 @@ Recommend by fit with the tone and the subject. Then:
 - Ready style: copy its `brand.json` (and the fonts it names) into the film folder. Shapes are flat or have a light
   line unless the style is sticker (heavy borders only there, with `"bold_outline": true`). Flat is the default:
   set `"shadow": [0, 0]` unless the person picks the offset-shadow finish of sticker or midnight-pop, and put
-  lyrics on strips (`style='band'`) so they read on any picture. Ask for their brand colours
+  lyrics as outlined lettering (`style='outline'`: no plate, so they never hide the animation; a strip, `style='band'`, only over a flat empty background). Ask for their brand colours
   and fonts only if the video is for a brand; put them in `brand.json`, never in the film.
 - Recipe or their own: draw 3 style frames (1920x1080 PNG, the same scene: a title, a character, a card with
   text), show them side by side, let them pick and adjust. Build the look in its three layers (tokens in
@@ -203,7 +203,7 @@ Before the render, go through `docs/CRAFT.md`, section 6, at full size. Then
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
 passes. After the render the forensics check the file itself (pops, jumps, frozen stretches, dips, and the sound
 within 20 ms of the song); a finding stops the delivery until it is fixed, and
-`python -m motionkit.forensics out/<slug>.mp4 --film films/<slug>/film.py --strip out/found.png` shows each one. Give them both files (the master and the small copy), say what you could not check, and ask them to
+`python -m motionkit.forensics out/<slug>.mp4 --film films/<slug>/film.py --strip out/found.png` shows each one. If the person wants the file to open from black and close to black, set `FADES = (0.5, 1.5)` in the film: the render adds both fades, picture and sound, after the checks. Give them both files (the master and the small copy), say what you could not check, and ask them to
 watch it at normal speed, on a phone.
 
 ## 11. Their remarks, and the kit grows

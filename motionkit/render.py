@@ -8,6 +8,7 @@ A film is one Python file that defines:
     CAM      camera.Camera           (optional) applied to every shot
     overlay  fn(ctx, t)              (optional) a steady layer on top, not moved by the camera (logo, captions)
     post     fn(frame, t) -> frame   (optional) numpy effects on the finished frame (fx.grain ...)
+    FADES    (in, out) seconds: the delivered file opens from black and closes to black, after the checks
     AUDIO    'song.mp3' or [{'file': ..., 'gain': dB, 'start': s, 'skip': s, 'fade_in': s, 'fade_out': s}, ...]
     CUES     [(t, kind), ...]        (optional) synthesized sound effects (sfx.py)
     BED      True or dict(mood=, key=, bpm=, seed=, gain=)  (optional) a quiet music bed made in code (music.py)
@@ -549,6 +550,28 @@ def render(path, m, out, scale=1.0, t0=0.0, t1=None, jobs=None):
     return out
 
 
+def ends(src, fade_in, fade_out):
+    """FADES = (in, out) in a film: the delivered file opens from black and closes to black, picture and sound
+    together, over those seconds. Applied to the rendered file after the checks and the forensics, so frame 1 is
+    still checked as the hook and the fade is never mistaken for a dip"""
+    dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', src],
+                               capture_output=True, text=True, check=True).stdout)
+    vf, af = [], []
+    if fade_in:
+        vf.append(f'fade=t=in:st=0:d={fade_in}'); af.append(f'afade=t=in:st=0:d={fade_in}')
+    if fade_out:
+        st = max(0.0, dur - fade_out)
+        vf.append(f'fade=t=out:st={st:.3f}:d={fade_out}'); af.append(f'afade=t=out:st={st:.3f}:d={fade_out}')
+    if not vf:
+        return src
+    tmp = src[:-4] + '.ends.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vf', ','.join(vf), '-af', ','.join(af), '-c:v', 'libx264',
+                    '-preset', 'medium', '-crf', str(CRF), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k',
+                    '-movflags', '+faststart', tmp], check=True)
+    os.replace(tmp, src)
+    return src
+
+
 def size_copy(src, dst, max_mb):
     """a copy of the same picture size that fits under max_mb (two-pass H.264): for messengers and upload limits.
     A master already under the limit is copied as it is (a re-encode to the limit would make it larger)"""
@@ -616,6 +639,10 @@ def main():
         if a.t0 == 0 and a.t1 is None and not a.no_forensics:
             from . import forensics                 # the rendered file itself: pops, jumps, freezes, dips, sound sync
             found = forensics.check(out, m)
+        fades = getattr(m, 'FADES', None)
+        if fades and a.t0 == 0 and a.t1 is None:
+            ends(out, *fades)
+            print(f'  ends: fades in over {fades[0]} s and out over {fades[1]} s (picture and sound)')
         if a.max_mb:
             dst, mb = size_copy(out, out[:-4] + '-small.mp4', a.max_mb)
             print(f'{dst}  {mb:.1f} MiB')

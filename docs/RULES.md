@@ -5,6 +5,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 
 ## Motion
 - **Frame 1 is the hook**: a full picture, already moving across the screen. No fade from black. **check**
+- **A delivered film opens and closes with a fade when its owner asks for one** (owner: "add the fade in the
+  beginning of the video and the fade out in the end"): `FADES = (0.5, 1.5)` in the film. The render adds them to
+  the file after the checks and the forensics, picture and sound together, so the drawn frame 1 is still the hook.
+  A music video for the owner's channel always sets FADES.
 - **A big thing that slides in is eased once and takes its time**: a panel, a page or a side bar that crosses a
   third of the screen eases over at least 0.45 s, and the drawing code uses the film's eased k as given (a second
   ease bunched `comic.panel`'s slide into four frames, which the render's forensics flag as a jump). Anything that
@@ -82,6 +86,14 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Flat by default** (owner, after a music video in which every shape cast a hard bottom-right shadow): no offset
   drop shadow unless the person picks a look that has one (sticker, midnight-pop); a soft contact shadow under feet
   and objects stays. Lyrics on a busy flat picture read from a strip behind each row (`lyrics` `style='band'`).
+- **Lyrics never hide the action behind a plate** (owner: "the lyrics are appearing with a white background, and
+  that's blocking the animation"). Over animation, set them as lettering: `style='outline'` (paper letters, a thick
+  ink outline and a hard shadow, no box), so the picture shows round every letter. A strip (`'band'`) is for a flat,
+  empty background only.
+- **A word in a stamp, badge or label is centred on its own ink**, not on a guessed cap height (owner: "the word is
+  not properly vertically centered in the stamp ... make sure all stamps are centered"); `widgets.stamp` measures
+  the word's path, and `core.text_mid` centres any symbol on its ink (the $ eyes in a robot's mask: owner, "the
+  money symbol in the robot's eyes should be centered in the black stripe"). Look at every stamp at full size.
 - **A film is a story, not a slideshow**: every shot acts its line with a prop, a verb and a beat hit, and two
   shots in a row never look alike (`docs/CRAFT.md`).
 - **Text lives in containers** that shrink it to fit (`text_box`, `text_lines`, `lyrics.Block`). Nobody types a
@@ -160,6 +172,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   feed), dim that part of the page first, so the two texts never read as one ("IA ABRE O").
 
 ## Characters
+- **A figure drawn inside an ink outline is never cut flat** (owner, on the thumbnail: "why his hands are cutting"):
+  `comic.inked` grows its box when the drawing reaches the edge; still give raised arms room (about 1.4 x the height
+  above the feet).
+- **A character can enjoy the song**: on a slow song, a slow sideways head sway that lands on the beats
+  (`figure.groove(t, t0, t1, T.beats)` into `tilt=`, about 5 degrees, every two beats) with the eyes shut
+  (`expr='enjoy'`), for one moment of the film, not all of it (owner: "swinging his head ... very slow, very
+  smooth, not too much ... closed eyes, like enjoying the song"). Never up and down on the beat.
 - **A mascot comes from the builder** (`motionkit.mascots.mascot`), not from a new drawing in every `cast.py`: a body
   from `SHAPES`, a face from `faces`, a gesture by name. Its attach points (face, shoulders, hips, top, crown) are
   MEASURED on the body's path (`mascots.attach`), so a limb, a hat or a scarf lands on the body of every shape; a new
@@ -573,6 +592,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   a leg past its reach and a joint past its limit over every press and steer on every build.
 
 ## Places (scenes)
+- **A door is square at the bottom** where it meets the step or the floor (owner: "the door on the house is rounded
+  at the bottom"); round only the top corners, if any. A house in a story beat gets detail: roof tiles, a chimney, a
+  step and a lamp at the door, framed windows, a yard (`buildings.house`; owner: "the house is too simplistic").
 - **Reuse a place before you draw one**: `python -m motionkit.scenes <words>`. A place another film could use goes
   into `scenes/`, not into the film. **check** for the scenes themselves (`python -m motionkit.scenes --check`)
 - **One idea per scene**, and two shots in a row change the scene or the framing.

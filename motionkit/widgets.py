@@ -723,13 +723,18 @@ def stamp(ctx, s_, x, y, size, k=1.0, col='primary', rot=-0.14, fname='display',
     e = C.clamp(k / 0.6)
     sc = 1.7 - 0.7 * C.out_cubic(e)
     sq = 1 - 0.08 * math.sin(math.pi * C.clamp((k - 0.6) / 0.4)) if k > 0.6 else 1.0
-    tw = C.text_w(s_, size, fname)
-    w, h = tw + size * 0.9, size * 1.55
+    ctx.save(); ctx.identity_matrix(); ctx.new_path()             # the word's own ink box, so it sits dead centre
+    C.text_path(ctx, s_, 0, 0, size, fname, 'c')
+    ix0, iy0, ix1, iy1 = ctx.path_extents()
+    ctx.new_path(); ctx.restore()
+    tw, th = ix1 - ix0, iy1 - iy0
+    base, shift = -(iy0 + iy1) / 2, -(ix0 + ix1) / 2
+    w, h = tw + size * 0.9, th + size * 0.75
     with C.at(ctx, x, y, scale=sc, rot=rot - 0.2 * (1 - e), sx=1 / sq, sy=sq):
         C.group(ctx, lambda: (
             C.rect(ctx, -w / 2, -h / 2, w, h, C.alpha(c, 0.0)),
             ctx.new_path(), C.rrect(ctx, -w / 2, -h / 2, w, h, size * 0.18), C.stroke(ctx, c, size * 0.1),
             ctx.new_path(), C.rrect(ctx, -w / 2 + size * 0.16, -h / 2 + size * 0.16, w - size * 0.32, h - size * 0.32, size * 0.1),
             C.stroke(ctx, c, size * 0.04),
-            C.text(ctx, s_, 0, size * 0.36, size, c, fname, 'c')), min(1.0, 0.4 + e))
+            C.text(ctx, s_, shift, base, size, c, fname, 'c')), min(1.0, 0.4 + e))   # centred on the word's ink, not on a guessed cap height
     C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)

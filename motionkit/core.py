@@ -588,6 +588,22 @@ def wrap(s, max_w, size, fname='text'):
 # ---------- containers: text INSIDE something is laid out, never placed by hand ----------
 PAD = 0.6           # padding around text in a container, in cap heights, on every side
 
+def ink_box(ctx, s, size, fname='text'):
+    """the box (x0, y0, x1, y1) the letters of s actually cover, set centred on (0, 0) as a baseline: for centring a
+    short word or a symbol ($, +, a digit) on its own ink, where the cap height guess is off"""
+    ctx.save(); ctx.identity_matrix(); ctx.new_path()
+    text_path(ctx, s, 0, 0, size, fname, 'c')
+    b = ctx.path_extents()
+    ctx.new_path(); ctx.restore()
+    return b
+
+
+def text_mid(ctx, s, x, y, size, fill, fname='text', **kw):
+    """one word or symbol drawn with the middle of its ink exactly on (x, y): an eye, a badge, a stamp"""
+    x0, y0, x1, y1 = ink_box(ctx, s, size, fname)
+    return text(ctx, s, x - (x0 + x1) / 2, y - (y0 + y1) / 2, size, fill, fname, 'c', **kw)
+
+
 def text_box(ctx, s, x, y, w, h, size, fill, fname='text', align='c', pad=PAD, **kw):
     """One line inside the box x, y, w, h: shrunk until it fits with padding, centred on its cap height. Returns the size used."""
     tw = text_w(s, 1.0, fname)

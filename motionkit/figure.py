@@ -15,7 +15,7 @@ fixed bone lengths, reach clamped at 0.995 of the straight limb, elbows fold the
 forward only, the shoulder kept in a human range, a turn takes at least 0.3 s, the far side darkens smoothly.
 """
 import copy
-import math
+import bisect, math
 import cairo
 
 # ---------------------------------------------------------------- joint limits (degrees), the same for every style
@@ -25,7 +25,7 @@ import cairo
 LIMITS = {
     'shoulder': (-60, 180), 'abduct': (0, 170), 'elbow': (0, 150),
     'hip': (-30, 125), 'hipAbduct': (0, 45), 'knee': (0, 145), 'ankle': (-45, 40), 'twist': (-90, 100),
-    'lean': (-20, 95), 'nod': (-35, 40), 'turn': (-70, 70),
+    'lean': (-20, 95), 'nod': (-35, 40), 'turn': (-70, 70), 'tilt': (-20, 20),
 }
 REACH_K = 0.995           # a limb never straightens all the way (no hyperextension, no stretch)
 
@@ -242,6 +242,20 @@ def ik2(hip, target, l1, l2, fold, log=None, name=''):
 
 
 # ---------------------------------------------------------------- the pose
+def groove(t, t0, t1, beats, deg=5.0, per=2, ease=1.0):
+    """a slow head sway with the music between t0 and t1, for a person enjoying a song: the head rolls to one side
+    and lands there on a beat, then rolls to the other side and lands on the beat `per` beats later; it eases in and
+    out over `ease` s, so it never starts or stops in a frame. Sideways only (a nod on the beat reads as a bounce).
+    beats: the film's beat times (T.beats). Returns degrees for the person's tilt= joint."""
+    if t <= t0 or t >= t1 or len(beats) < 2:
+        return 0.0
+    env = smooth(clamp((t - t0) / ease)) * smooth(clamp((t1 - t) / ease))
+    i = max(0, min(len(beats) - 2, bisect.bisect_right(beats, t) - 1))
+    frac = clamp((t - beats[i]) / max(1e-6, beats[i + 1] - beats[i]))
+    u = (i + frac) / per
+    return deg * env * -math.cos(math.pi * u)
+
+
 def default_pose():
     """the rest pose: arms and legs relaxed, facing the camera"""
     arm = dict(flex=4, abd=6, elbow=12)
@@ -706,11 +720,20 @@ def draw(cr, rig, face=None, debug=False, only=None):
 
     # hanging hair: behind the neck and the back, so under the torso (and over the far arm, which is further
     # back). Order 1.9 puts it after the legs at the same depth and before the torso.
+    tilt = rig.p.get('tilt', 0.0)
+
+    def rolled(cr):                    # tilt: the head rolls sideways about the top of the neck (+ to its left)
+        if tilt:
+            nx, ny = P('neckT')[:2]
+            cr.translate(nx, ny); cr.rotate(rad(tilt)); cr.translate(-nx, -ny)
+
     def hair_back_fn(cr):
+        cr.save(); rolled(cr)
         clipped = hat_clip(cr, rig, P('headC'))
         draw_hair_back(cr, rig, P('headC'))
         if clipped:
             cr.restore()
+        cr.restore()
     parts.append((0.0, 1.9, hair_back_fn))
 
     # head: neck, hanging hair again when the back is turned to us (over the shirt and the neck), head, ears,
@@ -721,12 +744,14 @@ def draw(cr, rig, face=None, debug=False, only=None):
         limb(cr, nb, nt, B['wNeck'] * k, B['wNeck'] * k * .92, 0, mix(skin, shade_col, .12))
         if st.get('collar') == 'high':
             draw_high_collar(cr, rig, nb, nt)
+        cr.save(); rolled(cr)
         clipped = hat_clip(cr, rig, hc)
         draw_hair_back(cr, rig, hc, back_hair_turned(rig))
         draw_head(cr, rig, hc, face)
         if clipped:
             cr.restore()
         draw_hat(cr, rig, hc)
+        cr.restore()
     parts.append((0.0, 3, head_fn))
 
     # arms: upper (sleeve), forearm, mitten hand. Upper and lower parts sort separately.
@@ -1495,6 +1520,7 @@ EXPR = {
     'crying':    _face(lid=.3, pupil=1.1, lookY=.25, brow=.3, browTilt=-1, smile=-1, open=.6, width=1, teeth=.3, tears=1, blush=.5),
     'sleepy':    _face(lid=.8, pupil=.9, lookY=.2, brow=-.1, smile=0, open=.1, width=.4),
     'love':      _face(lid=0, pupil=1.25, brow=.45, browTilt=-.4, smile=.8, open=.1, width=.9, blush=1),
+    'enjoy':     _face(eye=0, lid=0, brow=.3, browTilt=-.15, smile=.6, open=0, width=.85, blush=.35),   # eyes shut, into the song
 }
 
 

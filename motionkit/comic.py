@@ -402,10 +402,11 @@ def caption(ctx, s, x, y, w, h, fill='accent', col='ink', size=44, k=1.0, fname=
 
 
 # ------------------------------------------------------------------ an ink outline round anything
-def inked(ctx, box, draw, width=6.0, col='ink', inner=0.0):
+def inked(ctx, box, draw, width=6.0, col='ink', inner=0.0, _grow=0):
     """draw(c) (a function that draws on the context it is given) with an ink outline round its silhouette, the
     way a comic inks a figure the kit draws flat (figure.person, a cast drawing). box = (x, y, w, h) in the current
-    units that holds the whole drawing; width in px on the screen. inner > 0 also darkens edges inside the shape
+    units that holds the whole drawing (a drawing that reaches the box's edge is redrawn in a box grown by half, so a
+    raised hand is never cut flat); width in px on the screen. inner > 0 also darkens edges inside the shape
     where colours change sharply (folds between an arm and the body), as a share of width."""
     import cairo
     import numpy as np
@@ -434,6 +435,11 @@ def inked(ctx, box, draw, width=6.0, col='ink', inner=0.0):
     surf.flush()
     a = np.ndarray((H_, W_, 4), np.uint8, surf.get_data(), strides=(surf.get_stride(), 4, 1))
     al = a[..., 3].astype(np.float32) / 255
+    cut = H_ > 2 * m + 2 and W_ > 2 * m + 2 and (                # a sliver at the screen's edge is never re-grown
+        (dy0 > -m and al[m].max() > 0) or (dy1 < sh + m and al[-m - 1].max() > 0) or
+        (dx0 > -m and al[:, m].max() > 0) or (dx1 < sw + m and al[:, -m - 1].max() > 0))
+    if cut and _grow < 3:                                  # the drawing runs past its box: grow the box and redo
+        return inked(ctx, (x - w * 0.25, y - h * 0.25, w * 1.5, h * 1.5), draw, width, col, inner, _grow + 1)
     r = max(1, int(round(width * C.RS / 2)))
     d = al.copy()
     for _ in range(r):
