@@ -878,6 +878,63 @@ def arm(ctx, x, y, s, target, grip=1.0, hold=None, t=0.0, wrist_angle=math.pi / 
     return gp
 
 
+# ---------- a conveyor belt ----------
+BELT = dict(h=70.0, roller=11.0, lug=36.0)             # design units at s = 1: height of the top, roller radius, lug spacing
+
+
+def belt_marks(w, dist, gap=BELT['lug']):
+    """the x of every lug on the top of a belt w long that has run `dist`: they travel with whatever rides on it"""
+    n = int(w // gap) + 2
+    off = dist % gap
+    return [off + i * gap for i in range(-1, n) if 0 <= off + i * gap <= w]
+
+
+def conveyor(ctx, x, y, w, dist=0.0, s=1.0, body='muted', belt=None):
+    """a conveyor belt standing on the floor from x to x + w, y = the floor. dist: pixels the belt has run to the
+    right (negative: to the left); the rollers turn by dist / radius and the lugs travel by dist, so a thing drawn
+    at x0 + dist rides without slipping. Returns the y of the top surface: stand things on it."""
+    S_ = look.S()
+    bodyc = S_.col(body)
+    beltc = _dark(bodyc) if belt is None else S_.col(belt)
+    jointc = C.shade(bodyc, -0.35)
+    H_, r = BELT['h'] * s, BELT['roller'] * s
+    top = y - H_
+    C.soft_shadow(ctx, x + w / 2, y + 3 * s, w * 0.5, 8 * s, 0.2)
+    for lx in (x + 26 * s, x + w - 26 * s):
+        look.block(ctx, lambda: C.rrect(ctx, lx - 6 * s, top + r, 12 * s, H_ - r, 3 * s), jointc, shadow=False)
+        look.block(ctx, lambda: C.rrect(ctx, lx - 20 * s, y - 8 * s, 40 * s, 8 * s, 3 * s), jointc, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, x, top, w, 2 * r, r), beltc)
+    look.block(ctx, lambda: C.rrect(ctx, x + r * 0.9, top + r * 0.55, w - r * 1.8, r * 0.9, r * 0.45), bodyc, shadow=False)
+    n = max(2, int(round(w / (70 * s))) + 1)
+    for i in range(n):
+        rx = x + r + (w - 2 * r) * i / (n - 1)
+        look.block(ctx, lambda: ctx.arc(rx, top + r, r * 0.72, 0, C.TAU), C.shade(bodyc, 0.25), shadow=False)
+        with C.at(ctx, rx, top + r, rot=dist / r):
+            look.ink(ctx, lambda: (ctx.move_to(-r * 0.6, 0), ctx.line_to(r * 0.6, 0)), lw=3)
+    for mx in belt_marks(w - 2 * r, dist, BELT['lug'] * s):                 # on top they run with dist, underneath against it
+        look.ink(ctx, lambda: (ctx.move_to(x + r + mx, top), ctx.line_to(x + r + mx, top + 4 * s)), lw=3, col=C.shade(bodyc, 0.25))
+    for mx in belt_marks(w - 2 * r, -dist, BELT['lug'] * s):
+        look.ink(ctx, lambda: (ctx.move_to(x + r + mx, top + 2 * r), ctx.line_to(x + r + mx, top + 2 * r - 4 * s)), lw=3, col=C.shade(bodyc, 0.25))
+    C.log_box(ctx, x, top, w, H_, 'conveyor')
+    return top
+
+
+def check_belt():
+    """a belt's lugs travel exactly as far as the belt has run, so what rides on it does not slip"""
+    worst = 0.0
+    gap = BELT['lug']
+    for i in range(400):
+        d0, d1 = i * 1.7, i * 1.7 + 1.3
+        a, b = belt_marks(600, d0), belt_marks(600, d1)
+        for xa in a:
+            if xa + 1.3 <= 600:
+                worst = max(worst, min(abs(xb - (xa + 1.3)) for xb in b))
+    return worst < 1e-6, 'conveyor: lugs travel with the belt (worst slip %.1g px), rollers turn by distance / radius' % worst
+
+
+CHECKS += [check_belt]
+
+
 # ---------- many small bots ----------
 _SWARM_EXPR = ('happy', 'neutral', 'joy', 'surprised', 'thinking', 'proud', 'wink', 'smug', 'loading', 'deadpan')
 _SWARM_POSE = ('idle', 'idle', 'wave', 'idle', 'cheer', 'think', 'idle', 'shrug', 'point')
@@ -1171,6 +1228,23 @@ def sheet_work(ctx, W, H):
     _label(ctx, 'robots.swarm: 14 and 24 small bots, every one on its own clock, no twins side by side', 60, gy + 110, 22, 'l')
     for y0, n, s_, sd in ((gy + 270, 14, 150, 1), (gy + 480, 24, 110, 4)):
         swarm(ctx, n, 80, y0, W - 160, 110, s_, t=1.0, seed=sd)
+    gy += 880
+    _label(ctx, 'robots.conveyor(dist=): a crate drawn at x0 + dist rides the belt', 60, gy - 260, 22, 'l')
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    for i in range(4):
+        d = i * 48.0
+        x = 160 + i * 410
+        top = conveyor(ctx, x + 60, gy, 280, d)
+        for j in (0, 1):
+            cx = x + 100 + d - j * 150
+            if x + 80 < cx < x + 320:
+                crate(ctx, cx, top - 60 * 0.36, 60, 'primary', handle=True)
+        _label(ctx, 'dist %d' % d, x + 200, gy + 34, 14)
+        if i == 0:
+            robot(ctx, x - 40, gy, 190, 'rover', 'happy', 'idle', t=1.0, reach={'r': (x + 68, top - 34)}, look_at=(0.7, 0.2))
+        if i == 3:
+            tg = (x + 100 + d, top - 60 * 0.78)
+            arm(ctx, x + 420, gy, 230, tg, grip=0.0, elbow=-1, body='secondary')
 
 
 def sheet_states(ctx, W, H):
@@ -1270,7 +1344,7 @@ def sheet_reach(ctx, W, H):
 
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
-          ('work', sheet_work, 1920, 1060),
+          ('work', sheet_work, 1920, 1380),
           ('states', sheet_states, 1920, 1340),
           ('turns', sheet_turns, 1920, 1090),
           ('reach', sheet_reach, 1920, 880)]

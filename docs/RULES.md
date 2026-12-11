@@ -387,6 +387,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   it (`robots.robot(reach={'r': (x, y)}, reach_k=)`), on top of any pose and eased in; never a pose that happens to
   end near the thing. Two robots that hand something over reach the same point, and the thing is drawn there.
   A target further than the arm is long is not reached (the arm stretches towards it): move the robot. **check**
+- **What rides on a belt moves with the belt**: `robots.conveyor(dist=)` moves its lugs and turns its rollers by the
+  same `dist` a film adds to the x of the things on it. One number drives both, so nothing slips. **check**
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and
