@@ -832,10 +832,9 @@ def _outline_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shado
     ctx.new_path(); path_fn()
     if _far(fill, s.accent) < 0.06 or _far(fill, s.primary) < 0.06:
         C.fill(ctx, s.accent)
-    elif _lum(fill) < 0.22:
-        C.fill(ctx, s.ink)
-    else:
-        C.fill(ctx, s.paper if _plate(fill) else s.bg)
+    else:                                                   # dark fills become ink, over a soft step: a fill that eases
+        k = C.clamp((0.3 - _lum(fill)) / 0.16)              # from light to dark must not flip in one frame
+        C.fill(ctx, C.mixc(s.paper if _plate(fill) else s.bg, s.ink, k * k * (3 - 2 * k)))
     if outline:
         ctx.new_path(); path_fn()
         C.stroke(ctx, s.ink, (opt('line', 3.2) if lw is None else C.clamp(lw, 2.2, 4.0)) * _px(ctx))
