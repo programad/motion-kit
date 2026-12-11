@@ -736,6 +736,22 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     return anchors
 
 
+def boot_at(t, t0, dur=1.8, then='neutral', pose='idle'):
+    """a robot switching on at t0: {'expr_mix': ..., 'pose': ...} to pass as robot(..., **boot_at(t, t0)). The dark
+    screen opens on 'loading', then on `then`, and the slumped body straightens into `pose`; every step is eased."""
+    em = expr_at([(t0 - 1e6, 'offline'), (t0 + 0.15 * dur, 'loading'), (t0 + 0.72 * dur, then)], t)
+    k = C.inout(C.lin(t, t0 + 0.5 * dur, t0 + 0.92 * dur))
+    return dict(expr_mix=em, pose=dict(blend_pose('slump', pose, k), live=(pose, k)))
+
+
+def shutdown_at(t, t0, dur=1.3, frm='neutral', pose='idle'):
+    """a robot switching off at t0, the reverse of boot_at(): the face goes sleepy, the body slumps, the screen
+    shuts to a dot; pass as robot(..., **shutdown_at(t, t0))"""
+    em = expr_at([(t0 - 1e6, frm), (t0 + 0.2 * dur, 'sleepy'), (t0 + 0.8 * dur, 'offline')], t)
+    k = C.inout(C.lin(t, t0 + 0.1 * dur, t0 + 0.85 * dur))
+    return dict(expr_mix=em, pose=dict(blend_pose(pose, 'slump', k), live=(pose, 1 - k)))
+
+
 def crate(ctx, x, y, w=54, col='accent', handle=False):
     """a small box a robot can carry; x, y is its centre. handle: a grip on top for a robot arm (w * 0.5 above y)"""
     if handle:
@@ -1267,6 +1283,15 @@ def sheet_states(ctx, W, H):
         smoke(ctx, 860 + i * 130, gy + 50, 50, i * 0.3, seed=2)
     for i, lv in enumerate((0.1, 0.4, 0.65, 1.0)):
         battery(ctx, 1450 + i * 110, gy, 80, lv)
+    gy += 330
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, "robots.boot_at(t, 0.3, then='happy') and shutdown_at(t, 0.3): pass the dict to robot(**...)", 60, gy - 215, 20, 'l')
+    for i, tt in enumerate((0.2, 0.55, 0.75, 1.2, 1.5, 1.65, 1.9, 2.3)):
+        robot(ctx, 120 + i * 138, gy, 150, 'desk', t=tt, **boot_at(tt, 0.3, then='happy'))
+        _label(ctx, 't %.2f' % tt, 120 + i * 138, gy + 32, 14)
+    for i, tt in enumerate((0.2, 0.6, 0.9, 1.3, 1.7)):
+        robot(ctx, 1290 + i * 138, gy, 150, 'wheel', t=tt, body='secondary', **shutdown_at(tt, 0.3, frm='happy'))
+        _label(ctx, 't %.2f' % tt, 1290 + i * 138, gy + 32, 14)
 
 
 def sheet_turns(ctx, W, H):
@@ -1345,7 +1370,7 @@ def sheet_reach(ctx, W, H):
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
-          ('states', sheet_states, 1920, 1340),
+          ('states', sheet_states, 1920, 1640),
           ('turns', sheet_turns, 1920, 1090),
           ('reach', sheet_reach, 1920, 880)]
 
