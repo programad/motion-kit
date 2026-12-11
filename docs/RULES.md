@@ -519,7 +519,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   (`held_between`, `grip`, then `hand_over`), so it travels with the body and never floats beside it.
 - **A driver is posed by the numbers that drive the car.** `figure.drive(style, press, steer)` seats the person,
   puts the right foot on the pedal by `press` and both hands on the rim at ten and two, turning WITH the wheel by
-  `steer`; the wheel is drawn from `figure.wheel_of(rig)`, which places it from the two hands (a broad build's arms
+  `steer` (the palm is aimed at the rim, not the wrist); the wheel is drawn from `figure.wheel_of(rig)`, which places
+  it on the line through the two palms (a broad build's arms
   stand off the trunk and reach a little short of an aimed point, so the wheel follows the hands). The film uses
   the same `press` and `steer` for the car's speed and its turn. `drive_report` fails a hand off the rim, an arm or
   a leg past its reach and a joint past its limit over every press and steer on every build.

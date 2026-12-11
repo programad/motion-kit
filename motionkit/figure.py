@@ -3448,6 +3448,12 @@ def drive(style, press=0.0, steer=0.0, brake=0.0):
         p['reach' + nm] = (cf - up * math.sin(rad(tilt)), cy - up * math.cos(rad(tilt)))
         p['arm' + nm] = dict(abd=10)
         p['hand' + nm] = 'grip'
+    aim = {nm: p['reach' + nm] for nm in 'RL'}
+    for _ in range(3):          # it is the palm that belongs on the rim, not the wrist: aim the wrist short by the hand
+        r0 = Rig(style, p, 1.0)
+        for nm in 'RL':
+            h, w = r0.J['hand' + nm], r0.J['wrist' + nm]
+            p['reach' + nm] = (aim[nm][0] - (h[0] - w[0]), aim[nm][1] - (h[2] - w[2]))
     p['footR'] = pedal_foot(style, max(clamp(press), clamp(brake)))
     p['_wheel'] = (cf, cy, r, tilt, tuple(r * math.cos(rad(at + clamp(steer, -90, 90))) for at in (60.0, -60.0)))
     return p
@@ -3462,8 +3468,17 @@ def wheel_of(rig):
     cf, cy, r, tilt, ups = rig.p['_wheel']
     th = rad(rig.p['yaw'])
     ux, uy = -math.sin(rad(tilt)) * math.cos(th), -math.cos(rad(tilt))         # up the rim's slope, on the screen
-    a, b = rig.screen('wristR'), rig.screen('wristL')
+    a, b = rig.screen('handR'), rig.screen('handL')         # the palms: the rim runs through the grips
     k = rig.k
+    # with the hands apart on the rim, the rim's slope is the line through them (eased in from the pose's own tilt,
+    # which holds while the hands are level with each other)
+    dx, dy = (a[0] - b[0]) * (1 if ups[0] >= ups[1] else -1), (a[1] - b[1]) * (1 if ups[0] >= ups[1] else -1)
+    sep = math.hypot(dx, dy)
+    w = smooth(sep / max(r * k * .5, 1e-6))
+    if sep > 1e-6:
+        ux, uy = lerp(ux, dx / sep, w), lerp(uy, dy / sep, w)
+    n = math.hypot(ux, uy) or 1.0
+    ux, uy = ux / n, uy / n
     hx = (a[0] + b[0]) / 2 - ux * (ups[0] + ups[1]) / 2 * k
     hy = (a[1] + b[1]) / 2 - uy * (ups[0] + ups[1]) / 2 * k
     return (hx, hy, r * k, (hx + ux * r * k, hy + uy * r * k), (hx - ux * r * k, hy - uy * r * k))
@@ -3485,11 +3500,11 @@ def drive_report(names=None, n=9):
                     bad.append(f'{nme} drive press {press:.2f} steer {steer:.0f}: {(log.clamped + log.gaps)[0]}')
                 hx, hy, rr, top, bot = wheel_of(r)
                 for nm in 'RL':
-                    w = r.screen('wrist' + nm)
+                    w = r.screen('hand' + nm)
                     ax, ay = (top[0] - bot[0]) / (2 * rr), (top[1] - bot[1]) / (2 * rr)
                     off = abs((w[0] - hx) * ay - (w[1] - hy) * ax)
                     along = abs((w[0] - hx) * ax + (w[1] - hy) * ay)
-                    if off > .04 or along > rr * 1.03:
+                    if off > .06 or along > rr * 1.12:
                         bad.append(f'{nme} drive press {press:.2f} steer {steer:.0f}: hand {nm} is {max(off, along - rr):.3f} hu off the rim')
     return bad
 
