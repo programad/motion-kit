@@ -5,6 +5,19 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-11 08:20 (Brasília) · Claude Code cloud thread (Opus 5.5) · Hair on the sides of the head
+- Did: the owner asked whether people with no hair on the sides of the head were a haircut. It was a gap: in
+  `figure._hairline` the line came down to the sideburn only between 72 and 92 degrees round the head, which in a
+  front view is the last few pixels of the outline, so every short style (and buns, ponytails, afros, locs) read as
+  a shaved undercut from the front. The side now drops from the temple (about 36 degrees) to a sideburn at a fixed
+  height (`sideburn=`, also lower in profile, in front of the ear), whatever the front hairline. New check
+  `side_hair_report` (44 failures before, 0 after; run by `python -m motionkit.figure`), new sheet `heads_sheet`
+  (`-heads.png`, every head at six angles, also `docs/img/figure-heads.jpg`), a rule in RULES (Characters) and the
+  README row. Every other figure check and `styles --check` still pass.
+- State: on main. Heads look different from the front on purpose (side hair); the mullet keeps its short sides.
+  Seen as still sheets only; hats, outfits and the hair-in-motion sheet were looked at.
+- Next: nothing required; from behind, short styles still end in a straight edge over the nape.
+
 ## 2026-12-11 02:10 (Brasília) · Claude Fable 5.2 (cloud, lead plus sub-agents) · Characters: robots, animals, mascots, more people
 - Did: three new modules, each with one command that draws its sheets and runs its checks, and sheets in `docs/img/`:
   `motionkit/robots.py` (`python -m motionkit.robots out/robots.png`: a screen face with the 16 expressions and machine
