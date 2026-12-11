@@ -734,6 +734,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `examples/blank/` | the smallest film that renders. Copy it to start yours |
 | `examples/kit-tour/` | a 31 s review film, one shot per technique: ambient motion, the hand-drawn line, acting, depth, glow, risograph, people |
 | `examples/scene-tour/` | a 20 s review film: five scenes from `scenes/` with people on their anchors |
+| `examples/places-tour/` | a 24 s review film: six places built from the vehicles, buildings and props (a road trip that brakes, an avenue with a bus, a cafe, a meeting, a bedroom, a keynote) |
 | `examples/emotion-reel/` | a 33 s demo: all 23 expressions, each named on screen, acted by pairs from the cast |
 | `examples/seams/` | a 33 s demo: eleven places joined by ten transitions on the bar lines of its music bed, each named on screen |
 | `examples/seams-shapes/` | a 33 s demo: the same places joined by the nine shape seams (panels, slide, blinds, clock, tiles, dots, doors, spin, glitch) |
