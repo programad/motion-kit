@@ -601,8 +601,8 @@ broken; the others are for whoever writes the film (you, or Claude).
 ## Places (scenes)
 - **A person at a computer can use it** (owner: "the monitor is facing us ... and the user is beside the monitor. It
   makes no sense. How the fuck the user is using the computer?"; "It's not even a table, it's just a line"). The
-  person faces the screen: turn the monitor toward them (`late-night-desk`: `TURN`, and a film draws its picture with
-  `with DESK.on_screen(ctx):`), put the keyboard between them and it, a chair at their back; a desk is a piece of
+  person faces the screen: turn the monitor toward them, in perspective (the far edge shorter, never a tilt: "the monitor looks
+  tilted"; `late-night-desk`: `TURN`, and a film draws its picture with `with DESK.on_screen(ctx) as sc:`), put the keyboard between them and it, a chair at their back; a desk is a piece of
   furniture with a top, a front, an end and a floor under it, never a band across the frame. A shelf has brackets,
   books with spines (bands, a label, one leaning, a stack lying flat) and a plant with a pot, soil and real leaves.
 - **Things on a table stand on its top, side by side** (owner, on a desk: "the coffee mugs ... are like just placed
