@@ -378,6 +378,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   the far arm, ear or pod is drawn behind the body, the near one over it, placed behind the screen so the face is
   never covered (on the first sheet the ear sat under the screen). A walk across the frame reads best at `turn=1`.
   **check** (a turn to the left mirrors a turn to the right; no jump along the turn)
+- **A robot that talks follows the words**, like a person: `talk=robots.talk_level(speech.lipsync(words), t)` on its
+  face, or on the `'speak'` screen (voice bars). The mouth is shut before, between and after the words. **check**
 - **Original designs only.** Nothing that looks like someone else's mascot or logo.
 - **A run is a walk's rules at a longer step, never a bounce.** `figure.run(style, dist)` is driven by the distance
   covered like `walk`: the foot on the ground stays where it landed, both feet are in the air between steps, and

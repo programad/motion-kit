@@ -951,6 +951,26 @@ def check_turn():
 CHECKS += [check_arm, check_swarm, check_states, check_turn]
 
 
+def talk_level(track, t):
+    """how far a machine's mouth is open at t (0..1) for a lip-sync track from speech.lipsync(words): pass it as
+    talk= to screen_face() or robot(). Closed on m, b, p and in pauses, eased like a person's mouth."""
+    from . import speech
+    m = speech.mouth_at(track, t)
+    return C.clamp(m['open'] * m['k'] / 0.92)
+
+
+def check_talk():
+    """a robot's mouth follows timed words: shut before, between and after them, open on the vowels"""
+    from . import speech
+    tr = speech.lipsync([('hello', 0.5, 0.9), ('robot', 1.6, 2.1)])
+    lv = [talk_level(tr, f / 30) for f in range(90)]
+    ok = max(lv[:12]) < 0.05 and max(lv[36:44]) < 0.1 and lv[-1] < 0.05 and max(lv[15:27]) > 0.5 and max(lv[48:63]) > 0.5 and all(0 <= v <= 1 for v in lv)
+    return ok, 'talk: shut before, between and after the words (%.2f, %.2f, %.2f), open on them (%.2f, %.2f)' % (max(lv[:12]), max(lv[36:44]), lv[-1], max(lv[15:27]), max(lv[48:63]))
+
+
+CHECKS += [check_talk]
+
+
 # ---------- the review sheets ----------
 def _label(ctx, s, x, y, size=18, align='c'):
     look.label(ctx, s, x, y, size, 'ink', 'mono', align)
@@ -958,10 +978,10 @@ def _label(ctx, s, x, y, size=18, align='c'):
 
 def sheet_screens(ctx, W, H):
     """every screen name, the change between two faces, and the smallest size"""
-    _label(ctx, 'robots.screen_face: the 16 expressions of faces.EXPRESSIONS and 4 machine states', 60, 60, 24, 'l')
+    _label(ctx, 'robots.screen_face: the 16 expressions of faces.EXPRESSIONS and 5 machine states', 60, 60, 24, 'l')
     for i, e in enumerate(SCREENS):
         x, y = 150 + (i % 8) * 232, 190 + (i // 8) * 230
-        screen_face(ctx, x, y, 190, 130, e, t=1.0 + i * 0.13, seed=i)
+        screen_face(ctx, x, y, 190, 130, e, t=1.0 + i * 0.13, seed=i, talk=0.8 if e == 'speak' else 0.0)
         _label(ctx, e, x, y + 100)
     y = 190 + 3 * 230 + 30
     _label(ctx, "expr_mix=('happy', 'surprised', k): the old face shuts, the new one opens", 60, y - 100, 20, 'l')
@@ -982,6 +1002,13 @@ def sheet_screens(ctx, W, H):
     for i, e in enumerate(('joy', 'angry', 'loading', 'error')):
         screen_face(ctx, 150 + 7 * 232 - 50 + (i % 2) * 100, y - 34 + (i // 2) * 68, 60, 42, e, t=1.0, led='soft' if i % 2 else None)
     _label(ctx, 'small', 150 + 7 * 232, y + 100)
+    y += 260
+    _label(ctx, "talk=talk_level(speech.lipsync(words), t) for the words 'hello robot': 'speak' bars (4) and a talking face (4)", 60, y - 100, 20, 'l')
+    from . import speech
+    tr = speech.lipsync([('hello', 0.5, 0.9), ('robot', 1.6, 2.1)])
+    for i, tt in enumerate((0.2, 0.62, 0.8, 1.25, 1.7, 1.8, 1.95, 2.3)):
+        screen_face(ctx, 150 + i * 232, y, 190, 130, 'speak' if i < 4 else 'happy', t=tt, talk=talk_level(tr, tt), blinks=False)
+        _label(ctx, 't %.2f  %.2f' % (tt, talk_level(tr, tt)), 150 + i * 232, y + 100)
 
 
 def sheet_family(ctx, W, H):
@@ -1148,7 +1175,7 @@ def sheet_turns(ctx, W, H):
         _label(ctx, 'phase %.1f' % (i / 10), 120 + i * 186, gy + 32, 14)
 
 
-SHEETS = [('screens', sheet_screens, 1920, 1300), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
+SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1060),
           ('states', sheet_states, 1920, 1340),
