@@ -717,6 +717,18 @@ broken; the others are for whoever writes the film (you, or Claude).
   with the shoulders reads as hair lying on them.
 - **An open top shows the tee ending above its own hem** (owner: "the jacket and the t-shirt limits should not be
   the same"): the tee is tucked at the waist and the trousers show between the fronts down to the jacket's hem.
+- **A woman's torso has a bust and a waist** (owner: "her torso is too large ... we didn't create the concept of
+  breasts in the human kit"): women in the cast are built with `bust=1` (`pop_variant`), a round bust from the side
+  and a narrower waist from the front.
+- **No rosy cheeks by default** (owner: "the little red shade in the cheeks of all characters should go away ...
+  only ... on specific situations, like kids"): a face blushes only with `blush='always'` (a kid) or in a strong
+  moment (an expression with blush .9 or more).
+- **No seam into the shoulder, no dark collar under hair, no spikes at a hem** (owner, on a news anchor): an arm's
+  seam starts below the shoulder joint (`SEAM_START`); a jacket has no dark band along the shoulders (it read as a
+  shadow cast by the hair); a jacket's skirt never flares into points, and seen from the front it is not drawn.
+- **A hand round a mug lies level beside it** (owner: "her hand orientation is not matching the fingers
+  orientation"): the wrist bends (`WRIST_BODY`) so the back of the hand, the knuckles and the fingers round the
+  mug read as one grip.
 - **Fingers curl inward round what they hold** (owner: "His fingers are bent outwards instead of inwards. The way he
   holds the mug is totally wrong"): a mug is held round its body with the fingers wrapping the far side and the
   thumb on the near side (`workdesk` grip `'body'`); on a flat brand the fingers are one mass with the hand,

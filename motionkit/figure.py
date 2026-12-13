@@ -512,6 +512,7 @@ def smooth_poly(cr, pts):
 
 ARM_WEB = True      # cloth between a hanging arm behind the body and the body (up_fn; where rig.arm_web is set)
 SEAM = .022         # the seam between an arm and the torso of the same colour, in head units (about a pixel at 1080p)
+SEAM_START = .3     # an upper arm's seam starts this far down from the shoulder joint
 SEAM_TONE = .28      # how much darker than the cloth the seam is
 
 
@@ -605,6 +606,8 @@ def seamed(fn, rig, st, which, nm):
                 cr.close_path()
             cr.clip()
             for (p0, p1) in sides:
+                if which == 'up':   # stop short of the shoulder: run into it, the line cut the shoulder off the body
+                    p0 = tuple(p0[i] + (p1[i] - p0[i]) * SEAM_START for i in range(2))   # (owner, 13 Dec)
                 cr.move_to(*p0[:2])
                 cr.line_to(*p1[:2])
             cr.stroke()
@@ -806,14 +809,17 @@ def draw(cr, rig, face=None, debug=False, only=None):
             L0, R0 = left[n_rows - 2], right[n_rows - 2]
             hy = wl[1] - L0[1]
             dx, dy = -math.sin(a) * hy, math.cos(a) * hy
-            fl = .05 * (R0[0] - L0[0])
-            cr.set_source_rgba(*hexc(pal['shirt']))
-            cr.move_to(*L0)
-            cr.line_to(L0[0] + dx - fl, L0[1] + dy)
-            cr.line_to(R0[0] + dx + fl, R0[1] + dy + (R0[1] - L0[1]))
-            cr.line_to(*R0)
-            cr.close_path()
-            cr.fill()
+            fl = 0.0     # no flare: its corners stuck out past the hips as spikes (owner, 13 Dec: "the jacket has spikes")
+            if math.hypot(dx, dy) < .06 * k:
+                pass     # seen from the front the skirt is a sliver: it drew a dark line across the trousers (owner, 13 Dec)
+            else:
+              cr.set_source_rgba(*hexc(pal['shirt']))
+              cr.move_to(*L0)
+              cr.line_to(L0[0] + dx - fl, L0[1] + dy)
+              cr.line_to(R0[0] + dx + fl, R0[1] + dy + (R0[1] - L0[1]))
+              cr.line_to(*R0)
+              cr.close_path()
+              cr.fill()
         cr.save()
         smooth_poly(cr, pts)
         cr.clip()
@@ -1186,7 +1192,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         strip(top, wst, lambda t: (-g(t), g(t)), under_col(pal))
         if cut > wst + 1e-6:
             gw = (lambda t: g(1.0)) if o == 'open-shirt' else g
-            strip(wst, cut, lambda t: (-gw(t), gw(t)), hexc(pal['trousers']))
+            strip(wst, cut + .04, lambda t: (-gw(t), gw(t)), hexc(pal['trousers']))   # past the hem: no seam line
             if st['skin_set'].get('belt'):
                 strip(wst - .03, wst + .04, lambda t: (-gw(t), gw(t)), hexc(pal['belt']), m=3)
         # the two front edges: a shirt's button band a step darker, a jacket's zip tape a step lighter
@@ -1198,8 +1204,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
             for sg in (1, -1):
                 strip(top, top + .22, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * (g(0) + .45 * (1 - t) + .02)))), Cc)
         else:                   # a jacket's collar stands round the neck, ribbed
-            for sg in (1, -1):
-                strip(top, top + .07, lambda t, sg=sg: tuple(sorted((sg * g(0), sg * 1.6))), rib_col(SH), m=12)
+            pass                # no dark collar band: along the shoulders it read as a shadow cast by the hair (owner, 13 Dec)
     if st.get('sash'):
         draw_sash(cr, rig, st, strip, surf, top, cut, row=row)
     cr.restore()
@@ -2505,7 +2510,11 @@ def draw_head(cr, rig, hc, face):
     # like the eyes do. It is drawn under the nose, narrows as its side of the face turns away, and fades out
     # before the silhouette. (Review: the marks on the cheek did not turn with the eyes; they were placed beside
     # the eye on the screen, so in a three-quarter view one sat on the nose and one past the face's edge.)
-    if F.get('blush'):
+    # Rosy cheeks are opt-in (owner, 13 Dec: "the little red shade in the cheeks of all characters should go away, and
+    # we should only use that red shade on specific situations, like kids"): a face with blush='always' (a kid) keeps
+    # them; any other face blushes only in a strong moment (an expression with blush .9 or more: love, fury).
+    strong = face['blush'] >= .9
+    if F.get('blush') == 'always' or (F.get('blush') and strong):
         cr.save()
         head_path()
         cr.clip()
@@ -4077,10 +4086,12 @@ def fit_hips(st):
 
 
 def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None, palette=None, shoulders=1.0,
-                arms=1.0, legs=1.0, chest=1.0, waist_k=1.0, **extra):
+                arms=1.0, legs=1.0, chest=1.0, waist_k=1.0, bust=0.0, **extra):
     """a new person on the Pop design: body width, belly, height, head size, face, palette, outfit; shoulders,
     arms, legs, chest and waist_k shape a body beyond one width (a strong build: wide shoulders and chest, thick
-    arms, a narrow waist); hips=1.0 straight, 1.1 fuller (extra keys go into the build's dict)"""
+    arms, a narrow waist); hips=1.0 straight, 1.1 fuller; bust 0..1 a woman's chest: a bust in front, round from the
+    side, and a narrower waist, so a woman's torso is no longer one wide block (owner, 13 Dec: "her torso is
+    too large ... we didn't create the concept of breasts in the human kit") (extra keys go into the build's dict)"""
     st = copy.deepcopy(STYLES['pop'])
     st['name'], st['note'] = name, note
     B = st['build']
@@ -4107,9 +4118,10 @@ def pop_variant(name, note, body=1.0, belly=0.0, height=1.0, head=1.0, face=None
         up = max(0.0, 1 - u / .55)                                 # 1 at the shoulders, 0 from the middle down
         mid = max(0.0, 1 - abs(u - .7) / .35)                      # the waist
         sk = 1 + (shoulders - 1) * up * .9 + (chest - 1) * max(0.0, 1 - abs(u - .2) / .4)
-        wk = 1 + (waist_k - 1) * mid
-        rows.append((u, (W * body * sk * wk + bulge * .4) * hs, (D * body * (1 + (chest - 1) * up) + bulge) * hs,
-                     (F + bulge * .7 + (chest - 1) * .15 * up) * hs))
+        wk = 1 + (waist_k - 1) * mid - .1 * bust * mid
+        bb = bust * math.cos(min(1.0, abs(u - .3) / .26) * math.pi / 2)   # the bust: round, centred high on the chest
+        rows.append((u, (W * body * sk * wk + bulge * .4) * hs, (D * body * (1 + (chest - 1) * up) + bulge + bb * .1) * hs,
+                     (F + bulge * .7 + (chest - 1) * .15 * up + bb * .09) * hs))
     st['torso'] = rows
     st['face'].update(face or {})
     st['palette'].update(palette or {})
@@ -4124,19 +4136,19 @@ CAST = {
                                        clumps=5, clumpD=.05, sideburn=.3, blush=False),
                              palette=dict(skin='#C98B62', hair='#2B1D1A', shirt='#E2493B', trousers='#2E3A5C',
                                           shoe='#8A5A3C', brow='#2B1D1A'), sleeve='short'),
-    'pop-nana': pop_variant('Nana', 'short, round, glasses', body=1.18, belly=.1, height=.88, hips=1.08,
+    'pop-nana': pop_variant('Nana', 'short, round, glasses', bust=1.0, body=1.18, belly=.1, height=.88, hips=1.08,
                             face=dict(hair='bun', hairline=.42, glasses=True, eyeR=.11, blush=True, volume=1.06),
                             palette=dict(skin='#F0C4A4', hair='#C9C4D3', shirt='#9C7BC0', trousers='#4A3F66',
                                          shoe='#E8B44A', brow='#9E98AD'), sleeve='long'),
     'pop-leo': pop_variant('Leo', 'a kid', body=1.05, height=.62, head=1.0,
-                           face=dict(hair='curly', hairline=.3, eyeR=.14, eyeY=.16, clumpD=.09, volume=1.12),
+                           face=dict(hair='curly', hairline=.3, eyeR=.14, eyeY=.16, clumpD=.09, volume=1.12, blush='always'),
                            palette=dict(skin='#DDA47A', hair='#3A2418', shirt='#E8B44A', trousers='#138A86',
                                         shoe='#E2493B', brow='#3A2418'), legwear='shorts'),
     'pop-sam': pop_variant('Sam', 'tall and slim', body=.86, height=1.12,
                            face=dict(hair='short', hairline=.34, part=30, clumps=4, eyeR=.11, blush=False),
                            palette=dict(skin='#7A4B33', hair='#14141F', shirt='#E8B44A', trousers='#22306E',
                                         shoe='#FFFFFF', sole='#E2493B', brow='#14141F'), sleeve='long'),
-    'pop-iris': pop_variant('Iris', 'long hair, full figure', body=1.14, belly=.06, height=.98, hips=1.1,
+    'pop-iris': pop_variant('Iris', 'long hair, full figure', bust=1.0, body=1.14, belly=.06, height=.98, hips=1.1,
                             face=dict(hair='long', hairline=.26, part=-30, clumps=3, eyeR=.125),
                             palette=dict(skin='#E9B48C', hair='#8E3B2E', shirt='#2B3159', trousers='#E2493B',
                                          shoe='#F3EBDD', sole='#1D2033', brow='#6B2B20'), sleeve='short'),
@@ -4153,7 +4165,7 @@ CAST.update({
                            face=dict(hair='curly', hairline=.32, eyeR=.11, clumpD=.07, volume=1.08, blush=False, facial='goatee'),
                            palette=dict(skin='#E3B08C', hair='#5A3A22', shirt='#17B8A6', trousers='#3D3A4F',
                                         shoe='#F3EBDD', sole='#1D2033', brow='#5A3A22'), outfit='open-shirt'),
-    'pop-ana': pop_variant('Ana', 'athletic: strong shoulders and legs', body=.98, height=1.0, shoulders=1.12,
+    'pop-ana': pop_variant('Ana', 'athletic: strong shoulders and legs', bust=1.0, body=.98, height=1.0, shoulders=1.12,
                            arms=1.1, legs=1.04, chest=1.05, waist_k=.96, hips=1.08,
                            face=dict(hair='bun', hairline=.3, eyeR=.12, blush=True),
                            palette=dict(skin='#8A5A3C', hair='#1E1715', shirt='#E2493B', trousers='#1D2033',
@@ -4170,14 +4182,14 @@ CAST.update({
                                        blush=False, volume=1.06),
                              palette=dict(skin='#EBC29C', hair=HAIR['black'], shirt='#3E5C9A', trousers='#2B2B33',
                                           shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), outfit='jacket'),
-    'pop-mei': pop_variant('Mei', 'athletic, a high ponytail', body=.95, height=.97, shoulders=1.05, arms=1.04,
+    'pop-mei': pop_variant('Mei', 'athletic, a high ponytail', bust=1.0, body=.95, height=.97, shoulders=1.05, arms=1.04,
                            hips=1.06,
                            face=dict(hair='ponytail', hairline=.42, part=0, eyeR=.13, eyeShape='almond', browArch=.25, cheek=1.06, noseSize=.85, noseP=.6, blush=True, volume=1.04,
                                      tail=1.8),
                            palette=dict(skin='#F2D0AE', hair=HAIR['espresso'], shirt='#E07AA8', trousers='#2B3159',
                                         shoe='#FFFFFF', sole='#E07AA8', brow=HAIR['espresso'], tie='#E8B44A'),
                            sleeve='short'),
-    'pop-priya': pop_variant('Priya', 'long hair parted in the middle', body=1.02, height=.96, hips=1.08,
+    'pop-priya': pop_variant('Priya', 'long hair parted in the middle', bust=1.0, body=1.02, height=.96, hips=1.08,
                              face=dict(hair='long', fringe=False, hairline=.56, part=0, eyeR=.125, eyeShape='almond', browArch=1.5, browW=.075, bridge=.7, noseP=1.3, lips=.5, jaw=.8,
                                        blush=True),
                              palette=dict(skin='#B97E55', hair=HAIR['black'], shirt='#E8B44A', trousers='#7A3B6E',
@@ -4194,7 +4206,7 @@ CAST.update({
                                       lips=.8, browW=.07),
                             palette=dict(skin='#5E3B29', hair=HAIR['black'], shirt='#E2493B', trousers='#2B3159',
                                          shoe='#F3EBDD', sole='#1D2033', brow=HAIR['black']), sleeve='short'),
-    'pop-zola': pop_variant('Zola', 'an afro, full figure', body=1.1, belly=.04, height=.99, hips=1.1,
+    'pop-zola': pop_variant('Zola', 'an afro, full figure', bust=1.0, body=1.1, belly=.04, height=.99, hips=1.1,
                             face=dict(hair='afro', hairline=.5, part=0, eyeR=.13, blush=True, volume=1.42, noseW=1.3,
                                       nostrils=True, lips=.9, cheek=1.03),
                             palette=dict(skin='#6E4530', hair=HAIR['espresso'], shirt='#3FA37E', trousers='#E8B44A',
@@ -4205,7 +4217,7 @@ CAST.update({
                                       noseSize=1.05, noseP=1.3, browArch=.8, facial='stubble'),
                             palette=dict(skin='#F3CDB0', hair=HAIR['ginger'], shirt='#3E6FD8', trousers='#5A4632',
                                          shoe='#E2493B', brow='#A24E25', under='#2B2B33'), outfit='layered'),
-    'pop-lena': pop_variant('Lena', 'a blonde bob parted at the side', body=.94, height=.99, hips=1.07,
+    'pop-lena': pop_variant('Lena', 'a blonde bob parted at the side', bust=1.0, body=.94, height=.99, hips=1.07,
                             face=dict(hair='bob', fringe=False, hairline=.55, part=30, eyeR=.125,
                                       blush=True, cheek=.96, jaw=.74, noseSize=.9, noseP=1.35, browArch=1.4),
                             palette=dict(skin='#F5D3BC', hair=HAIR['blonde'], shirt='#7A5AB8', trousers='#2B3159',

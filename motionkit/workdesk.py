@@ -664,6 +664,9 @@ _FINGERS = [True]
 # a spoke at 18 degrees ran under a shoe (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird")
 BASE_SPIN = 0.0
 WRIST_HANDLE = -45          # degrees the wrist bends to hold a mug by its handle (see held_arm)
+WRIST_BODY = -50            # the wrist bends so the hand lies level beside a mug held round its body, its fingers going
+                            # on from the knuckles round the mug (owner, 13 Dec: "her hand orientation is not matching
+                            # the fingers orientation")
 
 
 def _finger(ctx, cam, pts, col, w, ink):
@@ -734,7 +737,7 @@ def held_arm(kind, how=None, standing=False):
     if how == 'handle':
         arm['wrist'] = WRIST_HANDLE
         return arm, 'handle'
-    return arm, 'grip'
+    arm['wrist'] = WRIST_BODY; return arm, 'grip'
 
 
 def held_vols(rig, kind, how=None, nm='R'):
