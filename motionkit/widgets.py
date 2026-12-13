@@ -722,7 +722,7 @@ def stamp(ctx, s_, x, y, size, k=1.0, col='primary', rot=-0.14, fname='display',
     c = s.col(col)
     e = C.clamp(k / 0.6)
     sc = 1.7 - 0.7 * C.out_cubic(e)
-    sq = 1 - 0.08 * math.sin(math.pi * C.clamp((k - 0.6) / 0.4)) if k > 0.6 else 1.0
+    sq = 1.0   # no squash on the landing: the drop in size is the impact (owner, 13 Dec: avoid squishing things)
     ctx.save(); ctx.identity_matrix(); ctx.new_path()             # the word's own ink box, so it sits dead centre
     C.text_path(ctx, s_, 0, 0, size, fname, 'c')
     ix0, iy0, ix1, iy1 = ctx.path_extents()

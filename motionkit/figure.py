@@ -92,6 +92,14 @@ RIBBED = ('sweater', 'hoodie', 'jacket')
 OPEN_FRONT = ('open-shirt', 'jacket', 'suit')
 TIE = (.62, .14, .16, 1)       # a suit's tie, unless the palette names one ('tie')
 SUIT_DROP = .55               # a suit's jacket ends this far (in torso lengths) below the waist, over the hips
+# a top worn over the trousers, not tucked in, ends this far below the waist, so its hem covers the waistband
+# (owner's review, 13 Dec: "shouldn't her coat or jacket be above her pants and not inside her pants?")
+UNTUCKED = {'suit': SUIT_DROP, 'jacket': .3, 'hoodie': .28, 'sweater': .22, 'open-shirt': .25, 'layered': .22}
+
+
+def hem_drop(st):
+    """how far below the waist the top ends, in torso lengths: 0 for a top tucked into the trousers"""
+    return UNTUCKED.get(outfit_of(st), 0.0)
 # cloth over the arm: a hoodie, a sweater or a jacket is worn loose, so its sleeve is this much wider than the arm
 # (owner's review, 9 Dec: the hoodie's shrug arms looked "thin and detached" at the shoulder)
 BULK = {'hoodie': 1.16, 'sweater': 1.1, 'jacket': 1.1}
@@ -624,7 +632,7 @@ def arm_depths(rig, nm):
 def hem_line(rig):
     """where the top ends (the waist, or a suit's hem over the hips): a screen point on it and its tilt"""
     st = rig.st
-    cut = st['waist'] + (SUIT_DROP if outfit_of(st) == 'suit' else 0)
+    cut = st['waist'] + hem_drop(st)
     shY = rig.hipC[2] - st['build']['torso']
     wl = rig.proj(lean_rot((0, 0, lerp(shY, rig.hipC[2], cut)), rig.hipC, rig.lean))
     return wl, rad(rig.lean) * math.cos(rad(rig.p['yaw']))
@@ -775,7 +783,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         rig.torso_outline = pts          # for the seam an arm of the same colour draws where it crosses the body
         # trousers: the lower band
         n = len(prof)
-        cut = st['waist'] + (SUIT_DROP if outfit_of(st) == 'suit' else 0)   # a suit's jacket runs over the hips
+        cut = st['waist'] + hem_drop(st)   # an untucked top (a jacket, a hoodie, a suit) runs over the waistband
         # each region is painted once (shirt above the waist, trousers below), each clipped to the outline:
         # painting the shirt everywhere and the trousers over it left a shirt-coloured hairline on the seat edge
         wy = lerp(shY, rig.hipC[2], cut)
@@ -791,7 +799,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
             cr.set_source_rgba(*hexc(col))
             cr.fill()
             cr.restore()
-        if outfit_of(st) == 'suit':
+        if outfit_of(st) in ('suit', 'jacket'):
             # the jacket's skirt: from the hips it hangs straight down over the seat to its hem, a little wider than
             # the body (owner's review, 9 Dec: "shouldn't suits be a little bit longer?"). The legs are clipped to
             # below the hem, so they only show under it.
@@ -811,7 +819,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         cr.clip()
         cr.translate(wl[0], wl[1])
         cr.rotate(a)
-        if S.get('belt'):
+        if S.get('belt') and not hem_drop(st):           # a belt shows only under a tucked-in top
             cr.set_source_rgba(*hexc(pal['belt']))
             cr.rectangle(-1000, -0.06 * k, 2000, 0.12 * k)
             cr.fill()

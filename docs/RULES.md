@@ -105,6 +105,21 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Flat by default, light lines at most.** Shapes are flat fills, or have a light line (up to 3 px). A heavy ink
   border with a hard shadow is one style's choice (sticker), never the default: a brand above 3 px must say
   `"bold_outline": true`, or `style.load` stops. **check**
+- **Flat means no outline on objects at all** (owner, on a desk scene: "why so many things have heavy borders ...
+  chair, desk, monitor, keyboard, mug ... didn't we decide on going towards flat art direction"): a flat brand sets
+  `"outline": 0` and keeps no manner that adds one. Parts that met only at an ink line (fingers, a mug on a hand,
+  paper on paper) are told apart by a darker shade of their own colour or a contrasting fill, not by a line.
+- **Never squash a rigid thing to fake a view** (owner: "That newspaper is squished ... Everything looks squished
+  ... When squishing is the solution, maybe we should try different angles instead"). A newspaper, a slide, a door,
+  a card keeps its real proportions in every frame: no scale on one axis to fake a page lying down, a door swinging
+  or a card flipping. Show it from an angle where it reads at full shape (held up to camera, shot from above), or
+  move it instead (a slide slides in, a round vault door rolls along its rail). Squash and stretch stays for soft
+  bodies only.
+- **A thing in a title shot must read as that thing at a glance** (owner, on a samba float drawn as a box on
+  wheels: "Is this a bus or something? ... It's very unclear"): give it the features that name it (a carnival float:
+  feather fans, a fringe skirt that hides the chassis, bunting, its school's name), not a generic box.
+- **Clothes never share the background's colour** (owner: "the reporter pants. It's red, and the background of the
+  news channel is red as well. Hard to see"): pick each outfit against the set it stands in.
 - **A shape with parts is one outline** (owner's review of a song video): a speech bubble's tail, a character's
   ear or a sign's arrow is drawn in the same path as the body, never as a second sub-path laid over it. Where two
   sub-paths overlap, the fill rule can punch a hole, and the tail cuts a gap into the body. Draw one closed outline
@@ -693,6 +708,14 @@ broken; the others are for whoever writes the film (you, or Claude).
   of a sleeve (or a forearm), a little darker than its colour (`SEAM`, `SEAM_TONE`), clipped to the torso's outline
   or to its own upper arm when folded over it, and kept on the part itself. Never round a shoulder or an elbow. A
   bare arm over a shirt has none. Every person in every film.
+- **A top worn over trousers hangs over the waistband** (owner: "shouldn't her coat or jacket be above her pants and
+  not inside her pants?"): a jacket, a hoodie, a sweater, an open shirt and a suit end below the waist
+  (`figure.UNTUCKED`, `hem_drop`), over the trousers, with no belt showing; a tee, a tank top and a long sleeve end at
+  the waist. Every person in every film.
+- **Fingers curl inward round what they hold** (owner: "His fingers are bent outwards instead of inwards. The way he
+  holds the mug is totally wrong"): a mug is held round its body with the fingers wrapping the far side and the
+  thumb on the near side (`workdesk` grip `'body'`); on a flat brand fingers are separated by a darker skin shade.
+  Look at a 4x crop of every hand that holds something.
 - **Hands on keys curl onto them** (`'type'` hand shape): seen from behind and above, a flat hand stood up past the
   keyboard like a raised palm.
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
