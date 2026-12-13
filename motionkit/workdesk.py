@@ -1590,7 +1590,7 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     R = draw(c2, 300, 560, 420, build='pop-iris', view='behind')
     hx, hy = R.rig.screen('headC')
     pal = R.rig.st['palette']
-    falls = F.mix(F.hexc(pal['hair']), F.hexc(pal.get('shade', '#1D2033')), .1)      # the hanging hair's colour
+    falls = F.mix(F.hexc(pal['hair']), F.hexc(pal.get('shade', '#1D2033')), .3)      # the hanging hair's colour
     s2.flush()
     d2, sd = s2.get_data(), s2.get_stride()
     for dy in (0.0, 0.5, 0.8):
