@@ -1180,7 +1180,15 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
     elif o in OPEN_FRONT:
         # the tee down the opening: an open shirt falls open wider at the chest, a jacket's zip runs straight
         g = (lambda t: lerp(.5, .3, smooth(t * 2.2))) if o == 'open-shirt' else (lambda t: .3)
-        strip(top, cut, lambda t: (-g(t), g(t)), under_col(pal))
+        # the tee under it is tucked in: it ends at the waist and the trousers show below it, down the opening to the
+        # jacket's lower hem (owner, 13 Dec: "the jacket and the t-shirt limits should not be the same")
+        wst = cut - hem_drop(st)
+        strip(top, wst, lambda t: (-g(t), g(t)), under_col(pal))
+        if cut > wst + 1e-6:
+            gw = (lambda t: g(1.0)) if o == 'open-shirt' else g
+            strip(wst, cut, lambda t: (-gw(t), gw(t)), hexc(pal['trousers']))
+            if st['skin_set'].get('belt'):
+                strip(wst - .03, wst + .04, lambda t: (-gw(t), gw(t)), hexc(pal['belt']), m=3)
         # the two front edges: a shirt's button band a step darker, a jacket's zip tape a step lighter
         edge = mix(SH, shade_col, .18) if o == 'open-shirt' else mix(SH, (1, 1, 1, 1), .3)
         for sg in (1, -1):
@@ -1959,10 +1967,12 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
         cr.fill()
         cr.restore()
         return
-    L = 1.2 if hs == 'bob' else 2.0
+    L = 1.2 if hs == 'bob' else 2.5   # long hair runs on behind the shoulders: a hem level with them read as hair lying on them (owner, 13 Dec)
     w = rx * (1.06 + .12 * abs(math.sin(th)))
     cr.save()
-    cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
+    # a step darker than the hair on the head: it hangs behind the neck and the shoulders, in their shade (owner,
+    # 13 Dec: "her hair is in front of her body")
+    cr.set_source_rgba(*mix(hair, shade_col, .3)[:3], alpha)
     cr.translate(cx - fx0 * rx * .2, cy)
     sw = -rig.p.get('swing', 0) * rx * .3                            # the ends swing after a head move
     if hs == 'bob':      # a blunt cut: a straight hem

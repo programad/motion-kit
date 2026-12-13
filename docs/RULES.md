@@ -712,9 +712,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   not inside her pants?"): a jacket, a hoodie, a sweater, an open shirt and a suit end below the waist
   (`figure.UNTUCKED`, `hem_drop`), over the trousers, with no belt showing; a tee, a tank top and a long sleeve end at
   the waist. Every person in every film.
+- **Long hair hangs behind the shoulders** (owner: "her hair is in front of her body"): its hem runs on below the
+  shoulder line, hidden by the torso, and the hanging part is a step darker than the hair on the head; a hem level
+  with the shoulders reads as hair lying on them.
+- **An open top shows the tee ending above its own hem** (owner: "the jacket and the t-shirt limits should not be
+  the same"): the tee is tucked at the waist and the trousers show between the fronts down to the jacket's hem.
 - **Fingers curl inward round what they hold** (owner: "His fingers are bent outwards instead of inwards. The way he
   holds the mug is totally wrong"): a mug is held round its body with the fingers wrapping the far side and the
-  thumb on the near side (`workdesk` grip `'body'`); on a flat brand fingers are separated by a darker skin shade.
+  thumb on the near side (`workdesk` grip `'body'`); on a flat brand the fingers are one mass with the hand,
+  told apart only by a hairline groove (owner: "heavy borders where the fingers should be a continuation of his hand").
   Look at a 4x crop of every hand that holds something.
 - **Hands on keys curl onto them** (`'type'` hand shape): seen from behind and above, a flat hand stood up past the
   keyboard like a raised palm.

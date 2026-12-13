@@ -683,8 +683,9 @@ def _finger(ctx, cam, pts, col, w, ink):
             continue
         if look.S().outline > 0:
             C.line(ctx, run, ink, w + max(2.0, w * 0.22))
-        else:                    # a flat brand has no ink lines: a finger is told from the next by a shade of the skin
-            C.line(ctx, run, C.shade(col, -0.16), w + max(1.5, w * 0.12))
+        else:                    # a flat brand: the fingers are one mass with the hand, told apart only by a hairline
+            C.line(ctx, run, C.shade(col, -0.07), w + max(1.0, w * 0.05))   # groove a hair darker than the skin
+            # (owner, 13 Dec: "heavy borders where the fingers should be a continuation of his hand shape")
         C.line(ctx, run, col, w)
     return runs
 
