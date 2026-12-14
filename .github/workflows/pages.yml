@@ -3,11 +3,6 @@
 name: Demo site
 
 on:
-  push:
-    branches: [main]
-    paths: ['site/**', 'styles/**', 'docs/img/**', 'tools/build_site.py', '.github/workflows/pages.yml']
-  release:
-    types: [published, edited]
   workflow_dispatch:
 
 permissions:
