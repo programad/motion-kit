@@ -114,9 +114,19 @@ HATS = {
     'panama': dict(crown=.72, top=.9, brim=1.62, droop=.16, band=.17, dent=.1, color='#E9DDB4', bandc='#2B2622'),
     'bowler': dict(crown=.95, top=.0, brim=1.28, droop=-.1, band=.12, dent=0, color='#26252B', bandc='#3A3842'),
     'top':    dict(crown=1.5, top=1.08, brim=1.38, droop=-.12, band=.2, dent=0, color='#1F1E24', bandc='#3A3842'),
+    # a paper party cone on the crown: base half width (rx), height (ry), the pompom's radius (rx); band = stripes
+    'party':  dict(crown=1.0, top=0, brim=.36, droop=0, band=0, dent=0, pom=.13, color='#E2493B', bandc='#FFFFFF'),
 }
+PARTY_SINK = .1    # a party cone's base sits this far (in ry) down into the top of the hair
 HAT_SEAT = .56       # the band's lower edge sits this far (in ry) above the head's centre: over the hairline
 COLLAR_W = (.97, .97, .95, 1)   # a starched collar's white
+LAPEL_COVER = .8  # how much of its half of the V the near lapel covers in a side view
+FRONT_BY_ANGLE = False
+FRONT_INSIDE = .2  # front_problems: the V's middle at least this share of the half width inside the outline (the
+                   # old drawing measured .07-.14 in turned views, the new one .25-.30)
+FRONT_IN = .8     # the clothes' front line sits this share of the torso's depth forward: on a deep, round body the V
+                  # ran out to the silhouette's edge in a three-quarter view and along it in profile, a stripe on the edge
+FRONT_FLAT = .6   # how much flatter than the torso's section the clothes' front is (0 round, 1 a flat panel)
 # a sash of office (a mayor's faixa): stripes in the town's colours from one shoulder to the other hip, a rosette
 # and a short gold fringe at the hip, worn right shoulder to left hip like a Brazilian faixa. Give a style sash=True
 # for these colours or a dict over SASH (colors: the stripes, gold: rosette and fringe, side: 'R' or 'L', width: the
@@ -1127,18 +1137,61 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         q = lean_rot((F + D * math.cos(phi), W * math.sin(phi), y), rig.hipC, rig.lean)
         return rig.proj(q), math.cos(phi) / D * math.sin(th) + math.sin(phi) / W * math.cos(th)
 
-    def strip(u0, u1, phis, col, n=10, m=10):
-        """paint the seen part of the strip between phis(t) = (a, b), t 0 at u0 and 1 at u1"""
+    REF = row(.34)[0]       # the chest's half breadth: a front piece's angle times it is its width across, in hu
+    PEAK = max(((u, D, F) for u, W, D, F in prof[3:] if u <= cut), key=lambda r: r[1] + r[2])   # the most forward row
+    ru = lerp(prof[0][0], cut, .5) if o == 'suit' else PEAK[0]          # the button, or the most forward row
+    ROLL = (ru, max(row(ru)[2] + row(ru)[1] * FRONT_IN, PEAK[2] + PEAK[1] * FRONT_IN))   # its height and depth
+
+    def front(u, phi):
+        """the screen point on the front of the clothes, phi x REF hu across the middle of the chest, and how much it
+        faces the camera. A jacket's front, its lapels, the shirt and tie in its V lie on a front FLATTER than the
+        torso's round section, and are placed by width, not by angle: by angle, on the shoulder rows (twice as broad
+        as the neck) the V and lapels fanned out over the shoulders, and turned sideways they lay across the
+        shoulder like a sash (owner, 14 Dec: "they look like collars facing the camera straight, but they're
+        actually on their sides"). Past the torso's outline the flat front is clipped: the far lapel makes the edge."""
+        W, D, F = row(u)
+        u0, d0 = prof[0][0], prof[0][3] + prof[0][2] * FRONT_IN
+        if u < ROLL[0]:
+            # down to the button (or the chest's most forward row) the front runs STRAIGHT from the throat, as a
+            # jacket's lapels fold on a straight roll line from the collar to the top button: following the torso's
+            # rows, it ran out level over the shoulders' broad top before turning down, a stripe along the shoulder
+            # seen from the side (owner, 14 Dec). The lapels and the V lie on that line, whatever the chest does.
+            f = (u - u0) / max(ROLL[0] - u0, 1e-9)
+            D, F = D, lerp(d0, ROLL[1], f) - D * FRONT_IN
+        else:
+            # below it the cloth hangs straight down (a jacket drapes from the bust or the belly, it does not follow
+            # the body back in under it): following it, the opening's edges bent into a kink in a three-quarter view
+            # (owner, 14 Dec: the jacket misaligned round the T-shirt)
+            D, F = D, max(F + D * FRONT_IN, ROLL[1]) - D * FRONT_IN
+        if FRONT_BY_ANGLE:        # the old placement, kept only for front_problems' self-test
+            return surf(u, phi)
+        s = max(-.97 * W, min(.97 * W, phi * REF))
+        r = math.sqrt(1 - (s / W) ** 2)
+        D = D * FRONT_IN
+        d = F + D * (1 - FRONT_FLAT * (1 - r))       # F + D: the front line's depth (set above), flatter to the sides
+        y = lerp(shY, rig.hipC[2], u)
+        q = lean_rot((d, s, y), rig.hipC, rig.lean)
+        return rig.proj(q), math.sin(th) + D * FRONT_FLAT * s / (W * W * r) * math.cos(th)
+
+    rig.front_polys = []    # (name, screen polygon) of the named front pieces, for front_problems
+    rig.front_ref = dict(neck=rig.proj(rig.J['neckB']), outline=outline,
+                         chest_y=rig.proj(lean_rot((0, 0, lerp(shY, rig.hipC[2], prof[3][0])), rig.hipC, rig.lean))[1])
+
+    def strip(u0, u1, phis, col, n=10, m=10, on=front, name=None):
+        """paint the seen part of the strip between phis(t) = (a, b), t 0 at u0 and 1 at u1, on the clothes' front
+        (on=front) or round the body by angle (on=surf: a hood down the back, a sash)"""
         L, R = [], []
         for i in range(n + 1):
             t = i / n
             pa, pb = phis(t)
-            seen = [p for p, v in (surf(lerp(u0, u1, t), lerp(pa, pb, j / m)) for j in range(m + 1)) if v > 0]
+            seen = [p for p, v in (on(lerp(u0, u1, t), lerp(pa, pb, j / m)) for j in range(m + 1)) if v > 0]
             if seen:
                 L.append(min(seen, key=lambda p: p[0])[:2])
                 R.append(max(seen, key=lambda p: p[0])[:2])
         if len(L) < 2:
             return
+        if name:
+            rig.front_polys.append((name, L + R[::-1]))
         cr.set_source_rgba(*col)
         cr.move_to(*L[0])
         for p in L[1:] + R[::-1]:
@@ -1146,6 +1199,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         cr.close_path()
         cr.fill()
 
+    round_strip = lambda *a, **kw: strip(*a, on=surf, **kw)   # a sash goes round the body by angle
     top = prof[0][0]
     cr.save()
     smooth_poly(cr, outline)
@@ -1154,7 +1208,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         # the hood lies down the back in a point, and rolls round the back of the neck (seen beside the neck
         # from the front)
         HD = mix(SH, shade_col, .16)
-        strip(top, top + .3, lambda t: (math.pi - .62 * (1 - t) - .05, math.pi + .62 * (1 - t) + .05), HD)
+        strip(top, top + .3, lambda t: (math.pi - .62 * (1 - t) - .05, math.pi + .62 * (1 - t) + .05), HD, on=surf)
     if o in RIBBED:          # a ribbed hem just above the waist, all the way round
         cr.save()
         cr.translate(*wl[:2])
@@ -1169,20 +1223,24 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         # a suit: a shirt and tie in a V that closes at the button, lapels folded over the jacket's edges, buttons
         bu = lerp(top, cut, .5)                         # the button: the V closes here
         g = lambda t: lerp(.42, .02, smooth(t))         # the V's half opening, t 0 at the collar, 1 at the button
-        strip(top, bu, lambda t: (-g(t), g(t)), under_col(pal))
+        strip(top, bu, lambda t: (-g(t), g(t)), under_col(pal), name='shirt')
         W_ = mix(under_col(pal), shade_col, .12)
         for sg in (1, -1):                              # the shirt's collar points either side of the knot
             strip(top, top + .1, lambda t, sg=sg: tuple(sorted((sg * .05, sg * lerp(.3, .1, t)))), W_, m=4)
         TC = hexc(pal['tie']) if 'tie' in pal else TIE
         strip(top + .02, top + .09, lambda t: (-lerp(.09, .06, t), lerp(.09, .06, t)), mix(TC, shade_col, .15), m=4)
-        strip(top + .09, bu - .04, lambda t: (-lerp(.06, .12, t), lerp(.06, .12, t)), TC, m=4)   # the tie widens down
+        strip(top + .09, bu - .04, lambda t: (-lerp(.06, .12, t), lerp(.06, .12, t)), TC, m=4, name='tie')   # the tie widens down
         LP = mix(SH, shade_col, .32) if luma(SH) > .25 else mix(SH, (1, 1, 1, 1), .14)
-        for sg in (1, -1):                              # the lapels, widest at the chest, to a point at the button
-            strip(top, bu, lambda t, sg=sg: tuple(sorted((sg * g(t), sg * (g(t) + lerp(.08, .3, smooth(t * 2.5)) * (1 - t) + .01)))), LP, m=4)
+        # the lapels, widest at the chest, to a point at the button. They stand off the chest, so turned away from
+        # the front the near one covers the shirt and the tie behind it (owner, 14 Dec: the tie over the coat)
+        near, turn = (1 if math.cos(th) > 0 else -1), smooth(abs(math.cos(th)) / .9)
+        for sg in (1, -1):
+            cover = LAPEL_COVER * turn if sg == near else 0.0
+            strip(top, bu, lambda t, sg=sg, cv=cover: tuple(sorted((sg * g(t) * (1 - cv), sg * (g(t) + lerp(.08, .3, smooth(t * 2.5)) * (1 - t) + .01)))), LP, m=4, name='lapel%+d' % (sg * near))
         strip(bu - .01, cut, lambda t: (-.012, .012), mix(SH, shade_col, .3), m=2)    # the jacket's closed front
         BC = mix(SH, shade_col, .45)
         for uu in (bu + .02, bu + .2):                  # two buttons
-            (p0, v0) = surf(uu, 0.0)
+            (p0, v0) = front(uu, 0.0)
             if v0 > 0:
                 cr.set_source_rgba(*BC)
                 cr.arc(p0[0] + .045 * k, p0[1], .028 * k, 0, 2 * math.pi)
@@ -1193,7 +1251,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         # the tee under it is tucked in: it ends at the waist and the trousers show below it, down the opening to the
         # jacket's lower hem (owner, 13 Dec: "the jacket and the t-shirt limits should not be the same")
         wst = cut - hem_drop(st)
-        strip(top, wst, lambda t: (-g(t), g(t)), under_col(pal))
+        strip(top, wst, lambda t: (-g(t), g(t)), under_col(pal), name='shirt')
         if cut > wst + 1e-6:
             gw = (lambda t: g(1.0)) if o == 'open-shirt' else g
             strip(wst, cut + .04, lambda t: (-gw(t), gw(t)), hexc(pal['trousers']))   # past the hem: no seam line
@@ -1202,7 +1260,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         # the two front edges: a shirt's button band a step darker, a jacket's zip tape a step lighter
         edge = mix(SH, shade_col, .18) if o == 'open-shirt' else mix(SH, (1, 1, 1, 1), .3)
         for sg in (1, -1):
-            strip(top + .04, cut, lambda t, sg=sg: tuple(sorted((sg * g(t), sg * (g(t) + .07)))), edge, m=3)
+            strip(top + .04, cut, lambda t, sg=sg: tuple(sorted((sg * g(t), sg * (g(t) + .07)))), edge, m=3, name='edge')
         if o == 'open-shirt':   # the collar folds out over the chest in two points
             Cc = mix(SH, shade_col, .22)
             for sg in (1, -1):
@@ -1210,15 +1268,15 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         else:                   # a jacket's collar stands round the neck, ribbed
             pass                # no dark collar band: along the shoulders it read as a shadow cast by the hair (owner, 13 Dec)
     if st.get('sash'):
-        draw_sash(cr, rig, st, strip, surf, top, cut, row=row)
+        draw_sash(cr, rig, st, round_strip, surf, top, cut, row=row)
     cr.restore()
     if st.get('sash'):
-        draw_sash(cr, rig, st, strip, surf, top, cut, 'finish', row=row)
+        draw_sash(cr, rig, st, round_strip, surf, top, cut, 'finish', row=row)
         def shoulder(c):     # inside the torso's outline: it covers the arm's root, never stands above the shoulder
             c.save()
             smooth_poly(c, outline)
             c.clip()
-            draw_sash(c, rig, st, strip, surf, top, cut, 'shoulder', row=row)
+            draw_sash(c, rig, st, round_strip, surf, top, cut, 'shoulder', row=row)
             c.restore()
         rig.sash_shoulder = shoulder
     if o == 'hoodie':
@@ -1243,7 +1301,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
             cr.set_line_width(.028 * k)
             cr.set_line_cap(cairo.LINE_CAP_ROUND)
             for sg in (1, -1):
-                (p0, v0), (p1, v1) = surf(top + .05, sg * .2), surf(top + .34, sg * .17)
+                (p0, v0), (p1, v1) = front(top + .05, sg * .2), front(top + .34, sg * .17)
                 if v0 > 0 and v1 > 0:
                     cr.move_to(*p0[:2])
                     cr.line_to(*p1[:2])
@@ -2135,7 +2193,8 @@ def hat_seat(rig, hc):
 
 def hat_clip(cr, rig, hc):
     """clip what follows to below the hat's band, so no hair stands above the brim beside the crown; True if clipped"""
-    if not hat_of(rig.st):
+    h = hat_of(rig.st)
+    if not h or h['kind'] == 'party':          # a party cone sits on the hair: the hair stays whole under it
         return False
     yb, _ = hat_seat(rig, hc)
     cr.save()
@@ -2151,6 +2210,8 @@ def draw_hat(cr, rig, hc):
     h = hat_of(rig.st)
     if not h:
         return
+    if h['kind'] == 'party':
+        return draw_party_hat(cr, rig, hc, h)
     B, k = rig.st['build'], rig.k
     rx, ry = B['headRx'] * k, B['headRy'] * k
     th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
@@ -2217,6 +2278,45 @@ def draw_hat(cr, rig, hc):
     for p_ in edge(1) + edge(1, lip, .985)[::-1]:
         cr.line_to(*p_)
     cr.close_path()
+    cr.fill()
+
+
+def crown_top(rig, hc):
+    """the screen y of the top of the head with its hair (the hair's volume over the skull), and the head's rx, ry"""
+    B, k, F = rig.st['build'], rig.k, rig.st['face']
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    top = hc[1] - ry
+    if F['hair'] not in ('bald', 'buzz'):
+        vol = F.get('volume', 1.0 if F['hair'] == 'mullet' else 1.1)
+        top = min(top, hc[1] - ry * .2 - ry * .92 * (vol * .5 + .5))
+    return top, rx, ry
+
+
+def draw_party_hat(cr, rig, hc, h):
+    """A small paper party cone seated on the crown, its base sunk a little into the hair, a pompom on its tip and two
+    stripes. Pasted at a fixed spot it sat on the forehead (owner, 14 Dec: "party hats need to be smaller and a
+    little bit moved up ... right now it is on their foreheads")."""
+    top, rx, ry = crown_top(rig, hc)
+    w, H = rx * h['brim'], ry * h['crown']
+    yb = top + ry * PARTY_SINK
+    cx = hc[0]
+    cr.set_source_rgba(*h['color'])
+    cr.move_to(cx - w, yb)
+    cr.line_to(cx, yb - H)
+    cr.line_to(cx + w, yb)
+    cr.curve_to(cx + w * .5, yb + w * .22, cx - w * .5, yb + w * .22, cx - w, yb)   # the base's round front
+    cr.close_path()
+    cr.fill()
+    cr.set_source_rgba(*h['bandc'])                        # two stripes across the cone
+    for f0, f1 in ((.28, .4), (.6, .7)):
+        cr.move_to(cx - w * (1 - f0), yb - H * f0)
+        cr.line_to(cx + w * (1 - f0), yb - H * f0)
+        cr.line_to(cx + w * (1 - f1), yb - H * f1)
+        cr.line_to(cx - w * (1 - f1), yb - H * f1)
+        cr.close_path()
+        cr.fill()
+    cr.set_source_rgba(*h['bandc'])
+    cr.arc(cx, yb - H, rx * h['pom'], 0, 2 * math.pi)
     cr.fill()
 
 
@@ -5097,10 +5197,77 @@ def hair_sheet(path, names=HAIR_ROWS, frames=14, dur=1.6):
     s.write_to_png(path)
 
 
+FRONT_ROWS = [('suit', 'pop-bruno'), ('suit', 'pop-arjun'), ('suit', 'pop-kenji'), ('suit', 'pop-priya'),
+              ('jacket', 'pop-kofi'), ('jacket', 'pop-priya'), ('open-shirt', 'pop-rui'), ('open-shirt', 'pop-bruno')]
+FRONT_YAWS = (15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165)
+FRONT_POSES = ('stand', 'cheer', 'arms-crossed')
+
+
+def _edge_x(outline, y):
+    """the torso outline's left and right x at screen height y (None above or below it)"""
+    xs = []
+    for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+        if (y0 - y) * (y1 - y) <= 0 and y0 != y1:
+            xs.append(x0 + (x1 - x0) * (y - y0) / (y1 - y0))
+    return (min(xs), max(xs)) if len(xs) >= 2 else None
+
+
+def front_inside(rig):
+    """for one drawn figure: how deep inside the torso's outline the tie or the opening's middle runs, as a share of
+    the outline's half width at that height (1 when there is no front to measure)"""
+    inside = 1.0
+    for name, poly in rig.front_polys:
+        if name not in ('tie', 'shirt'):
+            continue
+        ys = [y for _, y in poly]
+        h = max(ys) - min(ys)
+        for f in (.35, .65):                     # the piece's middle, at two heights down it
+            y = min(ys) + h * f
+            e = _edge_x(rig.front_ref['outline'], y)
+            row = [x for x, yy in poly if abs(yy - y) < h * .2]
+            if e and row:
+                mid = (min(row) + max(row)) / 2
+                inside = min(inside, min(mid - e[0], e[1] - mid) / max((e[1] - e[0]) / 2, 1e-9))
+    return inside
+
+
+def front_problems(rows=None, yaws=FRONT_YAWS, poses=FRONT_POSES, inside_min=None):
+    """The clothes' front (a suit's V, lapels and tie, a jacket's or an open shirt's opening) in every view and pose:
+    the tie or the opening's middle runs inside the torso's outline (at least FRONT_INSIDE of the half width). Placed
+    by angle on a round section, in a turned view it ran out to the silhouette and along it, the lapels lying over
+    the shoulder like a sash (owner, 14 Dec: "they look like collars facing the camera straight, but they're actually
+    on their sides"). Returns a list of (outfit, build, pose, yaw, inside)."""
+    lim = FRONT_INSIDE if inside_min is None else inside_min
+    out = []
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 600)
+    for o, n in rows or FRONT_ROWS:
+        st = copy.deepcopy(STYLES[n]); st['outfit'] = o
+        for pz in poses:
+            for yaw in yaws:
+                r = person(cairo.Context(s), 200, 580, 560, st, pz, yaw=yaw, t=0)
+                if getattr(r, 'front_polys', None):
+                    v = front_inside(r)
+                    if v < lim:
+                        out.append((o, n, pz, yaw, round(v, 2)))
+    return out
+
+
+def front_selftest():
+    """front_problems must catch the old placement (by angle, round, no lapel cover): True when it does"""
+    global FRONT_BY_ANGLE, LAPEL_COVER, FRONT_IN
+    keep = FRONT_BY_ANGLE, LAPEL_COVER, FRONT_IN
+    FRONT_BY_ANGLE, LAPEL_COVER, FRONT_IN = True, 0.0, 1.0
+    try:
+        return bool(front_problems(rows=[('suit', 'pop-bruno')], poses=('stand',), yaws=(15, 165)))
+    finally:
+        FRONT_BY_ANGLE, LAPEL_COVER, FRONT_IN = keep
+
+
 OUTFIT_ROWS = [('tee', 'pop-sam'), ('tank', 'pop-ana'), ('longsleeve', 'pop-lena'), ('sweater', 'pop-tom'),
                ('hoodie', 'pop-dre'), ('layered', 'pop-jake'), ('open-shirt', 'pop-rui'), ('jacket', 'pop-kenji'),
                ('suit', 'pop-arjun'), ('suit+sash', 'pop-tom'),
-               ('suit+panama+high', 'pop-kenji'), ('suit+bowler', 'pop-bruno'), ('suit+top', 'pop-rui')]
+               ('suit+panama+high', 'pop-kenji'), ('suit+bowler', 'pop-bruno'), ('suit+top', 'pop-rui'),
+               ('tee+party', 'pop-zola')]
 
 
 def outfits_sheet(path, rows=None):
@@ -5259,10 +5426,17 @@ if __name__ == '__main__':
     print(stem + '-run.png', f'{g} gait check failure{"s" if g != 1 else ""}')
     g += poses_sheet(stem + '-poses.png') + hands_sheet(stem + '-hands.png')
     print(stem + '-poses.png', stem + '-hands.png', f'{g} gait, pose limit and hand check failure{"s" if g != 1 else ""}')
+    fronts = front_problems()
+    for b in fronts:
+        print('FRONT CHECK %s on %s, %s at yaw %d: the V runs along the outline (%.2f)' % b)
+    if not front_selftest():
+        fronts.append('self-test')
+        print('FRONT CHECK self-test: the old placement by angle is no longer caught')
+    print(f'{len(fronts)} clothes front check failure{"s" if len(fronts) != 1 else ""}')
     hands = pose_report()
     for b in hands:
         print('POSE CHECK %s %s at yaw %d: a hand over the face' % b)
     print(f'{len(hands)} pose check failure{"s" if len(hands) != 1 else ""}')
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
-    sys.exit(1 if n or m or q or o or hands or g else 0)
+    sys.exit(1 if n or m or q or o or hands or g or fronts else 0)
