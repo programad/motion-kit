@@ -125,6 +125,9 @@ HATS = {
 PARTY_SINK = .1    # a party cone's base sits this far (in ry) down into the top of the hair
 HAT_SEAT = .56       # the band's lower edge sits this far (in ry) above the head's centre: over the hairline
 COLLAR_W = (.97, .97, .95, 1)   # a starched collar's white
+SHIRT_COLLAR = (1.1, .3, .16, .42)  # a suit shirt's collar: radius (neck half widths), opening at the throat (rad),
+                                     # height at the throat and at the nape (neck lengths)
+COLLAR_TILT = .25  # a collar seen a little from above: a point this much lower per hu nearer the camera
 LAPEL_COVER = .8  # how much of its half of the V the near lapel covers in a side view
 FRONT_BY_ANGLE = False
 FRONT_INSIDE = .2  # front_problems: the V's middle at least this share of the half width inside the outline (the
@@ -858,7 +861,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
         # neckline: a notch in the neck's own tone that opens as the chest turns to the camera. It is never a
         # blend of shirt and skin (half-way, that drew a pale ring around the collar in a three-quarter view)
         fr = smooth((math.sin(th) - .3) / .5)
-        if fr > 0 and S.get('neckline', True):
+        if fr > 0 and S.get('neckline', True) and o != 'suit':   # a suit's shirt closes up to its collar
             nb = rig.proj(J['neckB'])
             hw, dp = .2 * k * (.55 + .45 * fr), .3 * k * fr
             ring = {'sweater': rib_col(hexc(pal['shirt'])), 'hoodie': rib_col(hexc(pal['shirt'])),
@@ -906,6 +909,8 @@ def draw(cr, rig, face=None, debug=False, only=None):
         limb(cr, nb, nt, B['wNeck'] * k, B['wNeck'] * k * .92, 0, mix(skin, shade_col, .12), ends=(NECK_BASE, True))
         if st.get('collar') == 'high':
             draw_high_collar(cr, rig, nb, nt)
+        elif outfit_of(st) == 'suit':
+            draw_shirt_collar(cr, rig, shade_col)
         cr.save(); rolled(cr)
         clipped = hat_clip(cr, rig, hc)
         turned = back_hair_turned(rig)
@@ -1252,7 +1257,10 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
             strip(top, top + .1, lambda t, sg=sg: tuple(sorted((sg * .05, sg * lerp(.3, .1, t)))), W_, m=4)
         TC = hexc(pal['tie']) if 'tie' in pal else TIE
         strip(top + .02, top + .09, lambda t: (-lerp(.09, .06, t), lerp(.09, .06, t)), mix(TC, shade_col, .15), m=4)
-        strip(top + .09, bu - .04, lambda t: (-lerp(.06, .12, t), lerp(.06, .12, t)), TC, m=4, name='tie')   # the tie widens down
+        # the tie widens down, and tucks under the jacket where the lapels meet: never wider than the V it hangs in
+        # (wider, its end lay over the jacket's closed front, owner, 14 Dec: "his tie appearing on top of his coat")
+        tw = lambda t: min(lerp(.06, .12, t), .8 * g((lerp(top + .09, bu - .01, t) - top) / (bu - top)))
+        strip(top + .09, bu - .01, lambda t: (-tw(t), tw(t)), TC, m=4, name='tie')
         LP = mix(SH, shade_col, .32) if luma(SH) > .25 else mix(SH, (1, 1, 1, 1), .14)
         # the lapels, widest at the chest, to a point at the button. They stand off the chest, so turned away from
         # the front the near one covers the shirt and the tie behind it (owner, 14 Dec: the tie over the coat)
@@ -2136,6 +2144,51 @@ def _bun(cr, az, cx, cy, rx, ry, hair, shade_col, alpha):
     cr.arc(-r * .2, r * .05, r * .3, math.radians(-80), math.radians(80))
     cr.stroke()
     cr.restore()
+
+
+def draw_shirt_collar(cr, rig, shade_col):
+    """A suit's shirt collar: a band round the base of the neck, open at the throat where the knot sits, higher at the
+    nape. Built round the neck in 3D, so it turns with the body; seen a little from above (COLLAR_TILT) it curves
+    round the neck instead of lying flat. Without it the lapels started from nowhere beside a turned neck (owner,
+    14 Dec: "the color alignment and layers are still not good")."""
+    B, k, pal = rig.st['build'], rig.k, rig.st['palette']
+    th = rad(rig.p['yaw'])
+    nb = rig.J['neckB']
+    rx = B['wNeck'] * .5 * SHIRT_COLLAR[0]
+    rf = rx * .92
+    col = mix(under_col(pal), shade_col, .06)
+    edge = mix(under_col(pal), shade_col, .2)
+    nk = B['neckBase'] + B['neck']
+
+    def pt(a, h):
+        f, s_ = rf * math.cos(a), rx * math.sin(a)
+        p = rig.proj((nb[0] + f, nb[1] + s_, nb[2] - h))
+        toward = f * math.sin(th) + s_ * math.cos(th)          # nearer the camera: a little lower, seen from above
+        return (p[0], p[1] + toward * COLLAR_TILT * k)
+
+    for a0, a1 in ((SHIRT_COLLAR[1], math.pi), (-math.pi, -SHIRT_COLLAR[1])):
+        lo, hi = [], []
+        for i in range(33):
+            a = lerp(a0, a1, i / 32)
+            if math.cos(a) / rf * math.sin(th) + math.sin(a) / rx * math.cos(th) < -.05:
+                continue
+            back = .5 - .5 * math.cos(a)                       # 0 at the throat, 1 at the nape
+            lo.append(pt(a, -.05))
+            hi.append(pt(a, nk * lerp(SHIRT_COLLAR[2], SHIRT_COLLAR[3], back)))
+        if len(lo) < 2:
+            continue
+        cr.set_source_rgba(*col)
+        cr.move_to(*lo[0])
+        for p_ in lo[1:] + hi[::-1]:
+            cr.line_to(*p_)
+        cr.close_path()
+        cr.fill()
+        cr.set_source_rgba(*edge)                              # its top edge: the fold
+        cr.set_line_width(max(1.0, .018 * k))
+        cr.move_to(*hi[0])
+        for p_ in hi[1:]:
+            cr.line_to(*p_)
+        cr.stroke()
 
 
 def draw_high_collar(cr, rig, nb, nt):
@@ -5254,12 +5307,26 @@ def front_inside(rig):
     return inside
 
 
+def tie_outside(rig):
+    """how far (px) the tie reaches past the shirt's V it hangs in, at worst: over 0 it lies on the jacket's closed
+    front (owner, 14 Dec: "his tie appearing on top of his coat")"""
+    polys = dict(rig.front_polys)
+    if 'tie' not in polys or 'shirt' not in polys:
+        return 0.0
+    worst = 0.0
+    for x, y in polys['tie']:
+        e = _edge_x(polys['shirt'], y)
+        worst = max(worst, (e[0] - x) if e and x < e[0] else (x - e[1]) if e and x > e[1] else 0.0 if e else 99.0)
+    return worst
+
+
 def front_problems(rows=None, yaws=FRONT_YAWS, poses=FRONT_POSES, inside_min=None):
     """The clothes' front (a suit's V, lapels and tie, a jacket's or an open shirt's opening) in every view and pose:
     the tie or the opening's middle runs inside the torso's outline (at least FRONT_INSIDE of the half width). Placed
     by angle on a round section, in a turned view it ran out to the silhouette and along it, the lapels lying over
     the shoulder like a sash (owner, 14 Dec: "they look like collars facing the camera straight, but they're actually
-    on their sides"). Returns a list of (outfit, build, pose, yaw, inside)."""
+    on their sides"), and the tie stays inside the V (tie_outside). Returns a list of (outfit, build, pose, yaw,
+    inside), inside -1 for a tie past the V."""
     lim = FRONT_INSIDE if inside_min is None else inside_min
     out = []
     s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 600)
@@ -5272,6 +5339,8 @@ def front_problems(rows=None, yaws=FRONT_YAWS, poses=FRONT_POSES, inside_min=Non
                     v = front_inside(r)
                     if v < lim:
                         out.append((o, n, pz, yaw, round(v, 2)))
+                    if tie_outside(r) > 1.5:
+                        out.append((o, n, pz, yaw, -1.0))     # -1: the tie past the V, over the jacket
     return out
 
 
@@ -5480,7 +5549,7 @@ if __name__ == '__main__':
     print(stem + '-poses.png', stem + '-hands.png', f'{g} gait, pose limit and hand check failure{"s" if g != 1 else ""}')
     fronts = front_problems()
     for b in fronts:
-        print('FRONT CHECK %s on %s, %s at yaw %d: the V runs along the outline (%.2f)' % b)
+        print('FRONT CHECK %s on %s, %s at yaw %d: the V runs along the outline, or the tie past it (%.2f)' % b)
     shoulders = shoulder_problems()
     for b in shoulders:
         print('SHOULDER CHECK %s on %s at yaw %d: the arm stands up beside the neck (%.3f hu)' % b)

@@ -2,6 +2,12 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-14 15:45 UTC · Claude Code cloud thread, Opus 5.5 · Tie under the coat; shirt collar round the neck
+- Owner: the tie lay over the jacket's closed front in a front view; collars still misaligned in three-quarter
+  views. The tie now tapers into the V and ends where the lapels meet (check `tie_outside`, caught 33 cases on the
+  old drawing). A suit's shirt has a collar band round the neck in 3D (`draw_shirt_collar`), no skin notch.
+- Checks: figure (only the known pop-ana hip check fails), workdesk --check passes. Sheets: motion-kit/collars/ 1-7.
+
 ## 2026-12-14 15:20 UTC · Claude Code cloud thread, Opus 5.5 · Shoulders side on
 - Owner, 14 Dec: "not forgetting the shapes of shoulders". Side on, the sleeve's dome stood level with the neck's base
   and the neck's round end dipped between it and the torso (a front neckline on a side view). Now the hanging arm's
