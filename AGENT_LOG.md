@@ -2,6 +2,14 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-14 15:30 UTC · Claude Code cloud thread, Opus 5.5 · Containers, grips, loose hands, live player
+- Owner's review of a film preview. Containers: `look.card`/`look.bubble` return `core.inside`; the check fails words
+  nearer an edge than `ROOM_PAD` and overlaps inside a container. Mascot `reach_to` fails a hand short of its prop.
+  `figure.arms_over` redraws forearms with hands over a held prop; `motionkit.sense` fails hands redrawn alone.
+- live.py: the sound waits ("buffering") after a jump until 0.6 s of picture is ready; pre-draw starts at the
+  playhead; frames kept in ~/.cache/motionkit-live by a key of kit+film files (KEEP=2). Owner: "way better".
+- Next: owner's approval of the preview, then the master.
+
 ## 2026-12-14 16:20 UTC · Claude Code cloud thread, Opus 5.5 · Simpler suit front
 - Owner: the collar rings and points were "so confusing". Removed them (and the knot shade): a suit is the shirt's V,
   the tie and the lapels; the V narrows side on (`V_SIDE`). Rule rewritten in docs/RULES.md.
