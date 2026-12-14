@@ -2,6 +2,11 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-14 16:10 UTC · Claude Code cloud thread, Opus 5.5 · Collars round the neck
+- Owner: "collars" still wrong. The suit's shirt collar and the jacket's collar are now rings round the neck in 3D,
+  seen a little from above (`COLLAR_TILT`), the jacket's rolling down into the lapels (`JACKET_COLLAR`); the
+  collar points fold from the neck to a point beside the knot. Sheet 8 in motion-kit/collars/.
+
 ## 2026-12-14 15:45 UTC · Claude Code cloud thread, Opus 5.5 · Tie under the coat; shirt collar round the neck
 - Owner: the tie lay over the jacket's closed front in a front view; collars still misaligned in three-quarter
   views. The tie now tapers into the V and ends where the lapels meet (check `tie_outside`, caught 33 cases on the
