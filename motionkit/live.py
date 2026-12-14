@@ -125,7 +125,11 @@ def load(path, jobs):
         if f and os.path.abspath(f).startswith(here + os.sep):
             del sys.modules[k]
     m = R.load(path)
-    work = STATE.setdefault('dir', tempfile.mkdtemp(prefix='mklive_'))
+    if 'dir' not in STATE:
+        STATE['dir'] = tempfile.mkdtemp(prefix='mklive_')
+        with open(os.path.join(STATE['dir'], 'pid'), 'w') as h:
+            h.write(str(os.getpid()))
+    work = STATE['dir']
     audio = os.path.join(work, f'audio-{time.time():.0f}.m4a')
     tmp = tempfile.mkdtemp(dir=work)
     try:
@@ -236,23 +240,55 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def _sweep():
+    """remove the work folders (sound, pre-drawn frames: up to a few GB) that earlier servers left behind when they
+    were killed instead of stopped with Ctrl-C; a folder whose server is still running is kept"""
+    base = tempfile.gettempdir()
+    for d in os.listdir(base):
+        full = os.path.join(base, d)
+        if not d.startswith('mklive_') or not os.path.isdir(full):
+            continue
+        try:
+            pid = int(open(os.path.join(full, 'pid')).read())
+            os.kill(pid, 0)
+            continue                                   # still serving
+        except (FileNotFoundError, ValueError, ProcessLookupError, PermissionError, OSError):
+            pass
+        shutil.rmtree(full, ignore_errors=True)
+
+
 def serve(path, port=8765, host='127.0.0.1', scale=0.5, jobs=None):
-    """load the film and serve its live preview until Ctrl-C"""
+    """load the film and serve its live preview until Ctrl-C (or a kill: the work folder is removed either way)"""
+    import signal
+    _sweep()
+    main_pid = os.getpid()
+
+    def _term(*a):
+        if os.getpid() != main_pid:                    # a drawing worker: just stop
+            os._exit(0)
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _term)
     jobs = jobs or os.cpu_count() or 1
     STATE.update(scale=scale, jobs=jobs, lock=threading.Lock())
     t = time.time()
-    load(os.path.abspath(path), jobs)
-    srv = http.server.ThreadingHTTPServer((host, port), _Handler)
-    print(f'live preview of {os.path.basename(STATE["m"]._dir)} ready in {time.time() - t:.1f}s: '
-          f'http://{"localhost" if host == "127.0.0.1" else host}:{port}/   ({jobs} workers, {scale} of 1080p; Ctrl-C stops it)')
     try:
+        load(os.path.abspath(path), jobs)
+        srv = http.server.ThreadingHTTPServer((host, port), _Handler)
+        print(f'live preview of {os.path.basename(STATE["m"]._dir)} ready in {time.time() - t:.1f}s: '
+              f'http://{"localhost" if host == "127.0.0.1" else host}:{port}/   ({jobs} workers, {scale} of 1080p; Ctrl-C stops it)')
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        STATE['pool'].terminate()
-        STATE['fill'].terminate()
-        shutil.rmtree(STATE['dir'], ignore_errors=True)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if STATE.get('dir'):
+            shutil.rmtree(STATE['dir'], ignore_errors=True)
+        for key in ('pool', 'fill'):                   # kill the workers outright: Pool.terminate can hang mid-draw
+            for w in getattr(STATE.get(key), '_pool', []):
+                try:
+                    w.kill()
+                except Exception:
+                    pass
 
 
 def main():
@@ -265,6 +301,8 @@ def main():
     ap.add_argument('--jobs', type=int, help='drawing processes (default: every core)')
     a = ap.parse_args()
     serve(a.film, a.port, a.host, a.scale, a.jobs)
+    sys.stdout.flush()
+    os._exit(0)                                        # the pools' exit hooks can wait on a frame being drawn
 
 
 _PAGE = r"""<!doctype html>
