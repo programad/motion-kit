@@ -2,6 +2,28 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-12 18:26 (Brasília) · Codex, GPT-6 · Cast continuity
+- Closed the external experiment and stopped its previews. Kept the [cast review checklist](docs/RULES.md#keep-one-drawing-style-through-the-gag-owner-review-12-dec-2026) for matching live poses to approved artwork.
+
+## 2026-12-11 17:50 (Brasília) · Codex, GPT-6 · Final render
+- Rendered the approved film and phone copy. Reviewed each detected change around its frame and recorded the intentional cues in the film. Final forensics found zero remaining issues, with 0 ms offset at both ends. Checked picture and audio fades. The live preview remains open by request.
+
+## 2026-12-11 17:40 (Brasília) · Codex, GPT-6 · Preview detail pass
+- Matched the parasol ribs to the pole. Added two tapered curves only where the arms meet the torso. Verified the close-up and both wide shots. Sense and all 4,320 frames passed. The live preview stays open for review before export.
+
+## 2026-12-11 17:35 (Brasília) · Codex, GPT-6 · Local film review
+- Joined the swim shorts at the waist, added a drawstring and separated the inline microphone from the take number. Checked the waist and badge at multiple scales. All 4,320 frames passed.
+- Opened the gaps under the canopy, kept the support ribs behind the actor and used the projected finger paths to draw a flat grip. Changed the skin palette to keep legs visible on sand. The updated film passed sense, pace and frame checks.
+- Added the clothing, badge, silhouette and prop checks in docs/RULES.md. The local preview stays open for feedback before export.
+
+## 2026-12-11 16:59 (Brasília) · Codex, GPT-6 · Character review
+- Replaced spray with waves behind the actor. Redrew the boss’s hair and moved the straw clear of his head. Updated the motion and character rules. All 4,320 frames passed. Left the local player open for feedback.
+
+## 2026-12-11 16:48 (Brasília) · Codex, GPT-6 · Local film preview
+- Reviewed a 39-shot film in the live player. Two independent reviews scored 25/30. Storyboard, sense, pace and frame checks passed after revisions.
+- Owner requested the preview stay open for changes. Await approval before export. No engine edits.
+- Refitted the shirt, collar and tie. Redrew the curls and anchored head movement at the neck. Added the character review notes to docs/RULES.md. Revised cut passed all 4,320 frame checks.
+
 Entry format:
 
 ```text

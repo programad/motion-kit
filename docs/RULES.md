@@ -4,6 +4,9 @@ Each one came from watching a render and not liking something. Rules marked **ch
 broken; the others are for whoever writes the film (you, or Claude).
 
 ## Motion
+- **Make the source of a splash visible.** Start spray at the waterline and keep distant surf behind
+  the actor. Check the first and last droplets against the shoulder and face. If the water source is hidden,
+  let the wave itself carry the beat.
 - **Frame 1 is the hook**: a full picture, already moving across the screen. No fade from black. **check**
 - **A delivered film opens and closes with a fade when its owner asks for one** (owner: "add the fade in the
   beginning of the video and the fade out in the end"): `FADES = (0.5, 1.5)` in the film. The render adds them to
@@ -81,6 +84,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   is drawn, so a bad cue never costs a render. **check**
 
 ## Layout and type
+- **Allow space for the entire icon in a label.** Inside a shared badge, omit the icon's own backplate.
+  Check the last digit with the widest icon state, including a mute slash, and the first letter at peak pulse.
 - **Everything stays inside the safe area** (4 % margin) on every frame, unless it is in flight or drawn under
   `bleed()`. **check**
 - **Flat by default** (owner, after a music video in which every shape cast a hard bottom-right shadow): no offset
@@ -187,9 +192,41 @@ broken; the others are for whoever writes the film (you, or Claude).
   feed), dim that part of the page first, so the two texts never read as one ("IA ABRE O").
 
 ## Characters
+
+### Keep one drawing style through the gag (owner review, 12 Dec 2026)
+
+When a cast sheet is approved, compare the actual live poses with the sheet. Check the opening wide shot,
+the solo, the group reaction and any photograph inside the scene. Route each through the same drawing
+function. Keep the physical comedy and camera timing when changing artwork. A microphone meter can help
+check timing in development, but it cannot stand in for a performance in the review player.
+If the background swallows a flat character, outline its combined silhouette once. Keep the internal
+shapes and proportions intact. Recheck the hands against the title and the eyes against photo badges.
+
+Before animating a supporting role, put the lead, the supporting character standing, and the hardest action pose
+side by side at phone size. Cover the words. A viewer should be able to pick out the same character in the new
+pose and see that both performers belong to the same film. A detailed costumed lead cutting to a stick figure
+doing push-ups fails this test, even if its timing and anatomy are correct.
+
+- Reuse the face, costume, limb thickness, glove and shoe drawing functions through cutaways and inserts.
+  Keep the same palette, line weight relative to body size, shadow treatment and perspective. Change the pose
+  by moving the contact points. Draw the new angle with the same components.
+- Inspect approach, lowest point, extension and release. Pin palms and toe supports in a push-up. For a bench
+  press, derive both wrists and the underside of the load from one moving line. Check it clears the head.
+  Trace each visible hand or fin across a cut. Give the existing limb the prop.
+- Include a muted side-by-side check in the film review. Inspect where scale changes, especially a character
+  going from a tiny label to a close-up. Record one identifying detail surviving that cut. Frame bounds and
+  audio sync checks alone cannot catch a change of drawing style.
+- **Separate overlapping arms and torso locally.** Use a fine, tapered curve in a darker skin tone where
+  the arm touches the belly. End it where the shapes separate and keep the outside silhouette clean.
+- **Carry the character's style through the grip.** In flat artwork, separate the fingers with slim gaps
+  showing the held object. Check shared drawing helpers for strokes and shadows that only appear on hands.
+- **Check the silhouette against the ground at playback size.** Check both legs and feet against the sand
+  and contact shadow in the widest shot. Keep the skin palette consistent in close shots and avatars.
 - **A figure drawn inside an ink outline is never cut flat** (owner, on the thumbnail: "why his hands are cutting"):
   `comic.inked` grows its box when the drawing reaches the edge; still give raised arms room (about 1.4 x the height
   above the feet).
+- **Pivot the head at the top of the neck.** Keep the neck planted through a tilt. Let the eyes lead a turn,
+  ease into the reaction and hold it. Check the listening pose for an accidental loop of rocking or bobbing.
 - **A character can enjoy the song**: on a slow song, a slow sideways head sway that lands on the beats
   (`figure.groove(t, t0, t1, T.beats)` into `tilt=`, about 5 degrees, every two beats) with the eyes shut
   (`expr='enjoy'`), for one moment of the film, not all of it (owner: "swinging his head ... very slow, very
@@ -269,6 +306,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   gestures eased in with `blend`, turns over at least 0.3 s (`turn_yaw`), expressions eased (`expr_at`). The whole
   cast shares one size unit: px per head unit is set once per shot from the tallest (`height_of`). Pass `t=` so a
   posed person stays alive (the head turns, the body leans) without bouncing.
+- **Draw shorts with one continuous waistband.** Keep the split between the legs at the lower hem only.
+  On swim shorts, anchor the drawstring to eyelets in the band and leave room between the ends and the print.
 - **Hips follow the body, not one template.** Below the waist the body runs straight into the legs (`"hips": 1.0`,
   most men) or a little fuller (1.08 to 1.1, most women); the legs stand under the hips, and a trouser leg hangs
   straight from the seat. Body types come from `pop_variant` (shoulders, chest, arms, legs, waist, belly, height):
@@ -286,6 +325,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   slanted brow: doubtful, not surprised; frame checks of the emotion reel, 9 Dec).
 - **A gesture never covers the face or the words.** A person on the right of the picture gestures with the outer arm
   (`figure.mirror(pose)`): across the body, a wave rose into the label and a point covered the mouth.
+- **Check the whole neckline in motion.** Follow the shoulder slope with the lapels, cover the upper arm
+  with the sleeve and tuck the knot under both collar points. Inspect the edges at the extremes of a nod.
 - **Shoulders slope, collars hug the neck, sleeves follow the arm.** From the collar the shirt's top runs down to
   the shoulder (`TRAP`), never level with a corner (a box with a head on it); the collar sits close around the neck
   (`COLLAR`), with no shirt standing up around it; the arm's cap tops out at the shoulder line (`SHOULDER_TOP`); a
@@ -365,6 +406,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   turning with the head. Hanging hair (ponytail, long, bob, locs) swings after the head moves and settles
   (`swing_at`, a damped spring on the head's speed): with `t=` it comes by itself; a film that turns a head with
   `turn_yaw` passes `swing=figure.swing_at(lambda u: turn_yaw(u, ...), t)`. `-hair.png` shows it frame by frame.
+- **Draw temple hair along the skull.** Taper it into the sideburns and keep its color consistent with
+  the rest of the hair. At avatar size, check for shapes that read as earmuffs and background objects
+  that appear to grow out of the head.
+- **Check the hair silhouette at playback size.** Keep highlights inside the curls. A broad stripe or
+  projecting wedge can read as a hat brim.
 - **Hair grows from the head, in designed shapes, never loose ellipses** (owner's review, 9 Dec: "they're just
   ellipses, and some of them doesn't even look attached to the head"). A piece behind the head starts inside the
   skull's outline and is drawn behind it (a bun, a ponytail's root, locs from the crown); a piece in front is a
@@ -614,6 +660,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   a leg past its reach and a joint past its limit over every press and steer on every build.
 
 ## Physical sense (owner, 11 Dec: "we need to check semantics and physical sense")
+- **Leave open space under a parasol.** Match the ribs to the pole’s material and color. Join them to the pole
+  and panel seams. Keep the background visible between them and the ribs behind the person during a reveal.
 - **Every film passes `python -m motionkit.sense` before its first preview** and after every change to a shot: the
   kit's staging checks pass, and `sense.md` answers, from full-size crops, for every shot: who uses what (they face
   it and reach it), what every thing stands on, what every hand holds (fingers from outside the outline), layer
