@@ -117,7 +117,7 @@ def _key(m, scale):
 
 
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'motionkit-live')   # drawn frames, kept across restarts
-KEEP = 4                                           # versions kept there, newest first (about 100 MB each at half size)
+KEEP = 2                                           # versions kept there, newest first (a grainy 3-minute film is about 2.5 GB)
 
 
 def _frames_dir(m, scale):
