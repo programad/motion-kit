@@ -5,9 +5,13 @@
     python -m motionkit.live film.py --host 0.0.0.0   # also reachable from a phone on the same network
 
 The sound (the same mix as the master, with the film's FADES) is the clock; the page asks this server for the frames
-just ahead of it and shows the newest one that is ready. Meanwhile the server pre-draws every frame of the film in
-order, in the background, and keeps them on disk, so once the bar under the picture says "all drawn" every shot plays
-at the full frame rate, heavy ones included (owner, 14 Dec: "the preview player is getting stuck ... It is playing the
+just ahead of it and shows the newest one that is ready. When the frames just ahead are not there yet (a jump to a
+section, a heavy stretch) the sound waits, "buffering", until 0.6 s of picture is ready, so the picture never plays
+in chunks under the music (owner, 14 Dec: "When I click in a specific section ... the video gets stuck. The music
+plays, but the video is not playing smoothly"). Meanwhile the server pre-draws every frame of the film in the
+background, from wherever the page is playing onward, and keeps them on disk in ~/.cache/motionkit-live under a key of
+the film's and the kit's files, so a restart with nothing changed has every frame at once; once the bar under the
+picture says "all drawn" every shot plays at the full frame rate, heavy ones included (owner, 14 Dec: "the preview player is getting stuck ... It is playing the
 sound, but not playing smoothly the video"). A frame not drawn yet is drawn on demand by a few workers kept free for
 it; the sound keeps playing at its speed, so sync always holds. Pause, and the exact frame is drawn. Save a film file and the page reloads the film by itself, at the same time (R does it too).
 
@@ -68,16 +72,64 @@ def _draw(args):
 
 
 def _fill(version, n, scale, fdir):
-    """pre-draw every frame of this version in order, on the fill workers, into fdir; stops when the film reloads"""
+    """pre-draw every frame of this version into fdir on the fill workers, a batch at a time, always from where the page
+    is playing onward (a jump to the last chorus gets its frames first, not after every frame before it), wrapping round
+    to the start; stops when the film reloads"""
     pool = STATE['fill']
-    todo = [i for i in range(n) if not os.path.exists(os.path.join(fdir, f'{i:05d}'))]
+    left = set(i for i in range(n) if not os.path.exists(os.path.join(fdir, f'{i:05d}')))
+    STATE['ready'] = n - len(left)
+    batch = max(4, STATE.get('jobs', 4) * 3)
     try:
-        for i, (body, ctype) in zip(todo, pool.imap(_draw, [(i / C.FPS, scale) for i in todo], chunksize=2)):
+        while left:
             if STATE.get('version') != version:
                 return
-            _put(fdir, i, body, ctype)
+            f = min(max(0, STATE.get('focus', 0)), n - 1)
+            todo = [i for i in range(f, n) if i in left][:batch]
+            if len(todo) < batch:
+                todo += [i for i in range(0, f) if i in left][:batch - len(todo)]
+            for i, (body, ctype) in zip(todo, pool.imap(_draw, [(i / C.FPS, scale) for i in todo])):
+                if STATE.get('version') != version:
+                    return
+                left.discard(i)
+                if not os.path.exists(os.path.join(fdir, f'{i:05d}')):
+                    _put(fdir, i, body, ctype)
     except Exception:
         return                                     # the pool was closed by a reload
+
+
+def _key(m, scale):
+    """what the drawn frames depend on: the kit's code, the film's folder (code, data, sound) and the picture size. Two
+    servers, or a restart, with the same key share the frames already drawn"""
+    import hashlib
+    h = hashlib.sha1(f'{scale}'.encode())
+    kit = os.path.dirname(os.path.abspath(__file__))
+    files = [os.path.join(kit, f) for f in sorted(os.listdir(kit)) if f.endswith('.py')]
+    for root, dirs, fs in os.walk(m._dir):
+        dirs[:] = sorted(d for d in dirs if d not in ('out', '__pycache__', '.git'))
+        files += [os.path.join(root, f) for f in sorted(fs) if f.endswith(('.py', '.json', '.csv', '.mp3', '.wav', '.m4a', '.ttf', '.otf'))]
+    for f in files:
+        st = os.stat(f)
+        h.update(f'{f}|{st.st_size}|{st.st_mtime_ns}'.encode())
+        if f.endswith(('.py', '.json', '.csv')):
+            with open(f, 'rb') as fh:
+                h.update(fh.read())
+    return h.hexdigest()[:16]
+
+
+CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'motionkit-live')   # drawn frames, kept across restarts
+KEEP = 4                                           # versions kept there, newest first (about 100 MB each at half size)
+
+
+def _frames_dir(m, scale):
+    """this film version's frame folder in CACHE (made if new); older versions beyond KEEP are removed"""
+    d = os.path.join(CACHE, _key(m, scale))
+    os.makedirs(d, exist_ok=True)
+    os.utime(d)
+    old = sorted((os.path.join(CACHE, x) for x in os.listdir(CACHE)), key=os.path.getmtime, reverse=True)[KEEP:]
+    for o in old:
+        if o != d and o != STATE.get('fdir'):
+            shutil.rmtree(o, ignore_errors=True)
+    return d
 
 
 def _put(fdir, i, body, ctype):
@@ -146,11 +198,7 @@ def load(path, jobs):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     version = STATE.get('version', 0) + 1
-    fdir = os.path.join(work, f'frames-{version}')
-    os.makedirs(fdir, exist_ok=True)
-    old = STATE.get('fdir')
-    if old:
-        shutil.rmtree(old, ignore_errors=True)
+    fdir = _frames_dir(m, STATE['scale'])          # frames already drawn for this exact film and kit are reused
     n = int(math.ceil(m.DUR * C.FPS))
     now = max(1, jobs // 4)                        # kept free for the frame the page needs right now
     ctx = mp.get_context('fork')
@@ -203,6 +251,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 t = min(max(0.0, float(q['t'][0])), STATE['m'].DUR - 1e-3)
                 scale = float(q.get('s', [STATE['scale']])[0])
                 i = round(t * C.FPS)
+                if 'p' in q:                                    # where the page plays: the filler draws from there on
+                    STATE['focus'] = int(q['p'][0])
                 exact = abs(i / C.FPS - t) < 1e-6 and scale == STATE['scale']
                 got = _get(STATE['fdir'], i) if exact else None
                 if got is None:
@@ -335,7 +385,8 @@ _PAGE = r"""<!doctype html>
 <script>
 const $ = id => document.getElementById(id), cv = $('c'), cx = cv.getContext('2d'), au = $('a'), seek = $('seek');
 let I = null, fps = 30, cache = new Map(), busy = new Set(), playing = false, rate = 1, loop = null, shown = -1;
-let clock0 = 0, wall0 = 0, cur = 0, ver = 0, drawn = [], want = -1, ready = [0, 0];
+let clock0 = 0, wall0 = 0, cur = 0, ver = 0, drawn = [], want = -1, ready = [0, 0], stall = false;
+const BUF = () => Math.round(fps * 0.6);    // frames held ready ahead before the sound runs (after a jump, or a slow stretch)
 const MAXBUSY = () => Math.max(2, (I && I.jobs || 4) * 2);
 async function boot(keep) {
   const r = await fetch('/info'); I = await r.json(); fps = I.fps; ver = I.version; document.title = I.title + ' (live)';
@@ -347,16 +398,19 @@ async function boot(keep) {
   if (I.audio) { au.src = '/audio?v=' + ver; au.playbackRate = rate; await new Promise(ok => { au.onloadedmetadata = ok; au.load(); }); }
   go(t); if (playing) start();
 }
-const clock = () => I.audio ? au.currentTime : (playing ? clock0 + (performance.now() - wall0) / 1000 * rate : clock0);
+const clock = () => I.audio ? au.currentTime : (playing && !stall ? clock0 + (performance.now() - wall0) / 1000 * rate : clock0);
 const at = t => { const i = I.shots.findIndex(s => t >= s.t0 && t < s.t1); return i < 0 ? I.shots.length - 1 : i; };
 const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
-function go(t) { t = Math.max(0, Math.min(I.dur - 1 / fps, t)); clock0 = t; wall0 = performance.now(); if (I.audio) au.currentTime = t; cur = t; want = Math.floor(t * fps); }
-function start() { playing = true; clock0 = cur; wall0 = performance.now(); if (I.audio) au.play(); $('play').textContent = 'Pause'; }
-function stop() { playing = false; if (I.audio) au.pause(); clock0 = clock(); $('play').textContent = 'Play'; }
+function go(t) { t = Math.max(0, Math.min(I.dur - 1 / fps, t)); if (playing && !ahead(Math.floor(t * fps))) { stall = false; hold(); } clock0 = t; wall0 = performance.now(); if (I.audio) au.currentTime = t; cur = t; want = Math.floor(t * fps); }
+function start() { playing = true; stall = false; clock0 = cur; wall0 = performance.now(); if (I.audio) au.play(); $('play').textContent = 'Pause'; }
+function stop() { playing = false; stall = false; if (I.audio) au.pause(); clock0 = clock(); $('play').textContent = 'Play'; }
+function hold() { if (stall) return; stall = true; clock0 = clock(); if (I.audio) au.pause(); }          // the sound waits for the picture
+function resume() { if (!stall) return; stall = false; wall0 = performance.now(); if (I.audio) au.play(); }
+function ahead(i) { const n = Math.min(BUF(), Math.ceil(I.dur * fps) - i); for (let k = 0; k < n; k++) if (!cache.has(i + k)) return false; return true; }
 function get(i) {
   if (i < 0 || i >= Math.ceil(I.dur * fps) || cache.has(i) || busy.has(i)) return;
   busy.add(i); const v = ver;
-  fetch('/frame?t=' + (i / fps) + '&v=' + v).then(async r => {
+  fetch('/frame?t=' + (i / fps) + '&v=' + v + '&p=' + Math.floor(cur * fps)).then(async r => {
     if (!r.ok) { $('err').textContent = await r.text(); throw 0; }
     $('err').textContent = ''; const b = await createImageBitmap(await r.blob()); if (v === ver) cache.set(i, b);
   }).catch(() => {}).finally(() => busy.delete(i));
@@ -369,6 +423,7 @@ function tick() {
     cur = t; const i = Math.floor(t * fps);
     if (playing) { for (let k = 0; k < fps * 1.5 && busy.size < MAXBUSY(); k++) get(i + k); }
     else get(i);
+    if (playing) { if (stall) { if (ahead(i)) resume(); } else if (!cache.has(i) && !(shown >= i - 2 && shown <= i)) hold(); }   // buffer instead of stuttering under the music
     let best = -1; for (let k = i; k >= i - fps && best < 0; k--) if (cache.has(k)) best = k;
     if (best >= 0 && best !== shown) {
       const b = cache.get(best); if (cv.width !== b.width) { cv.width = b.width; cv.height = b.height; }
@@ -376,7 +431,7 @@ function tick() {
     }
     for (const k of cache.keys()) if (k < i - fps * 2 || k > i + fps * 4) { cache.get(k).close(); cache.delete(k); }
     drawn = drawn.filter(w => w > performance.now() - 1000);
-    $('fps').textContent = (playing ? drawn.length + ' of ' + fps + ' fps' : '') +
+    $('fps').textContent = (stall ? 'buffering… ' : playing ? drawn.length + ' of ' + fps + ' fps' : '') +
       (ready[1] && ready[0] < ready[1] ? '  · pre-drawing ' + Math.floor(100 * ready[0] / ready[1]) + '% (plays smoothly once all drawn)' : (ready[1] ? '  · all drawn' : ''));
     $('head').style.left = (100 * t / I.dur) + '%';
     const s = at(t); I.shots.forEach((x, k) => x.el.classList.toggle('cur', k === s));

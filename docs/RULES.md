@@ -945,6 +945,10 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Sizes that follow a count are capped**: one bar, one row or one name looks as good as many.
 
 ## Process
+- **The live preview never plays the picture in chunks under the music.** After a jump, or on a stretch not drawn yet,
+  the sound waits ("buffering") until 0.6 s of picture is ready; the server pre-draws from where the page plays, and
+  keeps frames in ~/.cache/motionkit-live across restarts when nothing changed (owner, 14 Dec: "When I click in a
+  specific section ... The music plays, but the video is not playing smoothly").
 - **Reuse before you draw.** Search the kit first: `python -m motionkit.catalog <words>`.
 - **Harvest after every film.** What another film could use (a character, a prop, a layout, a motion, an effect)
   moves out of the film into the cast file or `motionkit/`, with a one-line description. `python -m motionkit.catalog
