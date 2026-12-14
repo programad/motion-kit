@@ -855,9 +855,9 @@ def body_shapes(rig, thin=0.92):
         S_, E, W, H = (np.array(J[k + nm]) for k in ('sh', 'elbow', 'wrist', 'hand'))
         out.append(HD.Cone(S_, E, B['wUpper'] * 0.5 * thin, B['wElbow'] * 0.5 * thin))
         if o in ('tee', 'tank'):
-            out.append(HD.Cone(E, W, B['wElbow'] * 0.5 * thin, B['wWrist'] * 0.5 * thin))
+            out.append(HD.Cone(E, W, B['wElbow'] * 0.5 * thin, B['wWrist'] * 0.5 * thin, flat_b=True))
         else:
-            out.append(HD.Cone(E, W + (H - W) * 0.3, B['wElbow'] * 0.5 * bk * thin, B['wWrist'] * 0.59 * thin))
+            out.append(HD.Cone(E, W + (H - W) * 0.3, B['wElbow'] * 0.5 * bk * thin, B['wWrist'] * 0.59 * 0.98, flat_b=True))
     out.append(HD.Capsule(J['headC'], J['headC'], min(B['headRx'], B['headRy']) * thin))
     for v in body_vols(rig)['torso']:
         out.append(HD.Slab(v.cf, v.cs, v.a * thin, v.b * thin, v.y0, v.y1))

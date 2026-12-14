@@ -708,6 +708,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   thinner than drawn) and the drawing is masked out wherever one of them is met first (`hands.cover`). A whole-piece
   layer order cannot do this: the forearm is in front of the mug at one end and behind the hand at the other.
   `workdesk.cover_problems` fails a held thing drawn over a body part in front of it; `--check` proves it. **check**
+- **A sleeve's cover shape ends where the drawn cuff ends, and the hand turns on a round wrist** (owner, 14 Dec:
+  "I still see some white stuff ... It is a mistake in the shapes ... Maybe we should need like a round pivot
+  area"): the sleeve shape that cuts the hand is cut flat at the cuff (a round end past it cut a white crescent out
+  of the hand where no sleeve was drawn), and the hand has a rounded wrist (`Hand.wrist_box`) that joins the palm
+  inside the cuff, so the hand comes out of the sleeve with no gap, corner or notch at any angle.
 - **No chair spoke under a shoe** (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird"): the
   five-star base turns so one spoke points straight forward between the feet and the next two pass outside them.
   `check` fails a spoke within half a shoe's width of a shoe on the floor; `--check` proves it. **check**

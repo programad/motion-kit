@@ -187,14 +187,20 @@ class Union:
 class Cone:
     """a bar that tapers from radius ra at a to rb at b, round at both ends (a forearm in its sleeve)"""
 
-    def __init__(self, a, b, ra, rb):
+    def __init__(self, a, b, ra, rb, flat_b=False):
         self.a, self.b, self.ra, self.rb = np.asarray(a, float), np.asarray(b, float), float(ra), float(rb)
+        self.flat_b = flat_b            # cut flat at b (a sleeve's cuff), not rounded past it
 
     def sdf(self, P):
         """signed distance from each point of P (N x 3) to the surface (a close bound): negative inside"""
         ab = self.b - self.a
-        t = np.clip(((P - self.a) @ ab) / max(float(ab @ ab), 1e-12), 0.0, 1.0)
-        return np.linalg.norm(P - (self.a + t[:, None] * ab), axis=1) - (self.ra + (self.rb - self.ra) * t)
+        L2 = max(float(ab @ ab), 1e-12)
+        t0 = ((P - self.a) @ ab) / L2
+        t = np.clip(t0, 0.0, 1.0)
+        d = np.linalg.norm(P - (self.a + t[:, None] * ab), axis=1) - (self.ra + (self.rb - self.ra) * t)
+        if self.flat_b:
+            d = np.maximum(d, (t0 - 1.0) * math.sqrt(L2))
+        return d
 
     def pts(self):
         """points spread over the shape (for bounds and contact tests)"""
@@ -325,7 +331,15 @@ class Hand:
             pts, rs = self.finger(nm)
             for i in range(3):
                 out.append((nm, Capsule(pts[i], pts[i + 1], rs[i])))
+        out.append(('wrist', self.wrist_box()))
         return out
+
+    def wrist_box(self):
+        """the wrist: a round, flattened stalk from inside the cuff into the heel of the palm, wider than thick, so the
+        hand turns out of the sleeve on a rounded joint and never shows a corner or a notch there"""
+        L = self.L
+        return Box(self.at(0.04, 0.0, 0.0), (self.d, self.t, self.n), (0.07 * L, 0.13 * L * self.w, 0.068 * L),
+                   0.06 * L)
 
     def sdf(self, P, groups=False):
         """the hand's distance field: each finger and the thumb joined to the palm with a small fillet, the fingers
@@ -333,6 +347,7 @@ class Hand:
         (0 palm, 1 thumb, 2.. the fingers) of the nearest part"""
         parts = self.parts()
         palm = _smin(parts[0][1].sdf(P), parts[1][1].sdf(P), 0.03 * self.L)      # the palm and the web
+        palm = _smin(palm, parts[-1][1].sdf(P), 0.05 * self.L)                       # and the wrist
         k = 0.035 * self.L
         names = ['palm', 'thumb'] + list(ORDER)
         dist = [palm]

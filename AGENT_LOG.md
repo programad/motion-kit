@@ -5,6 +5,11 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-14 11:45 UTC · Claude Code cloud thread, Opus 5.5 · White crescent at the cuff; a round wrist
+- Owner: white shapes at the end of the sleeve. The sleeve's cover shape had a round end past the drawn cuff, so it
+  cut a hole in the hand. Now cut flat at the cuff (`hands.Cone(flat_b=True)`), and the hand has a rounded wrist
+  (`Hand.wrist_box`) joined into the palm. All checks pass; grips sheet redrawn.
+
 ## 2026-12-14 11:40 UTC · Claude Code cloud thread, Opus 5.5 · Held things cut by the body in front of them
 - Owner, 14 Dec: hands and mugs drawn in front of the arm where they should be behind. A held thing and its hand
   were drawn over the whole forearm. Now `hands.cover` traces every pixel against the sleeve, arms, torso and head
