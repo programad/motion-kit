@@ -761,6 +761,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   area"): the sleeve shape that cuts the hand is cut flat at the cuff (a round end past it cut a white crescent out
   of the hand where no sleeve was drawn), and the hand has a rounded wrist (`Hand.wrist_box`) that joins the palm
   inside the cuff, so the hand comes out of the sleeve with no gap, corner or notch at any angle.
+- **The hand that holds a thing is as big as the other hand** (owner, 14 Dec: "His right hand is smaller than his
+  left hand"): a closing hand with real proportions covers about 0.6 of the figure's mitten, so the held 3D hand and
+  what it holds are drawn `workdesk.HAND_3D` (1.3) times the build's hand length (`held_len`). `hand_size_problems`
+  fails a held hand outside 0.8 to 1.25 times the mitten's area for every build; `--check` proves the old size is
+  caught. **check**
 - **No chair spoke under a shoe** (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird"): the
   five-star base turns so one spoke points straight forward between the feet and the next two pass outside them.
   `check` fails a spoke within half a shoe's width of a shoe on the floor; `--check` proves it. **check**

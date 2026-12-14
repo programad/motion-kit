@@ -27,6 +27,11 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-14 12:35 UTC · Claude Code cloud thread, Opus 5.5 · Held hand as big as the mitten
+- Owner: the CTO's mug hand was smaller than his keyboard hand. The 3D hand covered ~0.6 of the mitten's area; it
+  and the held things are now `HAND_3D` = 1.3 times the build's hand (`workdesk.held_len`). Check:
+  `hand_size_problems` (0.8-1.25 of the mitten, every build) with a self-test.
+
 ## 2026-12-14 11:45 UTC · Claude Code cloud thread, Opus 5.5 · White crescent at the cuff; a round wrist
 - Owner: white shapes at the end of the sleeve. The sleeve's cover shape had a round end past the drawn cuff, so it
   cut a hole in the hand. Now cut flat at the cuff (`hands.Cone(flat_b=True)`), and the hand has a rounded wrist

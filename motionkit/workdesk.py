@@ -741,10 +741,21 @@ def held_vols(rig, kind, how=None, nm='R'):
 ROUND = ('mug', 'can', 'bottle')
 
 
+# the 3D hand that holds a thing is as big on screen as the figure's own mitten on the other arm (owner, 14 Dec:
+# "His right hand is smaller than his left hand"): a closing hand with real proportions covers about 0.6 of the
+# mitten's area, so the held hand and what it holds are drawn 1.3 times the build's hand length
+HAND_3D = 1.3
+
+
+def held_len(st):
+    """the length of the 3D hand that holds a thing: the build's hand, scaled to match the mitten (HAND_3D)"""
+    return st['build']['hand'] * HAND_3D
+
+
 def size_hand(st, kind):
-    """the hand length a thing is sized by: a mug, a can or a bottle grows with a wide hand (a wide mitt round a
-    small mug leaves no room in the handle for its fingers)"""
-    L = st['build']['hand']
+    """the hand length a thing is sized by: the held hand's length (held_len), and a mug, a can or a bottle grows
+    with a wide hand (a wide mitt round a small mug leaves no room in the handle for its fingers)"""
+    L = held_len(st)
     return L * max(1.0, st.get('skin_set', {}).get('handW', 1.0)) if kind in ROUND else L
 
 
@@ -760,8 +771,7 @@ def held_place(rig, kind, how=None, nm='R'):
     if key in cache:
         return cache[key]
     st = rig.st
-    B = st['build']
-    L = B['hand']
+    L = held_len(st)
     w = st.get('skin_set', {}).get('handW', 1.0)
     J = rig.J
     W, E = np.array(J['wrist' + nm]), np.array(J['elbow' + nm])
@@ -1462,6 +1472,14 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
                     if hk:
                         held = [p[1] for p in R.parts if p[0] == 'held']
                         bad += [f'{b} {dv} {v} {hk[0]}: {p}' for p in grip_problems(R.rig, held[0] if held else None, hk)]
+    # the held hand is as big as the mitten on the other arm, for every build (owner, 14 Dec)
+    global HAND_3D
+    for b in builds:
+        bad += hand_size_problems(b)
+    keep, HAND_3D = HAND_3D, 1.0
+    if not hand_size_problems('pop-sam'):
+        bad.append('self-test: a held hand smaller than the mitten (13 Dec size) was not caught')
+    HAND_3D = keep
     # a held thing and its hand never cover the arm or the body where those are in front (owner, 14 Dec)
     for k_, h_, y_ in (('mug', 'body', -45), ('mug', 'handle', -45), ('can', None, 15), ('phone', None, -45)):
         bad += cover_problems(k_, h_, y_)
@@ -1678,6 +1696,34 @@ def cover_problems(kind='mug', how='body', yaw=-45, build='pop-sam'):
     diff = np.abs(after[Y, X].astype(int) - before[Y, X].astype(int)).max(axis=1)
     bad = float((diff > 8).mean())
     return [f'order: the held {kind} is drawn over the body where the body is in front ({bad:.0%} of it)'] if bad > 0.02 else []
+
+
+def hand_size_problems(build='pop-sam', yaws=(50, 15), kind='mug', how='body', lo=0.8, hi=1.25):
+    """The held 3D hand is as big as the figure's mitten (owner, 14 Dec: "His right hand is smaller than his left
+    hand"): its traced area on screen, from the side and three-quarter views, is lo..hi times the mitten's area
+    (an ellipse of half axes 0.5 and 0.34 x handW hand lengths, figure.draw_hand)."""
+    st = _st(build)
+    bad = []
+    for yw in yaws:
+        p = F.named('stand', st, yaw=yw)
+        p['armR'], p['handR'] = held_arm(kind, how, standing=True)
+        p['pitch'] = 10
+        probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+        r0 = F.person(probe, 0, 0, 1000, st, p, yaw=yw)
+        p['armR'] = dict(p['armR'], hand_dir=aim_hand(r0, kind, how))
+        rig = F.person(probe, 500, 900, 1000, st, p, yaw=yw)
+        hd = held_place(rig, kind, how)['hand']
+        cam = Cam(rig.p['x'], rig.p['y'], rig.k, yw, 10)
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1000, 1000)
+        HD.render(cairo.Context(surf), cam, hd, occluders=[], col=(0, 0, 0, 1), ink=(0, 0, 0, 1))
+        surf.flush()
+        a = np.frombuffer(bytes(surf.get_data()), np.uint8).reshape(1000, -1, 4)[:, :1000, 3]
+        size = st['build']['hand'] * rig.k
+        mitten = math.pi * 0.5 * 0.34 * st.get('skin_set', {}).get('handW', 1.0) * size ** 2
+        ratio = float((a > 128).sum()) / mitten
+        if not lo <= ratio <= hi:
+            bad.append(f'hand size {build} yaw {yw}: the held hand is {ratio:.2f} x the mitten on the other arm')
+    return bad
 
 
 def grip_problems(rig, held, how):
