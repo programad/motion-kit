@@ -184,6 +184,42 @@ class Union:
         return pts, r
 
 
+class Cone:
+    """a bar that tapers from radius ra at a to rb at b, round at both ends (a forearm in its sleeve)"""
+
+    def __init__(self, a, b, ra, rb):
+        self.a, self.b, self.ra, self.rb = np.asarray(a, float), np.asarray(b, float), float(ra), float(rb)
+
+    def sdf(self, P):
+        """signed distance from each point of P (N x 3) to the surface (a close bound): negative inside"""
+        ab = self.b - self.a
+        t = np.clip(((P - self.a) @ ab) / max(float(ab @ ab), 1e-12), 0.0, 1.0)
+        return np.linalg.norm(P - (self.a + t[:, None] * ab), axis=1) - (self.ra + (self.rb - self.ra) * t)
+
+    def pts(self):
+        """points spread over the shape (for bounds and contact tests)"""
+        return [self.a, self.b], max(self.ra, self.rb)
+
+
+class Slab:
+    """an upright elliptic slab (a slice of a torso, as motionkit.occlude.Slab): centre (f, s), half depth a along f,
+    half width b along s, between heights y0 and y1 (y down)"""
+
+    def __init__(self, f, s, a, b, y0, y1):
+        self.f, self.s, self.a, self.b, self.y0, self.y1 = float(f), float(s), float(a), float(b), float(y0), float(y1)
+
+    def sdf(self, P):
+        """signed distance from each point of P (N x 3) to the surface (a bound, so a ray never steps through it)"""
+        q = np.hypot((P[:, 0] - self.f) / self.a, (P[:, 1] - self.s) / self.b)
+        dx = (q - 1.0) * min(self.a, self.b)
+        dy = np.abs(P[:, 2] - (self.y0 + self.y1) / 2) - (self.y1 - self.y0) / 2
+        return np.minimum(np.maximum(dx, dy), 0.0) + np.hypot(np.maximum(dx, 0), np.maximum(dy, 0))
+
+    def pts(self):
+        """points spread over the shape (for bounds)"""
+        return [np.array((self.f, self.s, self.y0)), np.array((self.f, self.s, self.y1))], max(self.a, self.b)
+
+
 def _smin(a, b, k):
     """a smooth minimum: two shapes joined with a fillet of size k (a finger growing out of the palm)"""
     h = np.clip(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
@@ -882,6 +918,70 @@ def draw_thing(ctx, cam, obj, col, occluders=(), ss=3, light=(-0.45, -0.35, -0.8
             out[m] = sub
         return out
     G.paint(ctx, G.shade(fields, 0.0015 * size, colour))
+
+
+COVER_ON = True
+LAST_COVER = None
+
+
+class HandShape:
+    """a hand as a shape like the others (sdf and pts), for cover()"""
+
+    def __init__(self, hd):
+        self.hd = hd
+
+    def sdf(self, P):
+        """signed distance from each point of P (N x 3) to the hand: negative inside"""
+        return self.hd.sdf(P)
+
+    def pts(self):
+        """points spread over the hand (for bounds)"""
+        pts, r = [], 0.0
+        for _, p in self.hd.parts():
+            q, rr = p.pts()
+            pts += list(q)
+            r = max(r, rr)
+        return pts, r
+
+
+def cover(ctx, cam, draw, own, others, pad, ss=3):
+    """Draw a held thing and its hand (draw(ctx)) over a body already drawn, and let the body show through wherever
+    the body is in front: every pixel is traced against the drawn things (own) and the body's shapes (others: a
+    sleeve, the arms, the torso, the head); where a body shape is met first, the drawing is masked out, so a sleeve
+    or a chest in front of a mug or a hand covers it there and nowhere else (owner, 14 Dec: "some hands in front when
+    should be behind, some mugs in front when should be behind, arm"). The body shapes are a little thinner than
+    drawn, so the cut never opens a hole where the body is not drawn."""
+    global LAST_COVER
+    pts = []
+    for o in own:
+        pts += [np.asarray(p, float) for p in o.pts()[0]]
+    reach = max([o.pts()[1] for o in own] + [pad])
+    G = _Grid(ctx, cam, pts, pad + reach, ss, pad * 4 + reach)
+    fields = [o.sdf for o in own] + [o.sdf for o in others]
+    n_own = len(own)
+
+    def colour(hit, Q, z, _ids):
+        out = np.ones((len(hit), 4))
+        out[hit >= n_own, 3] = 0.0
+        return out
+    m = G.shade(fields, 0.002 * max(reach, 0.05), colour)[..., 3]
+    LAST_COVER = dict(grid=G, mask=m)
+    if not COVER_ON:          # only for the self-test that proves the order check catches a missing cover
+        draw(ctx)
+        return
+    ctx.push_group()
+    draw(ctx)
+    ctx.pop_group_to_source()
+    H_, W_ = G.H, G.W
+    stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_A8, W_)
+    data = np.zeros((H_, stride), np.uint8)
+    data[:, :W_] = np.clip(m * 255 + 0.5, 0, 255)
+    img = cairo.ImageSurface.create_for_data(bytearray(data.tobytes()), cairo.FORMAT_A8, W_, H_, stride)
+    ctx.save()
+    ctx.translate(G.x0, G.y0)
+    ctx.scale(1 / G.dev, 1 / G.dev)
+    ctx.mask_surface(img, 0, 0)
+    ctx.restore()
 
 
 def palm_point(hd):

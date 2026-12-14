@@ -5,6 +5,14 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-14 11:40 UTC · Claude Code cloud thread, Opus 5.5 · Held things cut by the body in front of them
+- Owner, 14 Dec: hands and mugs drawn in front of the arm where they should be behind. A held thing and its hand
+  were drawn over the whole forearm. Now `hands.cover` traces every pixel against the sleeve, arms, torso and head
+  (`workdesk.body_shapes`) and masks the drawing where the body is in front.
+- Check: `workdesk.cover_problems` (in `--check`, with a self-test that the old drawing is caught). All checks
+  pass; desk reel 0 findings. Sheets: `--grips`, and every view x grip at the desk.
+- Next: owner reviews the new sheet.
+
 ## 2026-12-14 00:45 UTC · Claude Code cloud thread, Opus 5.5 · One 3D hand for every grip
 - Owner, 13 Dec: the mug grip was "terrible": the hand pointed up and diagonal while the fingers went round level.
   Cause: the mitten and the finger rings were posed separately. New `motionkit/hands.py`: one hand rig (palm,

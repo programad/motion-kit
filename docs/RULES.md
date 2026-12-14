@@ -702,6 +702,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   and a wrist bent past its range; `--check` proves it catches the 13 Dec frame (hand tilted up 40 degrees over
   level fingers) and four other broken hands. Review a new grip on `--grips` (five views, each with a 4x crop)
   before any film uses it. **check**
+- **A held thing is cut by the body where the body is in front** (owner, 14 Dec: "some hands in front when should
+  be behind, some mugs in front when should be behind, arm"): a held thing and its hand are drawn after the person,
+  then every pixel is traced against the sleeve, both arms, the torso and the head (`workdesk.body_shapes`, a little
+  thinner than drawn) and the drawing is masked out wherever one of them is met first (`hands.cover`). A whole-piece
+  layer order cannot do this: the forearm is in front of the mug at one end and behind the hand at the other.
+  `workdesk.cover_problems` fails a held thing drawn over a body part in front of it; `--check` proves it. **check**
 - **No chair spoke under a shoe** (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird"): the
   five-star base turns so one spoke points straight forward between the feet and the next two pass outside them.
   `check` fails a spoke within half a shoe's width of a shoe on the floor; `--check` proves it. **check**

@@ -830,7 +830,8 @@ Views: `front`, `three-quarter`, `side`, `three-quarter-back`, `over-shoulder`, 
 camera sees a face and the screen it faces square on). `workdesk.hold(ctx, rig, 'mug', how='body')` puts a mug, can,
 bottle, phone or pen in any hand. The hand is one 3D hand (`motionkit/hands.py`: palm, knuckle line, jointed fingers
 and an opposing thumb in human ranges) whose fingers close onto the thing until they touch, drawn flat with no outline;
-about 0.6 s a hand at film size. What covers what comes from one 3D
+about 0.6 s a hand at film size. The
+sleeve, arms, torso and head cover the thing and the hand pixel by pixel wherever they are in front (`hands.cover`). What covers what comes from one 3D
 model of the person, chair, desk and devices (`motionkit/occlude.py`), never from per-view rules.
 
 ![Every view, monitor and laptop](docs/img/workdesk-views.jpg)

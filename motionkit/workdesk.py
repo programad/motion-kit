@@ -842,12 +842,47 @@ def _sleeve(rig, nm):
     return HD.Capsule(E + (W - E) * 0.5, cuff, B['wWrist'] * 0.56)
 
 
+def body_shapes(rig, thin=0.92):
+    """the drawn person as shapes for motionkit.hands.cover, each a little thinner than drawn (thin): both arms as
+    tapered bars (a sleeve runs on to its cuff over the base of the hand, a bare arm stops at the wrist), the head
+    and the torso's slabs. What is in front of a held thing or its hand covers it there."""
+    st, J = rig.st, rig.J
+    B = st['build']
+    o = F.outfit_of(st)
+    bk = F.BULK.get(o, 1.0)
+    out = []
+    for nm in 'RL':
+        S_, E, W, H = (np.array(J[k + nm]) for k in ('sh', 'elbow', 'wrist', 'hand'))
+        out.append(HD.Cone(S_, E, B['wUpper'] * 0.5 * thin, B['wElbow'] * 0.5 * thin))
+        if o in ('tee', 'tank'):
+            out.append(HD.Cone(E, W, B['wElbow'] * 0.5 * thin, B['wWrist'] * 0.5 * thin))
+        else:
+            out.append(HD.Cone(E, W + (H - W) * 0.3, B['wElbow'] * 0.5 * bk * thin, B['wWrist'] * 0.59 * thin))
+    out.append(HD.Capsule(J['headC'], J['headC'], min(B['headRx'], B['headRy']) * thin))
+    for v in body_vols(rig)['torso']:
+        out.append(HD.Slab(v.cf, v.cs, v.a * thin, v.b * thin, v.y0, v.y1))
+    return out
+
+
 def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers=True):
     """Draw a thing held in hand 'R' or 'L' of a person (drawn before it, or after it when fingers=False: the thing
     is behind the body): the thing, then ONE 3D hand round it (motionkit.hands), the palm against it and every
     finger closed on it from the knuckle line, traced with the thing and the sleeve so each covers the other only
     where it is in front. kind: 'mug' (how='body' or 'handle'), 'can', 'bottle', 'phone', 'pen'.
     Returns {'box': the thing's outline on screen, 'palm': palm point, 'hand': the hand, 'obj': the thing's shape}."""
+    g = held_place(rig, kind, how, nm)
+    st = rig.st
+    yaw = rig.p['yaw']
+    ph = rig.p.get('pitch', 0.0) if pitch is None else pitch
+    cam = Cam(rig.p['x'], rig.p['y'], rig.k, yaw, ph)
+    res = {}
+    HD.cover(ctx, cam, lambda c_: res.update(_hold_draw(c_, rig, kind, nm, col, how, t, pitch)),
+             [g['obj'], HD.HandShape(g['hand'])], body_shapes(rig), 0.1 * st['build']['hand'])
+    return res
+
+
+def _hold_draw(ctx, rig, kind, nm, col, how, t, pitch):
+    """the held thing and its hand, drawn in that order (_hold lets the body show through where it is in front)"""
     st = rig.st
     B = st['build']
     hand = B['hand']
@@ -861,7 +896,7 @@ def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers
     skin = rig.hands[nm][3] if nm in getattr(rig, 'hands', {}) else F.hexc(st['palette']['skin'])
     out = dict(kind=kind, nm=nm, side=g['side'], hand=hd, obj=obj, fd=g['fd'], by_handle=g['by_handle'],
                palm3=g['P'], palm=cam.p2(g['P']))
-    occ = [obj, _sleeve(rig, nm)]
+    occ = [obj]
     if kind == 'phone':
         c, nrm, ax, vy, ph_w, ph_h, T = (np.array(g['c']), np.array(g['nrm']), np.array(g['ax']), np.array(g['vy']),
                                         g['w'], g['h'], g['T'])
@@ -1427,6 +1462,13 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
                     if hk:
                         held = [p[1] for p in R.parts if p[0] == 'held']
                         bad += [f'{b} {dv} {v} {hk[0]}: {p}' for p in grip_problems(R.rig, held[0] if held else None, hk)]
+    # a held thing and its hand never cover the arm or the body where those are in front (owner, 14 Dec)
+    for k_, h_, y_ in (('mug', 'body', -45), ('mug', 'handle', -45), ('can', None, 15), ('phone', None, -45)):
+        bad += cover_problems(k_, h_, y_)
+    HD.COVER_ON = False
+    if not cover_problems('mug', 'body', -45):
+        bad.append('self-test: a mug drawn over the sleeve in front of it was not caught')
+    HD.COVER_ON = True
     # the checks must still catch the desk film's mistakes: a screen turned to the camera, a mug off the palm
     ctx = cairo.Context(surf)
     R = draw(ctx, 300, 560, 420, view='three-quarter', cheat=170)
@@ -1598,6 +1640,44 @@ def _grip_selftests():
     if not caught(h2, None, 'wrist bends'):
         bad.append('self-test: a wrist bent past its range was not caught')
     return bad
+
+
+def cover_problems(kind='mug', how='body', yaw=-45, build='pop-sam'):
+    """Layer order of a held thing against the body (owner, 14 Dec: "some hands in front when should be behind, some
+    mugs in front when should be behind, arm"): the person is drawn, then the thing in hand; every pixel where the
+    trace finds the sleeve, an arm, the torso or the head in front must be left exactly as the body drew it."""
+    st = _st(build)
+    p = F.named('stand', st, yaw=yaw)
+    p['armR'], p['handR'] = held_arm(kind, how, standing=True)
+    p['pitch'] = 10
+    probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+    r0 = F.person(probe, 0, 0, 600, st, p, yaw=yaw, expr='happy')
+    p['armR'] = dict(p['armR'], hand_dir=aim_hand(r0, kind, how))
+    r0 = F.person(probe, 0, 0, 600, st, p, yaw=yaw, expr='happy')
+    hx, hy = r0.screen('handR')
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 800)
+    ctx = cairo.Context(surf)
+    C.rect(ctx, 0, 0, 800, 800, (1, 1, 1, 1))
+    rig = F.person(ctx, 400 - hx, 400 - hy, 600, st, p, yaw=yaw, expr='happy')
+    surf.flush()
+    before = np.frombuffer(bytes(surf.get_data()), np.uint8).reshape(800, -1, 4)[:, :800].copy()
+    HD.LAST_COVER = None
+    hold(ctx, rig, kind, 'R', how=how)
+    surf.flush()
+    after = np.frombuffer(bytes(surf.get_data()), np.uint8).reshape(800, -1, 4)[:, :800]
+    lc = HD.LAST_COVER
+    if lc is None:
+        return [f'order: the held {kind} was drawn over the body without a cover']
+    G, m = lc['grid'], lc['mask']
+    ys, xs = np.nonzero(m < 0.01)
+    X, Y = xs + G.x0, ys + G.y0
+    ok = (X >= 0) & (X < 800) & (Y >= 0) & (Y < 800)
+    X, Y = X[ok], Y[ok]
+    if len(X) < 50:
+        return [f'order self-test: nothing of the body is in front of the held {kind} at yaw {yaw}']
+    diff = np.abs(after[Y, X].astype(int) - before[Y, X].astype(int)).max(axis=1)
+    bad = float((diff > 8).mean())
+    return [f'order: the held {kind} is drawn over the body where the body is in front ({bad:.0%} of it)'] if bad > 0.02 else []
 
 
 def grip_problems(rig, held, how):
