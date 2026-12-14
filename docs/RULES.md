@@ -749,6 +749,19 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   and middle fingers go through the loop and curl toward the mug, the loop's top rests on the index and the thumb
   presses on it; the fingers that do not fit curl under it (`hands.handle_grip`). A thing held round its body (a mug,
   a can, a bottle) grows with a wide hand (`workdesk.size_hand`), so a wide mitt still has room in the handle. **check**
+- **Collars, lapels and a tie turn with the body** (owner, 14 Dec: "they look like collars facing the camera
+  straight, but they're actually on their sides", "the tie in some scenes appears above the coat", and the jacket
+  "misaligned" round a T-shirt). A suit's V, its lapels and tie, a jacket's or an open shirt's opening lie on the
+  clothes' front (`figure.outfit_torso`'s `front`): placed by width across the chest, not by angle; on a straight
+  roll line from the throat to the button (or the chest's most forward point), never over the shoulders' flat top;
+  hanging straight down below it; flatter than the torso (`FRONT_FLAT`) and a little inside its depth
+  (`FRONT_IN`), so a turned figure shows the V inside its outline, not along its edge. Turned away from the front
+  the near lapel covers its half of the V and the tie behind it (`LAPEL_COVER`). Check: `figure.front_problems`
+  (in `python -m motionkit.figure`, with a self-test that the old placement is caught), every front outfit on
+  four builds, three poses, yaw 15 to 165. Test each remark on its own frame, cropped 4x.
+- **A party hat sits on the crown, small** (owner, 14 Dec: "on their foreheads"). Use the kit's hat
+  (`hat='party'` or `hat=dict(kind='party', color=...)`): seated on the top of the hair (`crown_top`), sunk
+  `PARTY_SINK` into it, about a third of the head wide. Never paste a cone at a fixed offset over a face.
 - **A hand is ONE 3D hand: its palm, knuckles and fingers agree** (owner, 13 Dec: "His hand looks pointing for top
   and diagonal, and his fingers are totally horizontal. So her hand orientation is not matching the fingers
   orientation" and "We need to deep dive into the human kit to holding objects"). The old grip drew a flat mitten

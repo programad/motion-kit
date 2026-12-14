@@ -2,6 +2,17 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-14 14:45 UTC · Claude Code cloud thread, Opus 5.5 · Collars, lapels and ties turn with the body; party hat
+- Owner, 14 Dec (Pós-Quântico preview): collars drawn as if facing the camera on turned bodies, lapels lying over the
+  shoulder, the tie reading over the coat, a jacket misaligned round a T-shirt, party hats on foreheads.
+- `figure.outfit_torso` now places front pieces with `front()`: by width (not angle), on a straight roll line from
+  the throat to the button, hanging straight below it, flatter and a little inside the torso; the near lapel covers
+  the V when turned. New hat kind `party` (`draw_party_hat`, seated with `crown_top`). Rules in docs/RULES.md.
+- Check: `front_problems` + `front_selftest` in `python -m motionkit.figure` (0 failures; the only failure left is
+  the known pop-ana hip check). Review sheet: before/after of the owner's frames with 4x crops, every front outfit.
+- Not done: shoulder shapes were not redrawn beyond the lapels no longer lying on them; the hip check is untouched.
+- Next: the Pós-Quântico film switches its party hats to `hat='party'` and refreshes the live preview.
+
 ## 2026-12-12 18:26 (Brasília) · Codex, GPT-6 · Cast continuity
 - Closed the external experiment and stopped its previews. Kept the [cast review checklist](docs/RULES.md#keep-one-drawing-style-through-the-gag-owner-review-12-dec-2026) for matching live poses to approved artwork.
 
