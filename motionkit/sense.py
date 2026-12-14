@@ -159,6 +159,17 @@ def answers(text):
     return res
 
 
+def loose_hands(path):
+    """lines of a film that draw a person's hands again in a clip of their own: the hands float with no arm (owner,
+    14 Dec: "Some hands are disconnected from arms."); figure.arms_over redraws the forearm with each hand"""
+    src = open(path, encoding='utf-8').read().split('\n')
+    out = []
+    for i, l in enumerate(src):
+        if 'clip(' in l and re.search(r"arc\([^)]*\b(ax|bx|hx|hand)", l):
+            out.append((i + 1, 'a hand redrawn in a round clip floats without its arm: use figure.arms_over'))
+    return out
+
+
 def main(argv=None):
     """the command: crops, the kit's own findings, and the answers in sense.md"""
     import argparse
@@ -171,7 +182,7 @@ def main(argv=None):
     sheets, found = look(a.film, a.out, shots)
     from . import render
     m = render._film
-    bad = []
+    bad = [f'{a.film}:{n}: {why}' for n, why in loose_hands(a.film)]
     for (n, name), probs in found.items():
         for p in probs:
             bad.append(f'shot {n} {name}: {p}')

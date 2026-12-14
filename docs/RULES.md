@@ -252,6 +252,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   (`walk=`), and the same command fails a planted foot that drifts 0.5 px a frame. **check**
 - **Mirror with a real flip.** `core.at` never scales below zero, so `sx=-1` draws nothing but a hairline; a
   left-facing character flips with `ctx.scale(-s, s)` (`facing=-1`), and the sheet shows left-facing ones.
+- **A hand always comes with its arm.** To show hands over a prop held in front of the body (a box, a sign), draw
+  the person, then the prop, then `figure.arms_over(ctx, draw, rig)`: the forearm from the elbow comes back with each
+  hand. A box carried in front rests on the hands, which hold its bottom edge. Never redraw hands alone in a round
+  clip: they float on the prop with no arm (owner, 14 Dec: "Some hands are disconnected from arms."); `motionkit.sense`
+  fails a film that does. **check**
 - **A hand that holds a thing is on it.** A mascot's `reach_to` is the grip point of the prop (a flagpole, a sign
   stick), and the prop pivots on that point when it sways, so the hand never floats beside it; the check fails a
   hand that stops short of its `reach_to` by more than half a hand, which happens when the point is beyond the arm

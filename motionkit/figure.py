@@ -5440,3 +5440,34 @@ if __name__ == '__main__':
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
     sys.exit(1 if n or m or q or o or hands or g or fronts else 0)
+
+
+def arms_over(cr, draw, rig, sides='RL', reach=1.0):
+    """Draw a person's forearms and hands again over a prop held in front of the body (a box, a sign): `draw` draws
+    the person again exactly as before (same rig), and only the forearm from the elbow to the hand shows, so every
+    hand comes with its arm. Never redraw the hands alone in a clip: they float on the prop with no arm (owner, 14 Dec:
+    "Some hands are disconnected from arms.")."""
+    B, k = rig.st['build'], rig.k
+    wd = max(B['wElbow'], B['wWrist']) * k * 0.55 + 1.5             # the forearm's own half width, a sleeve's included
+    def path():
+        for sd in sides:
+            (ex, ey), (hx, hy) = rig.screen('elbow' + sd), rig.screen('hand' + sd)
+            ex, ey = hx + (ex - hx) * reach, hy + (ey - hy) * reach
+            L = math.hypot(hx - ex, hy - ey) or 1.0
+            nx, ny = -(hy - ey) / L * wd, (hx - ex) / L * wd
+            q = [(ex + nx, ey + ny), (hx + nx, hy + ny), (hx - nx, hy - ny), (ex - nx, ey - ny)]
+            if sum(q[i][0] * q[i - 1][1] - q[i - 1][0] * q[i][1] for i in range(4)) > 0:
+                q.reverse()                   # turn the same way as the arcs, or the winding rule cuts holes where they cross
+            cr.move_to(*q[0]); [cr.line_to(*pt) for pt in q[1:]]
+            cr.close_path()
+            cr.new_sub_path(); cr.arc(hx, hy, wd * 1.5, 0, 2 * math.pi); cr.close_path()
+            cr.new_sub_path(); cr.arc(ex, ey, wd, 0, 2 * math.pi); cr.close_path()
+    cr.save()
+    cr.new_path(); path()
+    cr.set_fill_rule(cairo.FILL_RULE_WINDING)  # overlapping pieces stay in
+    cr.clip()
+    try:
+        draw()
+    finally:
+        cr.restore()
+
