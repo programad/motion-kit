@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-14 16:20 UTC · Claude Code cloud thread, Opus 5.5 · Simpler suit front
+- Owner: the collar rings and points were "so confusing". Removed them (and the knot shade): a suit is the shirt's V,
+  the tie and the lapels; the V narrows side on (`V_SIDE`). Rule rewritten in docs/RULES.md.
+
 ## 2026-12-14 16:10 UTC · Claude Code cloud thread, Opus 5.5 · Collars round the neck
 - Owner: "collars" still wrong. The suit's shirt collar and the jacket's collar are now rings round the neck in 3D,
   seen a little from above (`COLLAR_TILT`), the jacket's rolling down into the lapels (`JACKET_COLLAR`); the

@@ -125,10 +125,7 @@ HATS = {
 PARTY_SINK = .1    # a party cone's base sits this far (in ry) down into the top of the hair
 HAT_SEAT = .56       # the band's lower edge sits this far (in ry) above the head's centre: over the hairline
 COLLAR_W = (.97, .97, .95, 1)   # a starched collar's white
-SHIRT_COLLAR = (1.08, .42, .1, .34)  # a suit shirt's collar: radius (neck half widths), opening at the throat (rad),
-                                     # height at the throat and at the nape (neck lengths)
-JACKET_COLLAR = (.75, .0, .22)  # the jacket's collar: its opening at the throat, height there and at the nape
-COLLAR_TILT = .45  # a collar seen a little from above: a point this much lower per hu nearer the camera
+V_SIDE = .5        # a suit's V, side on, is this share of its width from the front
 LAPEL_COVER = .8  # how much of its half of the V the near lapel covers in a side view
 FRONT_BY_ANGLE = False
 FRONT_INSIDE = .2  # front_problems: the V's middle at least this share of the half width inside the outline (the
@@ -910,8 +907,6 @@ def draw(cr, rig, face=None, debug=False, only=None):
         limb(cr, nb, nt, B['wNeck'] * k, B['wNeck'] * k * .92, 0, mix(skin, shade_col, .12), ends=(NECK_BASE, True))
         if st.get('collar') == 'high':
             draw_high_collar(cr, rig, nb, nt)
-        elif outfit_of(st) == 'suit':
-            draw_shirt_collar(cr, rig, shade_col)
         cr.save(); rolled(cr)
         clipped = hat_clip(cr, rig, hc)
         turned = back_hair_turned(rig)
@@ -1251,17 +1246,17 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
     if o == 'suit':
         # a suit: a shirt and tie in a V that closes at the button, lapels folded over the jacket's edges, buttons
         bu = lerp(top, cut, .5)                         # the button: the V closes here
-        g = lambda t: lerp(.42, .02, smooth(t))         # the V's half opening, t 0 at the collar, 1 at the button
+        # the V's half opening, t 0 at the collar, 1 at the button. Three flat shapes only (the shirt's V, the tie,
+        # the lapels): collar rings and collar points read as clutter (owner, 14 Dec: "so confusing ... can we
+        # simplify those"). Turned away from the front the V narrows, so a side view is the jacket and a lapel.
+        opn = lerp(V_SIDE, 1.0, smooth((abs(math.sin(th)) - .2) / .7))
+        g = lambda t: lerp(.42, .02, smooth(t)) * opn
         strip(top, bu, lambda t: (-g(t), g(t)), under_col(pal), name='shirt')
-        W_ = mix(under_col(pal), shade_col, .07)
-        for sg in (1, -1):    # the shirt's collar points either side of the knot: from the neck down to a point
-            strip(top, top + .13, lambda t, sg=sg: tuple(sorted((sg * lerp(.07, .13, t), sg * lerp(.36, .15, smooth(t))))), W_, m=4)
         TC = hexc(pal['tie']) if 'tie' in pal else TIE
-        strip(top + .02, top + .09, lambda t: (-lerp(.09, .06, t), lerp(.09, .06, t)), mix(TC, shade_col, .15), m=4)
         # the tie widens down, and tucks under the jacket where the lapels meet: never wider than the V it hangs in
         # (wider, its end lay over the jacket's closed front, owner, 14 Dec: "his tie appearing on top of his coat")
-        tw = lambda t: min(lerp(.06, .12, t), .8 * g((lerp(top + .09, bu - .01, t) - top) / (bu - top)))
-        strip(top + .09, bu - .01, lambda t: (-tw(t), tw(t)), TC, m=4, name='tie')
+        tw = lambda t: min(lerp(.06, .12, t), .8 * g((lerp(top + .02, bu - .01, t) - top) / (bu - top)))
+        strip(top + .02, bu - .01, lambda t: (-tw(t), tw(t)), TC, m=4, name='tie')
         LP = mix(SH, shade_col, .32) if luma(SH) > .25 else mix(SH, (1, 1, 1, 1), .14)
         # the lapels, widest at the chest, to a point at the button. They stand off the chest, so turned away from
         # the front the near one covers the shirt and the tie behind it (owner, 14 Dec: the tie over the coat)
@@ -2145,53 +2140,6 @@ def _bun(cr, az, cx, cy, rx, ry, hair, shade_col, alpha):
     cr.arc(-r * .2, r * .05, r * .3, math.radians(-80), math.radians(80))
     cr.stroke()
     cr.restore()
-
-
-def draw_shirt_collar(cr, rig, shade_col):
-    """A suit's shirt collar: a band round the base of the neck, open at the throat where the knot sits, higher at the
-    nape. Built round the neck in 3D, so it turns with the body; seen a little from above (COLLAR_TILT) it curves
-    round the neck instead of lying flat. Without it the lapels started from nowhere beside a turned neck (owner,
-    14 Dec: "the color alignment and layers are still not good")."""
-    B, k, pal = rig.st['build'], rig.k, rig.st['palette']
-    th = rad(rig.p['yaw'])
-    nb = rig.J['neckB']
-    rx = B['wNeck'] * .5 * SHIRT_COLLAR[0]
-    rf = rx * .92
-    col = mix(under_col(pal), shade_col, .07)
-    nk = B['neckBase'] + B['neck']
-
-    def pt(a, h, r=1.0):
-        f, s_ = rf * r * math.cos(a), rx * r * math.sin(a)
-        p = rig.proj((nb[0] + f, nb[1] + s_, nb[2] - h))
-        toward = f * math.sin(th) + s_ * math.cos(th)          # nearer the camera: a little lower, seen from above
-        return (p[0], p[1] + toward * COLLAR_TILT * k)
-
-    SH = hexc(pal['shirt'])
-    LP = mix(SH, shade_col, .32) if luma(SH) > .25 else mix(SH, (1, 1, 1, 1), .14)
-    # the shirt's collar, then the jacket's collar rolled round the back of the neck over its lower part, open wider
-    # at the throat where it turns into the lapels
-    for c, r, gap, h0, h1 in ((col, 1.0, SHIRT_COLLAR[1], SHIRT_COLLAR[2], SHIRT_COLLAR[3]),
-                              (LP, 1.16, JACKET_COLLAR[0], JACKET_COLLAR[1], JACKET_COLLAR[2])):
-        for a0, a1 in ((gap, math.pi), (-math.pi, -gap)):
-            lo, hi = [], []
-            for i in range(33):
-                a = lerp(a0, a1, i / 32)
-                if math.cos(a) / rf * math.sin(th) + math.sin(a) / rx * math.cos(th) < -.05:
-                    continue
-                back = .5 - .5 * math.cos(a)                       # 0 at the throat, 1 at the nape
-                lo.append(pt(a, -.05, r))
-                h = nk * lerp(h0, h1, back)
-                if c is LP:              # the jacket's collar rolls down into the lapel at its front end
-                    h = lerp(-.05, h, smooth((abs(a) - gap) / .3))
-                hi.append(pt(a, h, r))
-            if len(lo) < 2:
-                continue
-            cr.set_source_rgba(*c)
-            cr.move_to(*lo[0])
-            for p_ in lo[1:] + hi[::-1]:
-                cr.line_to(*p_)
-            cr.close_path()
-            cr.fill()
 
 
 def draw_high_collar(cr, rig, nb, nt):
