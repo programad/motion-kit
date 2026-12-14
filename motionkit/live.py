@@ -5,9 +5,11 @@
     python -m motionkit.live film.py --host 0.0.0.0   # also reachable from a phone on the same network
 
 The sound (the same mix as the master, with the film's FADES) is the clock; the page asks this server for the frames
-just ahead of it, drawn in parallel by every core at a fraction of 1080p, and shows the newest one that is ready. A
-heavy shot can play below the film's frame rate; the sound keeps playing at its speed, so sync always holds. Pause, and
-the exact frame is drawn. Save a film file and the page reloads the film by itself, at the same time (R does it too).
+just ahead of it and shows the newest one that is ready. Meanwhile the server pre-draws every frame of the film in
+order, in the background, and keeps them on disk, so once the bar under the picture says "all drawn" every shot plays
+at the full frame rate, heavy ones included (owner, 14 Dec: "the preview player is getting stuck ... It is playing the
+sound, but not playing smoothly the video"). A frame not drawn yet is drawn on demand by a few workers kept free for
+it; the sound keeps playing at its speed, so sync always holds. Pause, and the exact frame is drawn. Save a film file and the page reloads the film by itself, at the same time (R does it too).
 
 Keys: Space plays and pauses, arrows step one frame (Shift: one second), [ and ] jump shots, L loops the current shot,
 S cycles the speed (1x, 1/2x, 1/4x), M mutes, R reloads. ?t=12.5 opens at a time.
@@ -16,7 +18,7 @@ This is where the film is reviewed and changed. The checks, the master and the f
 approved it here (render.py --out). motionkit.preview writes a small MP4 of the same thing for someone who cannot
 open this page (a phone away from this computer).
 """
-import argparse, http.server, io, json, multiprocessing as mp, os, re, shutil, sys, tempfile, threading, time
+import argparse, http.server, io, json, math, multiprocessing as mp, os, re, shutil, sys, tempfile, threading, time
 from urllib.parse import urlparse, parse_qs
 import numpy as np
 from . import core as C
@@ -65,6 +67,41 @@ def _draw(args):
     return _encode(fr)
 
 
+def _fill(version, n, scale, fdir):
+    """pre-draw every frame of this version in order, on the fill workers, into fdir; stops when the film reloads"""
+    pool = STATE['fill']
+    todo = [i for i in range(n) if not os.path.exists(os.path.join(fdir, f'{i:05d}'))]
+    try:
+        for i, (body, ctype) in zip(todo, pool.imap(_draw, [(i / C.FPS, scale) for i in todo], chunksize=2)):
+            if STATE.get('version') != version:
+                return
+            _put(fdir, i, body, ctype)
+    except Exception:
+        return                                     # the pool was closed by a reload
+
+
+def _put(fdir, i, body, ctype):
+    """keep one drawn frame on disk (written whole, then renamed, so a reader never sees half a file)"""
+    f = os.path.join(fdir, f'{i:05d}')
+    new = not os.path.exists(f)
+    tmp = f + f'.{threading.get_ident()}.part'
+    with open(tmp, 'wb') as h:
+        h.write(ctype.encode() + b'\n' + body)
+    os.replace(tmp, f)
+    if new:
+        STATE['ready'] = STATE.get('ready', 0) + 1
+
+
+def _get(fdir, i):
+    """a pre-drawn frame (body, ctype), or None"""
+    try:
+        with open(os.path.join(fdir, f'{i:05d}'), 'rb') as h:
+            ctype, body = h.read().split(b'\n', 1)
+        return body, ctype.decode()
+    except (FileNotFoundError, ValueError):
+        return None
+
+
 def _stamp(m):
     """the newest change to the film's folder (its .py, .json and sound files): a save there reloads the film"""
     newest = 0.0
@@ -78,9 +115,10 @@ def _stamp(m):
 
 def load(path, jobs):
     """load (or reload) the film, mix its sound with the fades, start the drawing workers"""
-    old = STATE.get('pool')
-    if old:
-        old.terminate()
+    for key in ('pool', 'fill'):
+        old = STATE.get(key)
+        if old:
+            old.terminate()
     here = os.path.dirname(os.path.abspath(path))
     for k, mod in list(sys.modules.items()):      # the film's own helper files (cast.py ...) are read again too
         f = getattr(mod, '__file__', None) or ''
@@ -103,8 +141,18 @@ def load(path, jobs):
                 os.replace(faded, audio)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    STATE.update(m=m, path=path, audio=got and audio, stamp=_stamp(m), version=STATE.get('version', 0) + 1,
-                 pool=mp.get_context('fork').Pool(jobs))
+    version = STATE.get('version', 0) + 1
+    fdir = os.path.join(work, f'frames-{version}')
+    os.makedirs(fdir, exist_ok=True)
+    old = STATE.get('fdir')
+    if old:
+        shutil.rmtree(old, ignore_errors=True)
+    n = int(math.ceil(m.DUR * C.FPS))
+    now = max(1, jobs // 4)                        # kept free for the frame the page needs right now
+    ctx = mp.get_context('fork')
+    STATE.update(m=m, path=path, audio=got and audio, stamp=_stamp(m), version=version, fdir=fdir, ready=0, total=n,
+                 pool=ctx.Pool(now), fill=ctx.Pool(max(1, jobs - now)))
+    threading.Thread(target=_fill, args=(version, n, STATE['scale'], fdir), daemon=True).start()
     return m
 
 
@@ -113,7 +161,8 @@ def info():
     m = STATE['m']
     shots = [{'t0': a, 't1': b, 'name': (getattr(fn, '__name__', '') or '').replace('<lambda>', '')} for a, b, fn in m.SHOTS]
     return {'title': os.path.basename(m._dir), 'dur': m.DUR, 'fps': C.FPS, 'shots': shots, 'audio': bool(STATE['audio']),
-            'version': STATE['version'], 'scale': STATE['scale'], 'jobs': STATE['jobs']}
+            'version': STATE['version'], 'scale': STATE['scale'], 'jobs': STATE['jobs'],
+            'ready': STATE.get('ready', 0), 'total': STATE.get('total', 0)}
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -140,6 +189,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     if _stamp(STATE['m']) != STATE['stamp']:
                         print('  film changed: reloading'); load(STATE['path'], STATE['jobs'])
                 return self._send(200, str(STATE['version']).encode(), 'text/plain')
+            if u.path == '/ready':
+                return self._send(200, json.dumps([STATE.get('ready', 0), STATE.get('total', 0)]).encode(), 'application/json')
             if u.path == '/reload':
                 with STATE['lock']:
                     load(STATE['path'], STATE['jobs'])
@@ -147,8 +198,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if u.path == '/frame':
                 t = min(max(0.0, float(q['t'][0])), STATE['m'].DUR - 1e-3)
                 scale = float(q.get('s', [STATE['scale']])[0])
-                body, ctype = STATE['pool'].apply_async(_draw, ((t, scale),)).get(timeout=60)
-                return self._send(200, body, ctype)
+                i = round(t * C.FPS)
+                exact = abs(i / C.FPS - t) < 1e-6 and scale == STATE['scale']
+                got = _get(STATE['fdir'], i) if exact else None
+                if got is None:
+                    fdir = STATE['fdir']
+                    got = STATE['pool'].apply_async(_draw, ((t, scale),)).get(timeout=60)
+                    if exact and not os.path.exists(os.path.join(fdir, f'{i:05d}')):
+                        try:
+                            _put(fdir, i, *got)
+                        except OSError:
+                            pass
+                return self._send(200, got[0], got[1])
             if u.path == '/audio' and STATE['audio']:
                 return self._file(STATE['audio'], 'audio/mp4')
             self._send(404, b'not found', 'text/plain')
@@ -190,6 +251,7 @@ def serve(path, port=8765, host='127.0.0.1', scale=0.5, jobs=None):
         pass
     finally:
         STATE['pool'].terminate()
+        STATE['fill'].terminate()
         shutil.rmtree(STATE['dir'], ignore_errors=True)
 
 
@@ -235,7 +297,7 @@ _PAGE = r"""<!doctype html>
 <script>
 const $ = id => document.getElementById(id), cv = $('c'), cx = cv.getContext('2d'), au = $('a'), seek = $('seek');
 let I = null, fps = 30, cache = new Map(), busy = new Set(), playing = false, rate = 1, loop = null, shown = -1;
-let clock0 = 0, wall0 = 0, cur = 0, ver = 0, drawn = [], want = -1;
+let clock0 = 0, wall0 = 0, cur = 0, ver = 0, drawn = [], want = -1, ready = [0, 0];
 const MAXBUSY = () => Math.max(2, (I && I.jobs || 4) * 2);
 async function boot(keep) {
   const r = await fetch('/info'); I = await r.json(); fps = I.fps; ver = I.version; document.title = I.title + ' (live)';
@@ -276,7 +338,8 @@ function tick() {
     }
     for (const k of cache.keys()) if (k < i - fps * 2 || k > i + fps * 4) { cache.get(k).close(); cache.delete(k); }
     drawn = drawn.filter(w => w > performance.now() - 1000);
-    $('fps').textContent = playing ? drawn.length + ' of ' + fps + ' fps' : '';
+    $('fps').textContent = (playing ? drawn.length + ' of ' + fps + ' fps' : '') +
+      (ready[1] && ready[0] < ready[1] ? '  · pre-drawing ' + Math.floor(100 * ready[0] / ready[1]) + '% (plays smoothly once all drawn)' : (ready[1] ? '  · all drawn' : ''));
     $('head').style.left = (100 * t / I.dur) + '%';
     const s = at(t); I.shots.forEach((x, k) => x.el.classList.toggle('cur', k === s));
     $('shot').textContent = 'shot ' + (s + 1) + '/' + I.shots.length + (I.shots[s].name ? ' (' + I.shots[s].name + ')' : '');
@@ -302,7 +365,8 @@ document.onkeydown = e => {
   else if (k === 's' || k === 'S') speed(); else if (k === 'm' || k === 'M') mute(); else if (k === 'r' || k === 'R') reload(); else return;
   e.preventDefault();
 };
-setInterval(async () => { try { const v = +(await (await fetch('/stamp')).text()); if (I && v !== ver) await boot(true); } catch (e) {} }, 1000);
+setInterval(async () => { try { const v = +(await (await fetch('/stamp')).text()); if (I && v !== ver) await boot(true);
+  ready = await (await fetch('/ready')).json(); } catch (e) {} }, 1000);
 boot(false).then(() => { const q = new URLSearchParams(location.search).get('t'); if (q) go(parseFloat(q)); });
 requestAnimationFrame(tick);
 </script></body></html>
