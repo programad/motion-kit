@@ -608,6 +608,13 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
         C.log_box(ctx, -a['w'] - 6, by + a['top'][1] - 6, 2 * a['w'] + 12, -(by + a['top'][1] - 6), tag)     # the body, for the safe check
     res = {k: _to_user(m0, v) for k, v in anchors.items()}
     res['hand'] = res.get('hand_r', res['face'])
+    if reach_to is not None and reach_k >= 0.999 and 'hand_r' in res and C.LOG is not None:
+        gap = math.hypot(res['hand_r'][0] - reach_to[0], res['hand_r'][1] - reach_to[1])
+        if gap > HAND * s * 0.5:                                         # a hand that holds a thing is ON it (owner, 14 Dec)
+            hx, hy = res['hand_r']
+            C.SPILL.append(C._dev_box(ctx, hx - HAND * s, hy - HAND * s, 2 * HAND * s, 2 * HAND * s)
+                           + (tag, f'!the hand of {tag} stops {gap:.0f} px short of what it holds (out of reach: move the '
+                                    f'thing or the body, see mascots.reach_of)'))
     return res
 
 

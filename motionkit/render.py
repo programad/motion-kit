@@ -135,12 +135,14 @@ def measure(t, scale=0.25):
     ctx.scale(scale, scale)
     global SPILL
     C.RS, C.LOG, C.SPILL, C._HOLD[:] = scale, [], [], []
+    C._ROOM.clear()
     try:
         draw(ctx, t)
         log, spill = C.LOG, C.SPILL
     finally:
         C.LOG, C.SPILL = None, []
         C._HOLD[:] = []
+        C._ROOM.clear()
     rs.finish()
     SPILL = [(a / scale, b / scale, c / scale, d / scale, tag, ct) for a, b, c, d, tag, ct in spill]
     return [(a / scale, b / scale, c / scale, d / scale, tag) for a, b, c, d, tag in log]
@@ -282,7 +284,7 @@ def check_safe(m, times):
         except Exception as e:                      # the dry pass: name the frame that cannot be drawn
             bad.append((round(t, 3), 'error', f'{type(e).__name__}: {e}', None)); continue
         still = cam is None or (cam.still(t) and abs(cam.view(t)[0] - 1) < 1e-3)
-        f = _faults(log, still, safe) + [(x0, y0, x1, y1, tag, f'spills out of {ct}') for x0, y0, x1, y1, tag, ct in SPILL]
+        f = _faults(log, still, safe) + [(x0, y0, x1, y1, tag, ct[1:] if ct.startswith('!') else f'spills out of {ct}') for x0, y0, x1, y1, tag, ct in SPILL]
         for ch, fnt in sorted(C.MISSING - known):         # a character the font cannot draw shows as '?'
             known.add((ch, fnt))
             bad.append((round(t, 3), f'{ch} (U+{ord(ch):04X})', f'no glyph in {fnt}', None))

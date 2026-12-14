@@ -379,6 +379,8 @@ FOCUS = None        # a list while motionkit.sense looks closely: (x, y, r, what
                     # thing, screen and desk item drawn, so it can crop each at full size
 SPILL = []          # what spilled out of the container it was drawn in (filled while measuring)
 _HOLD = []          # the containers open now: (x0, y0, x1, y1, tag, clipped), device pixels
+_ROOM = {}          # id of an `inside` container's _HOLD entry -> (padding in device px, what was logged in it so far)
+ROOM_PAD = 14           # the least room, in px at 1080p, between words and the edge of the container they are in
 
 def _dev_box(ctx, x, y, w, h):
     pts = [ctx.user_to_device(px, py) for px, py in ((x, y), (x + w, y), (x, y + h), (x + w, y + h))]
@@ -399,26 +401,63 @@ def log_box(ctx, x, y, w, h, tag, words=False):
             return
     LOG.append(b + (tag,))
     tol = 2.0 * (RS if RS else 1.0)
-    for cx0, cy0, cx1, cy1, ctag, clipped in _HOLD:
+    for h in _HOLD:
+        cx0, cy0, cx1, cy1, ctag, clipped = h
         if clipped and (not words or b[2] <= cx0 or b[0] >= cx1 or b[3] <= cy0 or b[1] >= cy1):
             continue                                # a cropped picture, or words wholly hidden by the clip
         if b[0] < cx0 - tol or b[1] < cy0 - tol or b[2] > cx1 + tol or b[3] > cy1 + tol:
             SPILL.append(b + (tag, ctag))
             break
+    _roomy(b, tag, words, tol)
+
+
+def _roomy(b, tag, words, tol):
+    """Inside the innermost `inside` container: words keep its padding from its edges, and nothing logged in it
+    overlaps another thing logged in it, unless one holds the other (a label on its pill). Owner, 14 Dec: "make sure
+    the texts inside containers ... are not invading other contents of the container, and they are not touching the
+    borders. They have some padding.\""""
+    for h in reversed(_HOLD):
+        room = _ROOM.get(id(h))
+        if room is None:
+            continue
+        pad, seen = room
+        cx0, cy0, cx1, cy1, ctag, _ = h
+        pad = min(pad, 0.3 * (b[3] - b[1]))          # small print on a small plate needs less room than a title
+        if words and pad > 0 and (b[0] < cx0 + pad - tol or b[1] < cy0 + pad - tol or b[2] > cx1 - pad + tol
+                                  or b[3] > cy1 - pad + tol):
+            if not (b[0] < cx0 - tol or b[1] < cy0 - tol or b[2] > cx1 + tol or b[3] > cy1 + tol):   # (spills: noted)
+                SPILL.append(b + (tag, f'the padding of {ctag}'))
+        for o in seen:
+            ix = min(b[2], o[2]) - max(b[0], o[0])
+            iy = min(b[3], o[3]) - max(b[1], o[1])
+            if ix <= tol or iy <= tol:
+                continue
+            holds = lambda p, q: p[0] <= q[0] + tol and p[1] <= q[1] + tol and p[2] >= q[2] - tol and p[3] >= q[3] - tol
+            if holds(o, b) or holds(b, o) or ix * iy >= 0.5 * min((b[2] - b[0]) * (b[3] - b[1]), (o[2] - o[0]) * (o[3] - o[1])):
+                continue                            # one holds the other (a digit rolling out of its counter is still in it)
+            SPILL.append(b + (tag, f'{o[4]} (overlap) in {ctag}'))
+            break
+        seen.append(b + (tag,))
+        return
 
 @contextmanager
-def inside(ctx, x, y, w, h, tag='container'):
+def inside(ctx, x, y, w, h, tag='container', pad=None):
     """Everything drawn in this block belongs inside this box (a phone screen, a card, a bubble, a sign): the
-    containment check reports text, or anything that logs itself, that pokes out of it.
+    containment check reports text, or anything that logs itself, that pokes out of it, words closer than `pad`
+    (px at 1080p, default ROOM_PAD) to its edges, and two things in it that overlap (a badge over a title).
     `with core.inside(ctx, *screen, 'phone screen'): ...`"""
     if LOG is None or _BLEED:
         yield
         return
-    _HOLD.append(_dev_box(ctx, x, y, w, h) + (tag, False))
+    h_ = _dev_box(ctx, x, y, w, h) + (tag, False)
+    _HOLD.append(h_)
+    sx = math.hypot(*ctx.user_to_device_distance(1, 0))
+    _ROOM[id(h_)] = ((ROOM_PAD if pad is None else pad) * sx, [])
     try:
         yield
     finally:
         _HOLD.pop()
+        _ROOM.pop(id(h_), None)
 
 @contextmanager
 def bleed():

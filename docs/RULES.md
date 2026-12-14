@@ -191,6 +191,13 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A caption over busy text sits on a dimmed patch.** When a lyric has to cross a page full of words (a browser, a
   feed), dim that part of the page first, so the two texts never read as one ("IA ABRE O").
 
+- **Words in a container keep their room, and nothing in it overlaps.** Draw what goes on a card or a bubble under
+  `with look.card(...):` / `with look.bubble(...):` (or `core.inside`): the check fails words nearer its edge than
+  `core.ROOM_PAD` (14 px, less for small print) and two things in it that overlap unless one holds the other (a label on
+  its pill). Lay a card out from its padding: a pill, then the title after a gap, then the body (owner, 14 Dec, on a PR
+  card whose pill ran over its title: "make sure the texts inside containers ... are not invading other contents of
+  the container, and they are not touching the borders. They have some padding."). **check**
+
 ## Characters
 
 ### Keep one drawing style through the gag (owner review, 12 Dec 2026)
@@ -245,6 +252,10 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   (`walk=`), and the same command fails a planted foot that drifts 0.5 px a frame. **check**
 - **Mirror with a real flip.** `core.at` never scales below zero, so `sx=-1` draws nothing but a hairline; a
   left-facing character flips with `ctx.scale(-s, s)` (`facing=-1`), and the sheet shows left-facing ones.
+- **A hand that holds a thing is on it.** A mascot's `reach_to` is the grip point of the prop (a flagpole, a sign
+  stick), and the prop pivots on that point when it sways, so the hand never floats beside it; the check fails a
+  hand that stops short of its `reach_to` by more than half a hand, which happens when the point is beyond the arm
+  (owner, 14 Dec: "The AI hand is not touching the flagpole."). **check**
 - **Two characters that touch share ONE point.** A high-five or a hand-over is aimed at a point both arms can reach
   (`mascots.meet`), each hand stops a palm short of it so the mittens meet edge to edge, and a prop changes hands only
   while they touch; the sheet prints the gap and the command fails a gap over 1 px. Standing too far apart shows as a

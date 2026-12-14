@@ -107,10 +107,12 @@ def ink(ctx, path_fn, lw=None, col=None):
 
 
 def card(ctx, x, y, w, h, fill='paper', r=None, tag='card', shadow=True):
-    """a rounded panel; it logs itself for the safe check"""
+    """a rounded panel; it logs itself for the safe check. Draw what goes on it under `with look.card(...):` and the
+    check holds it to the card: inside, padded from the edges, nothing overlapping (core.inside)"""
     r = S().radius if r is None else r
     block(ctx, lambda: C.rrect(ctx, x, y, w, h, r), fill, shadow=shadow)
     C.log_box(ctx, x, y, w, h, tag)
+    return C.inside(ctx, x, y, w, h, tag)
 
 
 def title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
@@ -159,6 +161,7 @@ def bubble(ctx, x, y, w, h, fill='paper', tail='bl', r=None, tag='bubble'):
             C.poly(ctx, [(tx - 22, ty), (tx + 22, ty), (tx + lean, ty + d * 40)])
     block(ctx, path, fill)
     C.log_box(ctx, x, y, w, h, tag)
+    return C.inside(ctx, x, y, w, h, tag)      # `with look.bubble(...):` holds its words to it (see card)
 
 
 def burst(ctx, x, y, r0, r1, n, col, rot=0.0, width=0.5):

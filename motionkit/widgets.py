@@ -357,7 +357,7 @@ def speedometer(ctx, cx, cy, r, v, unit='KM/H', ticks=('0', '', '', '', ''), val
     if value is not None:
         vw, vh = r * 0.9, r * 0.26
         with C.inside(ctx, cx - vw / 2, cy + r * 0.5, vw, vh, 'reading'):
-            sz = C.fit_size(value, vw, vh * 0.8, 'display')
+            sz = C.fit_size(value, vw * 0.9, vh * 0.6, 'display')     # room all round (owner, 14 Dec)
             C.text(ctx, value, cx, cy + r * 0.5 + vh * 0.5 + sz / 2, sz, col('paper'), 'display', 'c')
     # needle (a pressed end stop shivers a little)
     over = max(0.0, v - 1.0)
@@ -443,7 +443,7 @@ def post_it(ctx, x, y, w, lines, fill='accent', col='ink', rot=-0.04, lift=0.0, 
         C.soft_shadow(ctx, 0, w * 1.02, w * 0.45, w * 0.04, 0.25 * (1 - lift))
         look.block(ctx, paper, fill, shadow=False)
         C.rect(ctx, -w / 2, 0, w, w * 0.16, C.alpha(s.ink, 0.06))
-        with C.inside(ctx, -w / 2 + w * 0.08, w * 0.18, w * 0.84, w * 0.72, tag):
+        with C.inside(ctx, -w / 2 + w * 0.08, w * 0.18, w * 0.84, w * 0.72, tag, pad=0):
             fn = fname if fname in C.FONTS else 'display'
             C.text_lines(ctx, lines, -w / 2 + w * 0.08, w * 0.18, w * 0.84, w * 0.72, w * 0.22, s.col(col), fn)
 
@@ -483,7 +483,7 @@ def search_box(ctx, x, y, w, h, query, typed=1.0, result=None, result_k=0.0, fil
     n = int(round(len(query) * C.clamp(typed)))
     shown = query[:n]
     size = C.fit_size(query, w - h * 1.4, h * 0.46, 'display')
-    with C.inside(ctx, x + h * 0.9, y, w - h * 1.2, h, 'query'):
+    with C.inside(ctx, x + h * 0.9, y, w - h * 1.2, h, 'query', pad=0):
         C.text(ctx, shown, x + h * 0.95, y + h * 0.5 + size * 0.36, size, s.col(col), 'display', 'l')
         cx = x + h * 0.98 + C.text_w(shown, size, 'display')
         blink = 1.0 if typed < 1 else (0.5 + 0.5 * math.cos(typed * 40))
@@ -600,7 +600,7 @@ def receipt(ctx, x, y, w, h, title, rows, total, total_k=1.0, prev=None, fill='p
             C.rect(ctx, x + pad + i * 18, ly, 10, 3, C.alpha(s.col(col), 0.6))
         size = min(h * 0.09, (w - 2 * pad) / max(4, len(unit) + len(commas(total)) + 1) * 1.6)
         C.text(ctx, 'TOTAL', x + pad, ly + size * 1.5, size * 0.55, s.col(col), fname, 'l')
-        with C.inside(ctx, x + pad, ly + size * 1.7, w - 2 * pad, size * 1.5, 'receipt total'):
+        with C.inside(ctx, x + pad, ly + size * 1.7, w - 2 * pad, size * 1.5, 'receipt total', pad=0):
             if unit:
                 C.text(ctx, unit, x + pad, ly + size * 3.0, size * 0.6, s.col(col), fname, 'l')
             ticker(ctx, total, x + w - pad - size * 0.12, ly + size * 3.0, size, k=total_k, prev=prev, fill=col, fname=fname, align='r')
@@ -655,7 +655,7 @@ def credit_card(ctx, x, y, w, fill='secondary', col='paper', number='•••�
         for i in range(3):
             ctx.new_path(); ctx.arc(-w * 0.12, -h * 0.07, w * (0.03 + 0.03 * i), -0.6, 0.6)
             C.stroke(ctx, s.col(col), max(2, w * 0.012))
-        with C.inside(ctx, -w * 0.42, h * 0.08, w * 0.84, h * 0.36, tag + ' text'):
+        with C.inside(ctx, -w * 0.42, h * 0.08, w * 0.84, h * 0.36, tag + ' text', pad=0):
             C.text_box(ctx, number, -w * 0.42, h * 0.08, w * 0.84, h * 0.2, h * 0.13, s.col(col), 'display', align='l')
             if name:
                 C.text_box(ctx, name, -w * 0.42, h * 0.28, w * 0.84, h * 0.15, h * 0.09, s.col(col), 'text', align='l')
