@@ -416,10 +416,10 @@ def _roomy(b, tag, words, tol):
     overlaps another thing logged in it, unless one holds the other (a label on its pill). Owner, 14 Dec: "make sure
     the texts inside containers ... are not invading other contents of the container, and they are not touching the
     borders. They have some padding.\""""
-    for h in reversed(_HOLD):
-        room = _ROOM.get(id(h))
+    for h in _HOLD[-1:]:                            # only what is drawn straight in it: the digits that roll inside a
+        room = _ROOM.get(id(h))                     # counter's own clip belong to the counter, which checks as one box
         if room is None:
-            continue
+            return
         pad, seen = room
         cx0, cy0, cx1, cy1, ctag, _ = h
         pad = min(pad, 0.3 * (b[3] - b[1]))          # small print on a small plate needs less room than a title
