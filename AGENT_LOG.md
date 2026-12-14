@@ -2,6 +2,13 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-14 15:20 UTC · Claude Code cloud thread, Opus 5.5 · Shoulders side on
+- Owner, 14 Dec: "not forgetting the shapes of shoulders". Side on, the sleeve's dome stood level with the neck's base
+  and the neck's round end dipped between it and the torso (a front neckline on a side view). Now the hanging arm's
+  top drops under the trapezius side on (`SIDE_CAP_DROP`), the shoulder rows are shallower (`SHOULDER_D`), the neck's
+  base is nearly flat (`NECK_BASE`). Check `shoulder_problems` + self-test in `python -m motionkit.figure`.
+- Review sheets split into short, wide images (owner: a tall image can't be zoomed): project folder motion-kit/collars/.
+
 ## 2026-12-14 14:45 UTC · Claude Code cloud thread, Opus 5.5 · Collars, lapels and ties turn with the body; party hat
 - Owner, 14 Dec (Pós-Quântico preview): collars drawn as if facing the camera on turned bodies, lapels lying over the
   shoulder, the tie reading over the coat, a jacket misaligned round a T-shirt, party hats on foreheads.

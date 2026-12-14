@@ -759,6 +759,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   the near lapel covers its half of the V and the tie behind it (`LAPEL_COVER`). Check: `figure.front_problems`
   (in `python -m motionkit.figure`, with a self-test that the old placement is caught), every front outfit on
   four builds, three poses, yaw 15 to 165. Test each remark on its own frame, cropped 4x.
+- **Side on, the shoulder slopes from the neck; the arm hangs under it** (owner, 14 Dec: "not forgetting the shapes
+  of shoulders"). Seen from the side a hanging arm's top sits under the slope from the neck (`SIDE_CAP_DROP`), the
+  shoulder rows are broad but shallow (`SHOULDER_D`), and the neck's base is cut nearly flat into the torso
+  (`NECK_BASE`): a sleeve dome level with the neck's base, with the neck's round end dipping beside it, read as a
+  front neckline on a side view. Check: `figure.shoulder_problems` with a self-test.
 - **A party hat sits on the crown, small** (owner, 14 Dec: "on their foreheads"). Use the kit's hat
   (`hat='party'` or `hat=dict(kind='party', color=...)`): seated on the top of the hair (`crown_top`), sunk
   `PARTY_SINK` into it, about a third of the head wide. Never paste a cone at a fixed offset over a face.
