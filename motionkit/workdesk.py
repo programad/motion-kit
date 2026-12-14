@@ -34,10 +34,12 @@ the person beside it, its stand crossed the screen, the desk was a line, and a t
 import math
 from contextlib import contextmanager
 import cairo
+import numpy as np
 from . import core as C
 from . import look
 from . import figure as F
 from . import occlude as O
+from . import hands as HD
 
 # ------------------------------------------------------------------------------------------------- sizes
 REAL_CM = {          # real-world sizes (cm) for an adult of 170 cm, for the ratio checks and the doc
@@ -47,10 +49,10 @@ REAL_CM = {          # real-world sizes (cm) for an adult of 170 cm, for the rat
     'bottle_d': 6.6, 'phone_h': 15, 'phone_w': 7.2,
 }
 # things held in the hand are sized by the hand (its length, wrist to fingertips): the same mug on the desk and in
-# the hand. Real ratios (REAL_CM / hand: a mug 0.50 x 0.43) times 1.4, because the kit's mitten hand is chunkier
-# than a real one: at real size a mug disappears inside the fist (seen on the grips sheet, 11 Dec).
-BY_HAND = {'mug': (0.78, 0.66), 'can': (0.98, 0.53), 'bottle': (1.62, 0.53), 'phone': (1.08, 0.52),
-           'laptop': (1.75, 1.20), 'mouse': (0.58, 0.32), 'keyboard': (2.3, 0.72)}
+# the hand. Real ratios (REAL_CM / hand: a mug 0.50 x 0.43) times 1.1: the hand is drawn at real proportions
+# (motionkit.hands) since 13 Dec; the old mitten needed 1.4, or a mug disappeared inside the fist
+BY_HAND = {'mug': (0.55, 0.48), 'can': (0.71, 0.38), 'bottle': (1.27, 0.38), 'phone': (0.87, 0.42),
+           'pen': (0.74, 0.05), 'laptop': (1.75, 1.20), 'mouse': (0.58, 0.32), 'keyboard': (2.3, 0.72)}
 
 CHEAT_MAX = 35      # degrees a screen may turn off the eye line and still be read
 
@@ -612,10 +614,10 @@ def thing(ctx, cam, kind, f, s_, y, hand, col=None, handle_az=None, t=0.0):
     if kind == 'mug':
         c = s.col(col or 'paper')
         az = math.pi / 2 if handle_az is None else handle_az
-        hp = lambda u: (f + math.cos(az) * (r * 0.9 + r * 0.62 * math.sin(u)), s_ + math.sin(az) * (r * 0.9 + r * 0.62 * math.sin(u)),
-                        y - h * 0.52 - h * 0.27 * math.cos(u))
+        hps = HD.handle_points(np.array((f, s_, y)), HD.UP, r, h, np.array((math.cos(az), math.sin(az), 0.0)), 16)
+        hp = lambda u: tuple(hps[int(round(u / math.pi * 16))])
         hd = cam.faces((math.cos(az), math.sin(az), 0))
-        handle = lambda: C.line(ctx, [cam.p2(hp(i / 16 * math.pi)) for i in range(17)], C.mixc(c, s.ink, 0.12), max(2, 0.16 * r * cam.k * 2.2))
+        handle = lambda: C.line(ctx, [cam.p2(q) for q in hps], C.mixc(c, s.ink, 0.12), max(2, 2 * HD.HANDLE[4] * r * cam.k))
         if hd < 0:
             handle()
         bx, top = cylinder(ctx, cam, f, s_, y, r, h, c)
@@ -659,38 +661,19 @@ def _ring(cam, c, r, y, a0, a1, n=18):
              (math.cos(a0 + (a1 - a0) * i / n), math.sin(a0 + (a1 - a0) * i / n), 0.0)) for i in range(n + 1)]
 
 
-_FINGERS = [True]
 # the chair's five-star base: one spoke straight forward, between the feet, the next two 72 degrees out past them;
 # a spoke at 18 degrees ran under a shoe (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird")
 BASE_SPIN = 0.0
-WRIST_HANDLE = -45          # degrees the wrist bends to hold a mug by its handle (see held_arm)
-WRIST_BODY = -50            # the wrist bends so the hand lies level beside a mug held round its body, its fingers going
-                            # on from the knuckles round the mug (owner, 13 Dec: "her hand orientation is not matching
-                            # the fingers orientation")
-
-
-def _finger(ctx, cam, pts, col, w, ink):
-    """one finger along 3D points, only where its outward normal faces the lens; returns the visible run on screen"""
-    if not _FINGERS[0]:
-        return []
-    runs, cur = [], []
-    for q, n in pts:
-        if cam.faces(n) > -0.08:
-            cur.append(cam.p2(q))
-        elif cur:
-            runs.append(cur); cur = []
-    if cur:
-        runs.append(cur)
-    for run in runs:
-        if len(run) < 2:
-            continue
-        if look.S().outline > 0:
-            C.line(ctx, run, ink, w + max(2.0, w * 0.22))
-        else:                    # a flat brand: the fingers are one mass with the hand, told apart only by a hairline
-            C.line(ctx, run, C.shade(col, -0.07), w + max(1.0, w * 0.05))   # groove a hair darker than the skin
-            # (owner, 13 Dec: "heavy borders where the fingers should be a continuation of his hand shape")
-        C.line(ctx, run, col, w)
-    return runs
+# what each grip must touch (motionkit.hands.problems): the palm against the thing, how many fingers or which, the
+# thumb, and how far the hand may tilt off level (an upright mug or can is held with the hand level)
+GRIP_NEED = {
+    ('mug', 'body'): dict(palm=True, touch=3, thumb=True, level=25),
+    ('mug', 'handle'): dict(palm=False, touch=('index', 'middle'), thumb=True, level=25),
+    ('can', None): dict(palm=True, touch=3, thumb=True, level=25),
+    ('bottle', None): dict(palm=True, touch=3, thumb=True, level=25),
+    ('phone', None): dict(palm=True, touch=3, thumb=True),
+    ('pen', None): dict(palm=False, touch=('index',), thumb=True),
+}
 
 
 def body_vols(rig):
@@ -728,16 +711,16 @@ def body_vols(rig):
 
 
 def held_arm(kind, how=None, standing=False):
-    """the arm and the hand shape that hold a thing at the chest: by a mug's handle the wrist bends so the hand lies
-    across the upright bar and the hand is closed (its fingers go through the loop and are drawn with the mug), never
-    an open grip pointing up past it (owner, 11 Dec: "His fingers are still bent outwards")"""
+    """the arm that holds a thing at the chest and the hand shape 'held': the hand is then a 3D hand (motionkit.hands)
+    drawn with the thing. The forearm rises gently, so the hand can lie level round an upright mug or can and stay
+    inside a wrist's range (owner, 13 Dec: "His hand looks pointing for top and diagonal, and his fingers are
+    totally horizontal")"""
     if kind == 'phone':
-        return (dict(flex=34, abd=10, elbow=112, twist=10) if standing else dict(flex=26, abd=8, elbow=104, twist=22)), 'grip'
-    arm = dict(flex=36, abd=14, elbow=92, twist=-10, pron=0) if standing else dict(flex=38, abd=14, elbow=96, twist=-10, pron=0)
-    if how == 'handle':
-        arm['wrist'] = WRIST_HANDLE
-        return arm, 'handle'
-    arm['wrist'] = WRIST_BODY; return arm, 'grip'
+        return (dict(flex=34, abd=10, elbow=112, twist=10) if standing else dict(flex=26, abd=8, elbow=104, twist=22)), 'held'
+    if kind == 'pen':
+        return (dict(flex=30, abd=12, elbow=84, twist=-6) if standing else dict(flex=30, abd=12, elbow=80, twist=-6)), 'held'
+    arm = dict(flex=30, abd=14, elbow=80, twist=-10) if standing else dict(flex=32, abd=14, elbow=80, twist=-10)
+    return arm, 'held'
 
 
 def held_vols(rig, kind, how=None, nm='R'):
@@ -748,52 +731,85 @@ def held_vols(rig, kind, how=None, nm='R'):
         o = tuple(c[i] - ax[i] * w / 2 - vy[i] * h / 2 for i in range(3))
         return [O.Box(o, tuple(ax[i] * w for i in range(3)), tuple(vy[i] * h for i in range(3)),
                       tuple(-nrm[i] * T for i in range(3)))]
+    if kind == 'pen':
+        a, b = g['obj'].a, g['obj'].b
+        return [O.Capsule(tuple(a), tuple(b), g['obj'].r)]
     cx, cs, yb, r, h = g['cx'], g['cs'], g['yb'], g['r'], g['h']
     return [O.box(cx - r, cx + r, cs - r, cs + r, yb - h, yb)]
 
 
+ROUND = ('mug', 'can', 'bottle')
+
+
+def size_hand(st, kind):
+    """the hand length a thing is sized by: a mug, a can or a bottle grows with a wide hand (a wide mitt round a
+    small mug leaves no room in the handle for its fingers)"""
+    L = st['build']['hand']
+    return L * max(1.0, st.get('skin_set', {}).get('handW', 1.0)) if kind in ROUND else L
+
+
 def held_place(rig, kind, how=None, nm='R'):
-    """the geometry of a thing held in hand nm: for a phone its centre c, its axes (across ax, along vy, the screen's
-    normal nrm toward the eyes), size w x h and thickness T; for a mug, a can or a bottle its axis (cx, cs), its bottom
-    yb, radius r and height h, and the handle's direction az. The thing sits on the INSIDE of the palm."""
+    """The grip of a thing held in hand nm, solved once per rig (motionkit.hands): the hand goes on from the forearm,
+    the thing is put against its palm, then every finger closes joint by joint until it touches the thing. Returns
+    the hand ('hand'), the thing's shape ('obj') and, for drawing: for a phone its centre c, axes (across ax, along
+    vy, the screen's normal nrm toward the eyes), size w x h and thickness T; for a mug, a can or a bottle its axis
+    (cx, cs), its bottom yb, radius r, height h and the handle's direction az. The thing is on the INSIDE of the
+    palm."""
+    cache = rig.__dict__.setdefault('_held', {})
+    key = (kind, how, nm, tuple(rig.J['wrist' + nm]), tuple(rig.J['elbow' + nm]))
+    if key in cache:
+        return cache[key]
     st = rig.st
     B = st['build']
-    hand = B['hand']
+    L = B['hand']
+    w = st.get('skin_set', {}).get('handW', 1.0)
     J = rig.J
-    P = J['hand' + nm]
+    W, E = np.array(J['wrist' + nm]), np.array(J['elbow' + nm])
+    fd = HD._n(W - E)
     side = 1 if nm == 'R' else -1
-    # the thing sits on the INSIDE of the palm: toward the body's middle and a little forward (owner, 11 Dec: "It is
-    # holding the mug outwards and not inwards"); the palm's own normal from the rig pointed outward on some poses
-    u = (0.35, -side)
-    nh = math.hypot(*u)
-    u = (u[0] / nh, u[1] / nh)
-    g = dict(P=P, u=u, side=side)
+    g = dict(side=side, nm=nm, fd=fd, kind=kind, how=how, by_handle=False)
     if kind == 'phone':
-        ph_h, ph_w = BY_HAND['phone'][0] * hand, BY_HAND['phone'][1] * hand
-        head = J['headC']
-        c = (P[0] + u[0] * ph_w * 0.15, P[1] + u[1] * ph_w * 0.15, P[2] - ph_h * 0.12)
-        to = (head[0] - c[0], head[1] - c[1], head[2] - c[2])
-        tl = math.sqrt(sum(v * v for v in to)) or 1.0
-        nrm = tuple(v / tl for v in to)                      # the screen's normal: toward the eyes
-        ax = F.cross((0.0, 0.0, -1.0), nrm)
-        al = math.sqrt(sum(v * v for v in ax)) or 1.0
-        ax = tuple(v / al for v in ax)                       # across the phone
-        vy = F.cross(nrm, ax)                                # along the phone, up
-        g.update(c=c, nrm=nrm, ax=ax, vy=vy, w=ph_w, h=ph_h, T=ph_w * 0.09)
-        return g
-    hh, dd = BY_HAND[kind]
-    h, r = hh * hand, dd * hand / 2
-    by_handle = kind == 'mug' and how == 'handle'
-    if by_handle:
-        reach = r * 0.9 + r * 0.62
-        cx, cs = P[0] + u[0] * reach, P[1] + u[1] * reach
-        az = math.atan2(-u[1], -u[0])
+        ph_h, ph_w = BY_HAND['phone'][0] * L, BY_HAND['phone'][1] * L
+        T = ph_w * 0.1
+        c0 = W + fd * L * 0.4
+        to = np.array(J['headC']) - c0
+        hd, box = HD.phone_grip(W, fd, side, L, w, (ph_h, ph_w, T), to)
+        g.update(hand=hd, obj=box, c=tuple(box.c), ax=tuple(box.ax[0]), vy=tuple(box.ax[1]), nrm=tuple(box.ax[2]),
+                 w=ph_w, h=ph_h, T=T)
+    elif kind == 'pen':
+        hd, pen = HD.pen_grip(W, fd, side, L, w, BY_HAND['pen'][0] * L, BY_HAND['pen'][1] * L / 2)
+        g.update(hand=hd, obj=pen)
     else:
-        cx, cs = P[0] + u[0] * (r + hand * 0.08), P[1] + u[1] * (r + hand * 0.08)
-        az = math.atan2(u[1], u[0]) + math.pi * 0.62 * side        # a mug's handle turned away from the palm
-    yb = P[2] + h * (0.55 if not by_handle else 0.62)
-    g.update(cx=cx, cs=cs, yb=yb, r=r, h=h, az=az, by_handle=by_handle)
+        hh, dd = BY_HAND[kind]
+        h, r = hh * size_hand(st, kind), dd * size_hand(st, kind) / 2
+        if kind == 'mug' and how == 'handle':
+            hd, obj, base, out = HD.handle_grip(W, fd, side, L, w, r, h)
+            g['by_handle'] = True
+        else:
+            hd, cyl = HD.wrap(W, fd, side, L, w, r, h)
+            base = cyl.base
+            out = None
+            obj = cyl
+            if kind == 'mug':
+                # the handle turned away from the palm and the fingers, toward the wrist's side of the far half
+                out = HD._level(hd.n * 0.55 - hd.d * 0.85)
+                obj = HD.mug_shape(base, HD.UP, r, h, out)
+            HD.finish_wrap(hd, obj, body=cyl)
+        g.update(hand=hd, obj=obj, cx=float(base[0]), cs=float(base[1]), yb=float(base[2]), r=r, h=h,
+                 az=(math.atan2(out[1], out[0]) if out is not None else None))
+    g['P'] = tuple(HD.palm_point(g['hand']))
+    cache[key] = g
     return g
+
+
+def aim_hand(rig, kind, how=None, nm='R'):
+    """Point the rig's hand the way its grip holds it, so the sleeve's cuff and the volumes follow the 3D hand: the
+    hand's direction for the arm key 'hand_dir', also set on the rig now. Returns the direction."""
+    g = held_place(rig, kind, how, nm)
+    d = tuple(float(v) for v in g['hand'].d)
+    W = rig.J['wrist' + nm]
+    rig.J['hand' + nm] = tuple(W[i] + d[i] * rig.st['build']['hand'] * .55 for i in range(3))
+    return d
 
 
 def held_behind(rig, nm='R'):
@@ -817,14 +833,21 @@ def hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers=
     return out
 
 
+def _sleeve(rig, nm):
+    """the forearm's end with its cuff, as a shape that covers the base of the hand where it is in front of it"""
+    B = rig.st['build']
+    J = rig.J
+    E, W, H = np.array(J['elbow' + nm]), np.array(J['wrist' + nm]), np.array(J['hand' + nm])
+    cuff = W + (H - W) * 0.3
+    return HD.Capsule(E + (W - E) * 0.5, cuff, B['wWrist'] * 0.56)
+
+
 def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers=True):
-    """Draw a thing held in hand 'R' or 'L' of a person already drawn: the thing, then the fingers that wrap round it
-    from OUTSIDE its outline (each finger follows the thing's surface, so where the surface turns away the finger goes
-    round the edge and out of sight). kind: 'mug' (how='body' or 'handle'), 'can', 'bottle', 'phone'.
-    Every finger curls toward the palm's side of what it holds, never away (owner, 11 Dec: "the fingers are bending
-    outwards. That's not humanly possible"); each finger's 3D path is returned in 'paths' for grip_problems.
-    Returns {'box': the thing's outline on screen, 'fingers': visible finger runs, 'palm': palm point}."""
-    _FINGERS[0] = fingers
+    """Draw a thing held in hand 'R' or 'L' of a person (drawn before it, or after it when fingers=False: the thing
+    is behind the body): the thing, then ONE 3D hand round it (motionkit.hands), the palm against it and every
+    finger closed on it from the knuckle line, traced with the thing and the sleeve so each covers the other only
+    where it is in front. kind: 'mug' (how='body' or 'handle'), 'can', 'bottle', 'phone', 'pen'.
+    Returns {'box': the thing's outline on screen, 'palm': palm point, 'hand': the hand, 'obj': the thing's shape}."""
     st = rig.st
     B = st['build']
     hand = B['hand']
@@ -833,19 +856,21 @@ def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers
     root = (rig.p['x'], rig.p['y'])
     cam = Cam(root[0], root[1], rig.k, yaw, ph)
     g = held_place(rig, kind, how, nm)
-    P, u, side = g['P'], g['u'], g['side']
+    hd, obj = g['hand'], g['obj']
     s = look.S()
-    skin = F.hexc(st['palette']['skin'])
-    ink = s.ink
-    fw = B['hand'] * 0.14 * rig.k                          # one finger's thickness on screen
-    out = {'paths': []}
+    skin = rig.hands[nm][3] if nm in getattr(rig, 'hands', {}) else F.hexc(st['palette']['skin'])
+    out = dict(kind=kind, nm=nm, side=g['side'], hand=hd, obj=obj, fd=g['fd'], by_handle=g['by_handle'],
+               palm3=g['P'], palm=cam.p2(g['P']))
+    occ = [obj, _sleeve(rig, nm)]
     if kind == 'phone':
-        c, nrm, ax, vy, ph_w, ph_h, T = g['c'], g['nrm'], g['ax'], g['vy'], g['w'], g['h'], g['T']
-        corner = lambda a, b, d=0.0: tuple(c[i] + ax[i] * a * ph_w / 2 + vy[i] * b * ph_h / 2 - nrm[i] * d for i in range(3))
+        c, nrm, ax, vy, ph_w, ph_h, T = (np.array(g['c']), np.array(g['nrm']), np.array(g['ax']), np.array(g['vy']),
+                                        g['w'], g['h'], g['T'])
+        corner = lambda a, b, d=0.0: tuple(c + ax * a * ph_w / 2 + vy * b * ph_h / 2 + nrm * (T / 2 - d))
         front = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)]
         back = [corner(-1, 1, T), corner(1, 1, T), corner(1, -1, T), corner(-1, -1, T)]
-        body = C.mixc(ink, s.muted, 0.2) if col is None else s.col(col)
-        faces = [(nrm, front), (tuple(-v for v in nrm), back[::-1])]
+        body = C.mixc(s.ink, s.muted, 0.2) if col is None else s.col(col)
+        nrm_t = tuple(nrm)
+        faces = [(nrm_t, front), (tuple(-v for v in nrm), back[::-1])]
         for i in range(4):
             j = (i + 1) % 4
             e = tuple((front[i][k] + front[j][k]) / 2 - c[k] for k in range(3))
@@ -854,126 +879,28 @@ def _hold(ctx, rig, kind, nm='R', col=None, how=None, t=0.0, pitch=None, fingers
             if cam.faces(nn) > 1e-4:
                 pp = [cam.p2(p) for p in pts]
                 look.block(ctx, lambda pp=pp: _poly(ctx, pp), _lit(body, nn, cam), shadow=False)
-        screen_seen_ = cam.faces(nrm) > 1e-4
+        screen_seen_ = cam.faces(nrm_t) > 1e-4
         if screen_seen_:
-            # the lens sees the screen (the person's side): the phone lies over the hand that holds it from behind,
-            # only the thumb and the fingertips come round its edges (owner, 11 Dec: "the phone should probably be
-            # before the hand")
             with on_face(ctx, cam, corner(-0.86, 0.9), corner(0.86, 0.9), corner(-0.86, -0.9), 50, 100) as c2:
                 C.rect(c2, 0, 0, 50, 100, C.mixc(_tone('screen'), _tone('glow'), 0.3))
-        elif fingers:
-            # the lens sees the back: the palm and the fingers lie over it
-            F.hand_over(ctx, rig, nm, part=None)
-        # fingers: across the back of the phone, the tips curling round its far long edge onto the front
-        runs = []
-        for i in range(4):
-            v = 0.45 - i * 0.28
-            pts = []
-            for k in range(13):
-                a = k / 12
-                if a < 0.75:      # along the back, from the near edge to the far edge
-                    q = corner(-side * (1.05 - 2.1 * a / 0.75), v, T * 1.6)
-                    nn = tuple(-x for x in nrm)
-                else:             # round the far edge, ending on the screen's border
-                    b = (a - 0.75) / 0.25
-                    q = corner(side * (1.05 + 0.04 * math.sin(math.pi * b)), v, T * (1.6 - 2.0 * b))
-                    nn = tuple(ax[x] * side * math.cos(math.pi / 2 * b) + nrm[x] * math.sin(math.pi / 2 * b) for x in range(3))
-                pts.append((q, nn))
-            out['paths'].append(([q for q, n_ in pts], c))
-            runs += _finger(ctx, cam, pts, skin, fw * 0.9, ink)
-        thumb = [(corner(-side * (1.06 - 0.3 * k / 6), -0.15 + 0.05 * k / 6, -T * 0.3), nrm) for k in range(7)]
-        runs += _finger(ctx, cam, thumb, skin, fw, ink)
+        HD.render(ctx, cam, hd, occluders=occ, col=skin)
         pts2 = [cam.p2(p) for p in front + back]
         xs, ys = [p[0] for p in pts2], [p[1] for p in pts2]
-        out.update(box=(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), fingers=runs, palm=cam.p2(P),
-                   screen_normal=nrm, screen_seen=screen_seen_, kind=kind, c3=c)
+        out.update(box=(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), screen_normal=nrm_t,
+                   screen_seen=screen_seen_, c3=tuple(c))
         return out
-    cx, cs, yb, r, h, az = g['cx'], g['cs'], g['yb'], g['r'], g['h'], g['az']
-    by_handle = g['by_handle']
-    info = thing(ctx, cam, kind, cx, cs, yb, hand, col=col, handle_az=az if kind == 'mug' else None, t=t)
-    runs = []
-    if by_handle:
-        # the fingers go through the handle: each crosses the bar on the lens's side, from the palm's side of it (outside
-        # the loop) to the mug's side (inside the loop), curling round the bar toward the palm
-        hp = info['handle']
-        rb = hand * 0.07
-        mid_out = (math.cos(az + math.pi / 2), math.sin(az + math.pi / 2), 0.0)
-        sgn = 1 if cam.faces(mid_out) >= 0 else -1          # go round the side the lens sees
-        for i in range(3):
-            y_ = yb - h * (0.38 + 0.13 * i)
-            pts = _ring(cam, (hp[0], hp[1]), rb, y_, az, az + sgn * math.pi * 0.95, 12)
-            out['paths'].append(([q for q, n_ in pts], (hp[0], hp[1], y_)))
-            runs += _finger(ctx, cam, pts, skin, fw * 0.85, ink)
-    else:
-        # four fingers round the body from the palm's side, outside the surface by half a finger: where the surface
-        # turns away they go round the edge (a curl outside the outline), never ending inside it short of the edge
-        a_palm = math.atan2(-u[1], -u[0])
-        rr = r + fw / rig.k * 0.5
-        if fingers and cam.faces((-u[0], -u[1], 0)) > 0.25:
-            # the palm is on the lens side: the hand itself lies over the thing, the fingers go on from it
-            F.hand_over(ctx, rig, nm, part=None)
-        for i in range(4):
-            y_ = yb - h * (0.34 + 0.12 * i)
-            sweep = math.pi * (0.66 if i in (0, 3) else 0.76)
-            pts = _ring(cam, (cx, cs), rr, y_, a_palm, a_palm - side * sweep, 20)     # round the far side
-            out['paths'].append(([q for q, n_ in pts], (cx, cs, y_)))
-            runs += _finger(ctx, cam, pts, skin, fw, ink)
-        # the thumb round the other way, a little higher
-        pts = _ring(cam, (cx, cs), rr, yb - h * 0.76, a_palm, a_palm + side * math.pi * 0.5, 12)      # the near side
-        runs += _finger(ctx, cam, pts, skin, fw * 1.05, ink)
-    out.update(handle3=info.get('handle'), nm=nm)
-    out.update(box=info['box'], fingers=runs, palm=cam.p2(P), axis=(cx, cs, yb), r=r, h=h, palm3=P, side=side,
-               kind=kind, by_handle=by_handle, mug_axis=(cx, cs))
+    if kind == 'pen':
+        pcol = s.col(col) if col else s.col('primary')
+        HD.draw_thing(ctx, cam, obj, pcol, occluders=[], size=hand)
+        HD.render(ctx, cam, hd, occluders=occ, col=skin)
+        a_, b_ = cam.p2(obj.a), cam.p2(obj.b)
+        out.update(box=(min(a_[0], b_[0]), min(a_[1], b_[1]), abs(a_[0] - b_[0]) + 1, abs(a_[1] - b_[1]) + 1))
+        return out
+    info = thing(ctx, cam, kind, g['cx'], g['cs'], g['yb'], size_hand(st, kind), col=col, handle_az=g['az'], t=t)
+    HD.render(ctx, cam, hd, occluders=occ, col=skin)
+    out.update(box=info['box'], axis=(g['cx'], g['cs'], g['yb']), r=g['r'], h=g['h'], mug_axis=(g['cx'], g['cs']),
+               handle3=info.get('handle'))
     return out
-
-
-def _circumcentre(a, b, c):
-    """the centre of the circle through three 3D points, or None when they lie on a line"""
-    ab = [b[i] - a[i] for i in range(3)]
-    ac = [c[i] - a[i] for i in range(3)]
-    n = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]]
-    nn = sum(v * v for v in n)
-    if nn < 1e-12:
-        return None
-    a2, c2 = sum(v * v for v in ab), sum(v * v for v in ac)
-
-    def cr(u, v):
-        return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-    x = [c2 * p + a2 * q for p, q in zip(cr(n, ab), cr(ac, n))]
-    return tuple(a[i] + x[i] / (2 * nn) for i in range(3))
-
-
-def finger_problems(held):
-    """every finger curls toward what it holds, never backward: the centre of the circle through its base, middle
-    and tip lies inside the thing it wraps (owner, 11 Dec: "the fingers are bending outwards"). For a mug by the
-    handle, the tip ends inside the loop, nearer the mug than the base."""
-    bad = []
-    P = held.get('palm3')
-    for path, centre in held.get('paths', []):
-        if len(path) < 3:
-            continue
-        p0, pm, p1 = path[0], path[len(path) // 2], path[-1]
-        c3 = tuple(centre[i] if i < len(centre) else 0.0 for i in range(3))
-        if held.get('kind') == 'phone':
-            # flat across the back, then the tips hook round the far edge: the hook bends toward the phone
-            q0, qm, q1 = path[-5], path[-3], path[-1]
-            cc = _circumcentre(q0, qm, q1)
-            ok = cc is not None and sum((cc[i] - qm[i]) * (c3[i] - qm[i]) for i in range(3)) > 0
-        else:
-            # round things: the curl's own centre lies inside what it holds; a finger bent backward curls round air
-            cc = _circumcentre(p0, pm, p1)
-            ok = cc is not None and math.dist(cc, c3) <= math.dist(cc, pm) * 0.75
-        if not ok:
-            bad.append('held: a finger bends backward, away from what it holds')
-            break
-        if P is not None and held.get('by_handle'):
-            ma = held['mug_axis']
-            d0 = math.hypot(p0[0] - ma[0], p0[1] - ma[1])
-            d1 = math.hypot(p1[0] - ma[0], p1[1] - ma[1])
-            if d1 >= d0 - 1e-3:
-                bad.append('held: a finger round the handle does not go into the loop toward the mug')
-                break
-    return bad
 
 
 # ------------------------------------------------------------------------------------------------- the whole set
@@ -1048,6 +975,8 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     rig.arm_web = True             # close the sliver of room between a far arm and the body (figure.up_fn)
     C.FOCUS = keep
     R.rig = rig
+    if holding is not None:
+        pose_d['armR']['hand_dir'] = aim_hand(rig, holding[0], holding[1], 'R')
     face = F.EXPR[exprs]
 
     front = cam.st >= 0                    # the lens sees the person's front (the desk is between them and us)
@@ -1093,13 +1022,14 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
         if holding is not None and holding[0] == it:
             continue
         hh, dd = BY_HAND[it]
+        hand_ = size_hand(st, it)
         if it == 'phone':
             vol = O.box(q['f'] - hh * hand_ / 2, q['f'] + hh * hand_ / 2, q['s'] - dd * hand_ / 2, q['s'] + dd * hand_ / 2,
                         q['y'] - dd * hand_ * 0.1, q['y'])
         else:
             r_ = dd * hand_ / 2
             vol = O.box(q['f'] - r_, q['f'] + r_, q['s'] - r_, q['s'] + r_, q['y'] - hh * hand_, q['y'])
-        pieces.append((it, lambda ctx, it=it, q=q: thing(ctx, cam, it, q['f'], q['s'], q['y'], hand_, t=t or 0.0), [vol]))
+        pieces.append((it, lambda ctx, it=it, q=q, hand_=hand_: thing(ctx, cam, it, q['f'], q['s'], q['y'], hand_, t=t or 0.0), [vol]))
         on_top.append(it)
     hand_piece = 'foreR'
     if holding is not None:
@@ -1560,24 +1490,14 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
             bad.append('self-test: the room seen between a far arm and the body was not caught')
     finally:
         F.ARM_WEB = True
-    # the coffee shot's own frame (desk reel, t=7.5: pop-sam, yaw 36, pitch 14, mug by the handle): the old hand,
-    # an open grip pointing up past the handle, must be caught (owner, 11 Dec: "His fingers are still bent outwards")
-    global WRIST_HANDLE
-    keep_w = WRIST_HANDLE
-    keep_s = F.HAND_SHAPES['handle']
-    try:
-        WRIST_HANDLE, F.HAND_SHAPES['handle'] = 0, F.HAND_SHAPES['grip']
-        R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', 'handle'), expr='enjoy')
+    # the coffee shot's own frame (desk reel, t=7.5: pop-sam, yaw 36, pitch 14, mug by the handle) and the song's
+    # mug shot by the body: every grip must pass there
+    for how_ in ('handle', 'body'):
+        R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', how_), expr='enjoy')
         hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
-        gp = grip_problems(R.rig, hd[0], ('mug', 'handle')) if hd else []
-        if not any('off the handle' in p for p in gp) or not any('fingers of its own' in p for p in gp):
-            bad.append('self-test: the coffee frame\'s old hand (fingers up past the handle) was not caught')
-    finally:
-        WRIST_HANDLE, F.HAND_SHAPES['handle'] = keep_w, keep_s
-    R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', 'handle'), expr='enjoy')
-    hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
-    for p in (grip_problems(R.rig, hd[0], ('mug', 'handle')) if hd else ['held: nothing was drawn']):
-        bad.append(f'coffee frame: {p}')
+        for p in (grip_problems(R.rig, hd[0], ('mug', how_)) if hd else ['held: nothing was drawn']):
+            bad.append(f'coffee frame ({how_}): {p}')
+    bad += _grip_selftests()
     # long hair drawn over a sleeve while the face shows
     R = draw(ctx, 300, 560, 420, build='pop-iris', view='side')
     if 'hair' not in R.order:
@@ -1612,23 +1532,6 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     R.L['lid'] = dict(R.L['lid'], h=R.L['laptop']['d'] * 0.6)
     if not any(p.startswith('laptop: not a real') for p in check(R, device='laptop')):
         bad.append('self-test: a laptop with a short lid was not caught')
-    # a finger bent backward: its path mirrored through the line from its base to its tip
-    R = draw(ctx, 300, 560, 420, view='three-quarter', holding=('mug', 'handle'))
-    hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
-    if hd and hd[0].get('paths'):
-        h2 = dict(hd[0])
-        path, c_ = h2['paths'][0]
-        p0 = path[0]
-        n_ = [c_[i] - p0[i] for i in range(3)]
-        nl = math.sqrt(sum(v * v for v in n_)) or 1.0
-        n_ = [v / nl for v in n_]
-        # mirrored in the plane at the finger's base that faces the thing: the same finger, curled away from it
-        bent = [tuple(q[i] - 2 * sum((q[k] - p0[k]) * n_[k] for k in range(3)) * n_[i] for i in range(3)) for q in path]
-        h2['paths'] = [(bent, c_)]
-        if not any('bends backward' in p for p in finger_problems(h2)):
-            bad.append('self-test: a finger bent backward was not caught')
-    else:
-        bad.append('self-test: the handle grip recorded no finger paths')
     # a phone turned away from the eyes
     R = draw(ctx, 300, 560, 420, view='three-quarter', holding=('phone', None))
     hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
@@ -1645,15 +1548,64 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
         out['axis'] = (out['axis'][0], out['palm3'][1] + 0.3 * out['side'], out['axis'][2])
         if not any('outside of the hand' in p for p in grip_problems(R.rig, out, ('mug', 'body'))):
             bad.append('self-test: a mug held on the outside of the hand was not caught')
-    held = dict(box=(R.rig.p['x'] + 400, 0, 40, 40), palm=R.rig.screen('handR'), fingers=[])
+    held = dict(box=(R.rig.p['x'] + 400, 0, 40, 40), palm=R.rig.screen('handR'))
     if not grip_problems(R.rig, held, ('mug', 'body')):
         bad.append('self-test: a mug far from the palm was not caught')
     return bad
 
 
+def _grip_selftests():
+    """each hand check must fail on the picture it was written against"""
+    bad = []
+    R = draw(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)), 300, 560, 420, build='pop-sam', yaw=36,
+             pitch=14, holding=('mug', 'body'), expr='enjoy')
+    held = [p_[1] for p_ in R.parts if p_[0] == 'held'][0]
+    hd = held['hand']
+
+    def caught(h2, obj, words, **kw):
+        need = dict(GRIP_NEED[('mug', 'body')])
+        need.update(kw)
+        return any(words in p for p in HD.problems(h2, obj, 'mug', forearm=held['fd'], **need))
+    import copy
+    # the 13 Dec frame: the hand points up and diagonal while its fingers go round the mug level
+    h2 = copy.deepcopy(hd)
+    up = HD._n(h2.d * math.cos(math.radians(40)) + HD.UP * math.sin(math.radians(40)))
+    h2.set_frame(h2.W, up, h2.t)
+    if not caught(h2, held['obj'], 'off level'):
+        bad.append('self-test: a hand pointing up past fingers that go round level was not caught')
+    # fingers bent the wrong way: the knuckle pulled back to keep them level under a raised hand
+    h2 = copy.deepcopy(hd)
+    h2.f['index'][0] = -40
+    if not caught(h2, held['obj'], 'bends -40'):
+        bad.append('self-test: a finger bent backward at the knuckle was not caught')
+    # a finger through the mug
+    h2 = copy.deepcopy(hd)
+    h2.f['middle'] = [70, 90, 60]
+    if not caught(h2, held['obj'], 'into the thing'):
+        bad.append('self-test: a finger through the mug was not caught')
+    # the mug off the palm (floating beside the hand)
+    o2 = copy.deepcopy(held['obj'])
+    for part in o2.parts:
+        if hasattr(part, 'base'):
+            part.base = part.base + h2.n * hd.L * 0.3
+        if hasattr(part, 'p'):
+            part.p = [q + h2.n * hd.L * 0.3 for q in part.p]
+    if not caught(copy.deepcopy(hd), o2, 'off the thing'):
+        bad.append('self-test: a mug off the palm was not caught')
+    # a wrist bent past its range
+    h2 = copy.deepcopy(hd)
+    h2.set_frame(h2.W, HD._rot(h2.d, h2.t, -85), h2.t)
+    if not caught(h2, None, 'wrist bends'):
+        bad.append('self-test: a wrist bent past its range was not caught')
+    return bad
+
+
 def grip_problems(rig, held, how):
-    """a held thing: it must be drawn, its middle within a palm's reach of the palm, and the visible fingers must
-    touch its outline (start or end within a finger's width of it) unless the lens sees only the back of the hand"""
+    """A held thing: it must be drawn, within a palm's reach of the palm, on the inside of the hand, and held by ONE
+    hand whose palm, knuckles and fingers agree (motionkit.hands.problems: fingers from the knuckle line, bending
+    only toward the palm and inside their range, nothing through the thing, the palm against it, the fingers and the
+    thumb touching it, the wrist inside its range, the hand level round an upright mug or can); a phone's screen
+    faces the eyes"""
     if held is None:
         return ['held: nothing was drawn']
     bad = []
@@ -1667,22 +1619,13 @@ def grip_problems(rig, held, how):
         # held inward: the thing's middle is on the body's side of the palm, never outside the hand
         if (held['axis'][1] - held['palm3'][1]) * held['side'] > -0.02:
             bad.append('held: the thing is on the outside of the hand (held outward, not inward)')
-    bad += finger_problems(held)
-    if held.get('by_handle') and held.get('handle3') is not None:
-        # by the handle: the hand lies across the upright bar it closes round (a hand along the bar has its fingers
-        # pointing up past it), and no finger of the hand's own stands out (owner, 11 Dec, the coffee shot: "His
-        # fingers are still bent outwards. That's not humanly possible")
-        nm = held.get('nm', 'R')
-        W_, H_ = rig.J['wrist' + nm], rig.J['hand' + nm]
-        hd = [H_[i] - W_[i] for i in range(3)]
-        across = math.degrees(math.atan2(math.hypot(hd[0], hd[1]), abs(hd[2])))
-        if across < 55:
-            bad.append(f'held: the hand runs {across:.0f} degrees off the handle\'s bar, so its fingers point along it (55 at least)')
-        sh = F.hand_shape(rig.p.get('hand' + nm) or 'mitten')
-        if max(sh['ext'], sh['idx']) > 0.1:
-            bad.append('held: the hand round a handle has fingers of its own standing out (use the closed \'handle\' shape)')
-    if held.get('kind') == 'phone':
-        # the screen faces the eyes that read it
+    kind = held.get('kind') or how[0]
+    if held.get('hand') is None:
+        bad.append('held: no hand holds it (a held thing needs motionkit.hands)')
+    else:
+        need = GRIP_NEED.get((kind, how[1] if kind == 'mug' else None), {})
+        bad += [f'held {p}' for p in HD.problems(held['hand'], held.get('obj'), kind, forearm=held.get('fd'), **need)]
+    if kind == 'phone':
         c_, n_ = held.get('c3'), held.get('screen_normal')
         if c_ is not None and n_ is not None:
             hc = rig.J['headC']
@@ -1690,12 +1633,6 @@ def grip_problems(rig, held, how):
             tl = math.sqrt(sum(v * v for v in to)) or 1.0
             if sum(n_[i] * to[i] for i in range(3)) / tl < math.cos(math.radians(CHEAT_MAX)):
                 bad.append('held: the phone screen does not face the eyes')
-    fw = rig.st['build']['hand'] * 0.17 * rig.k
-    for run in held['fingers']:
-        inside = [x - fw * 1.5 <= p[0] <= x + w + fw * 1.5 and y - fw * 1.5 <= p[1] <= y + h + fw * 1.5 for p in run]
-        if not all(inside):
-            bad.append('held: a finger leaves the thing it holds')
-            break
     return bad
 
 
@@ -1750,42 +1687,56 @@ def sheet(path, brand=None, build='pop-sam', cell=(900, 760), views=None, device
     return path
 
 
-def grips_sheet(path, brand=None, build='pop-sam', yaws=(90, 50, 15, -20, -60, -100, 150), cell=520):
-    """every held thing (rows) at every angle (columns), standing, at full size: the fingers must come round the
-    outline from outside and never stop inside it"""
+def grips_sheet(path, brand=None, build='pop-sam', yaws=(90, 50, 15, -45, -100), cell=380, zoom=4):
+    """every held thing (rows) at every angle (columns: front, three-quarter, side, three-quarter back, back), each
+    twice: at film size, and a crop of the hand at `zoom` times, drawn at that size (not scaled up). Under each, the
+    grip's problems (motionkit.hands.problems via grip_problems) or OK."""
     _sheet_style(brand)
     st = _st(build)
-    kinds = [('mug', 'body'), ('mug', 'handle'), ('can', None), ('bottle', None), ('phone', None)]
-    W_, H_ = cell * len(yaws), (cell + 40) * len(kinds)
+    kinds = [('mug', 'body'), ('mug', 'handle'), ('can', None), ('bottle', None), ('phone', None), ('pen', None)]
+    W_, H_ = 2 * cell * len(yaws), (cell + 34) * len(kinds)
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_)
     ctx = cairo.Context(surf)
     s = look.S()
     C.rect(ctx, 0, 0, W_, H_, s.col('paper'))
     for j, (kind, how) in enumerate(kinds):
         for i, yw in enumerate(yaws):
-            x0, y0 = i * cell, j * (cell + 40)
-            ctx.save(); ctx.rectangle(x0, y0, cell, cell); ctx.clip()
-            C.rect(ctx, x0, y0, cell, cell, _tone('wall'))
+            x0, y0 = 2 * i * cell, j * (cell + 34)
             height = cell * 1.45
             p = F.named('stand', st, yaw=yw)
             p['armR'], p['handR'] = held_arm(kind, how, standing=True)
             p['pitch'] = 10
-            # frame the hand: put the person so the right hand lands in the middle of the cell
             probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
             r0 = F.person(probe, 0, 0, height, st, p, yaw=yw, expr='happy')
+            p['armR'] = dict(p['armR'], hand_dir=aim_hand(r0, kind, how))
+            r0 = F.person(probe, 0, 0, height, st, p, yaw=yw, expr='happy')
             hx, hy = r0.screen('handR')
-            px, py = x0 + cell * 0.5 - hx, y0 + cell * 0.6 - hy
-            if held_behind(r0):
-                rig = F.person(probe, px, py, height, st, p, yaw=yw, expr='happy')
-                out = hold(ctx, rig, kind, 'R', how=how, fingers=False)
-                F.person(ctx, px, py, height, st, p, yaw=yw, expr='happy')
-            else:
-                rig = F.person(ctx, px, py, height, st, p, yaw=yw, expr='happy')
-                out = hold(ctx, rig, kind, 'R', how=how)
-            probs = grip_problems(rig, out, (kind, how))
-            ctx.restore()
-            _label(ctx, x0 + 10, y0 + cell + 26, f'{kind}{" by " + how if how else ""} · yaw {yw}  ' + ('OK' if not probs else probs[0]),
-                   18, (0.1, 0.45, 0.2, 1) if not probs else (0.75, 0.1, 0.1, 1))
+            px, py = cell * 0.5 - hx, cell * 0.58 - hy
+            behind = held_behind(r0)
+            res = {}
+
+            def scene(c_):
+                if behind:
+                    rig = F.person(probe, px, py, height, st, p, yaw=yw, expr='happy')
+                    res['out'] = hold(c_, rig, kind, 'R', how=how, fingers=False)
+                    F.person(c_, px, py, height, st, p, yaw=yw, expr='happy')
+                else:
+                    rig = F.person(c_, px, py, height, st, p, yaw=yw, expr='happy')
+                    res['out'] = hold(c_, rig, kind, 'R', how=how)
+                res['rig'] = rig
+            for panel, z in ((0, 1.0), (1, float(zoom))):
+                ox = x0 + panel * cell
+                ctx.save(); ctx.rectangle(ox, y0, cell, cell); ctx.clip()
+                C.rect(ctx, ox, y0, cell, cell, _tone('wall') if panel == 0 else C.mixc(_tone('wall'), s.paper, 0.4))
+                ctx.translate(ox + cell * 0.5, y0 + cell * (0.58 if panel == 0 else 0.5))
+                ctx.scale(z, z)
+                ctx.translate(-cell * 0.5, -cell * 0.58)
+                scene(ctx)
+                ctx.restore()
+            probs = grip_problems(res['rig'], res['out'], (kind, how))
+            name = f'{kind}{" by " + how if how else ""}'
+            _label(ctx, x0 + 10, y0 + cell + 22, f'{name} · yaw {yw} · right: {zoom}x  ' + ('OK' if not probs else probs[0][:70]),
+                   16, (0.1, 0.45, 0.2, 1) if not probs else (0.75, 0.1, 0.1, 1))
     surf.write_to_png(path)
     return path
 

@@ -659,9 +659,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   elbow under the shoulder and beside the body, the forearm forward to the keys. `check` fails an upper arm more than
   30 degrees forward or inside the shoulder line. **check**
 - **Fingers bend toward what they hold, never backward** (owner, 11 Dec: "The fingers are bending outwards. That's not
-  humanly possible."): the centre of each finger's curl lies inside the thing it wraps; through a mug's handle the
-  fingers cross the bar on the lens's side and end inside the loop. `finger_problems` fails a backward finger and
-  `--check` proves it. **check**
+  humanly possible."): every finger joint bends toward the palm and inside its range, and no part of the hand goes
+  into the thing it holds. `hands.problems` fails a finger bent backward or through the thing, and `--check` proves
+  both. **check**
 - **A phone's screen faces the eyes that read it** (owner, 11 Dec: "the phone should probably be before the hand
   because how the user is going to see the screen"): when the lens sees the screen it is drawn over the palm with the
   fingertips on its border; when it sees the back, the hand lies over it. `grip_problems` fails a screen turned more
@@ -685,12 +685,23 @@ broken; the others are for whoever writes the film (you, or Claude).
   top's edge, a modesty panel between the far two, nearly flush with their outer faces, so no leg stands out in
   front of it; the legs and the panel are always drawn before the top. `check` fails a leg over the top, a leg away
   from its corner and a panel set back; `--check` proves all three. **check**
-- **A mug held by its handle: the hand lies across the handle, closed** (owner, 11 Dec, the coffee shot: "His
-  fingers are still bent outwards. That's not humanly possible"): the wrist bends (`workdesk.held_arm`,
-  `WRIST_HANDLE`) so the hand runs across the upright bar, and the hand shape is the closed `'handle'`; the fingers
-  that go through the loop are drawn with the mug. An open grip pointing up along the bar read as fingers bent back.
-  `grip_problems` fails a hand less than 55 degrees off the bar or with fingers of its own out; `--check` tests the
-  coffee shot's own frame and proves the old hand is caught. **check**
+- **A mug held by its handle: fingers through the loop, the hand level** (owner, 11 Dec, the coffee shot: "His
+  fingers are still bent outwards. That's not humanly possible"): the palm faces the mug, the thumb is up, the index
+  and middle fingers go through the loop and curl toward the mug, the loop's top rests on the index and the thumb
+  presses on it; the fingers that do not fit curl under it (`hands.handle_grip`). A thing held round its body (a mug,
+  a can, a bottle) grows with a wide hand (`workdesk.size_hand`), so a wide mitt still has room in the handle. **check**
+- **A hand is ONE 3D hand: its palm, knuckles and fingers agree** (owner, 13 Dec: "His hand looks pointing for top
+  and diagonal, and his fingers are totally horizontal. So her hand orientation is not matching the fingers
+  orientation" and "We need to deep dive into the human kit to holding objects"). The old grip drew a flat mitten
+  in one direction and finger rings round the mug in another. Now a held thing is drawn with `motionkit.hands`:
+  one rig (palm plane, knuckle line, three-jointed fingers in human ranges, an opposing thumb) whose grip is solved
+  from contact (the thing is put against the palm, then each finger closes joint by joint until it touches), drawn
+  in 3D as one mass with no outline. Round an upright mug or can the hand is level, the thumb up. `hands.problems`
+  fails a finger that leaves the knuckle line or its bend plane, a joint past its range, a part inside the thing,
+  a palm off it, too few fingers or no thumb touching, a hand more than 25 degrees off level round an upright thing,
+  and a wrist bent past its range; `--check` proves it catches the 13 Dec frame (hand tilted up 40 degrees over
+  level fingers) and four other broken hands. Review a new grip on `--grips` (five views, each with a 4x crop)
+  before any film uses it. **check**
 - **No chair spoke under a shoe** (owner, 11 Dec: "The chair foot is in front of the shoe. It's kind of weird"): the
   five-star base turns so one spoke points straight forward between the feet and the next two pass outside them.
   `check` fails a spoke within half a shoe's width of a shoe on the floor; `--check` proves it. **check**

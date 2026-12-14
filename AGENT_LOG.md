@@ -5,6 +5,19 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 Entry format:
 
 ```text
+## 2026-12-14 00:45 UTC · Claude Code cloud thread, Opus 5.5 · One 3D hand for every grip
+- Owner, 13 Dec: the mug grip was "terrible": the hand pointed up and diagonal while the fingers went round level.
+  Cause: the mitten and the finger rings were posed separately. New `motionkit/hands.py`: one hand rig (palm,
+  knuckle line, three-jointed fingers and an opposing thumb, in human ranges), grips solved from contact (mug by body,
+  mug by handle, can, bottle, phone, pen), drawn in 3D (SDF, flat, no outline, ~0.6 s a hand at film size).
+  `workdesk.hold` uses it; the old `_hold` rings, `finger_problems` and `WRIST_*` are gone.
+- Checks: `hands.problems` (palm, knuckles, bend planes, joint ranges, penetration, contact, level, wrist) inside
+  `grip_problems`; `--check` passes for every build x view x device x grip and proves five broken hands are caught.
+  Things are smaller (real sizes x 1.1); round things grow with a wide hand (`size_hand`). Desk reel: 0 findings.
+- Not done: no photo references (the network blocks image sites); the sheet relies on hand proportions. The pen is
+  the weakest grip. Figures outside `workdesk` still use mittens.
+- Next: owner reviews the grips sheet (`--grips`) before any film uses the new hand.
+
 ## 2026-12-11 22:50 UTC · Claude Code cloud thread, Opus 5.5 · Desk reel approved; lessons written down
 - The owner approved the desk reel after seven review rounds. Lessons are in
   `docs/postmortems/2026-12-11-desk-reel-3d-order.md` and linked from `docs/CRAFT.md` (section 6) and the README's

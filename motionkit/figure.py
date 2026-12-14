@@ -360,6 +360,8 @@ class Rig:
             fd = forearm_dir(flex, abd, elbow, twist, side)
             W = v_add(E, v_scale(fd, B['fore']))
             hd = forearm_dir(flex, abd, elbow + 8 + arm.get('wrist', 0), twist, side)     # 'wrist': the hand bent on
+            if arm.get('hand_dir') is not None:     # a held thing's grip sets the hand's direction (motionkit.hands)
+                hd = v_scale(arm['hand_dir'], 1.0 / max(v_len(arm['hand_dir']), 1e-9))
             Hd = v_add(W, v_scale(hd, B['hand'] * .55))
             J['elbow' + nm], J['wrist' + nm], J['hand' + nm] = E, W, Hd
             J['angles' + 'arm' + nm] = (flex - lean, abd, elbow)
@@ -1000,7 +1002,9 @@ def draw(cr, rig, face=None, debug=False, only=None):
                     tube(cr, rig, R3, C3, lerp(B['wElbow'] * .5 * bk, B['wWrist'] * .59, .8) * 1.02, B['wWrist'] * .6, (tone(R, wr, ref), tone(R, wr, ref)))
             hcol = tone(hexc(pal['skin']), wr, ref)
             rig.hands[nm] = (wr, hd, B['hand'] * k, hcol)
-            if rig.p.get('hand' + nm) is None:
+            if rig.p.get('hand' + nm) == 'held':
+                pass      # a hand that holds a thing is a 3D hand (motionkit.hands), drawn with what it holds
+            elif rig.p.get('hand' + nm) is None:
                 draw_hand(cr, wr, hd, B['hand'] * k, hcol, side, th, S)
             else:
                 draw_hand_shape(cr, wr, hd, B['hand'] * k, hcol, rig.p['hand' + nm], rig.thumb_lat(nm), S)
@@ -1566,6 +1570,8 @@ HAND_SHAPES = {
     # on the keys: the fingers curled down onto them, so a hand seen from behind and above lies on the keyboard
     # instead of standing up past it like a raised palm (owner, 11 Dec)
     'type':  dict(ext=.45, idx=.5, thumb=.35, flat=0.0, spread=0.0),
+    # a hand holding a thing: figure draws nothing, motionkit.hands draws it as one 3D hand with the thing
+    'held': dict(ext=.2, idx=.2, thumb=-1.0, flat=0.0, spread=0.0),
     # the mitten's own outline as a shape: what a hand eases from and to when the other end is the default mitten
     'mitten': dict(ext=.7, idx=.7, thumb=1.0, flat=0.0, spread=0.0),
 }
