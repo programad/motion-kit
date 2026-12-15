@@ -2234,18 +2234,19 @@ def _gait(P, dist, step, lean=4.0):
     return p
 
 
-def _walk_on(tau, v, T, steps, start, stop):
+def _walk_on(tau, v, T, steps, start, stop, k=1.0):
     """how far a walker has come at tau (the first right heel strikes at 0, a step every T): from standing, the
     first step speeds up from rest over .75 T (start); after the last footfall the next half step slows to rest
-    (stop). Returns (distance, gait weight 0..1: 0 standing, 1 walking)"""
+    (stop). k shortens that first and last half step (so the planted foot ends where a standing foot is). Returns
+    (distance, gait weight 0..1: 0 standing, 1 walking)"""
     Ts = .75 * T
     end = steps * T
     if start and tau < 0.0:
         u = C.clamp((tau + Ts) / Ts)
-        return v * Ts * (u * u - u ** 3 / 3) - v * Ts * 2 / 3, F.smooth(u)
+        return k * (v * Ts * (u * u - u ** 3 / 3) - v * Ts * 2 / 3), F.smooth(u)
     if stop and tau > end:
         u = C.clamp((tau - end) / Ts)
-        return v * end + v * Ts * (u - u ** 3 / 3), 1 - F.smooth(u)
+        return v * end + k * v * Ts * (u - u ** 3 / 3), 1 - F.smooth(u)
     return v * tau, 1.0
 
 
@@ -2328,6 +2329,101 @@ def stroll(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=40.0, s
     See play()."""
     return play(ctx, 'stroll', x, y, height, t, t0, a, b, view, steps=steps, gap=gap, look=look, follow=follow, start=start, stop=stop)
 
+
+
+# ---------------------------------------------------------------------------------------------- walk up, then a move
+def _start_of(kind, a, b, view=0.0, **kw):
+    """where and how a move has the two at its start: (start time, {who: (x, z, heading, pose, face)})"""
+    key = ('start of', kind, a if isinstance(a, str) else id(a), b if isinstance(b, str) else id(b), repr(sorted(kw.items())))
+    if key not in _CACHE:
+        probe = Scene(a, b, view)
+        probe.kind = kind
+        MOVES[kind](probe, 0.0, **kw)
+        t = probe.start
+        sc = Scene(a, b, view)
+        sc.kind = kind
+        MOVES[kind](sc, t, **kw)
+        _CACHE[key] = (t, {P.key: (P.x, P.z, P.heading, dict(P.pose), dict(P.face)) for P in sc.people()})
+    return _CACHE[key]
+
+
+@_move('approach')
+def _approach(sc, tau, to='handshake', to_kw=None, steps=3):
+    """the two walk toward each other, each from standing (`steps` steps and two half steps, each at its own step
+    length, in time), stop half a second before t0 and settle into the places, the poses and the faces that the move
+    `to` (with to_kw) starts from: at t0 that move can take over with no jump"""
+    A, B = sc.A, sc.B
+    a_, b_ = (P.uid if isinstance(P.uid, str) else P.st for P in (A, B))
+    _, ends = _start_of(to, a_, b_, sc.view, **(to_kw or {}))
+    T = 1.0 / CADENCE
+    walk = steps * T + .75 * T + .5              # the stop ends .5 s before t0
+    sc.start, sc.end = -walk - .75 * T - .05, 0.0
+    sc.hits = [(i * T - walk, 'step') for i in range(steps + 1)] + [(steps * T + .75 * T - walk, 'stop')]
+    tw = tau + walk
+    settle = _ramp(tau, -.5, 0.0)
+    _phase(sc, tau, [(-walk - .75 * T, 'stand'), (-walk, 'first step'), (steps * T - walk, 'walk'), (-.5, 'stop'),
+                     (0.0, 'settle'), (0, 'ready')])
+    for P, Q in ((A, B), (B, A)):
+        x, z, h, pose, face = ends[P.key]
+        L = F.STEP * (P.B['thigh'] + P.B['shin'])
+        k = 1 - 2 * STAND_F * P.B['foot'] / L
+        dist, w = _walk_on(tw, L / T, T, steps, True, True, k)
+        left = steps * L + k * L / 2 - dist       # still to go
+        fwd = np.array((math.cos(math.radians(h)), math.sin(math.radians(h)), 0.0))
+        P.x, P.z, P.heading = x - fwd[0] * left, z - fwd[1] * left, h
+        P.pose = _gait(P, dist, L)
+        if w < 1.0:
+            c = (dist / (2 * L)) % 1.0
+            P.pose = _blend_stand(P, P.pose, w, 'R' if c >= .5 else 'L')
+        P.pose['lean'] += 2.0 * _bump(tau, -.65, -.05)
+        for kk in ('lean', 'drop', 'nod', 'turn'):
+            P.pose[kk] = _mix(P.pose[kk], pose.get(kk, P.pose[kk]), settle)
+        P.pose['nod'] = _mix(_look_at(P, Q, .4) * _ramp(tau, -walk, -.5), P.pose['nod'], settle)
+        for nm in 'RL':
+            P.arms[nm] = {'ang': _ang_mix(P.pose['arm' + nm], pose.get('arm' + nm, REST_ARM), settle)}
+        P.face = {kk: _mix(vv, face.get(kk, vv), settle) for kk, vv in _face('neutral', 'happy', .5 * _ramp(tau, -walk, -.6)).items()}
+    sc.point = np.array(((A.x + B.x) / 2, 0.0, 0.0))
+    sc.contacts = []
+
+
+def approach(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, to='handshake', to_kw=None, steps=3):
+    """The two walk toward each other from standing and stop where the move `to` starts (a from the left, b from
+    the right, each at its own step length, in time; the stop ends half a second before t0), settling into that
+    move's first pose and faces. Play `to` from its own start after this (walk_up does both). See play()."""
+    return play(ctx, 'approach', x, y, height, t, t0, a, b, view, to=to, to_kw=to_kw, steps=steps)
+
+
+@_move('walk_up')
+def _walk_up(sc, tau, then='handshake', then_kw=None, steps=3):
+    """approach, then the move `then`: the walk ends where `then` starts (its own start time before t0), so the two
+    run on with no jump; t0 is the move's own t0 (its contact)"""
+    a_, b_ = (P.uid if isinstance(P.uid, str) else P.st for P in (sc.A, sc.B))
+    s1, _ = _start_of(then, a_, b_, sc.view, **(then_kw or {}))
+    kind = sc.kind
+    probe = Scene(a_, b_, sc.view)
+    probe.kind = then
+    MOVES[then](probe, 0.0, **(then_kw or {}))
+    if tau < s1:
+        sc.kind = 'approach'
+        _approach(sc, tau - s1, then, then_kw, steps)
+    else:
+        sc.kind = then
+        MOVES[then](sc, tau, **(then_kw or {}))
+    head = Scene(a_, b_, sc.view)
+    head.kind = 'approach'
+    _approach(head, 0.0, then, then_kw, steps)
+    sc.kind = kind
+    sc.start, sc.end = s1 + head.start, probe.end
+    sc.hits = [(t + s1, nm) for t, nm in head.hits] + list(probe.hits)
+    sc.snaps = list(getattr(probe, 'snaps', ()))
+
+
+def walk_up(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, then='handshake', then_kw=None, steps=3):
+    """Two people walk up to each other from standing, stop, and run straight on into the move `then` (handshake,
+    high_five, fist_bump, hug, shoulder, talk with cheat=0; not a move that starts with a thing in hand) with no
+    jump between: t0 is that move's contact. The footfalls are in the
+    result's 'hits' with the move's own. See play()."""
+    return play(ctx, 'walk_up', x, y, height, t, t0, a, b, view, then=then, then_kw=then_kw, steps=steps)
 
 # ---------------------------------------------------------------------------------------------- a toast
 GLASS = (.19, .7)          # a glass's radius and height, in the holder's hand lengths
@@ -2948,7 +3044,8 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('hand over', 'hand_over', {}), ('shoulder pat', 'shoulder', {'how': 'pat'}),
                 ('steady hand', 'shoulder', {'how': 'steady'}), ('hug', 'hug', {}), ('talk', 'talk', {}), ('stroll', 'stroll', {}),
                 ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}),
-                ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}))
+                ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}), ('walk up', 'walk_up', {}),
+                ('walk up, hug', 'walk_up', {'then': 'hug'}))
 
 
 def _hand_points(P, nm):
@@ -3523,6 +3620,9 @@ STRIPS2 = (
         ('back pat', 'back_pat', {}, 'pop-sam', 'pop-iris', 0.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)),
         ('back pat', 'back_pat', {}, 'pop-max', 'pop-rui', 35.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)),
         ('back pat', 'back_pat', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)))),
+    ('walk-up', 'TOGETHER: walk up to each other, stop, and straight on into a handshake or a hug (no jump at the seam)', (
+        ('walk up, handshake', 'walk_up', {}, 'pop-sam', 'pop-iris', 0.0, (-3.75, -3.3, -2.8, -2.2, -1.5, -1.0, -.5, 0.0)),
+        ('walk up, hug', 'walk_up', {'then': 'hug'}, 'pop-bruno', 'pop-nana', 30.0, (-4.4, -3.9, -3.3, -2.8, -2.2, -1.6, -1.0, 0.0)))),
     ('stroll-start-stop', 'TOGETHER: a walk that starts from standing (the first right heel down at 0) and stops (the trailing foot beside)', (
         ('stroll, start', 'stroll', {'follow': True, 'start': True, 'stop': True, 'steps': 3}, 'pop-sam', 'pop-iris', 55.0,
          (-.5, -.3, -.15, 0.0, .27, 1.62, 1.85, 2.3)),
