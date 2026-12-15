@@ -1,0 +1,32 @@
+{
+  "name": "Light Reel",
+  "colors": {
+    "bg": "#1C2242",
+    "ink": "#0E1024",
+    "paper": "#FFF7E8",
+    "primary": "#E4573F",
+    "secondary": "#3FA58C",
+    "accent": "#FFC24A",
+    "soft": "#A6B0F0",
+    "muted": "#7F86A8",
+    "panel": "#2A3160",
+    "sky": "#86CBEF",
+    "night": "#1F2658",
+    "sun": "#FFE7AE",
+    "moon": "#DCE6FF",
+    "dusk": "#FF8B4A",
+    "dawn": "#FFB79A",
+    "lamp": "#FFD27A",
+    "grass": "#63B07A",
+    "earth": "#C99A6B",
+    "wall": "#E7D6BC",
+    "floor": "#B48A62"
+  },
+  "fonts": {},
+  "outline": 0,
+  "shadow": [0, 0],
+  "shadow_color": "ink",
+  "radius": 28,
+  "grain": 0.0,
+  "pattern": "dots"
+}
