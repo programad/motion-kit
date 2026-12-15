@@ -23,7 +23,7 @@ PLAN = [
     (('pop-arjun', 'pop-iris'), ('worried', 'nervous', 'thinking'), 'accent'),
     (('pop-max', 'pop-nana'), ('confused', 'disgusted', 'angry'), 'secondary'),
     (('pop-bruno', 'pop-ana'), ('furious', 'sad', 'crying'), 'soft'),
-    (('pop-sam', 'pop-tom'), ('sleepy', 'love'), 'accent'),
+    (('pop-sam', 'pop-tom'), ('sleepy', 'love', 'enjoy'), 'accent'),
 ]
 assert {e for _, es, _ in PLAN for e in es} == set(F.EXPR), 'the reel must show every expression'
 

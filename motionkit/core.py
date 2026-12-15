@@ -4,7 +4,7 @@ Every frame is drawn by code with pycairo. Nothing here knows about a brand: col
 Sizes are in pixels of a 1920x1080 canvas (set MK_SIZE=1080x1920 for a vertical film before Python starts).
 A text size is always the CAP HEIGHT in pixels, and y is the baseline.
 """
-import math, os, random
+import math, os, random, zlib
 from contextlib import contextmanager
 import cairo
 from fontTools.ttLib import TTFont
@@ -596,7 +596,7 @@ def text(ctx, s, x, y, size, fill, fname='text', align='c', track=0.0, per_char=
         ctx.new_path()
         w = text_path(ctx, s, x + ox, y + oy, size, fname, align, track, per_char)
         if HAND['wobble'] > 0 and HAND['text'] > 0:
-            wobble_path(ctx, HAND['wobble'] * HAND['text'] * min(1.0, size / 60), step=6.0, seed=hash(s) % 101)
+            wobble_path(ctx, HAND['wobble'] * HAND['text'] * min(1.0, size / 60), step=6.0, seed=zlib.crc32(s.encode('utf-8')) % 101)     # not hash(): that changes with every process
         return w
     if shadow:
         path(shadow[0], shadow[1])
