@@ -5,7 +5,7 @@ The places a film can happen in, one folder each, and a guide to which place car
 
 A scene is **ready** when `scenes/<name>/scene.py` draws it, and a **recipe** when only its `scene.md` is written:
 the first film that needs it builds it, and it is ready for every film after (the same way a recipe style becomes
-ready).
+ready). All 38 scenes here are ready; a new idea starts as a recipe.
 
 ![Every ready scene, wide at dial 0 and at dial 1](../docs/img/scenes.jpg)
 
@@ -64,16 +64,16 @@ def late(ctx, t):
 | [coffee-kitchen](coffee-kitchen/scene.md) | ready | the break, small talk, a bridge that breathes |
 | [on-call-bedroom](on-call-bedroom/scene.md) | ready | the 3 AM page, the cold open |
 | [pitch-stage](pitch-stage/scene.md) | ready | demo day, the big promise, the demo that fails live |
-| [launch-button](launch-button/scene.md) | recipe | deploy on Friday, the release, the countdown |
-| [dashboard-wall](dashboard-wall/scene.md) | recipe | launch numbers, growth, the outage |
+| [launch-button](launch-button/scene.md) | ready | deploy on Friday, the release, the countdown; a real push button under a guard |
+| [dashboard-wall](dashboard-wall/scene.md) | ready | launch numbers, growth, the outage; green and rising to red and falling |
 | [investor-boardroom](investor-boardroom/scene.md) | ready | the funding round, runway |
 | [keynote-stage](keynote-stage/scene.md) | ready | the announcement, hype, a tech-news headline |
 | [cowork-cafe](cowork-cafe/scene.md) | ready | indie hacker, freelancer, the side project |
 | [server-room](server-room/scene.md) | ready | an outage, scale, tension |
 | [terminal](terminal/scene.md) | ready | the error message as the punchline, a deploy log |
 | [phone-screen](phone-screen/scene.md) | ready | the notification, a chat with an AI, a permission prompt |
-| [inside-the-computer](inside-the-computer/scene.md) | recipe | how it works, an AI agent's world |
-| [ai-mascot-room](ai-mascot-room/scene.md) | recipe | an AI as a character with a body of its own |
+| [inside-the-computer](inside-the-computer/scene.md) | ready | how it works, an AI agent's world; a calm flow of packets to a jam |
+| [ai-mascot-room](ai-mascot-room/scene.md) | ready | an AI as a character with a body of its own; asleep to every screen awake |
 | [street-car](street-car/scene.md) | ready | the commute, the thing on the car |
 | [road-trip](road-trip/scene.md) | ready | a journey, the commute, time passing; the world scrolls past the car |
 | [city-street](city-street/scene.md) | ready | downtown, rush hour, the shop on the corner, waiting for the bus |
@@ -85,8 +85,8 @@ def late(ctx, t):
 | [shop-shelf](shop-shelf/scene.md) | ready | prices, Black Friday, the queue |
 | [service-counter](service-counter/scene.md) | ready | paperwork, approval, the stamp, waiting in line |
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
-| [timeline](timeline/scene.md) | recipe | history, then and now |
-| [document](document/scene.md) | recipe | terms of service, the fine print |
+| [timeline](timeline/scene.md) | ready | history, then and now; a ribbon of years that draws on behind a marker |
+| [document](document/scene.md) | ready | terms of service, the fine print; one clause under the highlight, then the stamp |
 | [map](map/scene.md) | ready | where it happens |
 | [sky-space](sky-space/scene.md) | ready | scale, the big picture, the ending |
 
