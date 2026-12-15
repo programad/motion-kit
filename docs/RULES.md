@@ -65,6 +65,16 @@ broken; the others are for whoever writes the film (you, or Claude).
   or a character rests, the world keeps going: dust, glints, clouds, grass, light (`motionkit.amb`, each group on its
   own speed so they never move together). A hold that is meant (a deadpan beat, the last chord) is listed in the film's
   `HOLDS` with a reason. **check**
+- **One light per shot, and everything answers it** (`motionkit/light.py`). A shot that has a sun, a moon, a lamp or
+  a window names it once as a `light.Light` (or takes it from `light.day(k)`), and its shadows (`light.cast`,
+  `light.lit`), rim and shade, window light, rays and flare all take that light: a shadow never points toward its
+  light, never stays the same length while the light sinks, and two things in one shot never throw shadows two ways.
+  Never draw a shadow by eye beside these. `python -m motionkit.light` checks the direction and length of shadows,
+  that the flare lies on the line from the light through the centre of the frame, that the rays do not flicker and
+  that nothing is drawn at strength 0. **check**
+- **Light comes up and goes down, it does not switch.** A lamp turns on with `light.warm_up`, fails with
+  `light.dying`, breathes with `light.flicker` and pulses on hits with `light.beat`; the hour moves with
+  `light.day(k)` eased over the shot. A flare fades as its light is covered (`light.covered`) or leaves the frame.
 
 ## Timing
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
@@ -310,6 +320,18 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   every other at 60 fps and fails a hand or an elbow that moves more than 24 px in one frame. **check**
 - **A gesture change is a blend of hand positions** (`mascots.gesture_at`, 0.45 s), never a swap of poses; a jump is
   ONE arc with a crouch before and a squash after (`mascots.jump`), never a loop; legless bodies `scoot` with a lean.
+- **A mascot's hand goes round the head, never across the face.** Between two gestures a hand swings about its own
+  shoulder the short way, unless that way crosses the eyes and the mouth (`mascots.face_zone`); then it takes the long
+  way, and between two places at the face it travels round the head. The command plays every gesture after every
+  other on every shape and fails a hand in the face and any hand, elbow, foot or head that jumps in one frame. **check**
+- **A mascot has weight.** The front walk sinks as a foot lands, rises over the planted leg, leans over that foot and
+  rolls the other (`walk_measure` fails a walk without bounce or weight shift); a jump takes its arms from
+  `mascots.jump_arms` (back in the crouch, up after the body, down late) and a scoot its stretch from
+  `mascots.scoot_squash` (the volume stays); a sitting mascot shows its soles and rests its hands beside the body.
+  A look round is `mascots.turn_to`: the eyes go first, the face follows.
+- **A mascot that dances takes its beats from the track** (`mascots.groove(t, t0, t1, T.beats, bars=T.bars)`): a
+  bounce ON each beat, a sway on the bar, accents on named hits, eased in and out, feet planted
+  (`groove_measure`). Never a sine on a clock. **check**
 - **A limb belongs to a body**: an arm or a leg in a close-up runs from a body in the shot or from beyond the frame's
   edge (its sleeve crosses the edge), and its hand reaches what it works (the knob, the button), never a bar that ends
   mid-frame (owner: "the arm is connected to nothing").
@@ -650,6 +672,32 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **A rider sits on the animal's back, from the rig.** `animals.ride(ctx, rig, height)` seats a person of the figure
   rig on `anchor(rig, 'back')`, facing the way the animal faces, with reins from the hand to the mouth; the person
   and the animal keep their real sizes (a horse of 1.55 m at the withers, a person of 1.7 m).
+- **An animal seen from another angle is the same rig turned** (`yaw=`, `pitch=` on `animals.animal`), never a second
+  drawing: it walks toward or away from the camera moved by `animals.travel(dist, yaw, pitch)` so its feet stay
+  planted, the far legs are drawn behind the near ones at every yaw (`animals.leg_order`), and a turn-around passes
+  through every angle in between without a pop. `view_report`, `order_report` and `turn_report` check it. **check**
+- **A hand that touches an animal comes from `animals.pet` or `animals.feed`**, and a game of fetch from
+  `animals.fetch`: the person is posed so the middle of the palm lies ON the point (the crown, the nose, the back,
+  the lips), the animal leans or stretches to meet it, and the ball goes from the hand to the mouth and back without
+  a jump. Two animals greet with `animals.sniff`, follow one another with `animals.in_file`, and a bird lands on a
+  back with `animals.land_on`. `contact_report` fails a contact that does not meet. **check**
+- **A tail, ears and a mane follow late.** In every gait the end of the tail swings later than its root and at least
+  as wide (`follow_report`); a head that looks at a point (`look_to=`) turns with the neck doing its part, inside
+  what the neck can do (`look_report`). **check**
+- **Two people who touch come from `motionkit.together`**, not from two `figure.person` calls posed by eye: the
+  contact is planned in one world and each arm solved to it, so the hands meet at every build and view. Put the
+  spark or the sound at the returned `contact` and `hits`, never at a guessed point.
+- **Check `planned` before you use a pair.** A move returns `planned: False` when this pair of builds cannot do it (a
+  child's high five with a tall adult, a short arm round a big belly to the shoulder). Pick another move, swap a and
+  b, or another pair; never scale or stretch an arm. In a side-on hug the taller one's arm crosses the shorter
+  one's face: frame it from the three-quarter view, or let the shot be about the hug and not the face.
+- **`python -m motionkit.together out/together/together.png` must end with `0 failures`** after any change to the
+  figure rig, the hands or the cast's builds: touching parts within 4 px and in depth, no hand in the other's torso
+  or head, no sliding foot, no limb that changes length, no joint past its limit, no pop, no ring in the paint
+  order. **check**
+- **The order of two people's parts comes from depth** (`together.paint`), never from drawing one person and then
+  the other. A touching hand is a traced 3D hand and costs about half a second a frame: review a touch on a strip
+  of frames, not on a full preview.
 - **A person who turns on the spot steps round, one foot at a time.** A yaw that changes under two planted feet
   slides both feet sideways (the body spins like a sign). `figure.turn_step(style, u, a, b)` pivots on one planted
   foot while the other lifts and comes round, then on that one; draw it with `yaw=p['_yaw']` and `person()` moves
@@ -975,6 +1023,10 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   Only when they cannot open it (away from that computer, on a phone), send a quick MP4 of the same thing
   (`python -m motionkit.preview`), the file itself with the reply. A preview is never a delivery.
 - **Deliver two files**: the 1080p master and a copy small enough to send (`--max-mb`).
+- **The same frame is the same pixels in every process.** Frames are drawn by several workers, so anything random
+  takes a seed that is the same everywhere: a number, or `zlib.crc32` of a string. Never Python's `hash()` of a
+  string (it changes with every process: a hand-drawn title wobbled differently in each worker until 15 Dec), the
+  clock, or an unseeded `random`. Two runs of a contact sheet are byte for byte the same.
 
 ## Music beds
 

@@ -2,6 +2,30 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-15 20:00 UTC · Claude Code cloud thread, Fable 5.2 (lead plus seven sub-agents) · Kit round 1: people who touch, light, six scenes, five looks, animals, mascots
+- No film: an open-ended pass on the kit, each area by one sub-agent on its own files, reviewed and merged by the lead.
+  New `motionkit/together.py` (two people of the figure rig who touch: handshake, high five, fist bump, hug, hand on
+  a shoulder, hand a thing over, talk in turns, stroll; contacts planned in one world, paint order from depth, traced
+  3D hands; `python -m motionkit.together out/together/together.png`: 9 interactions, 0 failures). New
+  `motionkit/light.py` with `examples/light-reel` (one `Light` drives a shot: time of day, cast and long shadows, rim
+  and shade, window light, god rays, lens flare, lamps; `python -m motionkit.light`: 0 findings). The six recipe
+  scenes are built and ready (ai-mascot-room, inside-the-computer, launch-button, document, timeline,
+  dashboard-wall): 38 ready, 0 problems in both formats. Five new built looks (linocut, torn-collage,
+  isometric-blocks, airbrush-chrome, gouache-storybook) and a second pass on woodblock, cyanotype and letterpress.
+  Animals: any angle (`yaw=`, `pitch=`, a turn-around), follow-through, `pet`, `feed`, `fetch`, `sniff`, `in_file`,
+  `land_on`. Mascots: a front walk with weight, a clean sit, hands that go round the head, `groove`, `jump_arms`,
+  `scoot_squash`, `turn_to`, `glance`. `python -m motionkit.styles --overview` now writes `docs/img/styles-built.jpg`.
+- Fixed on the way: `examples/emotion-reel` did not load (the cast has 24 expressions, the reel listed 23). Words in
+  a hand-drawn look wobbled differently in every process (`core.text` seeded the wobble with Python's `hash()`):
+  the seed is `zlib.crc32` now, so two runs of a sheet are the same bytes (kit-tour and seven looks were not).
+- Stands: every module command and check passes; the contact sheets of the older examples are pixel-identical to
+  before. Stills, strips and numeric checks only: nothing was watched at speed. README, RULES, the scene and style lists and `site/demos.json` carry all of it.
+- Weak, said plainly: in a side-on hug the taller one's arm crosses the shorter one's face; in a three-quarter talk
+  a speaker's gesturing hand can come close to the listener's face; a traced hand costs about half a second a
+  frame; an animal seen from behind has a plain back of the head; people are still flat in every look.
+- Next (round 2, same thread): people who take on the look's line and texture, robots, liquid shapes, vehicles from
+  more angles, stairs down, a toast and carrying a thing together.
+
 ## 2026-12-14 15:30 UTC · Claude Code cloud thread, Opus 5.5 · Containers, grips, loose hands, live player
 - Owner's review of a film preview. Containers: `look.card`/`look.bubble` return `core.inside`; the check fails words
   nearer an edge than `ROOM_PAD` and overlaps inside a container. Mascot `reach_to` fails a hand short of its prop.

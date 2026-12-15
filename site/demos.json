@@ -691,6 +691,90 @@
    "image": "img/docs/figure-moves.jpg",
    "blurb": "A jump, climbing stairs, turning on the spot, a walk with a box, sitting down, a tired walk and a hurried one.",
    "source": "motionkit/figure.py"
+  },
+  {
+   "id": "light-reel-sheet",
+   "title": "Light reel, a drawn light",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/light-reel.jpg",
+   "blurb": "One light source drives each shot: the time of day, cast and long shadows, a rim and a form shade, window light, god rays, a lens flare and lamps.",
+   "source": "examples/light-reel"
+  },
+  {
+   "id": "together-greetings-sheet",
+   "title": "Two people: handshake, high five, fist bump",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/together-greetings.jpg",
+   "blurb": "Two people of the cast who really touch: each greeting as a strip of eight phases, for pairs of different builds, side-on and three-quarter.",
+   "source": "motionkit/together.py"
+  },
+  {
+   "id": "together-touch-sheet",
+   "title": "Two people: a hug, a hand on a shoulder",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/together-touch.jpg",
+   "blurb": "A hug from open arms to the squeeze and apart, a pat and a steady hand, with the order of arms and bodies taken from depth.",
+   "source": "motionkit/together.py"
+  },
+  {
+   "id": "together-give-talk-walk-sheet",
+   "title": "Two people: hand over, talk, walk",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/together-give-talk-walk.jpg",
+   "blurb": "A thing handed from one to the other with a beat where both hold it, a talk with turns, and a stroll side by side in step.",
+   "source": "motionkit/together.py"
+  },
+  {
+   "id": "animals-turn-sheet",
+   "title": "Animals from every side",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-turn.jpg",
+   "blurb": "A dog, a cat, a horse and a cow turned all the way round, through the front and through the back, the far legs behind the near ones.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "animals-people-sheet",
+   "title": "Animals with people",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-people.jpg",
+   "blurb": "A hand that lands on a head, a nose or a back, and food taken from an open hand: the contact points really meet.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "mascots-moves-sheet",
+   "title": "Mascots with weight",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/mascots-moves.jpg",
+   "blurb": "A walk that sinks and rises, a jump with a wind-up and a settle, a scoot that stretches and piles up, a breath, a blink and a look round.",
+   "source": "motionkit/mascots.py"
   }
  ]
 }
