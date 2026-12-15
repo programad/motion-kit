@@ -206,6 +206,14 @@ def backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
             C.fill(ctx, mark)
 
 
+def character(ctx, draw, at=None, **kw):
+    """a person, an animal, a mascot, a robot or a prop, drawn by draw(ctx), in the brand's manner: traced into its
+    colours and redrawn with block() (motionkit/styled.py). at=(x, y): the point it stands on, so its hatching rides
+    along when it moves. Returns what draw returned (a figure's rig)."""
+    from . import styled
+    return styled.character(ctx, draw, at=at, **kw)
+
+
 def confetti(ctx, t, t0, n=60, seed=1, colors=('primary', 'secondary', 'accent', 'soft'), dur=2.6):
     """paper bits thrown up from below at t0; they fall out of the picture (edge-crossing on purpose)"""
     if t < t0 or t > t0 + dur:

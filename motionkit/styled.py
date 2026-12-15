@@ -45,12 +45,12 @@ TREAT = {
     'terminal': dict(inks='brand', base=None),
     'cutout': dict(inks='toward', pull=0.6, base=None),
     'wash': dict(inks='toward', pull=0.5, base=None),
-    'glass': dict(inks='toward', pull=0.6, base=None),
+    'glass': dict(inks='toward', pull=0.6, base=None, solid=0.75),
     'soft3d': dict(inks='toward', pull=0.4, base=None),
     'neon': dict(inks='brand', base=None),
     'leaded': dict(inks='brand', base=None),
     'gradient': dict(inks='toward', pull=0.6, base=None),
-    'shadow': dict(inks='brand', base=None),
+    'shadow': dict(inks='one', base=None),
     'outline': dict(inks='brand', base=None),
     'lino': dict(inks='brand', base='paper'),
     'torn': dict(inks='toward', pull=0.6, base=None),
@@ -77,6 +77,8 @@ def treatment(manner=None):
     t = dict(inks='toward', pull=0.35, base=None, detail=DETAIL)
     t.update(TREAT.get(m, TREAT[None] if m is None or 'block' not in manners.MANNERS.get(m, {}) else dict(inks='brand')))
     t['manner'] = m
+    if t['inks'] == 'toward' and quantised():
+        t['inks'] = 'brand'                        # the finish keeps only the brand's colours: give it those
     return t
 
 
@@ -509,6 +511,22 @@ def _mode(lab):
     return out
 
 
+def rim_share(lab, k):
+    """for each label, the share of its border pixels that look out of the silhouette"""
+    h, w = lab.shape
+    P = np.pad(lab, 1, constant_values=-1)
+    out_ = np.zeros((h, w), bool)
+    bord = np.zeros((h, w), bool)
+    for dy, dx in ((0, 1), (1, 0), (2, 1), (1, 2)):
+        nb = P[dy:dy + h, dx:dx + w]
+        out_ |= nb < 0
+        bord |= nb != lab
+    on = lab >= 0
+    nb_ = np.bincount(lab[bord & on], minlength=k).astype(np.float64)
+    no = np.bincount(lab[out_ & on], minlength=k).astype(np.float64)
+    return no / np.maximum(nb_, 1)
+
+
 def adjacency(lab, k):
     """{(i, j): px of border} between labels that touch (i < j)"""
     out = {}
@@ -560,23 +578,41 @@ def _skin_ramp(s):
     for n, c in pal:
         L = oklab(np.array(c[:3]))
         ch = math.hypot(float(L[1]), float(L[2]))
-        score = abs(_hue(L) - 55) / 40 + abs(ch - 0.08) / 0.08
-        if ch >= 0.03 and score < 1.6 and L[0] > 0.3:
+        h = _hue(L)
+        score = min(abs(h - 55), 360 - abs(h - 55)) / 40 + abs(ch - 0.08) / 0.08
+        if ch >= 0.03 and L[0] > 0.3:
             warm.append((score, float(L[0]), n, c))
+    warm.sort()
     if light is None:
-        if not warm:
+        if not warm or warm[0][0] > 1.6:
             return [min(pal, key=lambda nc: abs(float(oklab(np.array(nc[1][:3]))[0]) - 0.7))]
-        warm.sort()
         light = (warm[0][2], warm[0][3])
     Ll = float(oklab(np.array(light[1][:3]))[0])
     dark = [w for w in warm if w[1] < Ll - 0.12 and w[2] != light[0]]
-    if dark:
-        dark.sort()
+    quant = quantised()
+    deep = min(pal, key=lambda nc: float(oklab(np.array(nc[1][:3]))[0]))
+    over = C.mixc(light[1], deep[1], 0.45)
+    if dark and dark[0][0] < 1.6:                   # a warm ink of the brand near a skin (often 'wood')
+        d = (dark[0][2], dark[0][3])
+    elif not quant and float(oklab(np.array(over[:3]))[0]) < Ll - 0.1 and _style.contrast(over, s.bg) >= SINK:
+        d = (f"{light[0]}+{deep[0]}", over)          # the skin printed over a little of the deepest ink
+    elif dark and dark[0][0] < 3.2:
         d = (dark[0][2], dark[0][3])
     else:
-        d = (f"{light[0]}+ink", C.mixc(light[1], s.ink, 0.45))
+        return [light]
+    if quant:
+        return [d, light]
     mid = (f"{light[0]}+{d[0]}", C.mixc(light[1], d[1], 0.5))
     return [d, mid, light]
+
+
+def quantised():
+    """does the brand's finish snap every pixel to a palette (pixel art, teletext, stitches, bricks)? Then a character
+    is drawn in the brand's exact inks, which the finish keeps"""
+    for st in S().finish:
+        if not isinstance(st, str) and st[0] in ('pixelate', 'stitch', 'knit', 'studs', 'spray') and st[1].get('colors'):
+            return True
+    return False
 
 
 def _skin_pick(L, ramp):
@@ -584,12 +620,17 @@ def _skin_pick(L, ramp):
     return ramp[int(round(t * (len(ramp) - 1)))]
 
 
-def inks(cols, areas, adj, mode='brand', pull=0.35, family=None):
-    """the colour each material is drawn in: [(name, rgba)]. 'brand': the nearest ink of the brand, where near black
-    is kept for the darkest things and the paper for the lightest, a skin takes the brand's skin of its depth, the
-    tones of one colour (family) share one ink, and two materials of different families that touch never print in
-    the same ink; 'toward': its own colour pulled `pull` of the way to that ink (name None)."""
+def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None):
+    """the colour each material is drawn in: [(name, rgba, skin?)]. 'brand': the nearest ink of the brand, where near
+    black is kept for the darkest things and the paper for the lightest, a skin takes the brand's skin of its depth,
+    the tones of one colour (family) share one ink, and two materials of different families that touch never print in
+    the same ink; 'toward': its own colour pulled `pull` of the way to that ink (name None); 'one': all in the ink (a
+    silhouette). rim: the share of each material's edge on the silhouette; a material that is mostly edge and would
+    sink into the page takes the nearest ink that stands out from it (a dark coat on a dark board)."""
+    s = S()
     k = len(cols)
+    if mode == 'one':
+        return [('ink', s.ink, False)] * k
     family = list(range(k)) if family is None else family
     pal = palette()
     names = [n for n, _ in pal]
@@ -602,27 +643,32 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None):
     w = np.array([1.0, 1.6, 1.6], np.float32)
     d = (((L[:, None, :] - PL[None]) * w) ** 2).sum(-1)
     exact = [int(np.argmin(d[i])) if np.sqrt(d[i].min()) < EXACT else None for i in range(k)]
-    skin = [is_skin(c) and exact[i] is None for i, c in enumerate(cols)]
-    d[L[:, 0] > 0.36, darkest] += 10                # the darkest ink only for what is near black
-    d[L[:, 0] < 0.78, lightest] += 10               # the lightest only for what is near white
     fams = {}
     for i in range(k):
         fams.setdefault(family[i], []).append(i)
     head = {f: max(m, key=lambda i: areas[i]) for f, m in fams.items()}     # a family's ink is its biggest tone's
+    skin = [is_skin(cols[head[family[i]]]) and exact[i] is None for i in range(k)]
+    d[L[:, 0] > 0.36, darkest] += 10                # the darkest ink only for what is near black
+    d[L[:, 0] < 0.78, lightest] += 10               # the lightest only for what is near white
+    sinks = np.array([_style.contrast(c, s.bg) < SINK for _, c in pal])
     choice = [None] * k
     for i in range(k):                              # exact colours and skins first: the rest keep clear of them
         if exact[i] is not None:
             choice[i] = names[exact[i]], pal[exact[i]][1]
-        elif skin[head[family[i]]]:
+        elif skin[i]:
             choice[i] = _skin_pick(float(L[head[family[i]], 0]), ramp)
     touch = lambda i, o: any(adj.get((min(a, b), max(a, b)), 0) > 0 for a in fams[family[i]] for b in fams[family[o]])
     for f in sorted(fams, key=lambda f: -sum(areas[i] for i in fams[f])):
         i = head[f]
+        edge = rim is not None and max(rim[m] for m in fams[f]) > RIM
         if choice[i] is None:
-            ranked = np.argsort(d[i])
+            di = d[i] + (sinks * 10 if edge else 0)
+            ranked = np.argsort(di)
             choice[i] = names[ranked[0]], pal[ranked[0]][1]
+            j0 = ranked[0]
+            skin_by = any(skin[o] and choice[o] is not None and choice[o][0] == names[j0] and touch(i, o) for o in range(k))
             for j in ranked:
-                if d[i, j] > d[i, ranked[0]] + CLASH:
+                if di[j] > di[j0] + (0.6 if skin_by else CLASH):           # never a shirt in its wearer's skin
                     break
                 clash = any(choice[o] is not None and choice[o][0] == names[j] and family[o] != f and touch(i, o)
                             and np.linalg.norm(L[i] - L[o]) > 0.08 for o in range(k))
@@ -633,15 +679,24 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None):
             if choice[m] is None:
                 choice[m] = choice[i]
     if mode == 'brand':
-        return choice
+        return [(n, c, skin[i]) for i, (n, c) in enumerate(choice)]
     out = []
     for i, (n, c) in enumerate(choice):
         if exact[i] is not None:
-            out.append((n, c))
+            out.append((n, c, False))
             continue
-        kk = pull * (0.6 if skin[head[family[i]]] else 1.0)
-        out.append((None, tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)))
+        kk = pull * (0.6 if skin[i] else 1.0)
+        mixed = tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)
+        if rim is not None and rim[i] > RIM and _style.contrast(mixed, s.bg) < SINK and not skin[i]:
+            nb = min((j for j in range(len(pal)) if not sinks[j]), key=lambda j: d[i, j], default=None)
+            if nb is not None:                      # it would vanish into the page: take a colour that stands out
+                mixed = tuple(float(cols[i][j] * 0.25 + pal[nb][1][j] * 0.75) for j in range(3)) + (1.0,)
+        out.append((None, mixed, skin[i]))
     return out
+
+
+SINK = 1.6            # a colour with less contrast than this against the page sinks into it (WCAG ratio)
+RIM = 0.25            # a material with more than this share of its edge on the silhouette is seen against the page
 
 
 def allowed():
@@ -759,7 +814,7 @@ def _plan(ctx, lay, org, tr, at):
     if k == 0:
         return plan
     adj = adjacency(lab, k)
-    ink = inks(cols, areas, adj, tr['inks'], tr.get('pull', 0.35), family)
+    ink = inks(cols, areas, adj, tr['inks'], tr.get('pull', 0.35), family, rim_share(lab, k))
     m = ctx.get_matrix()
     inv = cairo.Matrix(*m); inv.invert()
     ax, ay = (0.0, 0.0) if at is None else at
@@ -805,10 +860,389 @@ def _paint(ctx, plan, tr, at):
         ctx.new_path(); sil(); C.fill(ctx, S().col(tr['base']))
     lc = line_colour()
     order = {'block': 0, 'detail': 1, 'line': 2}
-    for role, a, i, (name, col), loops in sorted(plan['pieces'], key=lambda p: (order[p[0]], -p[1])):
-        path = _path_of(ctx, loops)
+    skin_fn = None
+    if tr['manner']:
+        from . import manners
+        skin_fn = manners.MANNERS.get(tr['manner'], {}).get('skin')
+    for role, a, i, (name, col, skin), loops in sorted(plan['pieces'], key=lambda p: (order[p[0]], -p[1])):
         if role == 'block':
-            look.block(ctx, path, col, shadow=tr['manner'] is not None)
+            # each piece in a frame of its own, from its own corner: the manner's grain, hatching and rough edge are
+            # seeded from where a shape sits in its frame, so they stay on a limb that swings
+            bx, by = min(float(lp[:, 0].min()) for lp in loops), min(float(lp[:, 1].min()) for lp in loops)
+            ctx.save(); ctx.translate(bx, by)
+            path = _path_of(ctx, [lp - (bx, by) for lp in loops])
+            if tr.get('solid'):                     # a see-through manner: the body is solid under its glass
+                ctx.new_path(); path(); C.fill(ctx, C.mixc(S().bg, col, tr['solid']))
+            (skin_fn if skin and skin_fn else look.block)(ctx, path, col, shadow=tr['manner'] is not None)
+            ctx.restore()
         else:
-            ctx.new_path(); path(); C.fill(ctx, lc if role == 'line' else col)
+            ctx.new_path(); _path_of(ctx, loops)(); C.fill(ctx, lc if role == 'line' else col)
     ctx.restore()
+
+
+# ---------------------------------------------------------------- review: the cast, frames, sheets
+CAST = (('pop-ana', 'wave', 'happy', 90), ('pop-tom', 'arms-crossed', 'neutral', 62), ('pop-kenji', 'hands-on-hips', 'happy', 112))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def built(ready_too=True):
+    """the styles the kit draws today: [slug] of every built (and ready) style with a brand.json"""
+    from . import styles
+    out = []
+    for slug, f, _ in styles.all_styles():
+        st = (f.get('status') or '').split()[:1]
+        if st and st[0] in (('built', 'ready') if ready_too else ('built',)) and os.path.exists(styles.brand_of(slug)):
+            out.append(slug)
+    return sorted(out)
+
+
+def load(slug):
+    """make a style's brand the current one; returns it"""
+    from . import styles
+    return _style.load(styles.brand_of(slug))
+
+
+def _surface(w, h):
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    return s, cairo.Context(s)
+
+
+def _arr(s):
+    s.flush()
+    return np.ndarray((s.get_height(), s.get_width(), 4), np.uint8, s.get_data(), strides=(s.get_stride(), 4, 1)).copy()
+
+
+def room(ctx, t, plant=True):
+    """the style's own room behind the cast: its backdrop, a floor and a plant, all drawn with look.*"""
+    from . import scenes, props
+    look.backdrop(ctx, t, 'bg')
+    look.block(ctx, lambda: ctx.rectangle(-40, C.H * 0.86, C.W + 80, C.H * 0.2), scenes.tone('floor'), shadow=False)
+    if plant:
+        props.plant(ctx, C.W * 0.8, C.H * 0.87, C.H * 0.34, t=t, seed=2)
+
+
+def cast_frame(slug, t=0.5, cast=CAST, styled_on=True, height=0.66, xs=(0.3, 0.47, 0.64), finish=True):
+    """one picture of the cast in a style's room at 1920x1080 (BGRA array), styled or flat"""
+    from . import figure, finish as fin
+    load(slug)
+    C.T, C.RS = t, 1.0
+    s, ctx = _surface(C.W, C.H)
+    room(ctx, t)
+    for i, (who, pose, ex, yaw) in enumerate(cast):
+        x, y = C.W * xs[i], C.H * 0.88
+        d = lambda c, who=who, pose=pose, ex=ex, x=x, y=y, i=i, yaw=yaw: figure.person(
+            c, x, y, C.H * height, who, pose, yaw=yaw, expr=ex, t=t, seed=i)
+        if styled_on:
+            character(ctx, d, at=(x, y))
+        else:
+            d(ctx)
+    fr = _arr(s)
+    return fin.apply(fr, t) if finish else fr
+
+
+def _to_surface(fr):
+    return cairo.ImageSurface.create_for_data(bytearray(np.ascontiguousarray(fr).tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
+
+
+def _caption(ctx, s, x, y, size=15, col=(0.92, 0.92, 0.9)):
+    ctx.select_font_face('sans-serif', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(size)
+    ctx.set_source_rgb(*col)
+    ctx.move_to(x, y)
+    ctx.show_text(s)
+
+
+def sheet(path, slugs=None, cols=6, cw=316, crop=(390, 100, 1730, 1010), page=None):
+    """the people in every built style, one cell each in the style's own room and finish, named. page=(i, n) draws
+    the i-th of n pages. Returns the path."""
+    slugs = built() if slugs is None else slugs
+    if page:
+        per = -(-len(slugs) // page[1])
+        slugs = slugs[page[0] * per:(page[0] + 1) * per]
+    x0, y0, x1, y1 = crop
+    chh = int(cw * (y1 - y0) / (x1 - x0))
+    cap = 24
+    rows = -(-len(slugs) // cols)
+    pad = 6
+    W, H = cols * (cw + pad) + pad, rows * (chh + cap + pad) + pad
+    out, ctx = _surface(W, H)
+    ctx.set_source_rgb(0.1, 0.1, 0.12); ctx.paint()
+    for i, slug in enumerate(slugs):
+        fr = cast_frame(slug)
+        cx, cy = pad + (i % cols) * (cw + pad), pad + (i // cols) * (chh + cap + pad)
+        ctx.save(); ctx.translate(cx, cy + cap); ctx.rectangle(0, 0, cw, chh); ctx.clip()
+        k = cw / (x1 - x0)
+        ctx.scale(k, k); ctx.translate(-x0, -y0)
+        ctx.set_source_surface(_to_surface(fr), 0, 0); ctx.get_source().set_filter(cairo.FILTER_GOOD); ctx.paint()
+        ctx.restore()
+        m = treatment()['manner']
+        _caption(ctx, f'{slug}', cx + 4, cy + 17)
+        _caption(ctx, f'{m or "flat"}', cx + cw - 8 - 7.5 * len(m or 'flat'), cy + 17, 12, (0.6, 0.6, 0.62))
+    _style.use(_style.Style(_style.DEFAULTS))
+    return _save(out, path)
+
+
+def _save(surface, path):
+    os.makedirs(os.path.dirname(os.path.abspath(path)) or '.', exist_ok=True)
+    if path.lower().endswith(('.jpg', '.jpeg')):
+        import subprocess, tempfile
+        fd, tmp = tempfile.mkstemp(suffix='.png'); os.close(fd)
+        surface.write_to_png(tmp)
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-q:v', '3', path], check=True)
+        os.remove(tmp)
+    else:
+        surface.write_to_png(path)
+    return path
+
+
+# ---------------------------------------------------------------- checks
+FLOORS = dict(trace=0.96, edge=0.6, holes=0.03, stray=0.01, ride=0.97, still=0)
+SEE_THROUGH = ('hud', 'deco', 'outline', 'neon', 'terminal')     # manners whose fills are a faint tint: holes allowed
+
+
+def _person(who=CAST[0], x=None, y=None, height=0.62, t=0.5):
+    from . import figure
+    x = C.W * 0.5 if x is None else x
+    y = C.H * 0.9 if y is None else y
+    name, pose, ex, yaw = who
+    return (lambda c: figure.person(c, x, y, C.H * height, name, pose, yaw=yaw, expr=ex, t=t, seed=1)), (x, y)
+
+
+def _alpha(fr):
+    return fr[..., 3].astype(np.float32) / 255
+
+
+def _dilate(m, r):
+    return _box(_box(m.astype(np.float32), r, 0), r, 1) > 1e-3
+
+
+def _erode(m, r):
+    return _box(_box(m.astype(np.float32), r, 0), r, 1) > 1 - 1e-3
+
+
+def _plan_mask(plan, at, org, shape, roles=('block', 'detail', 'line'), drop=None):
+    """the planned pieces filled, as a mask in the layer's pixels (the check's frame has no transform)"""
+    s, c = _surface(shape[1], shape[0])
+    c.translate(at[0] - org[0], at[1] - org[1])
+    for n, p in enumerate(plan['pieces']):
+        if p[0] in roles and n != drop:
+            c.new_path(); _path_of(c, p[4])(); c.set_source_rgba(0, 0, 0, 1); c.fill()
+    return _alpha(_arr(s)) >= 0.5
+
+
+def edge_share(comp, behind, mask, r=3):
+    """how much of a character's edge stands out from what is behind it: the share of a band just inside its
+    silhouette whose colour differs from the picture without it (WCAG contrast 1.35, or a clear change of colour)"""
+    band = mask & ~_erode(mask, r)
+    if not band.any():
+        return 0.0
+    a = comp[band][:, 2::-1].astype(np.float32) / 255
+    b = behind[band][:, 2::-1].astype(np.float32) / 255
+    lum = lambda c: (0.2126 * _lin(c[:, 0]) + 0.7152 * _lin(c[:, 1]) + 0.0722 * _lin(c[:, 2]))
+    la, lb = lum(a), lum(b)
+    con = (np.maximum(la, lb) + 0.05) / (np.minimum(la, lb) + 0.05)
+    de = np.linalg.norm(oklab(a) - oklab(b), axis=1)
+    return float(((con >= 1.35) | (de >= 0.1)).mean())
+
+
+def _lin(v):
+    return np.where(v <= 0.03928, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def palette_bad(plan, tr):
+    """the inks of a plan that are not the brand's, for a manner that prints in the brand's inks only"""
+    if tr['inks'] not in ('brand', 'one'):
+        return []
+    ok = {tuple(round(v, 4) for v in c[:3]) for c in allowed() + [S().ink]}
+    return sorted({tuple(round(v, 4) for v in p[3][1][:3]) for p in plan['pieces']} - ok)
+
+
+def measure(slug, who=CAST[0], height=0.62, steps=8):
+    """the numbers of one styled person in a style (see check): trace, palette, holes, stray, edge, ride, still, ms"""
+    load(slug)
+    C.RS, C.T = 1.0, 0.5
+    tr = treatment()
+    draw, at = _person(who, height=height)
+    s0, c0 = _surface(C.W, C.H)
+    res, lay, org = capture(c0, draw)
+    flat = lay[..., 3] >= 0.5
+    plan = _plan(c0, lay, org, tr, at)
+    pm = _plan_mask(plan, at, org, flat.shape)
+    out = dict(slug=slug, manner=tr['manner'], inks=tr['inks'])
+    out['trace'] = float((pm & flat).sum() / max(1, (pm | flat).sum()))
+    out['palette'] = palette_bad(plan, tr)
+    # alone, on nothing: what the treatment covers
+    s1, c1 = _surface(C.W, C.H)
+    t0 = time.perf_counter()
+    character(c1, draw, at=at)
+    out['ms'] = (time.perf_counter() - t0) * 1000
+    A = _alpha(_arr(s1))
+    oy, ox = org[1], org[0]
+    Af = np.zeros_like(A, bool); Af[oy:oy + flat.shape[0], ox:ox + flat.shape[1]] = flat
+    out['holes'] = float((Af & (A < 0.1)).sum() / max(1, Af.sum()))
+    out['stray'] = float(((A >= 0.5) & ~_dilate(Af, 30)).sum() / max(1, Af.sum()))
+    # in its room: does its edge stand out from what is behind it
+    s2, c2 = _surface(C.W, C.H); room(c2, 0.5, plant=False)
+    behind = _arr(s2)
+    character(c2, draw, at=at)
+    out['edge'] = edge_share(_arr(s2), behind, A >= 0.5)
+    # moved by whole pixels, it is the same picture moved: its texture rides along
+    dx, dy = 37, -11
+    d2, at2 = _person(who, x=C.W * 0.5 + dx, y=C.H * 0.9 + dy, height=height)
+    s3, c3 = _surface(C.W, C.H)
+    character(c3, d2, at=at2)
+    B = _arr(s3)
+    a1 = _arr(s1)
+    y0, y1, x0, x1 = max(0, oy - 40), min(C.H - 60, oy + flat.shape[0] + 40), max(0, ox - 40), min(C.W - 60, ox + flat.shape[1] + 40)
+    p, q = a1[y0:y1, x0:x1].astype(np.int16), B[y0 + dy:y1 + dy, x0 + dx:x1 + dx].astype(np.int16)
+    out['ride'] = float((np.abs(p - q).max(-1) <= 2).mean()) if p.shape == q.shape else 0.0
+    # standing still, frame after frame: it changes only when the brand's line boils
+    small, sat = _person(who, height=0.3, t=0.5)
+    prev, changes = None, 0
+    for i in range(steps):
+        C.T = 0.5 + i / C.FPS
+        s4, c4 = _surface(C.W // 2, C.H)
+        character(c4, small, at=sat)
+        fr = _arr(s4)
+        if prev is not None and not np.array_equal(fr, prev):
+            changes += 1
+        prev = fr
+    C.T = 0.5
+    boil = C.HAND['boil'] if C.hand_on() else 0
+    out['still'] = changes
+    out['still_ok'] = math.ceil((steps - 1) / C.FPS * boil) + (1 if boil else 0)
+    return out
+
+
+def problems(m):
+    """what is wrong in one style's numbers, as sentences"""
+    bad = []
+    if m['trace'] < FLOORS['trace']:
+        bad.append(f"the traced silhouette covers {m['trace']:.3f} of the drawn one (IoU, floor {FLOORS['trace']})")
+    if m['palette']:
+        bad.append(f"{len(m['palette'])} inks are not the brand's: {m['palette'][:3]}")
+    if m['holes'] > FLOORS['holes'] and m['manner'] not in SEE_THROUGH:
+        bad.append(f"{m['holes']:.3f} of the body is left bare (floor {FLOORS['holes']})")
+    if m['stray'] > FLOORS['stray']:
+        bad.append(f"{m['stray']:.3f} of the drawing lies more than 30 px off the body (floor {FLOORS['stray']})")
+    if m['edge'] < FLOORS['edge']:
+        bad.append(f"only {m['edge']:.2f} of the edge stands out from the room (floor {FLOORS['edge']})")
+    if m['ride'] < FLOORS['ride']:
+        bad.append(f"moved by whole pixels, only {m['ride']:.2f} of it is the same picture moved (floor {FLOORS['ride']})")
+    if m['still'] > m['still_ok']:
+        bad.append(f"standing still it changed {m['still']} times in {8} frames (its line boils {m['still_ok']})")
+    return bad
+
+
+def check(slugs=None, verbose=True):
+    """every built style: one styled person keeps its silhouette, prints only the brand's inks where the manner has
+    few, leaves no bare body and no stray marks, stands out from its room, rides along when moved and holds still.
+    Returns (problems, rows)."""
+    slugs = built() if slugs is None else slugs
+    rows, bad = [], []
+    for slug in slugs:
+        m = measure(slug)
+        rows.append(m)
+        for b in problems(m):
+            bad.append(f'{slug}: {b}')
+        if verbose:
+            print(f"{slug:20s} {str(m['manner'] or 'flat'):10s} trace {m['trace']:.3f}  edge {m['edge']:.2f}  holes {m['holes']:.3f}  "
+                  f"stray {m['stray']:.4f}  ride {m['ride']:.2f}  still {m['still']}/{m['still_ok']}  {m['ms']:.0f} ms")
+    _style.use(_style.Style(_style.DEFAULTS))
+    return bad, rows
+
+
+def selftest():
+    """each check catches the fault it is for, on a broken copy of a good person: a lost piece, a foreign ink, a
+    person the colour of the wall, a stray mark, a texture nailed to the screen, a mark that changes every frame.
+    Returns the faults that were NOT caught (empty when every check works)."""
+    missed = []
+    load('linocut')
+    C.RS, C.T = 1.0, 0.5
+    tr = treatment()
+    draw, at = _person(height=0.4)
+    s0, c0 = _surface(C.W, C.H)
+    res, lay, org = capture(c0, draw)
+    flat = lay[..., 3] >= 0.5
+    plan = _plan(c0, lay, org, tr, at)
+    big = max(range(len(plan['pieces'])), key=lambda n: plan['pieces'][n][1])
+    pm = _plan_mask(plan, at, org, flat.shape, drop=big)
+    if (pm & flat).sum() / max(1, (pm | flat).sum()) >= FLOORS['trace']:
+        missed.append('trace: a lost piece was not caught')
+    broken = dict(plan, pieces=[p[:3] + (('primary', (0.2, 0.9, 0.3, 1.0), False),) + p[4:] for p in plan['pieces'][:1]] + plan['pieces'][1:])
+    if not palette_bad(broken, tr):
+        missed.append('palette: a foreign ink was not caught')
+    s1, c1 = _surface(C.W, C.H); room(c1, 0.5, plant=False)
+    behind = _arr(s1)
+    A = np.zeros(behind.shape[:2], bool); A[org[1]:org[1] + flat.shape[0], org[0]:org[0] + flat.shape[1]] = flat
+    if edge_share(behind, behind, A) >= FLOORS['edge']:
+        missed.append('edge: a person the colour of the room was not caught')
+    m = dict(slug='selftest', manner='lino', trace=1.0, palette=[], holes=0.0, stray=0.0, edge=1.0, ride=1.0, still=0, still_ok=0)
+    for key, val in (('stray', 0.05), ('holes', 0.2), ('ride', 0.9), ('still', 3), ('trace', 0.9), ('edge', 0.4)):
+        if not problems(dict(m, **{key: val})):
+            missed.append(f'{key}: a broken value was not reported')
+    # a texture nailed to the screen: the moved picture is not the same picture moved
+    def nailed(cx, cy):
+        def d(c):
+            r = character(c, _person(x=cx, y=cy, height=0.4)[0], at=(cx, cy))
+            c.save(); c.set_operator(cairo.OPERATOR_ATOP)
+            for i in range(0, C.W, 9):
+                c.rectangle(i, 0, 3, C.H)
+            c.set_source_rgba(1, 1, 1, 1); c.fill(); c.restore()
+            return r
+        return d
+    sa, ca = _surface(C.W, C.H); nailed(C.W * 0.5, C.H * 0.9)(ca)
+    sb, cb = _surface(C.W, C.H); nailed(C.W * 0.5 + 37, C.H * 0.9 - 11)(cb)
+    a, b = _arr(sa), _arr(sb)
+    y0, y1, x0, x1 = org[1], org[1] + flat.shape[0], org[0], org[0] + flat.shape[1]
+    same = float((np.abs(a[y0:y1, x0:x1].astype(np.int16) - b[y0 - 11:y1 - 11, x0 + 37:x1 + 37].astype(np.int16)).max(-1) <= 2).mean())
+    CACHE['selftest_ride'] = same
+    if same >= FLOORS['ride']:
+        missed.append(f'ride: a texture nailed to the screen was not caught ({same:.2f})')
+    _style.use(_style.Style(_style.DEFAULTS))
+    return missed
+
+
+MOTION = ('linocut', 'chalkboard', 'neon-sign', 'stained-glass', 'torn-collage')
+
+
+def walk_frame(slug, t, who='pop-sam', h=0.6, speed=330.0, x0=520.0, finish=True):
+    """a person walking across the style's room at time t (styled), at 1920x1080: (BGRA array, x of the person)"""
+    from . import figure, finish as fin
+    load(slug)
+    C.T, C.RS = t, 1.0
+    st = figure.STYLES[who]
+    px = C.H * h / figure.height_of(who)
+    d = speed * t / px
+    x, y = x0 + d * px, C.H * 0.88
+    s, ctx = _surface(C.W, C.H)
+    room(ctx, t, plant=False)
+    character(ctx, lambda c: figure.person(c, x, y, C.H * h, who, figure.walk(st, d), yaw=0, expr='happy', t=t, seed=3),
+              at=(x, y))
+    fr = _arr(s)
+    return (fin.apply(fr, t) if finish else fr), x
+
+
+def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300):
+    """a walk in a few very different styles: `frames` frames `step` frames apart, one row a style, each cell
+    following the walker, so the treatment can be seen holding from frame to frame"""
+    lw = 150
+    pad = 4
+    W, H = lw + frames * (cw + pad), len(slugs) * (ch + pad) + 26
+    out, ctx = _surface(W, H)
+    ctx.set_source_rgb(0.1, 0.1, 0.12); ctx.paint()
+    for j in range(frames):
+        _caption(ctx, f'frame {j * step}', lw + j * (cw + pad) + 6, 18, 13, (0.7, 0.7, 0.72))
+    for i, slug in enumerate(slugs):
+        y = 26 + i * (ch + pad)
+        _caption(ctx, slug, 8, y + ch / 2, 14)
+        _caption(ctx, treatment()['manner'] or 'flat', 8, y + ch / 2 + 18, 12, (0.6, 0.6, 0.62))
+        for j in range(frames):
+            fr, x = walk_frame(slug, 0.5 + j * step / C.FPS)
+            k = ch / 620
+            ctx.save(); ctx.translate(lw + j * (cw + pad), y); ctx.rectangle(0, 0, cw, ch); ctx.clip()
+            ctx.scale(k, k); ctx.translate(-(x - cw / k / 2), -(C.H * 0.88 - 600))
+            ctx.set_source_surface(_to_surface(fr), 0, 0); ctx.get_source().set_filter(cairo.FILTER_GOOD); ctx.paint()
+            ctx.restore()
+    _style.use(_style.Style(_style.DEFAULTS))
+    return _save(out, path)

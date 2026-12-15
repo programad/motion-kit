@@ -1779,3 +1779,54 @@ MANNERS = {
     'gouache': {'block': _gouache_block, 'title': _gouache_title, 'backdrop': _gouache_backdrop},
     'woodcut': {'block': _wood_block, 'ink': _wood_ink, 'title': _wood_title, 'backdrop': _wood_backdrop},
 }
+
+
+# ---------- skin: how a manner draws a character's skin (a face, a hand), read by motionkit/styled.py ----------
+# A manner may add a 'skin' function (the signature of look.block) for the skin of a person it draws: a block's
+# full treatment (a comb of cuts, a chrome mirror) reads as a bruise or a mask on a face. Without one, skin is a block.
+def _lino_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """a face cut in lino: the colour printed a little off its knife-cut key line, no comb across it"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    sd = _seed(x0, y0, x1, y1)
+
+    def knife():
+        ctx.new_path(); path_fn()
+        if small > 16:
+            f = opt('facet', 22.0)
+            _rough(ctx, 1.2, wave=f * 2.2, step=f * 3, seed=sd, facet=f)
+    dx, dy = _lino_slip(fill, opt('slip', 2.5) * u * C.clamp(small / 50))
+    ctx.save(); ctx.translate(dx, dy); knife(); C.fill(ctx, fill); ctx.restore()
+    if outline:
+        key = (opt('key', 4.0) if lw is None else C.clamp(lw, 2.5, 6.0)) * C.clamp(small / 34, 0.45, 1.0)
+        knife(); C.stroke(ctx, s.ink, key * u * k ** 0.5)
+
+
+def _chrome_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """airbrushed skin: sprayed lighter from the top left and turning darker on the far side, a soft bevel and the
+    thin dark edge of the chrome, but no mirror and no star"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    sh = opt('shine', 0.85)
+    ctx.new_path(); path_fn()
+    ctx.set_source(C.lgrad(x0, y0, x0 + (x1 - x0) * 0.6, y1, [(0, C.mixc(fill, _W, 0.32 * sh)), (0.5, fill),
+                                                             (1, C.shade(fill, -0.3 * sh))]))
+    ctx.fill()
+    rim = opt('rim', 2.2) * C.clamp(small / 60, 0.35, 1.0) * u
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    for d, c in ((-1, C.alpha(C.shade(fill, -0.6), 0.35)), (1, C.alpha(_W, 0.5))):
+        ctx.save(); ctx.translate(d * rim, d * rim); ctx.new_path(); path_fn(); C.stroke(ctx, c, rim * 1.5); ctx.restore()
+    ctx.restore()
+    if outline:
+        ctx.new_path(); path_fn()
+        C.stroke(ctx, C.alpha(C.shade(fill, -0.82), 0.9), (opt('line', 1.6) if lw is None else min(lw, 2.5)) * u)
+
+
+MANNERS['lino']['skin'] = _lino_skin
+MANNERS['chrome']['skin'] = _chrome_skin
