@@ -3,7 +3,7 @@ name: Bus ride
 status: ready
 anchors: seat_1, seat_2, seat_3, stand, strap, door, display, ad, floor, person_h
 preview: docs/img/scenes.jpg
-group: city
+group: everyday
 good_for: the commute, strangers side by side, a phone in a crowd, the stop you miss, time passing on the way
 moments: a verse on the way somewhere, the rush hour chorus, the doors that open on the punchline
 dial: the first bus of a bright morning, nearly empty, to the evening rush, every seat taken and people standing, dark outside with lit windows and lamps

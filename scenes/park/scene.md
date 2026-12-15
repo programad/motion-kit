@@ -3,7 +3,7 @@ name: Park
 status: ready
 anchors: seat_1, seat_2, bench, path, lamp, pond, sky, floor, person_h
 preview: docs/img/scenes.jpg
-group: outdoor
+group: everyday
 good_for: two strangers on a bench, a talk outdoors, a break, waiting for someone, the weather turning, a bad day, a quiet ending
 moments: the chat on the bench, the first drops, the lamp coming on, the one who stays in the rain
 dial: a sunny afternoon with pigeons on the path, ducks on the pond and people strolling far off, to dusk in the rain: clouds come over, the wind takes the leaves, the pigeons fly, puddles spread on the path, the lamp comes on and shines in them, the last walkers hurry by under umbrellas
