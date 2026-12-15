@@ -19,10 +19,12 @@ hard shadow.
 Everything is seeded from the character's place in its own frame (`at`), never from the clock, so a character that
 stands still is the same picture every frame; a hand-drawn manner boils at its brand's declared rate.
 """
+import contextlib
 import math
 import os
 import sys
 import time
+import zlib
 import cairo
 import numpy as np
 from . import core as C
@@ -414,8 +416,33 @@ def materials(lay, merge=0.045, tone=0.05):
     remap = np.array([new[root(parent, i)] for i in range(k)] + [-1], np.int32)
     lab = remap[lab]                               # -1 indexes the last entry: outside stays outside
     cols = np.array([centres[r][0] for r in roots], np.float32)     # a material's colour is its biggest tone's
+    _exact(lab, rgb, a, cols)
     family = [min(m2 for m2, r2 in enumerate(roots) if root(fam, r2) == root(fam, r)) for r in roots]
     return lab, cols, np.bincount(lab[lab >= 0], minlength=len(roots)), family
+
+
+def _exact(lab, rgb, a, cols, share=0.2):
+    """a material's colour, made exact: the one colour most of its inner pixels have (a flat fill), so it is the same
+    in every frame however the shading round it grows; a gradient with no such colour keeps its mean"""
+    inner = (lab >= 0) & ~_border(lab) & (a >= 0.999)
+    li = lab[inner].astype(np.int64)
+    if not len(li):
+        return
+    c8 = (rgb[inner] * 255 + 0.5).astype(np.int64)
+    key = (li << 24) | (c8[:, 0] << 16) | (c8[:, 1] << 8) | c8[:, 2]
+    u, n = np.unique(key, return_counts=True)
+    tot = np.bincount(li, minlength=len(cols))
+    best = np.zeros(len(cols), np.int64)
+    top = np.full(len(cols), -1, np.int64)
+    m = u >> 24
+    order = np.lexsort((-n, m))                      # by material, the most common colour first
+    first = order[np.r_[True, m[order][1:] != m[order][:-1]]]
+    best[m[first]] = n[first]
+    top[m[first]] = u[first] & 0xFFFFFF
+    for i in range(len(cols)):
+        if top[i] >= 0 and best[i] >= share * tot[i]:
+            cols[i] = ((top[i] >> 16) & 255, (top[i] >> 8) & 255, top[i] & 255)
+            cols[i] /= 255.0
 
 
 def tones(a, b, ra=None, rb=None):
@@ -541,11 +568,41 @@ def adjacency(lab, k):
     return out
 
 
+def _shift(a, dy, dx, fill):
+    """a moved by (dy, dx), the new edge filled"""
+    h, w = a.shape
+    out = np.full_like(a, fill)
+    out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = a[max(0, -dy):h + min(0, -dy), max(0, -dx):w + min(0, -dx)]
+    return out
+
+
+def opened(lab, r=3):
+    """the labels with every part thinner than 2r+1 px taken out (-1): a hair's sheen, a seam, a lace. Two materials
+    touch only where both are thick, so a thin stroke that happens to share a colour does not count"""
+    same = lab >= 0
+    for d in range(1, r + 1):                       # 2r+1 in a row across, then down: the square is one label
+        same = same & (_shift(lab, 0, d, -2) == lab) & (_shift(lab, 0, -d, -2) == lab)
+    core = same.copy()
+    for d in range(1, r + 1):
+        core &= _shift(same, d, 0, False) & _shift(same, -d, 0, False) & (_shift(lab, d, 0, -2) == lab) & (_shift(lab, -d, 0, -2) == lab)
+    E = np.where(core, lab, -2)
+    keep = core.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dy or dx:
+                keep |= _shift(E, dy, dx, -2) == lab
+    return np.where(keep, lab, -1)
+
+
 # ---------------------------------------------------------------- inks
 SKIN = dict(hue=(38.0, 75.0), chroma=(0.03, 0.115), L=(0.3, 0.93))   # what reads as skin (OKLab), and the range
 SKIN_L = (0.38, 0.89)                                                   # of the cast's skins, darkest to lightest
 EXACT = 0.03          # a material this close to a brand colour is that colour (a mascot in 'accent' stays 'accent')
 CLASH = 0.12          # how much further an ink may be than the nearest, to keep two touching materials apart
+TOUCH = 12            # px at 1080p of shared edge before two parts in one ink get a seam between them
+PUSH = 0.05           # a part this big a share of the character keeps other colours off its ink (smaller ones never
+                      # do: a sole that shows in some frames of a walk must not repaint the trousers in those frames)
+SEAM = 1.6            # px at 1080p: where two parts printed in one ink touch, a gap of the page this wide between them
 
 
 def _hue(L):
@@ -620,13 +677,14 @@ def _skin_pick(L, ramp):
     return ramp[int(round(t * (len(ramp) - 1)))]
 
 
-def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None):
+def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, border=None):
     """the colour each material is drawn in: [(name, rgba, skin?)]. 'brand': the nearest ink of the brand, where near
     black is kept for the darkest things and the paper for the lightest, a skin takes the brand's skin of its depth,
-    the tones of one colour (family) share one ink, and two materials of different families that touch never print in
-    the same ink; 'toward': its own colour pulled `pull` of the way to that ink (name None); 'one': all in the ink (a
-    silhouette). rim: the share of each material's edge on the silhouette; a material that is mostly edge and would
-    sink into the page takes the nearest ink that stands out from it (a dark coat on a dark board)."""
+    the tones of one colour (family) share one ink, and no part prints in the ink of a big part (PUSH: the hair, the
+    skin, the top, the trousers) of another colour when an ink nearly as near is free; 'toward': its own colour pulled
+    `pull` of the way to that ink (name None); 'one': all in the ink (a silhouette). rim: the share of each
+    material's edge on the silhouette; a material that is mostly edge and would sink into the page takes the nearest
+    ink that stands out from it (a dark coat on a dark board). adj and border are not used (kept for callers)."""
     s = S()
     k = len(cols)
     if mode == 'one':
@@ -646,7 +704,7 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None):
     fams = {}
     for i in range(k):
         fams.setdefault(family[i], []).append(i)
-    head = {f: max(m, key=lambda i: areas[i]) for f, m in fams.items()}     # a family's ink is its biggest tone's
+    head = {f: _head(m, areas, L) for f, m in fams.items()}     # a family's ink is its own colour's (not a shade's)
     skin = [is_skin(cols[head[family[i]]]) and exact[i] is None for i in range(k)]
     d[L[:, 0] > 0.36, darkest] += 10                # the darkest ink only for what is near black
     d[L[:, 0] < 0.78, lightest] += 10               # the lightest only for what is near white
@@ -657,27 +715,33 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None):
             choice[i] = names[exact[i]], pal[exact[i]][1]
         elif skin[i]:
             choice[i] = _skin_pick(float(L[head[family[i]], 0]), ramp)
-    touch = lambda i, o: any(adj.get((min(a, b), max(a, b)), 0) > 0 for a in fams[family[i]] for b in fams[family[o]])
-    for f in sorted(fams, key=lambda f: -sum(areas[i] for i in fams[f])):
+    tot = float(sum(areas)) or 1.0
+    big = {f for f, ms in fams.items() if sum(areas[m] for m in ms) >= PUSH * tot}
+
+    def pick(i, f, edge):
+        di = d[i] + (sinks * 10 if edge else 0)
+        ranked = np.argsort(di)
+        j0 = ranked[0]
+        got = names[j0], pal[j0][1]
+        rule = [o for o in range(k) if family[o] in big and o == head[family[o]] and choice[o] is not None]
+        skin_by = any(skin[o] and choice[o][0] == names[j0] for o in rule)
+        for j in ranked:
+            if di[j] > di[j0] + (0.6 if skin_by else CLASH):           # never a shirt in its wearer's skin
+                break
+            clash = any(choice[o][0] == names[j] and family[o] != f and np.linalg.norm(L[i] - L[o]) > 0.08 for o in rule)
+            if not clash:
+                return names[j], pal[j][1]
+        return got
+    # the big parts first, the surest first: chosen by colour alone, so a hand that passes over the trousers in one
+    # frame of a walk does not repaint them (where two parts in one ink touch, the plan cuts a seam between them)
+    for f in sorted(fams, key=lambda f: (f not in big, float(np.sqrt(d[head[f]].min())))):
         i = head[f]
         edge = rim is not None and max(rim[m] for m in fams[f]) > RIM
         if choice[i] is None:
-            di = d[i] + (sinks * 10 if edge else 0)
-            ranked = np.argsort(di)
-            choice[i] = names[ranked[0]], pal[ranked[0]][1]
-            j0 = ranked[0]
-            skin_by = any(skin[o] and choice[o] is not None and choice[o][0] == names[j0] and touch(i, o) for o in range(k))
-            for j in ranked:
-                if di[j] > di[j0] + (0.6 if skin_by else CLASH):           # never a shirt in its wearer's skin
-                    break
-                clash = any(choice[o] is not None and choice[o][0] == names[j] and family[o] != f and touch(i, o)
-                            and np.linalg.norm(L[i] - L[o]) > 0.08 for o in range(k))
-                if not clash:
-                    choice[i] = names[j], pal[j][1]
-                    break
-        for m in fams[f]:
-            if choice[m] is None:
-                choice[m] = choice[i]
+            choice[i] = pick(i, f, edge)
+        for m in fams[f]:                           # mixed toward: each tone toward its own ink, so a shade seen
+            if choice[m] is None:                   # without its colour (the far sole) is the same as with it
+                choice[m] = choice[i] if mode == 'brand' else pick(m, f, edge)
     if mode == 'brand':
         return [(n, c, skin[i]) for i, (n, c) in enumerate(choice)]
     out = []
@@ -687,7 +751,8 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None):
             continue
         kk = pull * (0.6 if skin[i] else 1.0)
         mixed = tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)
-        if rim is not None and rim[i] > RIM and _style.contrast(mixed, s.bg) < SINK and not skin[i]:
+        if rim is not None and max(rim[m] for m in fams[family[i]]) > RIM and _style.contrast(mixed, s.bg) < SINK \
+                and not skin[i]:
             nb = min((j for j in range(len(pal)) if not sinks[j]), key=lambda j: d[i, j], default=None)
             if nb is not None:                      # it would vanish into the page: take a colour that stands out
                 mixed = tuple(float(cols[i][j] * 0.25 + pal[nb][1][j] * 0.75) for j in range(3)) + (1.0,)
@@ -695,8 +760,17 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None):
     return out
 
 
+def _head(members, areas, L, small=0.35):
+    """the tone a family of tones is named after: its lightest (the shades are the far side of it), unless that is a
+    small sheen, when it is the biggest. Chosen by colour, so it does not change when the far leg is the bigger"""
+    big = max(members, key=lambda i: areas[i])
+    light = max(members, key=lambda i: L[i, 0])
+    return light if areas[light] >= small * areas[big] else big
+
+
 SINK = 1.6            # a colour with less contrast than this against the page sinks into it (WCAG ratio)
-RIM = 0.25            # a material with more than this share of its edge on the silhouette is seen against the page
+RIM = 0.06            # a material with more than this share of its edge on the silhouette is seen against the page
+                      # (low, so a sleeve that the swinging arm uncovers does not change colour from frame to frame)
 
 
 def allowed():
@@ -810,11 +884,13 @@ def _plan(ctx, lay, org, tr, at):
     """what to draw: the silhouette, and every piece with its ink and its role (block, line or detail)"""
     lab, cols, areas, family = materials(lay)
     k = len(cols)
-    plan = dict(sil=[], pieces=[])
+    plan = dict(sil=[], pieces=[], cols=cols)
     if k == 0:
         return plan
     adj = adjacency(lab, k)
-    ink = inks(cols, areas, adj, tr['inks'], tr.get('pull', 0.35), family, rim_share(lab, k))
+    ob = opened(lab)
+    blen = np.bincount(ob[_border(ob) & (ob >= 0)], minlength=k)
+    ink = inks(cols, areas, adjacency(ob, k), tr['inks'], tr.get('pull', 0.35), family, rim_share(lab, k), blen)
     m = ctx.get_matrix()
     inv = cairo.Matrix(*m); inv.invert()
     ax, ay = (0.0, 0.0) if at is None else at
@@ -844,8 +920,33 @@ def _plan(ctx, lay, org, tr, at):
             loops = [user(lp + (x0, y0)) for lp in [o] + hs]
             role = 'block' if th >= detail else ('line' if th < line and darker else 'detail')
             plan['pieces'].append((role, a, i, ink[i], loops))
+    # two parts of different colours that print in one ink and touch here (a hand over the trousers): a thin gap of
+    # the page between them, so the hand is still a hand
+    w = max(1, int(round(SEAM / 2 * C.RS * sc ** 0.5)))
+    for (i, j), n in adj.items():
+        if n < TOUCH * C.RS or family[i] == family[j] or tuple(ink[i][1][:3]) != tuple(ink[j][1][:3]):
+            continue
+        mi, mj = lab == i, lab == j
+        seam = (mi & _dilate(mj, w)) | (mj & _dilate(mi, w))
+        sep = _separate(ink[i][1])
+        if sep is None or not seam.any():
+            continue
+        ys, xs = np.nonzero(seam)
+        y0, y1, x0, x1 = max(0, ys.min() - 2), ys.max() + 3, max(0, xs.min() - 2), xs.max() + 3
+        for o, hs, a, th in pieces(seam[y0:y1, x0:x1]):
+            plan['pieces'].append(('seam', a, i, (None, sep, False), [user(lp + (x0, y0)) for lp in [o] + hs]))
     plan['sil'] = [user(lp) for o, hs, a, th in pieces(lay[..., 3] >= 0.5) for lp in [o] + hs]
     return plan
+
+
+def _separate(col):
+    """the colour of a gap between two parts printed in one ink: the drawn line's colour, or else the page's, or the
+    paper's, whichever stands out from the ink"""
+    s = S()
+    for c in (line_colour(), s.bg, s.paper):
+        if _style.contrast(c, col) >= 1.5:
+            return c
+    return None
 
 
 def _paint(ctx, plan, tr, at):
@@ -859,7 +960,8 @@ def _paint(ctx, plan, tr, at):
     if tr.get('base'):
         ctx.new_path(); sil(); C.fill(ctx, S().col(tr['base']))
     lc = line_colour()
-    order = {'block': 0, 'detail': 1, 'line': 2}
+    lc_seen = _style.contrast(lc, S().bg) >= SINK
+    order = {'block': 0, 'detail': 1, 'line': 2, 'seam': 3}
     skin_fn = None
     if tr['manner']:
         from . import manners
@@ -873,11 +975,26 @@ def _paint(ctx, plan, tr, at):
             path = _path_of(ctx, [lp - (bx, by) for lp in loops])
             if tr.get('solid'):                     # a see-through manner: the body is solid under its glass
                 ctx.new_path(); path(); C.fill(ctx, C.mixc(S().bg, col, tr['solid']))
-            (skin_fn if skin and skin_fn else look.block)(ctx, path, col, shadow=tr['manner'] is not None)
+            with _pinned(zlib.crc32(bytes(int(v * 255 + 0.5) for v in col[:3])) % 97):
+                (skin_fn if skin and skin_fn else look.block)(ctx, path, col, shadow=tr['manner'] is not None)
             ctx.restore()
         else:
-            ctx.new_path(); _path_of(ctx, loops)(); C.fill(ctx, lc if role == 'line' else col)
+            lcol = lc if lc_seen else C.mixc(col, S().bg, 0.45)    # a line the page would swallow: the part's own, dim
+            ctx.new_path(); _path_of(ctx, loops)(); C.fill(ctx, lcol if role == 'line' else col)
     ctx.restore()
+
+
+@contextlib.contextmanager
+def _pinned(n):
+    """while a character's piece is drawn, a manner's seed (which it takes from a shape's size, and a swinging limb
+    changes size every frame) is the piece's material's, so its rough edge and grain do not flicker"""
+    from . import manners
+    keep = manners._seed
+    manners._seed = lambda *a: n
+    try:
+        yield
+    finally:
+        manners._seed = keep
 
 
 # ---------------------------------------------------------------- review: the cast, frames, sheets
@@ -996,7 +1113,7 @@ def _save(surface, path):
 
 
 # ---------------------------------------------------------------- checks
-FLOORS = dict(trace=0.96, edge=0.6, holes=0.03, stray=0.01, ride=0.97, still=0)
+FLOORS = dict(trace=0.96, edge=0.6, holes=0.03, stray=0.01, ride=0.97, still=0, flips=0)
 SEE_THROUGH = ('hud', 'deco', 'outline', 'neon', 'terminal')     # manners whose fills are a faint tint: holes allowed
 
 
@@ -1030,19 +1147,30 @@ def _plan_mask(plan, at, org, shape, roles=('block', 'detail', 'line'), drop=Non
     return _alpha(_arr(s)) >= 0.5
 
 
-def edge_share(comp, behind, mask, r=3):
+def edge_share(comp, behind, mask, r=3, reach=6):
     """how much of a character's edge stands out from what is behind it: the share of a band just inside its
-    silhouette whose colour differs from the picture without it (WCAG contrast 1.35, or a clear change of colour)"""
+    silhouette whose colour differs from the picture without it (WCAG contrast 1.35, or a clear change of colour)
+    there or within `reach` px further in (a dark line on a dark board, or a torn paper's white rim, is still read
+    by the colour just inside it)"""
     band = mask & ~_erode(mask, r)
     if not band.any():
         return 0.0
-    a = comp[band][:, 2::-1].astype(np.float32) / 255
-    b = behind[band][:, 2::-1].astype(np.float32) / 255
+    deep = mask & ~_erode(mask, r + reach + 2)
+    a = comp[deep][:, 2::-1].astype(np.float32) / 255
+    b = behind[deep][:, 2::-1].astype(np.float32) / 255
     lum = lambda c: (0.2126 * _lin(c[:, 0]) + 0.7152 * _lin(c[:, 1]) + 0.0722 * _lin(c[:, 2]))
     la, lb = lum(a), lum(b)
     con = (np.maximum(la, lb) + 0.05) / (np.minimum(la, lb) + 0.05)
     de = np.linalg.norm(oklab(a) - oklab(b), axis=1)
-    return float(((con >= 1.35) | (de >= 0.1)).mean())
+    seen = np.zeros(mask.shape, bool)
+    seen[deep] = (con >= 1.35) | (de >= 0.1)
+    # each pixel of the band, and the pixel `reach` further in along the way into the body
+    gy, gx = np.gradient(blur(mask.astype(np.float32), 2))
+    ys, xs = np.nonzero(band)
+    n = np.hypot(gy[ys, xs], gx[ys, xs]) + 1e-6
+    qy = np.clip(np.round(ys + gy[ys, xs] / n * reach).astype(int), 0, mask.shape[0] - 1)
+    qx = np.clip(np.round(xs + gx[ys, xs] / n * reach).astype(int), 0, mask.shape[1] - 1)
+    return float((seen[ys, xs] | (seen[qy, qx] & mask[qy, qx])).mean())
 
 
 def _lin(v):
@@ -1053,7 +1181,7 @@ def palette_bad(plan, tr):
     """the inks of a plan that are not the brand's, for a manner that prints in the brand's inks only"""
     if tr['inks'] not in ('brand', 'one'):
         return []
-    ok = {tuple(round(v, 4) for v in c[:3]) for c in allowed() + [S().ink]}
+    ok = {tuple(round(v, 4) for v in c[:3]) for c in allowed() + [S().ink, S().bg, line_colour()]}
     return sorted({tuple(round(v, 4) for v in p[3][1][:3]) for p in plan['pieces']} - ok)
 
 
@@ -1097,21 +1225,30 @@ def measure(slug, who=CAST[0], height=0.62, steps=8):
     p, q = a1[y0:y1, x0:x1].astype(np.int16), B[y0 + dy:y1 + dy, x0 + dx:x1 + dx].astype(np.int16)
     out['ride'] = float((np.abs(p - q).max(-1) <= 2).mean()) if p.shape == q.shape else 0.0
     # standing still, frame after frame: it changes only when the brand's line boils
-    small, sat = _person(who, height=0.3, t=0.5)
-    prev, changes = None, 0
+    out['still'], out['still_ok'] = still(*_person(who, height=0.3, t=0.5), steps=steps)
+    out['flips'] = steady()
+    return out
+
+
+def still(draw, at, steps=8):
+    """a character standing still, styled, frame after frame: (changes between two boils of the line, boils). A boil
+    is a tick of floor(T * HAND['boil']), as core.wobble_path and the manners' hatching count it: the picture may
+    change on a tick and never between two"""
+    prev, changes, ticks = None, 0, 0
+    boil = C.HAND['boil']
     for i in range(steps):
         C.T = 0.5 + i / C.FPS
+        tick = math.floor(C.T * boil) if boil else 0
         s4, c4 = _surface(C.W // 2, C.H)
-        character(c4, small, at=sat)
+        character(c4, draw, at=at)
         fr = _arr(s4)
-        if prev is not None and not np.array_equal(fr, prev):
-            changes += 1
-        prev = fr
+        if prev is not None:
+            ticks += tick != prev[1]
+            if tick == prev[1] and not np.array_equal(fr, prev[0]):
+                changes += 1
+        prev = fr, tick
     C.T = 0.5
-    boil = C.HAND['boil'] if C.hand_on() else 0
-    out['still'] = changes
-    out['still_ok'] = math.ceil((steps - 1) / C.FPS * boil) + (1 if boil else 0)
-    return out
+    return changes, ticks
 
 
 def problems(m):
@@ -1129,8 +1266,10 @@ def problems(m):
         bad.append(f"only {m['edge']:.2f} of the edge stands out from the room (floor {FLOORS['edge']})")
     if m['ride'] < FLOORS['ride']:
         bad.append(f"moved by whole pixels, only {m['ride']:.2f} of it is the same picture moved (floor {FLOORS['ride']})")
-    if m['still'] > m['still_ok']:
-        bad.append(f"standing still it changed {m['still']} times in {8} frames (its line boils {m['still_ok']})")
+    if m['still'] > FLOORS['still']:
+        bad.append(f"standing still it changed {m['still']} times between two boils of its line (floor {FLOORS['still']})")
+    if m.get('flips', 0) > FLOORS['flips']:
+        bad.append(f"walking, {m['flips']} of its colours change ink from frame to frame (floor {FLOORS['flips']})")
     return bad
 
 
@@ -1147,7 +1286,8 @@ def check(slugs=None, verbose=True):
             bad.append(f'{slug}: {b}')
         if verbose:
             print(f"{slug:20s} {str(m['manner'] or 'flat'):10s} trace {m['trace']:.3f}  edge {m['edge']:.2f}  holes {m['holes']:.3f}  "
-                  f"stray {m['stray']:.4f}  ride {m['ride']:.2f}  still {m['still']}/{m['still_ok']}  {m['ms']:.0f} ms")
+                  f"stray {m['stray']:.4f}  ride {m['ride']:.2f}  still {m['still']}/{m['still_ok']}  flips {m['flips']}  "
+                  f"{m['ms']:.0f} ms")
     _style.use(_style.Style(_style.DEFAULTS))
     return bad, rows
 
@@ -1199,6 +1339,32 @@ def selftest():
     CACHE['selftest_ride'] = same
     if same >= FLOORS['ride']:
         missed.append(f'ride: a texture nailed to the screen was not caught ({same:.2f})')
+    # a mark that moves every frame, standing still: per-frame noise
+    small, sat = _person(height=0.3, t=0.5)
+    def jitter(c):
+        r = small(c)
+        c.rectangle(sat[0] + (int(round(C.T * C.FPS)) % 3) * 4, sat[1] - 200, 6, 6); c.set_source_rgb(0, 0, 0); c.fill()
+        return r
+    if still(jitter, sat)[0] <= FLOORS['still']:
+        missed.append('still: a mark that moves every frame was not caught')
+    # an ink decided by something that changes every frame: the walk repaints a colour
+    g = globals()
+    keep = g['inks']
+    def flicker(cols, *a, **kw):
+        out = keep(cols, *a, **kw)
+        if int(round(C.T * C.FPS)) % 2:
+            out = out[1:] + out[:1]
+        return out
+    g['inks'] = flicker
+    try:
+        n = steady('linocut', frames=4)
+    finally:
+        g['inks'] = keep
+    if n <= FLOORS['flips']:
+        missed.append('flips: an ink that changes every frame was not caught')
+    for key, val in (('flips', 2),):
+        if not problems(dict(m, **{key: val})):
+            missed.append(f'{key}: a broken value was not reported')
     _style.use(_style.Style(_style.DEFAULTS))
     return missed
 
@@ -1206,21 +1372,51 @@ def selftest():
 MOTION = ('linocut', 'chalkboard', 'neon-sign', 'stained-glass', 'torn-collage')
 
 
-def walk_frame(slug, t, who='pop-sam', h=0.6, speed=330.0, x0=520.0, finish=True):
-    """a person walking across the style's room at time t (styled), at 1920x1080: (BGRA array, x of the person)"""
-    from . import figure, finish as fin
-    load(slug)
-    C.T, C.RS = t, 1.0
+def walker(t, who='pop-sam', h=0.6, speed=330.0, x0=520.0):
+    """a person walking at time t: (draw, at), at 1920x1080"""
+    from . import figure
     st = figure.STYLES[who]
     px = C.H * h / figure.height_of(who)
     d = speed * t / px
     x, y = x0 + d * px, C.H * 0.88
+    return (lambda c: figure.person(c, x, y, C.H * h, who, figure.walk(st, d), yaw=0, expr='happy', t=t, seed=3)), (x, y)
+
+
+def walk_frame(slug, t, who='pop-sam', h=0.6, speed=330.0, x0=520.0, finish=True):
+    """a person walking across the style's room at time t (styled), at 1920x1080: (BGRA array, x of the person)"""
+    from . import finish as fin
+    load(slug)
+    C.T, C.RS = t, 1.0
+    draw, at = walker(t, who, h, speed, x0)
     s, ctx = _surface(C.W, C.H)
     room(ctx, t, plant=False)
-    character(ctx, lambda c: figure.person(c, x, y, C.H * h, who, figure.walk(st, d), yaw=0, expr='happy', t=t, seed=3),
-              at=(x, y))
+    character(ctx, draw, at=at)
     fr = _arr(s)
-    return (fin.apply(fr, t) if finish else fr), x
+    return (fin.apply(fr, t) if finish else fr), at[0]
+
+
+def steady(slug=None, frames=8, step=3, who='pop-sam'):
+    """over a walk, how many of a person's colours change ink from one frame to another (0: none do). A colour's ink
+    is decided again every frame, from what the frame shows; an arm that swings must not repaint the sleeve"""
+    if slug is not None:
+        load(slug)
+    C.RS = 1.0
+    tr = treatment()
+    seen = {}
+    for j in range(frames):
+        t = 0.5 + j * step / C.FPS
+        C.T = t
+        draw, at = walker(t, who)
+        s, ctx = _surface(C.W, C.H)
+        res, lay, org = capture(ctx, draw)
+        plan = _plan(ctx, lay, org, tr, at)
+        for role, a, i, (name, col, skin), loops in plan['pieces']:
+            if role == 'seam':
+                continue
+            src = tuple(int(v * 255 + 0.5) for v in plan['cols'][i])
+            seen.setdefault(src, set()).add(tuple(int(v * 255 + 0.5) for v in col[:3]))
+    C.T = 0.5
+    return sum(1 for v in seen.values() if len(v) > 1)
 
 
 def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300):
@@ -1235,13 +1431,14 @@ def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300):
         _caption(ctx, f'frame {j * step}', lw + j * (cw + pad) + 6, 18, 13, (0.7, 0.7, 0.72))
     for i, slug in enumerate(slugs):
         y = 26 + i * (ch + pad)
-        _caption(ctx, slug, 8, y + ch / 2, 14)
-        _caption(ctx, treatment()['manner'] or 'flat', 8, y + ch / 2 + 18, 12, (0.6, 0.6, 0.62))
         for j in range(frames):
             fr, x = walk_frame(slug, 0.5 + j * step / C.FPS)
-            k = ch / 620
+            if j == 0:
+                _caption(ctx, slug, 8, y + ch / 2, 14)
+                _caption(ctx, treatment()['manner'] or 'flat', 8, y + ch / 2 + 18, 12, (0.6, 0.6, 0.62))
+            k = ch / 730
             ctx.save(); ctx.translate(lw + j * (cw + pad), y); ctx.rectangle(0, 0, cw, ch); ctx.clip()
-            ctx.scale(k, k); ctx.translate(-(x - cw / k / 2), -(C.H * 0.88 - 600))
+            ctx.scale(k, k); ctx.translate(-(x - cw / k / 2), -(C.H * 0.88 - 700))
             ctx.set_source_surface(_to_surface(fr), 0, 0); ctx.get_source().set_filter(cairo.FILTER_GOOD); ctx.paint()
             ctx.restore()
     _style.use(_style.Style(_style.DEFAULTS))
