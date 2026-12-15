@@ -2565,6 +2565,101 @@ def toast(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, sip
     return play(ctx, 'toast', x, y, height, t, t0, a, b, view, sip=sip)
 
 
+
+# ---------------------------------------------------------------------------------------------- two look at one thing
+POINT_AT = (6.5, 1.6, -7.4)   # the thing pointed at (world): ahead to the right, toward the lens, above the heads
+POINT = _fpose('point')
+
+
+def gaze(P):
+    """where P's solved head points: a unit world direction from the heading, the head's turn and its nod (+ down)"""
+    tn, nd = float(P.rig.p.get('turn') or 0.0), float(P.rig.p.get('nod') or 0.0)
+    yaw, el = math.radians(P.heading + tn), math.radians(-nd)
+    return np.array((math.cos(el) * math.cos(yaw), math.cos(el) * math.sin(yaw), -math.sin(el)))
+
+
+def _aim(P, pose, target):
+    """the head turn and nod (degrees) that point P's face at the world point target, held inside the neck's
+    limits: returns (turn, nod)"""
+    d = np.asarray(target, float) - _joint_at(P, pose, 'headC')
+    turn = (math.degrees(math.atan2(d[1], d[0])) - P.heading + 180.0) % 360.0 - 180.0
+    nod = -math.degrees(math.atan2(-d[2], math.hypot(d[0], d[1])))
+    return C.clamp(turn, *F.LIMITS['turn']), C.clamp(nod, *F.LIMITS['nod'])
+
+
+@_move('point')
+def _point(sc, tau, at=POINT_AT, hold=1.4):
+    """side by side, a sees something, looks, and points at it, the arm up on an arc (out at t0); b turns to a, then
+    follows the arm to the thing: from t0 + .35 both heads are on it for the rest of `hold`. Then the arm comes
+    down and they turn to each other, pleased"""
+    A, B = sc.A, sc.B
+    tgt = np.asarray(at, float)
+    t_see, t_lift, t_b, t_follow, t_off = -1.3, -.85, -.6, .35, hold
+    home = t_off + .9
+    sc.start, sc.end = -1.6, home + .4
+    sc.hits = [(0.0, 'point')]
+    _phase(sc, tau, [(t_see, 'stand'), (t_lift, 'sees it'), (0.0, 'points'), (t_follow, 'look!'), (t_off, 'both look'),
+                     (home, 'arm down'), (0, 'together')])
+    wide = lambda P: max(max(r[1] for r in P.st['torso']), P.B['shW']) + P.B['wUpper']
+    g = wide(A) + wide(B) + .45
+    A.x, A.z, A.heading = g / 2, 0.0, 70.0
+    B.x, B.z, B.heading = -g / 2, -.2, 55.0
+    rest = {P.key: _stance(P) for P in (A, B)}
+    on_a = _aim(A, rest['a'], tgt)
+    on_b = _aim(B, rest['b'], tgt)
+    to_a = _aim(B, rest['b'], _joint_at(A, rest['a'], 'headC'))
+    to_b = _aim(A, rest['a'], _joint_at(B, rest['b'], 'headC'))
+    S = _joint_at(A, rest['a'], 'shR')
+    nm = 'L' if float(np.dot(tgt - S, A.right())) < 0 else 'R'
+    S = _joint_at(A, rest['a'], 'sh' + nm)
+    u = _unit(tgt - S)
+
+    def head(keys):
+        return tuple(_num([(t, k[i], fn) for t, k, fn in keys], tau) for i in (0, 1))
+
+    def plan():
+        pose = _stance(A, nod=on_a[1], turn=on_a[0])
+        best = None
+        for k in (.9, .86, .82, .94):
+            K, sw, gap, ok = _ik_key(A, pose, nm, S + u * k * A.reach(), prefer=20.0, hand=u)
+            if best is None or (ok and not best[1]) or (ok == best[1] and gap < best[2]):
+                best = (K, ok, gap)
+            if ok:
+                break
+        return dict(K=best[0], ok=best[1])
+    pl = _memo(sc, (tuple(round(x, 3) for x in tgt), nm), plan)
+    sc.planned = pl['ok']
+    ta, na = head([(t_see - .05, (0.0, 0.0), None), (t_see + .4, on_a, F.smooth), (t_off + .05, on_a, None),
+                   (home + .25, (.6 * to_b[0], .5 * to_b[1]), F.smooth)])
+    tb, nb = head([(t_b - .15, (0.0, 0.0), None), (t_b + .4, to_a, F.smooth), (t_follow - .4, to_a, None), (t_follow, on_b, F.smooth),
+                   (t_off + .25, on_b, None), (home, (.8 * to_a[0], .6 * to_a[1]), F.smooth)])
+    A.pose = _stance(A, nod=na, turn=ta)
+    B.pose = _stance(B, nod=nb, turn=tb, lean=2.5 * _ramp(tau, t_b, t_follow) * (1 - _ramp(tau, t_off, home)))
+    K = pl['K']
+    A.arms[nm] = {'ang': _track([(t_lift, REST_ARM, None), (0.0, K, lambda x: _settle(x, .05)), (t_off, K, None),
+                                 (home, REST_ARM, F.smooth)], tau)}
+    A.arms['L' if nm == 'R' else 'R'] = {'ang': dict(REST_ARM)}
+    B.arms['R'], B.arms['L'] = {'ang': dict(REST_ARM)}, {'ang': dict(REST_ARM)}
+    side = 1 if nm == 'R' else -1
+    w = _ramp(tau, t_lift + .15, -.1) * (1 - _ramp(tau, t_off, home - .25))
+    A.hand3[nm] = _hand3(_fmix(SOFT, POINT, w), u, _thumb_side(u, DOWN, side), w)
+    seen = _ramp(tau, t_see - .1, t_see + .3) * (1 - _ramp(tau, t_off, home))
+    A.face = _face(_face('neutral', 'surprised', .7 * seen), 'happy', _ramp(tau, t_off, home))
+    sb = _ramp(tau, t_follow - .2, t_follow + .2) * (1 - _ramp(tau, t_off, home))
+    B.face = _face(_face('neutral', 'excited', .8 * sb), 'happy', _ramp(tau, t_off, home))
+    sc.point = tgt
+    sc.contacts = []
+    on = t_follow <= tau <= t_off
+    sc.looks = [('a', tgt, t_see + .4 <= tau <= t_off), ('b', tgt, on)]
+
+
+def point_at(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, at=POINT_AT, hold=1.4):
+    """Side by side, a sees something and points at it (the arm out at t0, on an arc); b turns to a, then follows
+    the arm with the eyes until both heads are on the thing (at: a world point, head units: x to the right, z toward
+    the lens, y down from the ground; the result's 'contact' is where it is on the screen, to draw it there). After
+    `hold` seconds the arm comes down and they turn to each other. See play()."""
+    return play(ctx, 'point', x, y, height, t, t0, a, b, view, at=at, hold=hold)
+
 # ---------------------------------------------------------------------------------------------- faces that stay readable
 # A face is a patch of the head's front, from the brow to the chin, turned with the head's turn and nod. A point of
 # it is seen when it faces the lens and the ray from it toward the lens passes through no part of the other person,
@@ -2679,6 +2774,7 @@ TOL = dict(
     ease=.45,         # ... and starts slowly: its first frames move no more than this share of its fastest frame
     face_arm=.25,     # a forearm, a hand or a held thing covers no more than this share of a face the lens sees (FACE_PASS)
     face=.4,          # while a face is turned to the lens, the better seen of the two faces keeps this share in sight
+    look=10.0,        # a head that looks at a thing points within this of it (degrees)
     turn_step=7.0,    # a head's nod or turn and the trunk's lean change by less than this in one frame (degrees)
 )
 JERK_SPEED = .75      # a hand on a fast arc changes its movement by up to this share of it each frame; a pop by more
@@ -2687,7 +2783,7 @@ VIEWS = (0.0, 35.0, -35.0)     # the first is measured at every frame; the other
 INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), ('fist bump', 'fist_bump', {}),
                 ('hand over', 'hand_over', {}), ('shoulder pat', 'shoulder', {'how': 'pat'}),
                 ('steady hand', 'shoulder', {'how': 'steady'}), ('hug', 'hug', {}), ('talk', 'talk', {}), ('stroll', 'stroll', {}),
-                ('toast', 'toast', {}))
+                ('toast', 'toast', {}), ('point', 'point', {}))
 
 
 def _hand_points(P, nm):
@@ -2736,8 +2832,14 @@ def _facts(sc, t):
     for P in sc.people():
         for nm, hd in P.hands.items():
             f['attach'] = max(f['attach'], float(np.linalg.norm(hd.W - P.J('wrist' + nm))), abs(hd.L - P.hand_len()))
-    f['meets'] = []
+    f['looks'] = []                                # a head meant to be on a thing: how far off it points (degrees)
     by = {P.key: P for P in sc.people()}
+    for who, tgt, on in getattr(sc, 'looks', ()):
+        if on:
+            P = by[who]
+            v = _unit(np.asarray(tgt, float) - P.J('headC'))
+            f['looks'].append((who, math.degrees(math.acos(C.clamp(float(np.dot(gaze(P), v)), -1.0, 1.0)))))
+    f['meets'] = []
     for name, ra, rb, on in getattr(sc, 'meets', ()):
         if not on:
             continue
@@ -2793,7 +2895,8 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
     hits = [h for h, _ in probe.hits] + list(getattr(probe, 'snaps', ()))
     m = dict(touch=0.0, touch_px=0.0, touch_depth=0.0, inside=0.0, slide=0.0, ground=0.0, bone=0.0, hand_step=0.0, head_step=0.0,
              hand_jerk=0.0, head_jerk=0.0, thing_jerk=0.0, wrist=0.0, turn_step=0.0, limits=0, cycles=0, planned=True, frames=0,
-             touching=0, meet=0.0, press=0.0, attach=0.0, face_arm=0.0, face_hidden=0.0, arc_short=0.0, ease=0.0, reach_step=0.0)
+             touching=0, meet=0.0, press=0.0, attach=0.0, face_arm=0.0, face_hidden=0.0, arc_short=0.0, ease=0.0, reach_step=0.0,
+             look=0.0)
     fails = []
     hist = []
     vv = np.array(probe.V())
@@ -2818,6 +2921,10 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
                 fails.append(('meet', '%s at %.2f s: %.1f px of air between the skins' % (name, t, gap * REF_K)))
             if deep > TOL['press']:
                 fails.append(('meet', '%s at %.2f s: %.3f deep in each other' % (name, t, deep)))
+        for who, err in f['looks']:
+            m['look'] = max(m['look'], err)
+            if err > TOL['look']:
+                fails.append(('look', '%s looks %.0f deg off the thing at %.2f s' % (who, err, t)))
         m['attach'] = max(m['attach'], f['attach'])
         if f['attach'] > TOL['attach']:
             fails.append(('attach', 'a hand %.3f off its wrist or out of its size at %.2f s' % (f['attach'], t)))
@@ -2973,12 +3080,12 @@ def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
         bad = sum(1 for f_ in fails if f_[0] == label)
         out('  %-13s %d runs: touch %.1f px, depth %.3f, in body %.3f, foot slide %.3f, off ground %.3f, limb %.4f, '
             'hand %.2f/frame (jump %.2f), head %.2f (jump %.3f), wrist %.0f deg, skins %.1f px apart %.3f in, '
-            'arm on a face %.0f%%, best face hidden %.0f%%, reach bow short %.3f ease %.2f: %s'
+            'arm on a face %.0f%%, best face hidden %.0f%%, reach bow short %.3f ease %.2f, look off %.0f deg: %s'
             % (label, n, worst.get('touch_px', 0), worst.get('touch_depth', 0), worst.get('inside', 0), worst.get('slide', 0),
                worst.get('ground', 0), worst.get('bone', 0), worst.get('hand_step', 0), worst.get('hand_jerk', 0),
                worst.get('head_step', 0), worst.get('head_jerk', 0), worst.get('wrist', 0), worst.get('meet', 0) * REF_K,
                worst.get('press', 0), 100 * worst.get('face_arm', 0), 100 * worst.get('face_hidden', 0), worst.get('arc_short', 0),
-               worst.get('ease', 0), 'ok' if not bad else '%d FAILED' % bad))
+               worst.get('ease', 0), worst.get('look', 0), 'ok' if not bad else '%d FAILED' % bad))
     for label, chk, detail in fails:
         out('  FAIL %s / %s: %s' % (label, chk, detail))
     return len(todo), fails
@@ -3172,6 +3279,14 @@ def selftest(out=None):
         missed.append('three bars in a ring were not reported by the order check')
     if out:
         out('  self-test %-28s -> %s' % ('parts that hide in a ring', 'caught by order' if ok else 'NOT CAUGHT'))
+    def away(sc, i, t):
+        sc.B.pose['turn'] = float(sc.B.pose.get('turn') or 0.0) + 25.0
+    m = measure('point', a, b, tamper=away, order_every=0)
+    ok = sorted({c for c, _ in m['failures']}) == ['look']
+    if not ok:
+        missed.append('a head that looks past the thing was not caught by the look check (it reported %s)' % sorted({c for c, _ in m['failures']}))
+    if out:
+        out('  self-test %-28s -> %s' % ('a head that looks past it', 'caught by look' if ok else 'NOT CAUGHT'))
     m = measure('shoulder', 'pop-leo', 'pop-sam', order_every=0)
     ok = any(c == 'reach' for c, _ in m['failures'])
     if not ok:
@@ -3235,6 +3350,10 @@ STRIPS2 = (
         ('toast', 'toast', {}, 'pop-sam', 'pop-iris', 0.0, (-1.0, -.5, 0.0, .3, .9, 1.4, 1.9, 2.6)),
         ('toast', 'toast', {}, 'pop-max', 'pop-rui', 35.0, (-1.0, -.5, 0.0, .3, .9, 1.4, 1.9, 2.6)),
         ('toast', 'toast', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.0, -.5, 0.0, .3, .9, 1.4, 1.9, 2.6)))),
+    ('point', 'TOGETHER: one points at a thing, the other follows the arm (both heads end on it)', (
+        ('point', 'point', {}, 'pop-sam', 'pop-iris', 0.0, (-1.4, -1.0, -.6, -.3, 0.0, .5, 1.8, 2.5)),
+        ('point', 'point', {}, 'pop-max', 'pop-rui', 35.0, (-1.4, -1.0, -.6, -.3, 0.0, .5, 1.8, 2.5)),
+        ('point', 'point', {}, 'pop-nana', 'pop-bruno', -35.0, (-1.4, -1.0, -.6, -.3, 0.0, .5, 1.8, 2.5)))),
 )
 CLOSE2_TITLE = 'TOGETHER, round 2: the new contacts close up'
 CLOSE2 = (
@@ -3269,10 +3388,10 @@ def _overlaps(boxes, people):
     return hit
 
 
-def sheets(base, out=None):
+def sheets(base, out=None, only=None):
     """Draw the review sheets next to `base` (out/together/together.png -> together-greetings.png, ...): every
-    interaction as a strip of eight phases, for two pairs of builds and two views each, and every contact close up.
-    Returns (paths, the captions that collide)."""
+    interaction as a strip of eight phases, for two pairs of builds and two views each, and every contact close up
+    (only: a set of sheet names, 'hands' and 'hands2' for the close-ups). Returns (paths, the captions that collide)."""
     _brand()
     S = look.S()
     stem = base[:-4] if base.lower().endswith('.png') else base
@@ -3280,6 +3399,8 @@ def sheets(base, out=None):
     made, clash = [], []
     left, top = 32, 64
     for name, title, rows in STRIPS + STRIPS2:
+        if only is not None and name not in only:
+            continue
         W, H = left * 2 + CELL_W * 8, top + ROW_H * len(rows) + 16
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
         ctx = cairo.Context(surf)
@@ -3317,7 +3438,7 @@ def sheets(base, out=None):
     # every contact close up
     for cells, title, suffix in ((CLOSE, 'TOGETHER: every contact close up (the hands are traced with what they touch; the order of the parts '
                                   'comes from depth)', '-hands.png'), (CLOSE2, CLOSE2_TITLE, '-hands2.png')):
-        if not cells:
+        if not cells or (only is not None and suffix[1:-4] not in only):
             continue
         clash += _close_sheet(stem + suffix, title, cells, made, out)
     return made, clash
@@ -3364,6 +3485,14 @@ if __name__ == '__main__':
         i = args.index('--only')
         only = set(args[i + 1].split(','))
         del args[i:i + 2]
+    if '--sheet' in args:                    # --sheet toast,hands2: only those sheets, no checks
+        i = args.index('--sheet')
+        names = set(args[i + 1].split(','))
+        del args[i:i + 2]
+        made, clash = sheets(args[0] if args else 'out/together/together.png', print, names)
+        for cap, other in clash:
+            print('  FAIL sheets: the caption "%s" runs into %s' % (cap, other))
+        sys.exit(1 if clash else 0)
     base = args[0] if args else 'out/together/together.png'
     made, clash = sheets(base, print) if only is None else ([], [])
     print('checks at %d fps, %d px a head unit (a person about %d px tall); self-test first' % (FPS, REF_K, round(REF_K * 5.5)))
