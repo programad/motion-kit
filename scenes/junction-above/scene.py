@@ -1,8 +1,12 @@
 """Junction from above: a crossroads seen from the sky, the lights taking turns, four blocks of roofs around it.
 
-The east-west road flows while the north-south one waits, then they swap; nobody stops inside the box; traffic keeps
-right. The film marks roof_1..4 (boxes, clockwise from the top left), stands on corner_1..4 and points at `box`.
-dial 0: a quiet morning, a car or two at each light. dial 1: the evening rush at night, a queue on every arm.
+The east-west road flows while the north-south one waits, then they swap. Every lane is real traffic (vehicles.Lane):
+cars, buses, trucks, motorbikes and bicycles queue behind the line on red, close up without touching, pull away in
+turn on green (the start runs back along the queue), stop on amber only if they can, and never stop inside the box;
+traffic keeps right. The film marks roof_1..4 (boxes, clockwise from the top left), stands on corner_1..4 and points
+at `box`. dial 0: a quiet morning, a car or two at each light. dial 1: the evening rush at night, every arm queued back
+past the edge of the frame (the junction at its limit). The dial sets how much traffic comes, in five steps (0, .25,
+.5, .75, 1; a quick cross-fade between two steps if a film turns it).
 Anchors: box, corner_1..4, roof_1..4 (boxes), person_h. Options: cycle (seconds for both turns, default 7),
 cars=False, green ('ew' or 'ns' holds one road green; default they take turns).
 """
@@ -64,10 +68,58 @@ def signals(t, **o):
     return tuple(out), tuple(gone)
 
 
-def _speed(t, k, o):
-    """0..1: is road k (0 east-west, 1 north-south) moving at second t?"""
-    a, b = signals(t - 0.04, **o)[1][k], signals(t + 0.04, **o)[1][k]
-    return C.clamp(abs(b - a) / 0.08 * o.get('cycle', 7.0) * 0.25)
+LEVELS = 5                                                   # the dial's steps of traffic
+_LANES = {}
+
+
+def lanes(level, **o):
+    """the four lanes' traffic at one step of the dial (0..LEVELS-1): [(vehicles.Lane, place)] where place(s) ->
+    (x, y, heading) on screen; worked out once per screen size and options"""
+    A = layout()
+    G = A['_']
+    key = (level, C.W, C.H, o.get('cycle', 7.0), o.get('green'))
+    if key in _LANES:
+        return _LANES[key]
+    L, lane, rw, cz, pv = G['L'], G['lane'], G['rw'], G['cz'], G['pv']
+    cx, cy = A['box']
+    stop = rw / 2 + pv * 0.4 + cz
+    T = o.get('cycle', 7.0)
+    per_cycle = 1.1 + 3.4 * level / (LEVELS - 1)                # vehicles a lane brings in each turn of the lights
+    out = []
+    for li, (k, sg, off) in enumerate(((0, 1, cy + lane / 2), (0, -1, cy - lane / 2), (1, 1, cx - lane / 2), (1, -1, cx + lane / 2))):
+        far = (C.W if k == 0 else C.H) / 2 + L * 3.0             # each lane comes in and leaves past the frame
+        fl = vehicles.fleet(f'junction-{li}-{level}', per_cycle / T, -60.0, 900.0, L)
+        for f in fl:
+            f['v0'] = L * 2.9 * f['v0k']
+        ln = vehicles.Lane(2 * far, far - stop, far + stop, lambda t, k=k: signals(t, **o)[0][k], fl, v0=L * 2.9,
+                           acc=L * 2.4, dec=L * 3.4, gap=L * 0.2, headway=0.45, react=0.4, t0=-60.0)
+
+        def place(s, k=k, sg=sg, off=off, far=far):
+            q = s - far
+            if k == 0:
+                return (cx + sg * q, off, 0.0 if sg > 0 else math.pi)
+            return (off, cy + sg * q, math.pi / 2 if sg > 0 else -math.pi / 2)
+        out.append((ln, place))
+    vehicles.link([ln for ln, _ in out], {0: (2, 3), 1: (2, 3), 2: (0, 1), 3: (0, 1)})   # the two roads give way in the box
+    _LANES[key] = out
+    return out
+
+
+def traffic(t, dial=0.0, **o):
+    """every vehicle on the road at second t: [(alpha, fleet entry with 's', 'v', 'a', x, y, heading)]; between two
+    steps of the dial both are given, faded"""
+    x = C.clamp(dial) * (LEVELS - 1)
+    lo = min(int(math.floor(x)), LEVELS - 2)
+    w = C.smooth(C.clamp((x - lo - 0.44) / 0.12))
+    out = []
+    for level, a in ((lo, 1 - w), (lo + 1, w)):
+        if a <= 0.004:
+            continue
+        for ln, place in lanes(level, **o):
+            for v in reversed(ln.at(t)):                           # from the back of the queue to the front
+                px, py, hd = place(v['s'] - v['len'] / 2)
+                out.append((a, dict(v, x=px, y=py, heading=hd, stop=ln.stop)))
+    return out
 
 
 def _roof(ctx, i, box, n, t):
@@ -169,33 +221,16 @@ def back(ctx, t, dial=0.0, **o):
         ctx.restore()
     for i in range(4):
         _roof(ctx, i, G[f'block_{i}'], n, t)
-    (ew, ns), gone = signals(t, **o)
-    # the cars: on each lane two places in every stretch of 5.6 L; a turn moves everyone two stretches on
+    (ew, ns), _ = signals(t, **o)
+    # the traffic: every lane queues at its light (vehicles.Lane); the beams first, under everything on the road
     if o.get('cars', True):
-        g = L * 1.4                                             # four places make a stretch: the one past the box stops clear of the far zebra
-        q0 = -(stop + L * 0.62)
-        lanes = ((0, 1, cy + lane / 2), (0, -1, cy - lane / 2), (1, 1, cx - lane / 2), (1, -1, cx + lane / 2))     # keep right
-        for li, (k, sg, off) in enumerate(lanes):
-            adv = (gone[k] * 2 * 4 * g) % (4 * g)
-            mv = _speed(t, k, o)
-            far = (W if k == 0 else H) / 2 + L
-            for j in range(-6, 7):
-                for c in (0, 1):
-                    seed = (j + int(gone[k] * 2 + 1e-6) * 0 + li * 5 + c * 3)
-                    if c == 1:
-                        a = C.clamp((d - (0.25 + 0.15 * ((li * 2 + abs(j)) % 4))) * 40)       # the second car of each pair comes with the dial
-                    else:
-                        a = 1.0 if (j + li) % 2 == 0 else C.clamp((d - 0.15) * 40)
-                    if a <= 0.004:
-                        continue
-                    q = q0 + (j * 4 - c) * g + adv
-                    if abs(q) > far:
-                        continue
-                    x, y = (cx + sg * q, off) if k == 0 else (off, cy + sg * q)
-                    hd = (0.0 if sg > 0 else math.pi) if k == 0 else (math.pi / 2 if sg > 0 else -math.pi / 2)
-                    kind = ('hatch', 'sedan', 'van', 'pickup', 'hatch')[(seed * 3 + c) % 5]
-                    col = COLS[(seed * 5 + li + c * 2) % len(COLS)]
-                    C.group(ctx, lambda x=x, y=y, hd=hd, kind=kind, col=col: vehicles.car_top(ctx, x, y, L, col, heading=hd, lights=n, brake=1 - mv, kind=kind), a)
+        cars = [(a, v) for a, v in traffic(t, d, **o) if -L * 3 < v['x'] < W + L * 3 and -L * 3 < v['y'] < H + L * 3]
+        for a, v in cars:
+            if n > 0.01:
+                C.group(ctx, lambda v=v: vehicles.top_beams(ctx, v, v['x'], v['y'], v['heading'], n), a)
+        for a, v in cars:
+            brake = 1.0 if v['v'] < 1 or v['a'] < -L * 0.6 else 0.0
+            C.group(ctx, lambda v=v, brake=brake: vehicles.draw_top(ctx, v, v['x'], v['y'], v['heading'], n, brake, beams=False), a)
     # a signal on each arm, on the pavement by its stop line
     lamp = {'green': tone('ok'), 'amber': s.accent, 'red': tone('alarm')}
     for k, sg, state in ((0, 1, ew), (0, -1, ew), (1, 1, ns), (1, -1, ns)):

@@ -938,11 +938,12 @@ def _top_shadow(ctx, L, hw, x0=None, x1=None, r=None):
     ctx.restore()
 
 
-def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kind='hatch', shadow=True):
+def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kind='hatch', shadow=True, beams=True):
     """A car seen from straight above, its middle at (x, y), L its length, for maps and junctions seen from the sky.
     heading in radians: 0 points right, positive turns clockwise on screen. kind: hatch, sedan, suv, pickup, van: the
     same car as car() and car_angle() (its width, wheelbase, glass and roof from the same numbers). Returns anchors:
-    roof (x, y), nose, tail, corners (its four plan corners on screen, for spacing and overlap checks)."""
+    roof (x, y), nose, tail, corners (its four plan corners on screen, for spacing and overlap checks). beams=False
+    leaves out the headlight beams (draw every vehicle's with top_beams() first, under all the traffic)."""
     kind = kind if kind in _SIDE else 'hatch'
     k, p = _SIDE[kind], _PLAN[kind]
     sh = _car_shell(kind)
@@ -954,7 +955,7 @@ def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kin
     ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
         _top_shadow(ctx, L, hw, r=L * 0.07)
-    if lights > 0.01:
+    if lights > 0.01 and beams:
         for sy_ in (-1, 1):
             _beam(ctx, L * 0.48, sy_ * hw * 0.6, 1, L * 0.7, L * 0.22, C.mixc(s.paper, s.accent, 0.35), lights)
     dark = C.mixc(s.ink, s.muted, 0.2)
@@ -1030,7 +1031,7 @@ def _corners_of(x, y, heading, x0, x1, hw):
 BUS_W, TRUCK_W, MOTO_W, BIKE_W = 0.21, 0.31, 0.2, 0.18          # widths as parts of the length (seen from above)
 
 
-def bus_top(ctx, x, y, L, col='secondary', heading=0.0, lights=0.0, brake=0.0, shadow=True):
+def bus_top(ctx, x, y, L, col='secondary', heading=0.0, lights=0.0, brake=0.0, shadow=True, beams=True):
     """The bus seen from straight above, its middle at (x, y), L its length (the same bus as bus(): its wheels where
     the side view has them): the roof with its hatches and the cooling unit, the windshield's edge at the nose, the
     mirrors on their arms. heading as car_top. Returns anchors: roof, nose, tail, corners."""
@@ -1040,7 +1041,7 @@ def bus_top(ctx, x, y, L, col='secondary', heading=0.0, lights=0.0, brake=0.0, s
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
         _top_shadow(ctx, L, hw, r=L * 0.03)
-    if lights > 0.01:
+    if lights > 0.01 and beams:
         for sy_ in (-1, 1):
             _beam(ctx, L * 0.49, sy_ * hw * 0.6, 1, L * 0.45, L * 0.12, C.mixc(s.paper, s.accent, 0.35), lights)
     dark = C.mixc(s.ink, s.muted, 0.2)
@@ -1072,7 +1073,7 @@ def bus_top(ctx, x, y, L, col='secondary', heading=0.0, lights=0.0, brake=0.0, s
     return {'roof': (x, y), 'nose': (x + ch * L / 2, y + sh_ * L / 2), 'tail': (x - ch * L / 2, y - sh_ * L / 2), 'corners': cs}
 
 
-def truck_top(ctx, x, y, L, col='accent', box_col='paper', heading=0.0, lights=0.0, brake=0.0, shadow=True):
+def truck_top(ctx, x, y, L, col='accent', box_col='paper', heading=0.0, lights=0.0, brake=0.0, shadow=True, beams=True):
     """The box truck seen from straight above, its middle at (x, y), L its length (the same truck as truck(): the
     cargo box from the tail to 0.2 of the way, the cab ahead of it): the box's ribbed roof, the cab's roof, its
     windshield and hood, the mirrors. heading as car_top. Returns anchors: roof (the box's middle, for a sign seen
@@ -1084,7 +1085,7 @@ def truck_top(ctx, x, y, L, col='accent', box_col='paper', heading=0.0, lights=0
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
         _top_shadow(ctx, L, hw, r=L * 0.02)
-    if lights > 0.01:
+    if lights > 0.01 and beams:
         for sy_ in (-1, 1):
             _beam(ctx, L * 0.49, sy_ * chw * 0.6, 1, L * 0.5, L * 0.14, C.mixc(s.paper, s.accent, 0.35), lights)
     dark = C.mixc(s.ink, s.muted, 0.2)
@@ -1133,7 +1134,7 @@ def _rider_top(ctx, L, seat_u, grip_u, grip_hw, col, helmet, lean=0.0):
 
 
 def motorbike_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, box=False, rider=None, helmet='ink',
-                  shadow=True):
+                  shadow=True, beams=True):
     """The motorbike seen from straight above, its middle at (x, y), L its length (the same bike as motorbike():
     its wheels, tank, seat and bars where the side view has them): tyres, tank, seat, handlebar with mirrors, the
     exhaust on its right. box=True adds the delivery box; rider a colour name sits a rider on it (helmet colour
@@ -1147,7 +1148,7 @@ def motorbike_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.
     if shadow:
         ctx.save(); ctx.translate(L * 0.02, L * 0.03)
         ctx.new_path(); C.rrect(ctx, -L * 0.47, -hw * 0.5, L * 0.94, hw, hw * 0.5); C.fill(ctx, C.alpha(s.ink, 0.16)); ctx.restore()
-    if lights > 0.01:
+    if lights > 0.01 and beams:
         _beam(ctx, L * 0.42, 0, 1, L * 0.9, L * 0.3, C.mixc(s.paper, s.accent, 0.35), lights)
     (ur_, uf_), rk = _AXLES['motorbike']
     rw = L * rk
@@ -2018,6 +2019,341 @@ def car_three_quarter(ctx, x, y, L, kind='hatch', col='primary', view='front', f
     return car_angle(ctx, x, y, L, kind, col, yaw=yaw, **kw)
 
 
+# ---------- traffic: lanes that queue at a light ----------
+def light_cycle(t, cycle=7.0, road=0, green=0.72, amber=0.14):
+    """The state of road `road` (0 or 1) at a two-road junction at second t: 'green', 'amber' or 'red'. The roads take
+    turns, each half a cycle: green for `green` of its half, amber for `amber`, then red for the rest (both red for a
+    moment, so the junction clears before the other road goes)."""
+    v = (t - road * cycle / 2) % cycle
+    h = cycle / 2
+    return 'green' if v < h * green else 'amber' if v < h * (green + amber) else 'red'
+
+
+class _Car:
+    __slots__ = ('i', 's', 'v', 'a', 'len', 'v0', 'wait', 'plan', 'held', 'went')
+
+    def __init__(self, i, s, v, length, v0):
+        self.i, self.s, self.v, self.a, self.len, self.v0 = i, s, v, 0.0, length, v0
+        self.wait, self.plan, self.held, self.went = None, None, False, (None if v <= 0 else -1e9)
+
+
+class Lane:
+    """One lane of traffic, worked out ahead and then read at any second (the same numbers in every process).
+    Vehicles come in at the start (s = 0) when there is room, follow the one ahead with a gap that grows with speed
+    and never touch it, stop at the line (s = stop) on red (on amber only if they can stop in time), never stop in the
+    junction (they wait at the line while the way out, up to `clear`, is full), and pull away in turn when it goes
+    green: each a beat (`react` seconds) after the one ahead starts, so the start runs back along the queue. Leave at
+    s = length. fleet: dicts with 'arrive' (s), 'len' (px) and optionally 'v0' (px/s), plus anything the film wants
+    back (kind, colour). light(t) -> 'green' | 'amber' | 'red'. Distances in pixels, times in seconds."""
+
+    def __init__(self, length, stop, clear, light, fleet, v0=300.0, acc=260.0, dec=380.0, gap=20.0, headway=0.5,
+                 react=0.35, t0=-40.0, dt=1 / 30):
+        self.length, self.stop, self.clear, self.light = length, stop, clear, light
+        self.fleet = sorted(fleet, key=lambda f: f['arrive'])
+        self.v0, self.acc, self.dec, self.gap, self.headway, self.react = v0, acc, dec, gap, headway, react
+        self.t0, self.dt = t0, dt
+        self.t, self.next, self.cars, self.steps = t0, 0, [], []
+        self.prev_light = None
+        self.group, self.cross = [self], []
+
+    def inside(self):
+        """is any vehicle of this lane inside the junction (past its line, not yet clear) right now?"""
+        return any(c.s > self.stop and c.s - c.len < self.clear for c in self.cars)
+
+    def _accel(self, c, gap, dv, s0):
+        """the car-following rule: speed up toward v0, ease off as the gap closes on whatever is ahead"""
+        v0 = c.v0
+        star = s0 + max(0.0, c.v * self.headway + c.v * dv / (2 * math.sqrt(self.acc * self.dec)))
+        return self.acc * (1 - (c.v / v0) ** 4 - (star / max(gap, 0.5)) ** 2)
+
+    def _step(self):
+        t, dt = self.t, self.dt
+        st = self.light(t)
+        if st == 'green' and self.prev_light != 'green':
+            for c in self.cars:
+                c.plan = None
+        self.prev_light = st
+        while self.next < len(self.fleet) and self.fleet[self.next]['arrive'] <= t:          # come in if there is room
+            f = self.fleet[self.next]
+            v0 = f.get('v0', self.v0)
+            last = self.cars[-1] if self.cars else None
+            v = v0
+            if last is not None:
+                room = last.s - last.len
+                if room < self.gap + min(v0, last.v) * self.headway + 2:
+                    break
+                v = min(v0, max(last.v, math.sqrt(2 * self.dec * max(0.0, room - self.gap))))
+            self.cars.append(_Car(self.next, 0.0, v, f['len'], v0))
+            self.next += 1
+        acc = []
+        for j, c in enumerate(self.cars):
+            lead = self.cars[j - 1] if j else None
+            gap, dv, s0 = 1e9, 0.0, self.gap
+            if lead is not None:
+                gap, dv = lead.s - lead.len - c.s, c.v - lead.v
+            hold = False
+            if c.s <= self.stop + 1e-6:                          # still before the line
+                if st == 'red':
+                    hold = c.plan != 'go'
+                elif st == 'amber':
+                    if c.plan is None:
+                        c.plan = 'stop' if c.v * c.v / (2 * self.dec) <= self.stop - c.s + 1 else 'go'
+                    hold = c.plan == 'stop'
+                if lead is not None and not hold and lead.s - lead.len < self.clear + c.len + self.gap and lead.v < 0.3 * lead.v0:
+                    hold = True                                  # the way out is full: wait at the line, not in the box
+                if not hold and self.stop - c.s < c.v * c.v / (2 * self.dec) + 2 * c.len and any(o.inside() for o in self.cross):
+                    hold = True                                  # someone is still crossing: let them clear first
+                if hold and self.stop - c.s < gap:
+                    gap, dv, s0 = self.stop - c.s, c.v, 2.0
+            c.held = hold
+            a = want = self._accel(c, gap, dv, s0)
+            if c.v <= 0.0 and a > 0:                             # standing: go a beat after the way opens
+                close = lead is not None and lead.s - lead.len - c.s < 4 * self.gap
+                if close:                                        # behind someone: a beat after they start
+                    if lead.went is None or t - lead.went < self.react:
+                        a = 0.0
+                else:                                            # at the line: a beat after it turns
+                    if c.wait is None:
+                        c.wait = t
+                    if t - c.wait < self.react:
+                        a = 0.0
+            if want <= 0 or c.v > 0:
+                c.wait = None
+            acc.append(max(a, -3 * self.dec))
+        for j, (c, a) in enumerate(zip(self.cars, acc)):
+            before = c.s
+            if c.v + a * dt < 0:
+                c.s += c.v * c.v / (2 * -a) if a < 0 else 0.0
+                c.v = 0.0
+            else:
+                c.s += c.v * dt + 0.5 * a * dt * dt
+                c.v += a * dt
+                if a < 0 and c.v < 0.012 * c.v0:                 # the last creep of a stop: stand still
+                    c.v = 0.0
+            if c.v <= 0.0:
+                c.went = None
+            elif c.went is None:
+                c.went = t
+            c.a = a
+            lead = self.cars[j - 1] if j else None
+            if lead is not None and c.s > lead.s - lead.len - self.gap * 0.4:      # never touch the one ahead
+                c.s = max(before, lead.s - lead.len - self.gap * 0.4)
+                c.v = min(c.v, lead.v)
+            if c.held and before <= self.stop and c.s > self.stop:              # never roll over a held line
+                c.s, c.v = self.stop, 0.0
+        self.cars = [c for c in self.cars if c.s - c.len <= self.length]
+        self.t = t + dt
+        self.steps.append({c.i: (c.s, c.v, c.a) for c in self.cars})
+
+    def at(self, t):
+        """the lane at second t: [{'id', 's' (the front's distance along the lane), 'v', 'a', 'len', **fleet entry}]
+        from the front of the queue to the back"""
+        k = (t - self.t0) / self.dt
+        while len(self.steps) < int(k) + 2:
+            for ln in self.group:                                # lanes that meet at a junction move together
+                if len(ln.steps) == len(self.steps):
+                    ln._step()
+        i = max(0, int(math.floor(k)))
+        f = k - i
+        A, B = self.steps[i], self.steps[min(i + 1, len(self.steps) - 1)]
+        out = []
+        for idx in sorted(set(A) | set(B)):
+            if idx in A and idx in B:
+                (s0, v0, a0), (s1, v1, a1) = A[idx], B[idx]
+                sv = (s0 + (s1 - s0) * f, v0 + (v1 - v0) * f, a1 if f > 0.5 else a0)
+            else:
+                sv = A.get(idx) or B[idx]
+            out.append(dict(self.fleet[idx], id=idx, s=sv[0], v=sv[1], a=sv[2]))
+        return out
+
+
+def link(lanes, cross):
+    """Make lanes that meet at one junction move together, each giving way to the ones it crosses: cross[i] lists
+    the lanes lane i crosses (a vehicle does not go over its line while one of theirs is still in the junction).
+    The lanes must share t0 and dt."""
+    for i, ln in enumerate(lanes):
+        ln.group = lanes
+        ln.cross = [lanes[j] for j in cross.get(i, ())]
+    return lanes
+
+
+def fleet(seed, rate, t0=-40.0, t1=600.0, L=100.0, mix=None):
+    """A stream of vehicles for a Lane: arrivals at about `rate` a second (from t0 to t1, regular with some give),
+    each one a car of some kind and colour, a bus, a truck, a motorbike or a bicycle, sized from a car's length L.
+    seed: a number or a name (the same seed, the same stream). mix: {kind: weight} over 'car', 'bus', 'truck',
+    'motorbike', 'bicycle'. Returns [{'arrive', 'len', 'w', 'v0' (as a part of the lane's), 'what', 'kind', 'col'}]."""
+    import random
+    import zlib
+    rng = random.Random(seed if isinstance(seed, int) else zlib.crc32(str(seed).encode()))
+    mix = mix or {'car': 0.74, 'bus': 0.06, 'truck': 0.07, 'motorbike': 0.08, 'bicycle': 0.05}
+    names, weights = list(mix), list(mix.values())
+    cols = ('primary', 'accent', 'paper', 'secondary', 'soft', 'muted')
+    out, t = [], t0 + rng.random() / max(rate, 1e-6)
+    while t < t1:
+        what = rng.choices(names, weights)[0]
+        kind = rng.choice(KINDS) if what == 'car' else what
+        Lv = {'bus': 2.3, 'truck': 1.75, 'motorbike': 0.44, 'bicycle': 0.4}.get(what, 1.0) * L
+        w = (_PLAN[kind]['W'] if what == 'car' else {'bus': BUS_W, 'truck': TRUCK_W, 'motorbike': MOTO_W, 'bicycle': BIKE_W}[what]) * Lv
+        out.append({'arrive': t, 'len': Lv, 'w': w, 'what': what, 'kind': kind, 'col': rng.choice(cols),
+                    'v0k': {'bus': 0.85, 'truck': 0.88, 'bicycle': 0.62}.get(what, 1.0), 'rider': rng.choice(cols)})
+        t += (0.45 + 1.1 * rng.random()) / max(rate, 1e-6)
+    return out
+
+
+def draw_top(ctx, veh, x, y, heading, lights=0.0, brake=0.0, beams=True):
+    """one vehicle of a fleet() seen from above, its middle at (x, y): the right top view for its kind"""
+    what, L = veh['what'], veh['len']
+    if what == 'bus':
+        return bus_top(ctx, x, y, L, veh['col'] if veh['col'] != 'paper' else 'secondary', heading, lights, brake, beams=beams)
+    if what == 'truck':
+        return truck_top(ctx, x, y, L, veh['col'], 'paper', heading, lights, brake, beams=beams)
+    if what == 'motorbike':
+        return motorbike_top(ctx, x, y, L, veh['col'], heading, lights, brake, rider=veh['rider'], beams=beams)
+    if what == 'bicycle':
+        return bicycle_top(ctx, x, y, L, veh['col'], heading, rider=veh['rider'])
+    return car_top(ctx, x, y, L, veh['col'], heading, lights, brake, veh['kind'], beams=beams)
+
+
+def top_beams(ctx, veh, x, y, heading, lights):
+    """only the headlight beams of a fleet() vehicle seen from above (the ones draw_top leaves out with beams=False)"""
+    if lights <= 0.01 or veh['what'] == 'bicycle':
+        return
+    s = look.S()
+    what, L = veh['what'], veh['len']
+    col = C.mixc(s.paper, s.accent, 0.35)
+    ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
+    if what == 'motorbike':
+        _beam(ctx, L * 0.42, 0, 1, L * 0.9, L * 0.3, col, lights)
+    else:
+        hw, u, ln, sp = ((BUS_W * L / 2, 0.49, 0.45, 0.12) if what == 'bus' else (TRUCK_W * L / 2 * 0.92, 0.49, 0.5, 0.14)
+                         if what == 'truck' else (_PLAN[veh['kind']]['W'] / 2 * L, 0.48, 0.7, 0.22))
+        for sy_ in (-1, 1):
+            _beam(ctx, L * u, sy_ * hw * 0.6, 1, L * ln, L * sp, col, lights)
+    ctx.restore()
+
+
+def _rect_hit(a, b):
+    """do two oriented rectangles (lists of four corners) overlap? (separating axes)"""
+    for poly in (a, b):
+        for i in range(4):
+            x0, y0 = poly[i]
+            x1, y1 = poly[(i + 1) % 4]
+            nx, ny = y0 - y1, x1 - x0
+            pa = [nx * px + ny * py for px, py in a]
+            pb = [nx * px + ny * py for px, py in b]
+            if max(pa) <= min(pb) or max(pb) <= min(pa):
+                return False
+    return True
+
+
+def traffic_problems(lanes, t0=0.0, t1=40.0, step=0.1):
+    """What is wrong with traffic over [t0, t1]: lanes is [(Lane, place)] where place(s) -> (x, y, heading) on
+    screen (s along the lane) and each fleet entry has 'w' (its width). Finds: two vehicles that overlap anywhere
+    (in a lane, or crossing in the junction), one that passes the one ahead, one that crosses its line on red, one
+    that stands still inside the junction, a queue that pulls away all at once (each must start at least half a
+    beat after the one ahead), a stopped gap shorter than half the lane's gap. Returns [problem, ...]."""
+    bad = []
+    prev = {}
+    starts = []
+    n = int(round((t1 - t0) / step))
+    for q in range(n + 1):
+        t = t0 + q * step
+        boxes = []
+        for li, (lane, place) in enumerate(lanes):
+            vs = lane.at(t)
+            st = lane.light(t)
+            for j, v in enumerate(vs):
+                x, y, hd = place(v['s'] - v['len'] / 2)
+                ch, sh_ = math.cos(hd), math.sin(hd)
+                hl, hw = v['len'] / 2, v['w'] / 2
+                boxes.append((li, v['id'], x, y, math.hypot(hl, hw),
+                              [(x + ch * u - sh_ * w, y + sh_ * u + ch * w) for u, w in ((-hl, -hw), (hl, -hw), (hl, hw), (-hl, hw))]))
+                key = (li, v['id'])
+                if key in prev:
+                    ps, pv = prev[key]
+                    if ps <= lane.stop < v['s'] and st == 'red' and lane.light(t - step) == 'red':
+                        bad.append(f'{t:.1f} s: lane {li} vehicle {v["id"]} crosses its line on red')
+                    if pv >= 1.0 > v['v'] and lane.stop < v['s'] and v['s'] - v['len'] < lane.clear:
+                        bad.append(f'{t:.1f} s: lane {li} vehicle {v["id"]} stops inside the junction')
+                prev[key] = (v['s'], v['v'])
+                if j and vs[j - 1]['s'] < v['s']:
+                    bad.append(f'{t:.1f} s: lane {li} vehicle {v["id"]} passes the one ahead')
+                if j and v['v'] < 1 and vs[j - 1]['v'] < 1 and vs[j - 1]['s'] - vs[j - 1]['len'] - v['s'] < lane.gap * 0.5:
+                    bad.append(f'{t:.1f} s: lane {li} vehicle {v["id"]} stands {vs[j - 1]["s"] - vs[j - 1]["len"] - v["s"]:.1f} px behind the one ahead')
+            if q and st == 'green' and lane.light(t - step) != 'green':         # the queue: stopped, each close behind the next
+                ids, ahead = [], None
+                for v in vs:
+                    if v['s'] > lane.stop + 1:
+                        continue
+                    if v['v'] >= 1 or (ahead is None and lane.stop - v['s'] > v['len']) or \
+                            (ahead is not None and ahead['s'] - ahead['len'] - v['s'] > 4 * lane.gap):
+                        break
+                    ids.append(v['id']); ahead = v
+                starts.append((li, lane, t, ids))
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                a, b = boxes[i], boxes[j]
+                if math.hypot(a[2] - b[2], a[3] - b[3]) < a[4] + b[4] and _rect_hit(a[5], b[5]):
+                    bad.append(f'{t:.1f} s: lane {a[0]} vehicle {a[1]} overlaps lane {b[0]} vehicle {b[1]}')
+    for li, lane, tg, ids in starts:                             # the start wave runs back along the queue
+        went = {}
+        for q in range(1, int(6 / step)):
+            for v in lane.at(tg + q * step):
+                if v['id'] in ids and v['id'] not in went and v['v'] > 5:
+                    went[v['id']] = tg + q * step
+        times = [went.get(i) for i in ids]
+        for a, b in zip(times, times[1:]):
+            if a is not None and b is not None and b - a < max(0.25, lane.react * 0.6):
+                bad.append(f'{tg:.1f} s: lane {li} pulls away all at once ({b - a:.2f} s between two starts)')
+                break
+    return bad
+
+
+class _Platoon:
+    """a lane whose queue moves as one block (everyone starts the moment it goes green): the start-wave self-test"""
+
+    def __init__(self, lane):
+        self.lane = lane
+        self.light, self.stop, self.clear, self.gap, self.react = lane.light, lane.stop, lane.clear, lane.gap, lane.react
+
+    def at(self, t):
+        """the lane's vehicles, the queue at the last red sliding off together"""
+        vs = self.lane.at(t)
+        t_red = math.floor(t / 7.0) * 7.0
+        if self.light(t) == 'green' and t - t_red < 3:
+            go = 0.5 * 260 * (t - t_red) ** 2
+            base = self.lane.at(t_red - 1e-3)
+            pos = {v['id']: v['s'] for v in base if v['v'] < 1}
+            vs = [dict(v, s=pos[v['id']] + go, v=260 * (t - t_red)) if v['id'] in pos else v for v in vs]
+        return vs
+
+
+def _crossroads(rate=0.45, react=0.35, ignore=None, L=100.0):
+    """a test junction for the check: two roads crossing, one lane each way, the lights taking turns, each road giving
+    way to the other in the box; ignore: a road (0 or 1) that drives through its reds and gives way to no one (the
+    self-test)"""
+    lane, stop = L * 0.8, L * 1.6
+    far = L * 9
+    out = []
+    for li, (k, sg) in enumerate(((0, 1), (0, -1), (1, 1), (1, -1))):
+        light = (lambda t: 'green') if ignore == k else (lambda t, k=k: light_cycle(t, 7.0, k))
+        fl = fleet(f'check-{li}', rate, -40.0, 120.0, L)
+        for f in fl:
+            f['v0'] = 300.0 * f['v0k']
+        ln = Lane(2 * far, far - stop, far + stop, light, fl, react=react)
+        off = lane / 2 * (1 if k == 0 else -1) * sg
+
+        def place(s, k=k, sg=sg, off=off):
+            q = s - far
+            if k == 0:
+                return (sg * q, off, 0.0 if sg > 0 else math.pi)
+            return (-off, sg * q, math.pi / 2 if sg > 0 else -math.pi / 2)
+        out.append((ln, place))
+    cross = {0: (2, 3), 1: (2, 3), 2: (0, 1), 3: (0, 1)}
+    link([ln for ln, _ in out], {i: () if ignore == (i // 2) else c for i, c in cross.items()})
+    return out
+
+
 # ---------- the review sheet ----------
 def _sheet_film(brand=None):
     import os, types
@@ -2380,10 +2716,30 @@ def spring_problems(k=0.028):
     return out
 
 
+def queue_problems(scene=True):
+    """traffic that queues wrong: a test crossroads at a light morning's and a jammed evening's traffic, and (scene=
+    True) the junction-above scene's own lanes at both ends of its dial, each watched for a minute (traffic_problems:
+    no overlaps anywhere, no passing, no red light run, no stop inside the junction, a start that runs back along
+    the queue, gaps kept). Returns [problem, ...]."""
+    bad = []
+    for rate in (0.2, 0.6):
+        bad += [f'test crossroads at {rate}/s: {p}' for p in traffic_problems(_crossroads(rate), 0.0, 60.0, 0.1)]
+    if scene:
+        try:
+            from . import scenes
+            sc = scenes.load('junction-above')
+        except Exception:                                       # noqa: BLE001 (no such scene in this copy)
+            sc = None
+        if sc is not None and hasattr(sc, 'lanes'):
+            for level in (0, sc.LEVELS - 1):
+                bad += [f'junction-above level {level}: {p}' for p in traffic_problems(sc.lanes(level), 0.0, 40.0, 0.1)]
+    return bad
+
+
 def check(verbose=True):
     """every check of this module, each with the self-test that proves it catches a broken vehicle: wheels on the
     ground, wheels that turn as far as they travel, one size in every view, doors on their hinges, springs the
-    right way. Returns the findings (empty: all pass)."""
+    right way, traffic that queues at a light. Returns the findings (empty: all pass)."""
     from . import style
     import os
     style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
@@ -2403,6 +2759,10 @@ def check(verbose=True):
          'a view from above 5% too long, a sedan seen from above over a hatch, or the truck\'s roof on the bus, is no longer caught'),
         ('DOORS', judge(door_problems()), bool(judge(door_problems(swing=-1.0))), 'a door that swings into the body is no longer caught'),
         ('SPRINGS', judge(spring_problems()), bool(judge(spring_problems(k=-0.028))), 'springs that lift the nose on a stop are no longer caught'),
+        ('QUEUE', queue_problems(),
+         any('overlaps' in p for p in traffic_problems(_crossroads(0.45, ignore=1), 0.0, 30.0, 0.1)) and
+         any('all at once' in p for p in traffic_problems([(_Platoon(ln), pl) for ln, pl in _crossroads(0.45)], 0.0, 30.0, 0.1)),
+         'a road that drives through its reds (crashing in the junction), or a queue that moves off as one block, is no longer caught'),
     ]
     for name, found, caught, why in groups:
         if verbose:
@@ -2421,7 +2781,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description='vehicles in the film\'s look')
     ap.add_argument('--sheet', help='write a contact sheet of every vehicle')
     ap.add_argument('--brand', help='brand.json to draw them in (default: examples/blank)')
-    ap.add_argument('--check', action='store_true', help='wheels on the ground and rolling, one size in every view, doors, springs; each with its self-test')
+    ap.add_argument('--check', action='store_true', help='wheels on the ground and rolling, one size in every view, doors, springs, queues; each with its self-test')
     a = ap.parse_args()
     if not a.sheet and not a.check:
         ap.error('give --sheet PATH or --check')
@@ -2429,6 +2789,6 @@ if __name__ == '__main__':
         print(sheet(a.sheet, a.brand))
     if a.check:
         bad = check()
-        print(f'vehicles: {len(bad)} finding{"" if len(bad) == 1 else "s"} (5 checks, each with its self-test)')
+        print(f'vehicles: {len(bad)} finding{"" if len(bad) == 1 else "s"} (6 checks, each with its self-test)')
         sys.exit(1 if bad else 0)
     sys.exit(0)
