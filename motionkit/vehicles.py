@@ -116,7 +116,7 @@ def wheel(ctx, x, y, r, roll=0.0, hub='metal', spokes=5):
     C.stroke(ctx, C.alpha(s.paper, 0.16), r * 0.07)
 
 
-def springs(t, dist, L, heading=None, k=0.028, lean_k=0.045, f=1.5, damp=0.42):
+def springs(t, dist, L, heading=None, k=0.028, lean_k=0.07, f=1.5, damp=0.42):
     """How a vehicle's body rides its springs at second t, worked out from how it moves: dist(t) the distance it has
     travelled (pixels) and heading(t) its direction (radians, clockwise on screen; for turns). It dips its nose when
     it brakes, squats when it pulls away and leans out of a turn, then swings past and settles (f swings a second,
@@ -928,12 +928,21 @@ def _plan_path(ctx, x0, x1, hw, rf, rb):
     ctx.close_path()
 
 
-def _top_shadow(ctx, L, hw, x0=None, x1=None, r=None):
-    """the soft shadow a vehicle seen from above casts down and to the right (draw inside its local frame)"""
+def _shadow_step(ctx, L, heading):
+    """move the vehicle's local frame (turned by heading) so its shadow falls down and to the right on the screen,
+    whichever way it points"""
+    ch, sh_ = math.cos(heading), math.sin(heading)
+    dx, dy = L * 0.02, L * 0.03
+    ctx.translate(ch * dx + sh_ * dy, -sh_ * dx + ch * dy)
+
+
+def _top_shadow(ctx, L, hw, x0=None, x1=None, r=None, heading=0.0):
+    """the soft shadow a vehicle seen from above casts down and to the right on the screen (draw inside its local
+    frame, turned by heading)"""
     s = look.S()
     x0 = -L / 2 if x0 is None else x0
     x1 = L / 2 if x1 is None else x1
-    ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+    ctx.save(); _shadow_step(ctx, L, heading)
     ctx.new_path(); C.rrect(ctx, x0, -hw, x1 - x0, 2 * hw, r if r is not None else L * 0.08); C.fill(ctx, C.alpha(s.ink, 0.18))
     ctx.restore()
 
@@ -954,7 +963,7 @@ def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kin
     ctx.save()
     ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
-        _top_shadow(ctx, L, hw, r=L * 0.07)
+        _top_shadow(ctx, L, hw, r=L * 0.07, heading=heading)
     if lights > 0.01 and beams:
         for sy_ in (-1, 1):
             _beam(ctx, L * 0.48, sy_ * hw * 0.6, 1, L * 0.7, L * 0.22, C.mixc(s.paper, s.accent, 0.35), lights)
@@ -1040,7 +1049,7 @@ def bus_top(ctx, x, y, L, col='secondary', heading=0.0, lights=0.0, brake=0.0, s
     hw = BUS_W * L / 2
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
-        _top_shadow(ctx, L, hw, r=L * 0.03)
+        _top_shadow(ctx, L, hw, r=L * 0.03, heading=heading)
     if lights > 0.01 and beams:
         for sy_ in (-1, 1):
             _beam(ctx, L * 0.49, sy_ * hw * 0.6, 1, L * 0.45, L * 0.12, C.mixc(s.paper, s.accent, 0.35), lights)
@@ -1084,7 +1093,7 @@ def truck_top(ctx, x, y, L, col='accent', box_col='paper', heading=0.0, lights=0
     chw = hw * 0.92
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
-        _top_shadow(ctx, L, hw, r=L * 0.02)
+        _top_shadow(ctx, L, hw, r=L * 0.02, heading=heading)
     if lights > 0.01 and beams:
         for sy_ in (-1, 1):
             _beam(ctx, L * 0.49, sy_ * chw * 0.6, 1, L * 0.5, L * 0.14, C.mixc(s.paper, s.accent, 0.35), lights)
@@ -1146,7 +1155,7 @@ def motorbike_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.
     hw = MOTO_W * L / 2
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
-        ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+        ctx.save(); _shadow_step(ctx, L, heading)
         ctx.new_path(); C.rrect(ctx, -L * 0.47, -hw * 0.5, L * 0.94, hw, hw * 0.5); C.fill(ctx, C.alpha(s.ink, 0.16)); ctx.restore()
     if lights > 0.01 and beams:
         _beam(ctx, L * 0.42, 0, 1, L * 0.9, L * 0.3, C.mixc(s.paper, s.accent, 0.35), lights)
@@ -1198,7 +1207,7 @@ def bicycle_top(ctx, x, y, L, col='primary', heading=0.0, rider=None, helmet='in
     r = L * rk
     ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
-        ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+        ctx.save(); _shadow_step(ctx, L, heading)
         ctx.new_path(); C.rrect(ctx, -L * 0.5, -L * 0.02, L, L * 0.04, L * 0.02); C.fill(ctx, C.alpha(s.ink, 0.16)); ctx.restore()
     for u in us:
         C.rect(ctx, u * L - r, -L * 0.014, r * 2, L * 0.028, dark, L * 0.014)
@@ -2370,13 +2379,21 @@ def _sheet_film(brand=None):
             C.rect(ctx, -50, -50, W + 100, H + 100, _tone('night') if night else _tone('sky'))
             C.rect(ctx, -50, gy, W + 100, H - gy + 50, _tone('floor'))
 
+    def studio(ctx):
+        s = look.S()
+        with C.bleed():
+            C.rect(ctx, -50, -50, W + 100, H + 100, _tone('floor'))
+            ctx.set_source(C.lgrad(0, 0, 0, H, [(0, C.alpha(s.paper, 0.25)), (1, C.alpha(s.paper, 0.0))]))
+            ctx.rectangle(-50, -50, W + 100, H + 100); ctx.fill()
+
     shots = []
     for i, kind in enumerate(KINDS):
         def views(ctx, t, kind=kind, col=cols[i]):
             ground(ctx)
-            car(ctx, W * 0.3, gy, W * 0.4, kind, col, roll=t * 300)
-            car_front(ctx, W * 0.66, gy, W * 0.17, kind, col)
-            car_rear(ctx, W * 0.87, gy, W * 0.17, kind, col)
+            Ls = W * 0.38
+            car(ctx, W * 0.24, gy, Ls, kind, col, roll=t * 300)
+            car_front(ctx, W * 0.63, gy, width(kind, Ls), kind, col)                # the same car: its width from the same numbers
+            car_rear(ctx, W * 0.85, gy, width(kind, Ls), kind, col)
         views.__name__ = f'{kind}: side, front, rear'
         shots.append(views)
 
@@ -2384,19 +2401,19 @@ def _sheet_film(brand=None):
         ground(ctx)
         car(ctx, W * 0.27, gy, W * 0.4, 'sedan', 'soft', facing=-1, roll=t * 300)
         car(ctx, W * 0.73, gy, W * 0.4, 'hatch', 'accent', facing=1, roll=t * 300, lift=10, pitch=0.03)
-    facing.__name__ = 'facing left; braking (pitch, lift)'
+    facing.__name__ = 'facing left; braking'
 
     def night(ctx, t):
         ground(ctx, True)
-        car(ctx, W * 0.26, gy, W * 0.36, 'suv', 'primary', lights=1.0, brake=1.0)
-        car_front(ctx, W * 0.66, gy, W * 0.17, 'suv', 'primary', lights=1.0)
-        car_rear(ctx, W * 0.87, gy, W * 0.17, 'suv', 'primary', brake=1.0)
+        car(ctx, W * 0.27, gy, W * 0.36, 'suv', 'primary', lights=1.0, brake=1.0, facing=-1)
+        car_front(ctx, W * 0.63, gy, width('suv', W * 0.36), 'suv', 'primary', lights=1.0)
+        car_rear(ctx, W * 0.85, gy, width('suv', W * 0.36), 'suv', 'primary', brake=1.0)
     night.__name__ = 'night: lights and brake'
 
     def big(ctx, t):
         ground(ctx)
-        bus(ctx, W * 0.5, gy, W * 0.86, riders=True, roll=t * 300, door=0.6)
-    big.__name__ = 'bus (front door opening)'
+        bus(ctx, W * 0.5, gy, W * 0.86, riders=True, roll=t * 300, door=1.0, rear_door=0.45)
+    big.__name__ = 'bus: doors folding open'
 
     def tr(ctx, t):
         ground(ctx)
@@ -2409,14 +2426,14 @@ def _sheet_film(brand=None):
         bicycle(ctx, W * 0.2, gy, W * 0.3, roll=t * 200)
         motorbike(ctx, W * 0.55, gy, W * 0.3, 'accent', roll=t * 200)
         motorbike(ctx, W * 0.85, gy, W * 0.26, 'secondary', facing=-1, box=True, lights=0.0)
-    two.__name__ = 'bicycle, motorbike, delivery bike'
+    two.__name__ = 'bicycle, motorbikes'
     def service(ctx, t):
         ground(ctx)
         for i, (kind, k, c_) in enumerate((('sedan', 'taxi', 'accent'), ('suv', 'police', 'paper'), ('van', 'ambulance', 'paper'), ('hatch', 'rack', 'secondary'))):
             L_ = W * 0.225
             a = car(ctx, W * (0.13 + 0.245 * i), gy, L_, kind, c_)
             roof_kit(ctx, a, L_, k, t=t + 0.15)
-    service.__name__ = 'roof kits: taxi, police, ambulance, rack'
+    service.__name__ = 'roof kits'
 
     def riders_(ctx, t):
         ground(ctx)
@@ -2426,7 +2443,7 @@ def _sheet_film(brand=None):
         rider(ctx, a, W * 0.3, 'primary')
         a = motorbike(ctx, W * 0.85, gy, W * 0.26, 'secondary', facing=-1, box=True)
         rider(ctx, a, W * 0.26, 'accent', facing=-1, helmet='primary')
-    riders_.__name__ = 'riders on the bicycle and the motorbikes'
+    riders_.__name__ = 'riders on two wheels'
 
     def rail(ctx, t):
         ground(ctx)
@@ -2450,8 +2467,93 @@ def _sheet_film(brand=None):
         for i, kind in enumerate(('hatch', 'sedan', 'pickup', 'van')):
             car_top(ctx, W * (0.14 + 0.24 * i), H * (0.28 if i % 2 else 0.72), W * 0.2, cols[i], heading=0.0 if i % 2 == 0 else math.pi, kind=kind)
         car_top(ctx, W * 0.5, H * 0.5, W * 0.17, 'paper', heading=-0.6, lights=0.0)
-    above.__name__ = 'from above: hatch, sedan, pickup, van'
-    shots += [facing, night, big, tr, two, service, riders_, rail, air, above]
+    above.__name__ = 'from above: cars'
+    def turn(ctx, t):
+        studio(ctx)
+        for i in range(8):
+            yaw = i * math.pi / 4
+            car_angle(ctx, W * (0.14 + 0.24 * (i % 4)), H * (0.44 if i < 4 else 0.9), W * 0.19, 'hatch', 'primary', yaw=yaw, roll=t * 200)
+    turn.__name__ = 'car_angle: eight angles'
+
+    def q34(ctx, t):
+        studio(ctx)
+        for i, kind in enumerate(KINDS):
+            car_three_quarter(ctx, W * (0.1 + 0.2 * i), H * 0.43, W * 0.165, kind, cols[i], 'front')
+            car_three_quarter(ctx, W * (0.1 + 0.2 * i), H * 0.9, W * 0.165, kind, cols[i], 'rear', brake=1.0)
+    q34.__name__ = 'three-quarters: front, rear'
+
+    def doors(ctx, t):
+        studio(ctx)
+        car(ctx, W * 0.21, gy, W * 0.36, 'hatch', 'accent', door=1.0)
+        car_angle(ctx, W * 0.7, gy, W * 0.4, 'sedan', 'secondary', yaw=-0.75, door=0.8)
+    doors.__name__ = 'doors open on their hinges'
+
+    def ride(ctx, t):
+        ground(ctx)
+        L_ = W * 0.27
+
+        def stop(tt):                                          # steady, then a stop over half a second
+            return 300 * tt if tt < 1 else 300 + 300 * (tt - 1) - 300 * (tt - 1) ** 2 if tt < 1.5 else 375
+
+        def go(tt):
+            return 0.0 if tt < 1 else 0.5 * 600 * (tt - 1) ** 2
+        b = springs(1.25, stop, L_)
+        car(ctx, W * 0.17, gy, L_, 'sedan', 'primary', pitch=b['pitch'], lift=b['lift'], brake=1.0)
+        g = springs(1.3, go, L_)
+        car(ctx, W * 0.5, gy, L_, 'hatch', 'accent', pitch=g['pitch'], lift=g['lift'])
+        r = springs(1.6, lambda tt: 400 * tt, L_, heading=lambda tt: 0.0 if tt < 1 else -0.9 * (tt - 1))
+        car_rear(ctx, W * 0.84, gy, width('suv', L_), 'suv', 'soft', lean=r['lean'], lift=r['lift'])
+    ride.__name__ = 'springs: dip, squat, lean'
+
+    def tops(ctx, t):
+        s = look.S()
+        with C.bleed():
+            C.rect(ctx, -50, -50, W + 100, H + 100, C.mixc(_tone('floor'), s.ink, 0.5))
+            for i in range(-1, 9):
+                C.rect(ctx, W * 0.14 * i, H * 0.5 - H * 0.008, W * 0.07, H * 0.016, C.alpha(s.paper, 0.7))
+        bus_top(ctx, W * 0.27, H * 0.27, W * 0.46, heading=math.pi)          # traffic keeps right: this lane goes left
+        truck_top(ctx, W * 0.75, H * 0.27, W * 0.36, heading=math.pi)
+        car_top(ctx, W * 0.15, H * 0.73, W * 0.2, 'accent', kind='suv')
+        motorbike_top(ctx, W * 0.4, H * 0.73, W * 0.11, 'primary', rider='accent')
+        motorbike_top(ctx, W * 0.57, H * 0.73, W * 0.11, 'secondary', box=True, rider='primary', helmet='paper')
+        bicycle_top(ctx, W * 0.76, H * 0.73, W * 0.1, 'soft', rider='secondary')
+        bicycle_top(ctx, W * 0.9, H * 0.73, W * 0.1, 'accent')
+    tops.__name__ = 'from above: bus, truck, bikes'
+
+    def queue(ctx, t):
+        s = look.S()
+        L_ = W * 0.085
+        stop_x = W * 0.66
+        lane_y = H * 0.6
+        road = C.mixc(_tone('floor'), s.ink, 0.5)
+        pave = C.mixc(_tone('floor'), s.paper, 0.45)
+        with C.bleed():
+            C.rect(ctx, -50, -50, W + 100, H + 100, pave)
+            C.rect(ctx, -50, H * 0.3, W + 100, H * 0.4, road)
+            C.rect(ctx, stop_x + L_ * 0.15, H * 0.3, L_ * 1.6, H * 0.4, C.mixc(road, pave, 0.12))    # the junction
+        for i in range(12):                                     # the middle line, the zebra, the stop line
+            x_ = i * L_ * 1.1
+            if x_ < stop_x - L_ * 0.2:
+                C.rect(ctx, x_, H * 0.495, L_ * 0.5, H * 0.01, C.alpha(s.paper, 0.8))
+        for j in range(6):
+            C.rect(ctx, stop_x - L_ * 0.42, H * 0.3 + H * 0.4 * (j + 0.2) / 6, L_ * 0.4, H * 0.4 / 6 * 0.6, C.alpha(s.paper, 0.8))
+        C.rect(ctx, stop_x - L_ * 0.5, H * 0.5, L_ * 0.06, H * 0.2, C.alpha(s.paper, 0.9))
+        fl = fleet('sheet-queue', 0.5, -40.0, 60.0, L_)
+        for f in fl:
+            f['v0'] = L_ * 2.9 * f['v0k']
+        line = stop_x - L_ * 0.5
+        ln = Lane(W + L_ * 4, line + L_ * 2, line + L_ * 4, lambda tt: light_cycle(tt, 7.0, 0), fl, v0=L_ * 2.9,
+                  acc=L_ * 2.4, dec=L_ * 3.4, gap=L_ * 0.2, react=0.4)
+        tq = 7.9
+        for v in reversed(ln.at(tq)):
+            draw_top(ctx, v, v['s'] - L_ * 2 - v['len'] / 2, lane_y, 0.0, brake=1.0 if v['v'] < 1 else 0.0)
+        lamp = {'green': _tone('ok'), 'amber': s.accent, 'red': _tone('alarm')}[light_cycle(tq, 7.0, 0)]
+        lx, ly = stop_x - L_ * 0.45, H * 0.76
+        look.block(ctx, lambda: C.rrect(ctx, lx - L_ * 0.15, ly - L_ * 0.15, L_ * 0.3, L_ * 0.3, L_ * 0.08), C.mixc(s.ink, s.muted, 0.25), shadow=False)
+        C.circle(ctx, lx, ly, L_ * 0.09, lamp)
+        _glow(ctx, lx, ly, L_ * 0.4, lamp, 0.6)
+    queue.__name__ = 'Lane: a queue pulls away'
+    shots += [facing, night, turn, q34, doors, ride, big, tr, two, service, riders_, rail, air, above, tops, queue]
     return types.SimpleNamespace(DUR=float(len(shots)), SHOTS=[(float(i), float(i + 1), fn) for i, fn in enumerate(shots)], _dir=root)
 
 
