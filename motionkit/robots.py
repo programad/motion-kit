@@ -943,7 +943,7 @@ def _side_plane(ctx, path_fn, cx, hw, col, turn, facing, depth):
     the camera is painted darker. hw: its half width face on, depth: its depth over its width (the side view's
     width). The band grows from nothing face on to the whole part side on, and its shade fades back to the part's
     own colour side on, so the front and side views are left as they were."""
-    if not 0.0 < turn < 1.0:
+    if not 0.0 < turn < 1.0 or SIDE['shade'] <= 0:
         return
     th = turn * math.pi / 2
     f = depth * math.sin(th) / (math.cos(th) + depth * math.sin(th))
