@@ -935,6 +935,25 @@ def _head(ctx, style, cx, cy, w, h):
     return (lambda: C.rrect(ctx, cx - w / 2 - 8, cy - h / 2 - 9, w + 16, h + 18, 16)), cy - h / 2 - 9
 
 
+SIDE = dict(shade=0.3)      # how much darker the side of a turned box reads at three-quarters (it fades to none front and side on)
+
+
+def _side_plane(ctx, path_fn, cx, hw, col, turn, facing, depth):
+    """the side of a box-like part seen at three-quarters: inside its outline, the band on the side turned away from
+    the camera is painted darker. hw: its half width face on, depth: its depth over its width (the side view's
+    width). The band grows from nothing face on to the whole part side on, and its shade fades back to the part's
+    own colour side on, so the front and side views are left as they were."""
+    if not 0.0 < turn < 1.0:
+        return
+    th = turn * math.pi / 2
+    f = depth * math.sin(th) / (math.cos(th) + depth * math.sin(th))
+    x0 = cx - facing * hw
+    x1 = x0 + facing * 2 * hw * f
+    band = C.shade(col, -SIDE['shade'] * math.sin(math.pi * turn))
+    with C.clip(ctx, path_fn):
+        ctx.new_path(); ctx.rectangle(min(x0, x1), -2000, abs(x1 - x0), 4000); C.fill(ctx, band)
+
+
 def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, glassc, droop=0.0):
     """the shell of a head of style `hstyle` round a screen hw_ x hh_ on hcx, hcy (ears, collar, band, brow; the
     screen itself is drawn after it), turned by `turn` towards `facing`; returns the y of its top"""
@@ -964,6 +983,8 @@ def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, gla
                     if not (turn > 0.5 and sgn == facing):
                         look.block(ctx, lambda: ctx.arc(hcx + sgn * (hw_ / 2 + 3) * tc - ts * hw_ * 0.2 * turn, hcy + 2, 6.5, 0, C.TAU), jointc, shadow=False)
             look.block(ctx, head, headc)
+            if hstyle in ('box', 'hood'):                   # a box head shows its side at three-quarters
+                _side_plane(ctx, head, hcx, hw_ / 2 + (8 if hstyle == 'box' else 17), headc, turn, facing, 0.84)
             if hstyle in ('visor', 'crest'):                # the band the screen sits in, from side to side
                 with C.clip(ctx, head):
                     C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, glassc)
@@ -1260,6 +1281,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 look.block(ctx, lambda: C.rrect(ctx, -10, -134, 20, 16, 4), jointc, shadow=False)
                 with C.at(ctx, 0, 0, sx=1 - 0.22 * turn, sy=1.0):             # a box is less deep than it is wide
                     look.block(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), bodyc)
+                    _side_plane(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), 0, 50, bodyc, turn, facing, 0.78)
                 front(42)
                 if panel:
                     look.block(ctx, lambda: C.rrect(ctx, -30, -92, 60, 30, 7), C.shade(bodyc, 0.3), shadow=False)
@@ -1277,6 +1299,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     look.block(ctx, lambda: (ctx.move_to(-28, -166), ctx.line_to(28, -166), ctx.curve_to(36, -166, 36, -158, 34, -150),
                                              ctx.line_to(22, -108), ctx.line_to(-22, -108), ctx.line_to(-34, -150),
                                              ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), bodyc)
+                    _side_plane(ctx, lambda: (ctx.move_to(-28, -166), ctx.line_to(28, -166), ctx.curve_to(36, -166, 36, -158, 34, -150),
+                                              ctx.line_to(22, -108), ctx.line_to(-22, -108), ctx.line_to(-34, -150),
+                                              ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), 0, 36, bodyc, turn, facing, 0.72)
                 front(28)
                 if panel:
                     look.block(ctx, lambda: ctx.arc(0, -146, 8, 0, C.TAU), C.shade(bodyc, 0.3), shadow=False)
@@ -1337,6 +1362,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 look.block(ctx, lambda: C.rrect(ctx, -7, -132, 14, 32, 3), jointc, shadow=False)
                 look.block(ctx, lambda: (ctx.move_to(-52, -42), ctx.line_to(52, -42), ctx.line_to(38, -100), ctx.curve_to(36, -108, 30, -108, 26, -108),
                                          ctx.line_to(-26, -108), ctx.curve_to(-30, -108, -36, -108, -38, -100), ctx.close_path()), bodyc)
+                _side_plane(ctx, lambda: (ctx.move_to(-52, -42), ctx.line_to(52, -42), ctx.line_to(38, -100), ctx.curve_to(36, -108, 30, -108, 26, -108),
+                                          ctx.line_to(-26, -108), ctx.curve_to(-30, -108, -36, -108, -38, -100), ctx.close_path()), 0, 52, bodyc, turn, facing, 0.7)
                 front(40)
                 if panel:
                     look.block(ctx, lambda: C.rrect(ctx, -22, -92, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
@@ -2917,6 +2944,75 @@ def check_together():
 
 
 CHECKS += [check_together]
+
+
+def _views_diff(kind, turn, facing):
+    """(how much the side plane changes the picture, in whole pixels' worth; how far the middle of what it changes
+    lies towards the camera's side of the robot's middle, px: below 0 it is on the side turned away) for one view"""
+    import cairo
+    import numpy as np
+    out = []
+    for shade in (SIDE['shade'], 0.0):
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 240, 240)
+        ctx = cairo.Context(surf)
+        old = SIDE['shade']
+        SIDE['shade'] = shade
+        try:
+            with _plain():
+                robot(ctx, 120, 225, 200, kind, 'neutral', 'idle', t=0.0, turn=turn, facing=facing, shadow=False, antenna=False)
+        finally:
+            SIDE['shade'] = old
+        surf.flush()
+        out.append(np.frombuffer(surf.get_data(), np.uint8).reshape(240, surf.get_stride() // 4, 4)[:, :240].astype(int))
+    a = np.abs(out[0] - out[1]).sum(axis=2)
+    xs = np.nonzero(a)[1]
+    return float(a.sum()) / 765.0, (float((xs - 120).mean()) * facing if len(xs) else -1.0)
+
+
+def check_views():
+    """three-quarter views: the side of a box-like robot shows as a darker band on the side turned away, it grows
+    and fades smoothly with the turn, and the front and side views stay exactly as they were. Self-test: a band
+    painted on the side towards the camera is caught."""
+    worst_ends, worst_lead, mids, steps = 0.0, -1e9, [], 0.0
+    for kind in ('desk', 'android', 'rover'):
+        for fc in (1, -1):
+            seq = []
+            for i in range(11):
+                n, lead = _views_diff(kind, i / 10, fc)
+                seq.append(n)
+                if i in (0, 10):
+                    worst_ends = max(worst_ends, n)
+                else:
+                    worst_lead = max(worst_lead, lead)
+            mids.append(min(seq[3:8]))
+            steps = max(steps, max(abs(a - b) for a, b in zip(seq, seq[1:])) / max(1, max(seq)))
+    import cairo
+    import numpy as np
+    def band_side(fc_draw, fc_ref):
+        res = []
+        for sh in (SIDE['shade'], 0.0):
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 240, 240)
+            ctx = cairo.Context(surf)
+            old = SIDE['shade']
+            SIDE['shade'] = sh
+            try:
+                with _plain():
+                    _side_plane(ctx, lambda: C.rrect(ctx, 70, 60, 100, 80, 14), 120, 50, look.S().col('primary'), 0.5, fc_draw, 0.78)
+            finally:
+                SIDE['shade'] = old
+            surf.flush()
+            res.append(np.frombuffer(surf.get_data(), np.uint8).reshape(240, surf.get_stride() // 4, 4)[:, :240].astype(int))
+        xs = np.nonzero(np.abs(res[0] - res[1]).sum(axis=2))[1]
+        return float((xs - 120).mean()) * fc_ref
+    wrong = band_side(-1, 1)                                    # a band painted on the side towards the camera
+    caught = wrong > 0 and band_side(1, 1) < 0
+    ok = worst_ends == 0 and worst_lead < 0 and min(mids) > 60 and steps < 0.6 and caught
+    return ok, ('views: front and side views unchanged (%.0f), the side band\'s middle always on the side turned away (at most %.1f px from '
+                'the robot\'s middle, below 0), at least %.0f pixels\' worth of side between 0.3 and 0.7 of a turn, it changes at most %.2f of '
+                'its most a tenth of a turn (limit 0.6); self-test: a band on the near side sits %+.1f px, caught %s') % (worst_ends, worst_lead, min(mids), steps, wrong, caught)
+
+
+CHECKS += [check_views]
 
 
 def _flash(ctx, x, y, r, k):
