@@ -5708,13 +5708,15 @@ def _joints(r):
 
 
 def action_report(fn, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=160, start=None, end=None,
-                  span=(0.0, 1.0), label=None, **kw):
+                  span=(0.0, 1.0), label=None, legs=True, **kw):
     """Problems of a move fn(style, u, **kw) as strings (empty when sound), over u in span on every build: a joint
     past its limit or a limb past its reach; a planted point ('_planted') off its height or sliding while it is
     planted; a touch ('_touch') off its target by more than TOUCH_TOL; a bone that changes length; a joint that
-    pops (one step in which it moves half as far again as in the steps on both sides of it); a start or end that is not the
-    pose it must join (start=, end=: a pose name or a function of the style), so nothing jumps where a film cuts
-    from the held pose into the move."""
+    pops (one step in which it moves half as far again as in the steps on both sides of it); a hand, wrist, elbow
+    or knee under the floor (y = 0 of the move's world); a start or end that is not the pose it must join (start=,
+    end=: a pose name or a function of the style; compared in the body frame, as a move that ends moved by '_fwd'
+    is held drawn at that point), so nothing jumps where a film cuts from the held pose into the move. legs=False
+    leaves the legs out of the pop check: a move on walk()'s own legs, which gait_report checks."""
     bad = []
     lab = label or getattr(fn, '__name__', 'move')
     for n in names:
@@ -5749,6 +5751,10 @@ def action_report(fn, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), st
                 if m > TOUCH_TOL:
                     bad.append(f'{tag}: {lb} misses by {m:.3f} hu')
             J = {kk: world_of(p, v) for kk, v in _joints(r).items()}
+            if not p.get('_flight'):
+                for kk in ('handR', 'handL', 'wristR', 'wristL', 'elbowR', 'elbowL', 'kneeR', 'kneeL'):
+                    if J[kk][2] > 6e-3:
+                        bad.append(f'{tag}: the {kk} is {J[kk][2]:.3f} hu under the floor')
             if prev:
                 moves.append((tag, {kk: v_len(v_add(J[kk], v_scale(prev[kk], -1))) for kk in J}))
             prev = J
@@ -5757,7 +5763,7 @@ def action_report(fn, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), st
                     continue
                 q = named(want, st) if isinstance(want, str) else want(st)
                 w = Rig(st, q, 1.0)
-                gap = max(v_len(v_add(world_of(p, r.J[kk]), v_scale(world_of(q, w.J[kk]), -1))) for kk in _joints(w))
+                gap = max(v_len(v_add(r.J[kk], v_scale(w.J[kk], -1))) for kk in _joints(w))
                 if gap > 2e-3:
                     bad.append(f'{n} {lab}: does not {which} at the pose it joins ({gap:.4f} hu away)')
         # a pop: one step in which a joint moves far more than in the steps on either side of it (a joint that
@@ -5765,6 +5771,8 @@ def action_report(fn, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), st
         lim = .006 * stature(st) * 160 / steps
         for (_, a_), (tag, b_), (_, c_) in zip(moves, moves[1:], moves[2:]):
             for kk, dv in b_.items():
+                if not legs and kk[:-1] in ('hip', 'knee', 'ankle', 'heel', 'toe'):
+                    continue
                 if dv > 1.5 * max(a_[kk], c_[kk]) + lim:
                     bad.append(f'{tag}: the {kk} pops ({a_[kk]:.3f}, {dv:.3f}, {c_[kk]:.3f} hu in three steps)')
                     break
@@ -5772,17 +5780,16 @@ def action_report(fn, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), st
 
 
 def action_selftest():
-    """True when action_report catches each broken copy of a sound move: a foot that slides, a hand off its
-    target, a pop in the trunk, a knee past its limit, a bone that is stretched (the slide, miss, pop, limit and
-    stretch the move checks exist for)"""
+    """True when action_report passes a sound move (pick_up) and catches each broken copy of it: the body sliding
+    over its planted feet, a hand off the thing it holds, a pop in the trunk, a knee past its limit, a start that is
+    not the pose it joins (the slide, miss, pop, limit and jump the move checks exist for)"""
     good = lambda st, u: pick_up(st, u)
-    if action_report(good, names=('pop',), steps=60, label='good'):
+    if action_report(good, names=('pop',), steps=60, start='stand', label='good'):
         return False
 
     def slide(st, u):
         p = pick_up(st, u)
-        f = p['footR']
-        p['footR'] = (f[0] + .06 * u, f[1], f[2])
+        p['_fwd'] = p['_fwd'] + .06 * u
         return p
 
     def miss(st, u):
@@ -5798,18 +5805,11 @@ def action_selftest():
     def limit(st, u):
         p = pick_up(st, u)
         p['legL'] = {**p['legL'], 'knee': 160}
-        p['footL'] = None
         return p
-
-    def stretch(st, u):
-        p = pick_up(st, u)
-        p['_planted'] = list(p['_planted']) + [('the hip', 'hipR', None)]
-        p['_fwd'] = p.get('_fwd', 0.0) + .05 * u
-        return p
-    for fn in (slide, miss, pop, limit, stretch):
+    for fn in (slide, miss, pop, limit):
         if not action_report(fn, names=('pop',), steps=60, label=fn.__name__):
             return False
-    return True
+    return bool(action_report(good, names=('pop',), steps=60, start='crouch', label='jump'))
 
 
 # ------------------------------------------------------------------------------- a whole flight of stairs, up or down
@@ -6095,7 +6095,7 @@ def _strips(path, rows, cols=12, cw=150, ch=290, lw=104, H=150):
         c.set_source_rgb(.84, .82, .77); c.rectangle(0, y0 + ch - 1, lw + cw * cols, 1); c.fill()
         for j, fr in enumerate(frames[:cols]):
             p, before, after, note = (tuple(fr) + (None, None, None))[:4]
-            x = lw + j * cw + cw / 2
+            x = lw + j * cw + cw / 2 + p.get('_sheet_dx', 0.0)     # a row with a thing ahead of the person sets it left
             c.save(); c.rectangle(lw + j * cw, y0, cw, ch); c.clip()
             if before:
                 before(c, x, gy, k, p)
@@ -6188,6 +6188,941 @@ def flight_sheet(path, names=('pop-sam', 'pop-iris'), n=6):
     return len(bad)
 
 
+
+
+# ================================================================ moves with weight
+# Every move here is a pose for u = 0..1 (or for a distance, like walk) built from key poses: each number on its
+# own smooth curve through the keys (_track), the feet planted where they stood (their ankles put exactly,
+# _put_foot), a hand put on what it holds (arm_to) wherever it must stay on it. A held thing's middle is '_obj'
+# (world: (f, s, y), y down, the floor 0), so a film draws it where the hands are; '_fwd' moves the body along its
+# facing (person() applies it), and u = 1 is the pose to hold after the move.
+EFFORT = {
+    # a face for work: kept out of EXPR so every expression sheet stays as it is; pass it as expr= or blend it in with
+    # face_mix('neutral', 'strain', how_hard)
+    'strain': _face(lid=.45, squint=.6, brow=-.35, browTilt=.75, smile=-.35, open=.1, width=1.2, teeth=.9, blush=.5),
+    'yawn':   _face(lid=.85, squint=.35, brow=.4, browTilt=-.25, smile=0, open=1.0, width=.55, round=.7),
+}
+WEIGHT = dict(stoop=72.0, back=(2.0, 9.0), carry_bend=(3.0, 11.0), push_lean=(6.0, 26.0), pull_lean=(-3.0, -15.0),
+              hold=(.06, .16))
+_MEMO = {}
+
+
+def face_mix(a, b, w):
+    """a face between two expressions (names from EXPR or EFFORT, or face dicts), w = 0 (a) .. 1 (b)"""
+    get = lambda e: (EXPR.get(e) or EFFORT[e]) if isinstance(e, str) else e
+    fa, fb = get(a), get(b)
+    return {kk: lerp(fa[kk], fb[kk], clamp(w)) for kk in fa}
+
+
+def _pchip(u, xs, ys):
+    """the value at u of a smooth curve through the keys (xs, ys) that never overshoots them and starts and ends at
+    rest (a monotone cubic): a move through key poses with no stop at the keys between and no bounce past them"""
+    if u <= xs[0]:
+        return ys[0]
+    if u >= xs[-1]:
+        return ys[-1]
+    n = len(xs)
+    h = [xs[i + 1] - xs[i] for i in range(n - 1)]
+    d = [(ys[i + 1] - ys[i]) / h[i] for i in range(n - 1)]
+    m = [0.0] * n
+    for i in range(1, n - 1):
+        if d[i - 1] * d[i] > 0:
+            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+    i = min(bisect.bisect_right(xs, u) - 1, n - 2)
+    t = (u - xs[i]) / h[i]
+    t2, t3 = t * t, t * t * t
+    return ((2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1]
+            + (t3 - t2) * h[i] * m[i + 1])
+
+
+def _track(u, keys):
+    """the numbers of keyframes at u: keys = [(u, {name: value})], each name on its own _pchip curve through the keys
+    that name it"""
+    out = {}
+    for kk in sorted({kk for _, d in keys for kk in d}):
+        xs = [k for k, d in keys if kk in d]
+        ys = [d[kk] for k, d in keys if kk in d]
+        out[kk] = _pchip(u, xs, ys) if len(xs) > 1 else ys[0]
+    return out
+
+
+def _flat(arms):
+    return {f'{nm}.{kk}': v for nm, a in arms.items() for kk, v in a.items()}
+
+
+def _unflat(d):
+    out = {}
+    for kk, v in d.items():
+        nm, q = kk.split('.')
+        out.setdefault(nm, {})[q] = v
+    return out
+
+
+def _bkey(style):
+    return (tuple(sorted((kk, v) for kk, v in style['build'].items() if isinstance(v, (int, float)))),
+            tuple(tuple(r) for r in style['torso']), outfit_of(style))
+
+
+def _memo(key, fn):
+    """a key pose worked out once per build and setting (a move asks for it every frame)"""
+    if key not in _MEMO:
+        if len(_MEMO) > 512:
+            _MEMO.clear()
+        _MEMO[key] = fn()
+    return _MEMO[key]
+
+
+def _stand_rig(style):
+    """the named standing pose of a build and its solved rig: where a move from standing plants its feet"""
+    p = named('stand', style)
+    return p, Rig(style, p, 1.0)
+
+
+def _put_foot(style, p, nm, af, ay, pitch):
+    """plant foot nm of pose p with its ankle exactly on (af, ay) of the body frame at this pitch: the leg's angles
+    solved here (two bones in the leg's own plane, spread by its 'abd' as Rig.solve spreads it), so a straight
+    standing leg ('stand': the knee bent 2 degrees, straighter than a foot target's IK goes) is reached too"""
+    B = style['build']
+    t, s = B['thigh'], B['shin']
+    hipY = -(B['ankle'] + t + s) + p['drop']
+    leg = dict(p['leg' + nm])
+    c = math.cos(rad(clamp(leg.get('abd', 0.0), *LIMITS['hipAbduct'])))
+    df, dy = af / c, (ay - hipY) / c
+    d = clamp(math.hypot(df, dy), abs(t - s) + 1e-6, t + s - 1e-9)
+    phi = math.degrees(math.atan2(df, dy))
+    al = math.degrees(math.acos(clamp((t * t + d * d - s * s) / (2 * t * d), -1, 1)))
+    inner = math.degrees(math.acos(clamp((t * t + s * s - d * d) / (2 * t * s), -1, 1)))
+    flex, knee = phi + al, 180 - inner
+    leg.update(flex=flex, knee=knee, ankle=pitch - (flex - knee))
+    p['leg' + nm], p['foot' + nm] = leg, None
+
+
+def _arms_of(style, p):
+    """the angles of both arms of pose p with no targets: {nm: dict(flex, abd, elbow, twist)}, a reach solved as
+    Rig.solve solves it, an arm given by its angles as it was asked (Rig.solve's clearance from the torso then
+    comes out the same)"""
+    r = Rig(style, p, 1.0)
+    out = {}
+    for nm in 'RL':
+        arm = p['arm' + nm]
+        if p.get('reach' + nm) is None:           # as asked: fed back, the torso's clearance comes out the same
+            f, a, e = arm.get('flex', 0.0), arm.get('abd', 0.0), arm.get('elbow', 0.0)
+        else:                                     # the reach's angles, the spread as asked (cleared the same way)
+            f, _, e = r.J['anglesarm' + nm]
+            a = arm.get('abd', 0.0)
+        out[nm] = dict(flex=f, abd=a, elbow=e, twist=clamp(arm.get('twist', 0), *LIMITS['twist']))
+    return out
+
+
+def _set_arms(p, arms):
+    for nm, a in arms.items():
+        p['arm' + nm] = {**p['arm' + nm], **a}
+        p['reach' + nm] = None
+
+
+def _belly(style, u=.8):
+    """how far forward the front of the clothes is at row u of the trunk (0 the shoulder line, 1 the hip joints), hu"""
+    rows = style['torso']
+    us = [r[0] for r in rows]
+    i = max(0, min(bisect.bisect_right(us, u) - 1, len(rows) - 2))
+    k = clamp((u - us[i]) / max(us[i + 1] - us[i], 1e-9))
+    d = lerp(rows[i][2], rows[i + 1][2], k) * BULK.get(outfit_of(style), 1.0)
+    return lerp(rows[i][3], rows[i + 1][3], k) + d + .03
+
+
+def _reach_drop(style, q, nm, target, k=.93):
+    """the least hip drop of pose q (its lean and arms as they are) at which arm nm's shoulder comes within k of the
+    arm's length of target (body frame); q is not changed"""
+    B = style['build']
+    arm = B['upper'] + B['fore'] + .55 * B['hand']
+    lo, hi = 0.0, .75 * (B['thigh'] + B['shin'])
+
+    def far(d):
+        r = Rig(style, dict(q, drop=d, footR=None, footL=None), 1.0)
+        return v_len(v_add(r.J['sh' + nm], v_scale(target, -1))) - k * arm
+    if far(lo) <= 0:
+        return lo
+    for _ in range(30):
+        m = (lo + hi) / 2
+        if far(m) > 0:
+            lo = m
+        else:
+            hi = m
+    return hi
+
+
+def _frame(style, body, arms, feet, fwd):
+    """a pose from tracked numbers: body = dict(lean, nod, drop, ...), arms = {nm: angles}, feet = {nm: (ankle f, y,
+    pitch)} planted in the world, the body moved forward by fwd"""
+    p = pose(**body)
+    _set_arms(p, arms)
+    for nm, (af, ay, pt) in feet.items():
+        _put_foot(style, p, nm, af - fwd, ay, pt)
+    p['_fwd'] = fwd
+    return p
+
+
+def _feet_planted(r0, names='RL'):
+    """the '_planted' list of feet that stay as they stood in rig r0 (heel and toe, at their own heights)"""
+    return [(f'foot {nm} {q}', q + nm, -r0.J[q + nm][2]) for nm in names for q in ('heel', 'toe')]
+
+
+def _hip_back(style, foot, drop, abd=3.0, amax=None):
+    """the furthest forward the hips may be (fwd, world) at this drop over a foot planted flat at foot = (ankle f, y,
+    pitch), so the shin leans no further over it than the ankle folds: a squat goes down by going back"""
+    B = style['build']
+    amax = (LIMITS['ankle'][1] - 1.5 + foot[2]) if amax is None else amax
+    c = math.cos(rad(abd))
+    hy = (-(B['ankle'] + B['thigh'] + B['shin']) + drop - foot[1]) / c
+    kf, ky = B['shin'] * math.sin(rad(amax)), -B['shin'] * math.cos(rad(amax))
+    if abs(hy - ky) >= B['thigh']:
+        return 1e9
+    return foot[0] + c * (kf - math.sqrt(B['thigh'] ** 2 - (hy - ky) ** 2))
+
+
+def _leg_drop(style, foot, fwd, abd=3.0):
+    """the least hip drop at which a leg reaches a foot planted at foot = (ankle f, y, pitch) with the hips at fwd"""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    c = math.cos(rad(abd))
+    dx = (foot[0] - fwd) / c
+    dy = math.sqrt(max((.985 * L) ** 2 - dx * dx, 0.0)) * c
+    return max(0.0, foot[1] + B['ankle'] + L - dy)
+
+
+def _pick_keys(style, nm, size):
+    B = style['build']
+    side, o = (1, 'L') if nm == 'R' else (-1, 'R')
+    stand, r0 = _stand_rig(style)
+    feet = {f: (r0.J['ankle' + f][0], r0.J['ankle' + f][2], r0.J['pitch' + f]) for f in 'RL'}
+    arms0 = _arms_of(style, stand)
+    obj = (r0.J['toe' + nm][0] + .3 * B['foot'] + .5 * size, side * (B['hipW'] + .12), -.5 * size)
+    grab = (obj[0], obj[1], -(size + .05))                  # the palm comes down on top of it
+    for lean in (WEIGHT['stoop'], WEIGHT['stoop'] - 6, WEIGHT['stoop'] + 6, WEIGHT['stoop'] - 12):
+        for fk in (.2, .3, .4, .5, .6, .7, .8, .9, 1.0):        # the hips go back until the shins can take the bend
+            fb = -fk * B['thigh']
+            qb = pose(lean=lean, nod=-8.0)
+            _set_arms(qb, arms0)
+            tb = (grab[0] - fb, grab[1], grab[2])
+            qb['drop'] = max(_reach_drop(style, qb, nm, tb, k=.9), _leg_drop(style, feet[nm], fb))
+            for f in 'RL':
+                _put_foot(style, qb, f, feet[f][0] - fb, feet[f][1], feet[f][2])
+            if max(qb['leg' + f]['ankle'] for f in 'RL') < LIMITS['ankle'][1] - 6 and \
+                    arm_to(style, copy.deepcopy(qb), nm, tb, pole=(-.5, .7, .3)) < TOUCH_TOL * .3:
+                break
+        else:
+            continue
+        break
+    arm_to(style, qb, nm, tb, pole=(-.5, .7, .3))
+    qb['arm' + o] = dict(flex=-.8 * qb['lean'], abd=12.0, elbow=28.0, twist=0.0)     # the other arm hangs, a little back
+    clear_arms(style, qb, sides=o)
+    body = lambda q: dict(lean=q['lean'], nod=q['nod'], drop=q['drop'])
+    return dict(feet=feet, arms0=arms0, armsb=_arms_of(style, qb), b0=body(stand), bb=body(qb), fb=fb, obj=obj,
+                grab=grab, tb=tb, planted=_feet_planted(r0))
+
+
+def pick_up(style, u, nm='R', size=.35):
+    """Picking a small thing (keys, a cup, a ball: `size` hu tall) off the floor in front of the foot with one hand,
+    u = 0 ('stand') .. 1 (standing again, the thing held at the waist), about 1.6 s. The feet stay planted; the hips
+    go back and down (further on a build whose shins cannot take the bend), the trunk bends over the soft knees and
+    the other arm hangs a little back; the hand opens on the
+    way down, closes on the thing (u .40 .. .50, '_touch') and brings it up. '_obj' is where the thing's middle is
+    (world: on the floor until the hand closes, in the hand after)."""
+    B = style['build']
+    o = 'L' if nm == 'R' else 'R'
+    K = _memo(('pick', _bkey(style), nm, size), lambda: _pick_keys(style, nm, size))
+    hold = {o: K['arms0'][o], nm: dict(flex=22.0, abd=10.0, elbow=88.0, twist=8.0)}
+    bk = [(0.0, {**K['b0'], 'fwd': 0.0}), (.40, {**K['bb'], 'fwd': K['fb']}), (.50, {**K['bb'], 'fwd': K['fb']}),
+          (1.0, {**K['b0'], 'fwd': 0.0})]
+    ak = [(0.0, _flat(K['arms0'])), (.40, _flat(K['armsb'])), (.50, _flat(K['armsb'])), (1.0, _flat(hold))]
+    b = _track(u, bk)
+    fwd = b.pop('fwd')
+    p = _frame(style, b, _unflat(_track(u, ak)), K['feet'], fwd)
+    w = smooth(clamp((u - .2) / .18))
+    p['hand' + nm] = (hand_shape((None, 'open', w)) if w > 0 else None) if u < .40 else \
+        hand_shape(('open', 'grip', smooth(clamp((u - .40) / .07))))
+    p['_planted'] = list(K['planted'])
+    p['_touch'] = {}
+    if .40 <= u <= .50:
+        p['_touch'] = {'hand on the thing': ('hand' + nm, K['tb'])}
+    if u < .46:
+        p['_obj'] = K['obj']
+    else:
+        h = world_of(p, Rig(style, p, 1.0).J['hand' + nm])
+        p['_obj'] = tuple(h[i] + K['obj'][i] - K['grab'][i] for i in range(3))
+    return p
+
+
+def lift_box(style):
+    """the box lift() carries for a build, unless one is given: (width, height, depth) in hu"""
+    B = style['build']
+    wide = max(r[1] for r in style['torso']) * BULK.get(outfit_of(style), 1.0)   # the arms come down past the body to it
+    w = max(1.7 * B['shW'], 2 * wide + .12)
+    # deep enough to read as a box, shallow enough that the hands reach its sides held against the belly
+    r = Rig(style, named('stand', style), 1.0)
+    S = r.J['shR']
+    y = r.hipC[2] - .25 * B['torso']
+    arm = .9 * (B['upper'] + B['fore'] + .55 * B['hand'])
+    fmax = S[0] + math.sqrt(max(arm ** 2 - (w / 2 + .06 - S[1]) ** 2 - (y - S[2]) ** 2, 0.0))
+    d = clamp(2 * (fmax - _belly(style, .75) - .02), .25 * B['torso'], .45 * B['torso'])
+    return (w, .5 * B['torso'], d)
+
+
+def _lift_keys(style, ld, box):
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    w, h, d = box
+    stand, r0 = _stand_rig(style)
+    feet = {f: (r0.J['ankle' + f][0], r0.J['ankle' + f][2], r0.J['pitch' + f]) for f in 'RL'}
+    arms0 = _arms_of(style, stand)
+    gs = w / 2 + .06                                       # the palms on the box's sides, halfway up
+    # the end: standing, leaning back by the weight, the box against the belly a little above the hip joints
+    qe = pose(lean=-lerp(*WEIGHT['back'], ld), drop=.025 * L * ld, nod=-2.0)
+    _set_arms(qe, arms0)
+    for f in 'RL':
+        _put_foot(style, qe, f, *feet[f])
+    re_ = Rig(style, qe, 1.0)
+    for k in range(8):                                     # against the belly; lower where short arms cannot reach round it
+        yb = re_.hipC[2] - (.25 - .05 * k) * B['torso']
+        bel = re_.body((_belly(style, (yb - re_.hipC[2]) / B['torso'] + 1), 0.0, yb))
+        box_e = (bel[0] + d / 2 + .02, 0.0, bel[2])
+        miss = max(arm_to(style, qe, nm, (box_e[0], sd * gs, box_e[2]), pole=(-.6, .6, .5)) for nm, sd in (('R', 1), ('L', -1)))
+        if miss < TOUCH_TOL * .3:
+            break
+    toe = max(r0.J['toeR'][0], r0.J['toeL'][0])
+    best = None
+    for lean in (46.0, 52.0, 40.0, 58.0, 34.0):
+        for fk in (.2, .3, .4, .5, .6):
+            fb = -fk * B['thigh']
+            q = pose(lean=lean, nod=-16.0)
+            _set_arms(q, arms0)
+            bf = toe + .05 + d / 2
+            for _ in range(4):                             # the box in front of the knees: they come forward as it goes down
+                g = [(bf - fb, sd * gs, -.5 * h) for sd in (1, -1)]
+                q['drop'] = max(_reach_drop(style, q, 'R', g[0], k=.95), _reach_drop(style, q, 'L', g[1], k=.95))
+                for f in 'RL':
+                    _put_foot(style, q, f, feet[f][0] - fb, feet[f][1], feet[f][2])
+                r = Rig(style, q, 1.0)
+                kf = max(r.J['kneeR'][0], r.J['kneeL'][0]) + B['wKnee'] * .55 + fb
+                nb = max(toe + .05, kf + .03) + d / 2
+                if abs(nb - bf) < 1e-3:
+                    break
+                bf = nb
+            log = Log()
+            miss = max(arm_to(style, q, nm, gg, pole=(-.6, .6, .5)) for nm, gg in zip('RL', g))
+            Rig(style, q, 1.0, log)
+            deep = max(q['leg' + f]['knee'] for f in 'RL') > LIMITS['knee'][1] - 5      # room for the set's sink
+            if not (log.clamped or log.gaps or deep) and miss < TOUCH_TOL * .3 and fb <= _hip_back(style, feet['R'], q['drop']):
+                best = (q, fb, bf)
+                break
+        if best:
+            break
+    q, fb, bf = best
+    body = lambda p: dict(lean=p['lean'], nod=p['nod'], drop=p['drop'])
+    bb = body(q)
+    for k in (1.0, .6, .3, 0.0):            # sets: sinks into the legs, chest up (as far as the hands stay on the box)
+        bs = dict(bb, drop=bb['drop'] + .012 * L * ld * k, lean=bb['lean'] - 3 * ld * k)
+        fs = min(fb, _hip_back(style, feet['R'], bs['drop']))
+        qs = _frame(style, bs, _arms_of(style, q), feet, fs)
+        miss = max(arm_to(style, qs, nm, (bf - fs, sd * gs, -.5 * h), pole=(-.6, .6, .5)) for nm, sd in (('R', 1), ('L', -1)))
+        a_b, a_s = _arms_of(style, q), _arms_of(style, qs)
+        for w in (.25, .5, .75):              # the hands stay on the box all through the set, not only at its ends
+            bw = {kk: lerp(bb[kk], bs[kk], smooth(w)) for kk in bb}
+            fw = min(fb, _hip_back(style, feet['R'], bw['drop']))
+            qw = _frame(style, bw, {nm: {kk: lerp(a_b[nm][kk], a_s[nm][kk], smooth(w)) for kk in a_b[nm]} for nm in 'RL'}, feet, fw)
+            rw = Rig(style, qw, 1.0)
+            miss = max([miss] + [v_len(v_add(rw.J['hand' + nm], v_scale((bf - fw, sd * gs, -.5 * h), -1))) for nm, sd in (('R', 1), ('L', -1))])
+        if miss < TOUCH_TOL * .5:
+            break
+    return dict(feet=feet, arms0=arms0, armsb=_arms_of(style, q), armss=_arms_of(style, qs), armse=_arms_of(style, qe),
+                b0=body(stand), bb=bb, bs=bs, be=body(qe), fb=fb, box0=(bf, 0.0, -.5 * h), box_e=box_e, gs=gs,
+                planted=_feet_planted(r0))
+
+
+def _spread_to(style, p, nm, s):
+    """opens or closes arm nm of pose p (its abduction only) until its hand is s hu out from the middle"""
+    side = 1 if nm == 'R' else -1
+    lo, hi = 0.0, 120.0
+    for _ in range(22):
+        a = (lo + hi) / 2
+        p['arm' + nm] = {**p['arm' + nm], 'abd': a}
+        if side * Rig(style, p, 1.0).J['hand' + nm][1] < s:
+            lo = a
+        else:
+            hi = a
+    p['arm' + nm] = {**p['arm' + nm], 'abd': (lo + hi) / 2}
+
+
+def _lift_frame(style, u, ld, K):
+    """lift()'s body and arms at u, before the hands are put on the box"""
+    t0 = .30
+    t1 = t0 + lerp(*WEIGHT['hold'], ld)                  # the set: hands on, the body loads before it rises
+    tm = (t1 + 1) / 2
+    if u <= t1:
+        b = _track(u, [(0.0, {**K['b0'], 'fwd': 0.0}), (t0, {**K['bb'], 'fwd': K['fb']}), (t1, {**K['bs'], 'fwd': K['fb']})])
+    else:
+        legs = _pchip(u, [t1, tm, 1.0], [0.0, .5 - .12 * ld, 1.0])        # the legs drive first ...
+        trunk = _pchip(u, [t1, tm, 1.0], [0.0, .3 - .1 * ld, 1.0])        # ... and the trunk comes up after them
+        b = dict(drop=lerp(K['bs']['drop'], K['be']['drop'], legs), lean=lerp(K['bs']['lean'], K['be']['lean'], trunk),
+                 nod=lerp(K['bs']['nod'], K['be']['nod'], trunk), fwd=lerp(K['fb'], 0.0, legs))
+    b['fwd'] = min(b['fwd'], _hip_back(style, K['feet']['R'], b['drop']))
+    fwd = b.pop('fwd')
+    if u <= t0:
+        arms = _unflat(_track(u, [(0.0, _flat(K['arms0'])), (t0, _flat(K['armsb']))]))
+    elif u <= t1:             # the set: from the hands' hold as they arrive to their hold as the body has loaded
+        w = smooth((u - t0) / (t1 - t0))
+        arms = {nm: {kk: lerp(K['armsb'][nm][kk], K['armss'][nm][kk], w) for kk in K['armsb'][nm]} for nm in 'RL'}
+    else:                     # the arms swing the box up to the belly; only their spread is held, so the box stays whole
+        m = _pchip(u, [t1, tm, 1.0], [0.0, .42 - .1 * ld, 1.0])
+        arms = {nm: {kk: lerp(K['armss'][nm][kk], K['armse'][nm][kk], m) for kk in K['armss'][nm]} for nm in 'RL'}
+    return _frame(style, b, arms, K['feet'], fwd), (t0, t1, tm)
+
+
+def _lift_spread(style, ld, K):
+    """how far out the hands hold the box: its own half width, or more where the arms cannot close in that far"""
+    gs = K['gs']
+    for i in range(41):
+        p, (t0, t1, tm) = _lift_frame(style, lerp(.30, 1.0, i / 40), ld, K)
+        p['armR'] = {**p['armR'], 'abd': 0.0}
+        gs = max(gs, Rig(style, p, 1.0).J['handR'][1] + .005)
+    return gs
+
+
+def lift(style, u, load=.7, box=None):
+    """Lifting a box off the floor with both hands, u = 0 ('stand') .. 1 (standing, the box held against the belly),
+    about 2 s for a heavy one. A squat: the feet stay planted, the hips go back and down and the back stays
+    straighter than in pick_up, the chin up; the hands take the box by its sides (u .3), the body sets and strains
+    for a beat that grows with the load (sinks a little into the legs, chest up), the legs drive up first and the
+    trunk follows, the box comes in to the belly; a heavier box leans the body further back at the end (the lean
+    says the weight). load 0..1; box = (width, height, depth) in hu (lift_box() by default). '_obj' is the box's
+    middle (world) and '_box' its size as drawn (a build whose arms cannot close in that far gets a wider box),
+    '_strain' how hard it pulls now (0..1: face_mix('neutral', 'strain', ...)); the hands stay on its sides from
+    u .3 ('_touch')."""
+    ld = clamp(load)
+    box = tuple(box or lift_box(style))
+    for _ in range(3):        # a box too narrow for where these arms can close in is made wider, and fitted again
+        K = _memo(('lift', _bkey(style), round(ld, 4), box), lambda: _lift_keys(style, ld, box))
+        gs = _memo(('liftgs', _bkey(style), round(ld, 4), box), lambda: _lift_spread(style, ld, K))
+        if gs <= K['gs'] + 1e-3:
+            break
+        box = (round(box[0] + 2 * (gs - K['gs']), 4), box[1], box[2])
+    p, (t0, t1, tm) = _lift_frame(style, u, ld, K)
+    fwd = p['_fwd']
+    p['_planted'] = list(K['planted'])
+    p['_touch'] = {}
+    p['_box'] = (box[0] + 2 * (gs - K['gs']), box[1], box[2])
+    if t0 < u <= t1:
+        for nm, sd in (('R', 1), ('L', -1)):
+            p['_touch'][f'hand {nm} on the box'] = ('hand' + nm, (K['box0'][0] - fwd, sd * K['gs'], K['box0'][2]))
+    if u > t1:
+        for nm in 'RL':
+            _spread_to(style, p, nm, gs)
+        hR = Rig(style, p, 1.0).J['handR']
+        for nm, sd in (('R', 1), ('L', -1)):
+            p['_touch'][f'hand {nm} on the box'] = ('hand' + nm, (hR[0], sd * gs, hR[2]))
+        p['_obj'] = world_of(p, (hR[0], 0.0, hR[2]))
+    else:
+        p['_obj'] = K['box0']
+    w = smooth(clamp((u - .12) / (t0 - .12)))
+    for nm in 'RL':
+        p['hand' + nm] = hand_shape((None, 'flat', w)) if w > 0 else None
+    p['_strain'] = ld * (smooth(clamp((u - t0) / (t1 - t0))) if u < t1 else 1 - .7 * smooth(clamp((u - tm) / (1 - tm))))
+    return p
+
+
+def _walk_planted(p, dist, names='RL'):
+    """the '_planted' points of a walk() pose: each stance foot's heel or toe (both when flat), one label a step"""
+    out = []
+    c0 = dist / p['_stride']
+    for nm, off in (('R', 0.0), ('L', .5)):
+        piv = p['_contact'][nm][0]
+        if piv == 'swing' or nm not in names:
+            continue
+        m = math.floor(c0 + off)
+        for q in {'heel': ('heel',), 'toe': ('toe',), 'flat': ('heel', 'toe')}[piv]:
+            out.append((f'foot {nm} {q} step {m}', q + nm, None))
+    return out
+
+
+def _carry_keys(style, ld, nm, width):
+    B = style['build']
+    side = 1 if nm == 'R' else -1
+    q = pose(side=-side * lerp(*WEIGHT['carry_bend'], ld))
+    need = B['hipW'] + .55 * B['wThigh'] + width / 2 + .04 * B['hand']      # the load clears the thigh
+    lo, hi = 0.0, 40.0
+    for _ in range(24):
+        a = (lo + hi) / 2
+        q['arm' + nm] = dict(flex=0.0, abd=a, elbow=4.0)
+        r = Rig(style, q, 1.0)
+        if side * r.J['hand' + nm][1] < need:
+            lo = a
+        else:
+            hi = a
+    return hi
+
+
+def carry_side(style, dist, load=.6, nm='R', yaw=0.0, width=None):
+    """Walking with a heavy thing in one hand (a bucket, a suitcase, shopping), the walk driven by the distance:
+    the trunk bends AWAY from the load (more for a heavier one: 'side'), the loaded arm hangs straight and out just
+    far enough that the load (width hu across, default half a hip) clears the leg, and hardly swings; the free arm
+    goes out for balance. load 0..1. '_obj' is where the handle is (world, in the closed hand); the steps shorten
+    and the feet lift less as the load grows (walk's energy)."""
+    B = style['build']
+    ld = clamp(load)
+    side, o = (1, 'L') if nm == 'R' else (-1, 'R')
+    width = B['hipW'] if width is None else width
+    p = walk(style, dist, yaw=yaw, energy=-.35 * ld)
+    p['side'] = -side * lerp(*WEIGHT['carry_bend'], ld)
+    abd = _memo(('carry', _bkey(style), round(ld, 4), nm, round(width, 4)), lambda: _carry_keys(style, ld, nm, width))
+    c = (dist / p['_stride'] + (0.0 if nm == 'R' else .5)) % 1.0
+    sw = math.cos(2 * math.pi * c)
+    p['arm' + nm] = dict(flex=-3 * sw * (1 - ld), abd=abd, elbow=4.0)
+    fl = p['arm' + o]
+    p['arm' + o] = dict(flex=fl['flex'] * .6, abd=12 + 18 * ld, elbow=fl['elbow'] + 6)
+    p['hand' + nm] = 'grip'
+    clear_arms(style, p, sides=o)
+    p['_dist'] = dist
+    p['_planted'] = _walk_planted(p, dist)
+    p['_obj'] = world_of(p, Rig(style, p, 1.0).J['hand' + nm])
+    return p
+
+
+def _push_keys(style, ld, pull):
+    B = style['build']
+    lean = lerp(*WEIGHT['pull_lean' if pull else 'push_lean'], ld)
+    q = pose(lean=lean, drop=walk(style, 0.0, energy=-.75 * ld)['drop'])
+    r = Rig(style, q, 1.0)
+    arm = B['upper'] + B['fore'] + .55 * B['hand']
+    S = r.J['shR']
+    dx, dy = (.8, .35) if pull else (.68, .5)
+    hy = S[2] + dy * arm
+    hf = S[0] + dx * arm * (1 - .15 * ld if not pull else 1.0)
+    gs = B['shW'] * .85
+    for nm, sd in (('R', 1), ('L', -1)):
+        q['arm' + nm] = dict(default_pose()['arm' + nm], pron=90.0)
+        arm_to(style, q, nm, (hf, sd * gs, hy), pole=(-.4, .8, .6))
+    return dict(lean=lean, arms=_arms_of(style, q), handle=(hf, gs, hy))
+
+
+def push(style, dist, load=.5, pull=False, yaw=0.0):
+    """Pushing something heavy along (a cart, a trolley, a stuck sofa), or with pull=True dragging it while walking
+    backward, driven by the distance covered (dist >= 0, hu; pulling, the body moves BACK: draw it at x - dist). The
+    body angle says the load (0 light .. 1 heavy): pushing leans into it, pulling sits back from it, more for more;
+    the steps shorten and the feet hardly lift; both hands stay on the handle ('_touch'), which keeps its place
+    ahead of the body ('_obj', world, its middle: the thing moves with the person)."""
+    ld = clamp(load)
+    K = _memo(('push', _bkey(style), round(ld, 4), bool(pull)), lambda: _push_keys(style, ld, pull))
+    d = -dist if pull else dist
+    p = walk(style, d, yaw=yaw, energy=-.75 * ld)
+    p['lean'] = K['lean']
+    p['nod'] = -.55 * K['lean'] if not pull else 6.0 - .3 * K['lean']     # eyes ahead pushing; on the load pulling
+    _set_arms(p, K['arms'])
+    p['handR'] = p['handL'] = 'grip'
+    p['_dist'] = d
+    p['_planted'] = _walk_planted(p, d)
+    hf, gs, hy = K['handle']
+    p['_touch'] = {f'hand {nm} on the handle': ('hand' + nm, (hf, sd * gs, hy)) for nm, sd in (('R', 1), ('L', -1))}
+    p['_obj'] = world_of(p, (hf, 0.0, hy))
+    return p
+
+
+def arm_rests(style):
+    """where the hands rest on the arms of the chair sit_hands(rest='arms') sits on: (f, s, y) of the right palm in the
+    world of the move (f from the standing point, y down, the floor 0); the left is at -s. Draw the arm rests under it."""
+    B = style['build']
+    q = named('sit-chair', style)
+    hip = B['ankle'] + B['thigh'] + B['shin'] - q['drop']
+    seat = hip - B['wThigh'] * .5
+    return (-B['thigh'] * .96 + .35 * B['thigh'], B['hipW'] + .5 * B['wThigh'] + .2, -(seat + .42 * B['torso']))
+
+
+def _sit_keys(style, rest):
+    B = style['build']
+    stand, r0 = _stand_rig(style)
+    arms0 = _arms_of(style, stand)
+    arm = .97 * (B['upper'] + B['fore'] + .55 * B['hand'])
+    first = 1.0
+    for i in range(201):                                   # the first moment the hands can reach what they rest on
+        u = i / 200
+        p = sit_down(style, u)
+        r = Rig(style, p, 1.0)
+        if all(v_len(v_add(r.J['sh' + nm], v_scale(_sit_target(style, p, rest, nm, r), -1))) < arm for nm in 'RL'):
+            first = u
+            break
+    while True:                                            # near enough: now on, where the arm truly reaches
+        p = sit_down(style, first)
+        _set_arms(p, arms0)
+        if _sit_arms(style, p, rest) < TOUCH_TOL * .2 or first >= 1.0:
+            break
+        first = min(1.0, first + .005)
+    return dict(arms0=arms0, first=first, armsF=_arms_of(style, p))
+
+
+def _sit_target(style, p, rest, nm, r=None):
+    B = style['build']
+    sd = 1 if nm == 'R' else -1
+    if rest == 'arms':
+        a = arm_rests(style)
+        return (a[0] - p['_fwd'], sd * a[1], a[2])
+    r = r or Rig(style, p, 1.0)
+    K_, H_ = r.J['knee' + nm], r.J['hip' + nm]
+    t = tuple(lerp(H_[i], K_[i], .9) for i in range(3))
+    return (t[0], t[1], t[2] - .55 * B['wThigh'] - .05)
+
+
+def _sit_arms(style, p, rest):
+    """puts both hands on what they rest on; the worse miss"""
+    r = Rig(style, p, 1.0)
+    miss = 0.0
+    for nm in 'RL':
+        tg = _sit_target(style, p, rest, nm, r)
+        pole = (-.5, .8, .2) if rest == 'arms' else (-.2, 1.0, .4)
+        miss = max(miss, arm_to(style, p, nm, tg, pole=pole))
+    return miss
+
+
+def sit_hands(style, u, rest='knees'):
+    """Sitting down (sit_down's legs, hips and trunk) with the hands taking some of the weight: rest='knees', the hands come
+    onto the knees as the trunk leans over them and stay there; rest='arms', onto the arm rests of a chair
+    (arm_rests()), which they reach before the hips come down and hold to the end. Standing up is the same run
+    backward (1 - u): the hands push off. Starts as sit_down starts; u = 1 is the seated pose to hold. '_touch'
+    from the moment the hands arrive."""
+    K = _memo(('sit', _bkey(style), rest), lambda: _sit_keys(style, rest))
+    p = sit_down(style, u)
+    if u < K['first']:                                     # on the way: from the standing arms to where they arrive
+        w = smooth(u / K['first'])
+        _set_arms(p, {nm: {kk: lerp(K['arms0'][nm][kk], K['armsF'][nm][kk], w) for kk in K['arms0'][nm]} for nm in 'RL'})
+    else:
+        _set_arms(p, K['armsF'])
+        _sit_arms(style, p, rest)
+    w = smooth(clamp(u / max(K['first'], 1e-3)))
+    for nm in 'RL':
+        p['hand' + nm] = hand_shape((None, 'flat', w)) if w > 0 else None
+    p['_planted'] = [(f'foot {nm} {q}', q + nm, None) for nm in 'RL' for q in ('heel', 'toe')]
+    p['_touch'] = {}
+    if u >= K['first']:
+        r = Rig(style, p, 1.0)
+        for nm in 'RL':
+            p['_touch'][f'hand {nm} on the {"arm rest" if rest == "arms" else "knee"}'] = ('hand' + nm, _sit_target(style, p, rest, nm, r))
+    return p
+
+
+def _kneel_keys(style):
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    stand, r0 = _stand_rig(style)
+    kn = named('kneel', style)
+    rk = Rig(style, kn, 1.0)
+    fe = r0.J['toeR'][0] - (B['foot'] - B['heel']) - rk.J['ankleR'][0]   # the body ends this far back: the right toe stays put
+    toeL = (rk.J['toeL'][0] + fe, rk.J['toeL'][2])        # where the left toe goes, and stays (world)
+    # the back foot lands on the ball of the foot on its last spot while the body sinks back over the front leg (a
+    # lunge): the first landing (least deep, least far back, flattest foot) whose legs stay inside their limits
+    found = None
+    for dk in (.45, .55, .65, .75, .85, .95):
+        for fk in (.7, .8, .9, 1.0):
+            for pl in (-60.0, -75.0, -90.0, -105.0):
+                a = _ankle(B, toeL[0] - (B['foot'] - B['heel']), pl, 'toe')
+                landL = (a[0], a[1] + toeL[1], pl)
+                fa, da = fk * fe, dk * kn['drop']
+                qa = pose(drop=da, lean=2.0)
+                _put_foot(style, qa, 'R', r0.J['ankleR'][0] - fa, r0.J['ankleR'][2], r0.J['pitchR'])
+                _put_foot(style, qa, 'L', landL[0] - fa, landL[1], pl)
+                log = Log()
+                ra = Rig(style, qa, 1.0, log)
+                fl, kl, al = ra.J['anglesleg' + 'L']
+                room = fl > LIMITS['hip'][0] + 3 and kl < LIMITS['knee'][1] - 5 and qa['legR']['ankle'] < LIMITS['ankle'][1] - 4
+                if not (log.clamped or log.gaps) and room:
+                    found = (landL, fa, da, (fl, kl, al))
+                    break
+            if found:
+                break
+        if found:
+            break
+    landL, fa, da, (fl, kl, al) = found
+    ke = rk.J['anglesleg' + 'L']
+    arms_k = _arms_of(style, kn)
+    arms_a = {nm: dict(v, abd=v['abd'] + 6) for nm, v in _arms_of(style, stand).items()}    # a little out to balance
+    return dict(fe=fe, toeL=toeL, landL=landL, fa=fa, da=da, legA=(fl, kl, al), legE=ke,
+                absL=kn['legL'].get('abd', 3), ankR0=(r0.J['ankleR'][0], r0.J['ankleR'][2], r0.J['pitchR']),
+                ankL0=(r0.J['ankleL'][0], r0.J['ankleL'][2], r0.J['pitchL']), ankRe=(rk.J['ankleR'][0] + fe, rk.J['ankleR'][2]),
+                arms0=_arms_of(style, stand), arms_a=arms_a, arms_k=arms_k, kn=kn, toeR=r0.J['toeR'][0])
+
+
+KNEEL_STEP = .55      # kneel_down: the share of the move the back foot takes to step back (the body sinking); the rest lowers onto the knee
+
+
+def kneel_down(style, u):
+    """Going down on one knee from standing, u = 0 ('stand') .. 1 (the 'kneel' pose, the body moved back by '_fwd'),
+    about 1.4 s; getting up is the same run backward (1 - u). The left foot steps back and lands on the ball of the
+    foot (u .38); the hips go down and back over it until the knee rests on the floor, the toes staying where they
+    landed, the right foot flat where it stood all along; the right hand comes to rest on the front knee. Hold
+    kneel_down(st, 1.0) afterwards (the named pose drawn at the moved point)."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    K = _memo(('kneel', _bkey(style)), lambda: _kneel_keys(style))
+    ts = KNEEL_STEP
+    # the right foot: flat where it stood (its heel comes down the last two degrees as the body goes back)
+    w = smooth(clamp(u))
+    pR = lerp(K['ankR0'][2], 0.0, w)
+    if u <= ts:
+        s = u / ts
+        bd = _track(s, [(0.0, dict(drop=0.0, lean=0.0, fwd=0.0)), (1.0, dict(drop=K['da'], lean=2.0, fwd=K['fa']))])
+        fwd = bd.pop('fwd')
+        p = pose(**bd)
+        e = smooth(s)                                       # the back foot's swing: up, back, onto the ball of the foot
+        x0, y0, p0 = K['ankL0']
+        x1, y1, p1 = K['landL']
+        af, ay = lerp(x0, x1, e), lerp(y0, y1, e) - .07 * L * math.sin(math.pi * s) ** 1.2
+        _put_foot(style, p, 'L', af - fwd, ay, lerp(p0, p1, smooth(clamp(s * 1.2))))
+        arms = _unflat(_track(s, [(0.0, _flat(K['arms0'])), (1.0, _flat(K['arms_a']))]))
+    else:
+        s = (u - ts) / (1 - ts)
+        e = smooth(s)
+        fl, kl, al = (lerp(K['legA'][i], K['legE'][i], e) for i in range(3))
+        p = pose(lean=lerp(2.0, K['kn']['lean'], e), legL=dict(flex=fl, knee=kl, ankle=al, abd=K['absL']))
+        # the hips go where the left leg's angles put them with its toe on its spot
+        rr = Rig(style, dict(p, drop=0.0), 1.0)
+        toe = rr.J['toeL']
+        p['drop'] = K['toeL'][1] - toe[2]
+        fwd = K['toeL'][0] - toe[0]
+        p['footL'] = None
+        arms = _unflat(_track(s, [(0.0, _flat(K['arms_a'])), (1.0, _flat(K['arms_k']))]))
+    # the right ankle: under the toe it pivots on while the heel comes down, then flat on its spot
+    fR = K['toeR'] - (B['foot'] - B['heel']) * math.cos(rad(pR)) - B['ankle'] * math.sin(rad(pR))
+    yR = lerp(K['ankR0'][1], K['ankRe'][1], w)
+    _put_foot(style, p, 'R', fR - fwd, yR, pR)
+    _set_arms(p, arms)
+    p['_fwd'] = fwd
+    p['_planted'] = [('foot R toe', 'toeR', None)] + ([('foot R heel', 'heelR', None)] if u > .98 else [])
+    if u >= ts:
+        p['_planted'].append(('foot L toe', 'toeL', -K['toeL'][1]))
+    if u <= 0.0:
+        p['_planted'] = _feet_planted(Rig(style, named('stand', style), 1.0))
+    return p
+
+
+def _trunk_angle(style, p):
+    """the trunk's angle from upright (degrees, + leaning forward), hip joints to the base of the neck"""
+    r = Rig(style, p, 1.0)
+    h, n = r.hipC, r.J['neckB']
+    return math.degrees(math.atan2(n[0] - h[0], h[2] - n[2]))
+
+
+def weight_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), quick=False):
+    """Problems of the moves with weight as strings (empty when sound): every action_report problem of pick_up,
+    lift (light and heavy), carry_side, push and pull, sit_hands (knees, arm rests) and kneel_down, each starting or
+    ending at the pose it joins; and that the weight shows: pushing leans in more and pulling sits back more as the
+    load grows, a heavier box leans the body further back at the end of a lift, a one-sided carry bends the trunk
+    away from the load (more for more) while the loaded hand stays within a twentieth of a head of one height."""
+    bad = []
+    n_ = 60 if quick else 120
+    stand = 'stand'
+    bad += action_report(pick_up, names=names, steps=n_, start=stand, label='pick_up')
+    for ld in (0.0, 1.0):
+        bad += action_report(lift, names=names, steps=n_, start=stand, label=f'lift load {ld:g}', load=ld)
+    bad += action_report(kneel_down, names=names, steps=n_, start=stand, end='kneel', label='kneel_down')
+    for rest in ('knees', 'arms'):
+        bad += action_report(sit_hands, names=names, steps=n_ // 2 * 2 if not quick else 50, start=lambda st: sit_down(st, 0.0),
+                             label=f'sit_hands {rest}', rest=rest)
+    for nm in ('R', 'L'):
+        bad += action_report(carry_side, names=names, steps=240 if quick else 480, span=(0, 8), legs=False,
+                             label=f'carry_side {nm}', load=1.0, nm=nm)
+    for pull in (False, True):
+        bad += action_report(push, names=names, steps=240 if quick else 480, span=(0, 8), legs=False,
+                             label='pull' if pull else 'push', load=1.0, pull=pull)
+    for n in names:
+        st = STYLES[n]
+        for pull in (False, True):
+            a = [_trunk_angle(st, push(st, 1.0, load=ld, pull=pull)) for ld in (0.0, .5, 1.0)]
+            ok = a[0] > a[1] > a[2] if pull else a[0] < a[1] < a[2]
+            if not ok:
+                bad.append(f'{n} {"pull" if pull else "push"}: the trunk does not say the load ({", ".join(f"{x:.1f}" for x in a)} degrees for loads 0, .5, 1)')
+        e = [_trunk_angle(st, lift(st, 1.0, load=ld)) for ld in (0.0, .5, 1.0)]
+        if not e[0] > e[1] > e[2]:
+            bad.append(f'{n} lift: a heavier box does not lean the body further back ({", ".join(f"{x:.1f}" for x in e)} degrees)')
+        for nm, sd in (('R', 1), ('L', -1)):
+            bends = [carry_side(st, 1.0, load=ld, nm=nm).get('side', 0.0) for ld in (0.0, .5, 1.0)]
+            if not all(-sd * b > 0 for b in bends) or not abs(bends[0]) < abs(bends[1]) < abs(bends[2]):
+                bad.append(f'{n} carry_side {nm}: the trunk does not bend away from the load, more for more ({bends})')
+            ys = [carry_side(st, d * .05, load=1.0, nm=nm)['_obj'][2] for d in range(80)]
+            if max(ys) - min(ys) > .05:
+                bad.append(f'{n} carry_side {nm}: the load bobs {max(ys) - min(ys):.3f} hu')
+    return bad
+
+
+def weight_selftest():
+    """True when weight_report's own measures catch the broken cases: a push that leans the same for every load,
+    a carry that bends toward the load, and (action_report's) a planted foot that slides in a lift"""
+    st = STYLES['pop']
+    flat = [_trunk_angle(st, dict(push(st, 1.0, load=ld), lean=10.0)) for ld in (0.0, .5, 1.0)]
+    if flat[0] < flat[1] < flat[2]:
+        return False
+    toward = carry_side(st, 1.0, load=1.0, nm='R')
+    toward['side'] = -toward['side']
+    if -toward['side'] > 0:
+        return False
+
+    def slide(s_, u):
+        p = lift(s_, u, load=1.0)
+        p['_fwd'] = p['_fwd'] + .04 * u
+        p['footR'] = None
+        return p
+    return bool(action_report(slide, names=('pop',), steps=40, label='slide')) and action_selftest()
+
+
+# ------------------------------------------------------------------------------- review sheets for the moves
+def _scr(x, gy, k, p, q, yaw):
+    """a point of a move's world (f, s, y) on a strip's cell: the person's ground point at x, gy"""
+    th = rad(yaw)
+    f = q[0] - p.get('_dist', 0.0)
+    return x + (f * math.cos(th) - q[1] * math.sin(th)) * k, gy + q[2] * k
+
+
+def _box_draw(c, cx, cy, w, h, d, yaw, k, col=SHEET_WOOD):
+    """a box around (cx, cy) on the screen (its middle), w across the body, d along it, h tall, seen at this yaw"""
+    th = rad(yaw)
+    a = (d * math.cos(th) * k / 2, w * math.sin(th) * k / 2)          # half extents along f and across, on screen
+    top, bot = cy - h * k / 2, cy + h * k / 2
+    x0, x1 = cx - abs(a[0]) - abs(a[1]), cx + abs(a[0]) + abs(a[1])
+    _prop(c, x0, top, x1, bot, col, 2)
+    c.set_source_rgba(0, 0, 0, .18); c.set_line_width(1)
+    c.move_to(cx - abs(a[0]) + abs(a[1]), top); c.line_to(cx - abs(a[0]) + abs(a[1]), bot); c.stroke()
+    c.move_to(x0, top + h * k * .12); c.line_to(x1, top + h * k * .12); c.stroke()
+
+
+def weight_sheet(path, name='pop-sam'):
+    """the moves-with-weight review sheet for one build: picking a thing up, lifting a heavy box and a light one,
+    carrying a bucket on one side (front and side), pushing and pulling a heavy cart, sitting down with the hands on
+    the knees and on the arm rests, going down on one knee and getting up, twelve moments a row, the props placed
+    from the move's own numbers ('_obj', '_box', arm_rests). Returns weight_report's problem count for this build."""
+    st = STYLES[name]
+    B = st['build']
+    rows = []
+
+    def thing(c, r, x, gy, k, p):
+        X, Y = _scr(x, gy, k, p, p['_obj'], p['yaw'])
+        c.set_source_rgba(*SHEET_DARK); c.arc(X, Y, .17 * k, 0, 2 * math.pi); c.fill()
+        arms_over(c, lambda: person(c, x, gy, r.k * stature(st), name, p, yaw=p['yaw']), r, sides='R')
+
+    def boxed(c, r, x, gy, k, p):
+        w, h, d = p['_box']
+        X, Y = _scr(x, gy, k, p, p['_obj'], p['yaw'])
+        _box_draw(c, X, Y, w, h, d, p['yaw'], k)
+        arms_over(c, lambda: person(c, x, gy, r.k * stature(st), name, p, yaw=p['yaw'], expr=p.get('_expr', 'neutral')), r,
+                  sides='R' if math.cos(rad(p['yaw'])) > .2 else 'RL')
+
+    def bucket(nm):
+        def after(c, r, x, gy, k, p):
+            X, Y = _scr(x, gy, k, p, p['_obj'], p['yaw'])
+            bw, bh = B['hipW'] * k, .55 * B['torso'] * k
+            c.set_source_rgba(*SHEET_DARK); c.set_line_width(1.5)
+            c.arc(X, Y + .25 * bh, bw * .5, math.pi, 2 * math.pi); c.stroke()
+            c.move_to(X - bw * .55, Y + .25 * bh); c.line_to(X + bw * .55, Y + .25 * bh)
+            c.line_to(X + bw * .42, Y + 1.2 * bh); c.line_to(X - bw * .42, Y + 1.2 * bh); c.close_path()
+            c.set_source_rgba(*SHEET_WOOD); c.fill()
+            near = nm if math.sin(rad(p['yaw'])) * (1 if nm == 'R' else -1) <= 0 or abs(math.cos(rad(p['yaw']))) > .9 else ''
+            if near:
+                arms_over(c, lambda: person(c, x, gy, r.k * stature(st), name, p, yaw=p['yaw']), r, sides=nm)
+        return after
+
+    def cart(c, r, x, gy, k, p):
+        hf = p['_obj']
+        X, Y = _scr(x, gy, k, p, hf, p['yaw'])
+        L_ = 1.3 * B['torso'] * k
+        y0, y1 = Y + .1 * k, gy - .35 * k
+        c.set_source_rgba(*SHEET_DARK); c.set_line_width(2)
+        c.move_to(X, Y); c.line_to(X + .25 * k, y0 + .4 * (y1 - y0)); c.stroke()
+        _prop(c, X + .25 * k, y0 + .35 * (y1 - y0), X + .25 * k + L_, y1, SHEET_WOOD, 3)
+        for wx in (X + .55 * k, X + L_ - .05 * k):
+            c.set_source_rgba(*SHEET_DARK); c.arc(wx, gy - .2 * k, .2 * k, 0, 2 * math.pi); c.fill()
+
+    def chair(rest):
+        def before(c, x, gy, k, p):
+            H = stature(st) * k
+            sx, sy = seat_x(st, x, H, p['yaw']), seat_y(st, gy, H, 'sit-chair')
+            hw = .55 * B['thigh'] * k
+            _prop(c, sx - hw, sy, sx + hw, sy + .25 * k, SHEET_WOOD, 2)
+            _prop(c, sx - hw, sy - 1.3 * B['torso'] * k, sx - hw + .2 * k, sy + .2 * k, SHEET_WOOD, 2)
+            for lx in (sx - hw + .05 * k, sx + hw - .2 * k):
+                _prop(c, lx, sy, lx + .15 * k, gy, SHEET_WOOD, 1)
+            if rest == 'arms':
+                a = arm_rests(st)
+                ax, ay = _scr(x, gy, k, p, (a[0], -a[1], a[2] + .07), p['yaw'])
+                _prop(c, sx - hw, ay, ax + .12 * k, ay + .14 * k, SHEET_WOOD, 2)
+                _prop(c, ax - .1 * k, ay, ax + .04 * k, sy, SHEET_WOOD, 1)
+        return before
+
+    def near_rest(c, r, x, gy, k, p):
+        a = arm_rests(st)
+        H = stature(st) * k
+        sx = seat_x(st, x, H, p['yaw'])
+        ax, ay = _scr(x, gy, k, p, (a[0], a[1], a[2] + .07), p['yaw'])
+        if math.cos(rad(p['yaw'])) > -.2:
+            _prop(c, sx - .55 * B['thigh'] * k + (ax - _scr(x, gy, k, p, (a[0], -a[1], 0), p['yaw'])[0]), ay, ax + .12 * k, ay + .14 * k, SHEET_WOOD, 2)
+            arms_over(c, lambda: person(c, x, gy, r.k * stature(st), name, p, yaw=p['yaw']), r, sides='R')
+
+    def frames(fn, us, yaw, after=None, before=None, note='u', **kw):
+        out = []
+        for u in us:
+            p = fn(st, u, **kw)
+            p['yaw'] = yaw
+            if '_strain' in p:
+                p['_expr'] = face_mix('neutral', 'strain', p['_strain'])
+            if fn is push:
+                p['_sheet_dx'] = -34.0
+            out.append((p, before, after, f'{note} {u:.2f}'))
+        return out
+    us = [i / 11 for i in range(12)]
+    rows.append(('pick up', 'a small thing\noff the floor\nyaw 0', name, 0, frames(pick_up, us, 0, thing)))
+    rows.append(('lift', 'a heavy box\nload 1, yaw 0', name, 0, frames(lift, us, 0, boxed, load=1.0)))
+    rows.append(('lift', 'a light box\nload 0, yaw 35', name, 35, frames(lift, us, 35, boxed, load=0.0)))
+    tr = walk(st, 0.0)['_stride']
+    ds = [tr * i / 11 for i in range(12)]
+    rows.append(('carry', 'a bucket, right\nload 1, yaw 90', name, 90, frames(carry_side, ds, 90, bucket('R'), note='d', load=1.0, nm='R')))
+    rows.append(('carry', 'a bucket, right\nload .5, yaw 0', name, 0, frames(carry_side, ds, 0, bucket('R'), note='d', load=.5, nm='R')))
+    rows.append(('push', 'a heavy cart\nload 1, yaw 0', name, 0, frames(push, ds, 0, cart, note='d', load=1.0)))
+    rows.append(('push', 'a light cart\nload 0, yaw 0', name, 0, frames(push, ds, 0, cart, note='d', load=0.0)))
+    rows.append(('pull', 'walking back\nload 1, yaw 0', name, 0, frames(push, ds, 0, cart, note='d', load=1.0, pull=True)))
+    rows.append(('sit', 'hands on knees\nyaw 0', name, 0, frames(sit_hands, us, 0, None, chair('knees'), rest='knees')))
+    rows.append(('sit', 'on arm rests\nyaw 0', name, 0, frames(sit_hands, us, 0, near_rest, chair('arms'), rest='arms')))
+    rows.append(('kneel', 'down on one knee\nyaw 0', name, 0, frames(kneel_down, us, 0)))
+    rows.append(('kneel', 'getting up (1 - u)\nyaw 60', name, 60, frames(lambda s_, u: kneel_down(s_, 1 - u), us, 60)))
+    _strips(path, rows)
+    bad = weight_report(names=(name,), quick=True)
+    for b in bad[:12]:
+        print('WEIGHT CHECK', b)
+    return len(bad)
+
+def arms_over(cr, draw, rig, sides='RL', reach=1.0):
+    """Draw a person's forearms and hands again over a prop held in front of the body (a box, a sign): `draw` draws
+    the person again exactly as before (same rig), and only the forearm from the elbow to the hand shows, so every
+    hand comes with its arm. Never redraw the hands alone in a clip: they float on the prop with no arm (owner, 14 Dec:
+    "Some hands are disconnected from arms.")."""
+    B, k = rig.st['build'], rig.k
+    wd = max(B['wElbow'], B['wWrist']) * k * 0.55 + 1.5             # the forearm's own half width, a sleeve's included
+    def path():
+        for sd in sides:
+            (ex, ey), (hx, hy) = rig.screen('elbow' + sd), rig.screen('hand' + sd)
+            ex, ey = hx + (ex - hx) * reach, hy + (ey - hy) * reach
+            L = math.hypot(hx - ex, hy - ey) or 1.0
+            nx, ny = -(hy - ey) / L * wd, (hx - ex) / L * wd
+            q = [(ex + nx, ey + ny), (hx + nx, hy + ny), (hx - nx, hy - ny), (ex - nx, ey - ny)]
+            if sum(q[i][0] * q[i - 1][1] - q[i - 1][0] * q[i][1] for i in range(4)) > 0:
+                q.reverse()                   # turn the same way as the arcs, or the winding rule cuts holes where they cross
+            cr.move_to(*q[0]); [cr.line_to(*pt) for pt in q[1:]]
+            cr.close_path()
+            cr.new_sub_path(); cr.arc(hx, hy, wd * 1.5, 0, 2 * math.pi); cr.close_path()
+            cr.new_sub_path(); cr.arc(ex, ey, wd, 0, 2 * math.pi); cr.close_path()
+    cr.save()
+    cr.new_path(); path()
+    cr.set_fill_rule(cairo.FILL_RULE_WINDING)  # overlapping pieces stay in
+    cr.clip()
+    try:
+        draw()
+    finally:
+        cr.restore()
+
 if __name__ == '__main__':
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/figures.png'
@@ -6235,34 +7170,3 @@ if __name__ == '__main__':
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
     sys.exit(1 if n or m or q or o or hands or g or fronts else 0)
-
-
-def arms_over(cr, draw, rig, sides='RL', reach=1.0):
-    """Draw a person's forearms and hands again over a prop held in front of the body (a box, a sign): `draw` draws
-    the person again exactly as before (same rig), and only the forearm from the elbow to the hand shows, so every
-    hand comes with its arm. Never redraw the hands alone in a clip: they float on the prop with no arm (owner, 14 Dec:
-    "Some hands are disconnected from arms.")."""
-    B, k = rig.st['build'], rig.k
-    wd = max(B['wElbow'], B['wWrist']) * k * 0.55 + 1.5             # the forearm's own half width, a sleeve's included
-    def path():
-        for sd in sides:
-            (ex, ey), (hx, hy) = rig.screen('elbow' + sd), rig.screen('hand' + sd)
-            ex, ey = hx + (ex - hx) * reach, hy + (ey - hy) * reach
-            L = math.hypot(hx - ex, hy - ey) or 1.0
-            nx, ny = -(hy - ey) / L * wd, (hx - ex) / L * wd
-            q = [(ex + nx, ey + ny), (hx + nx, hy + ny), (hx - nx, hy - ny), (ex - nx, ey - ny)]
-            if sum(q[i][0] * q[i - 1][1] - q[i - 1][0] * q[i][1] for i in range(4)) > 0:
-                q.reverse()                   # turn the same way as the arcs, or the winding rule cuts holes where they cross
-            cr.move_to(*q[0]); [cr.line_to(*pt) for pt in q[1:]]
-            cr.close_path()
-            cr.new_sub_path(); cr.arc(hx, hy, wd * 1.5, 0, 2 * math.pi); cr.close_path()
-            cr.new_sub_path(); cr.arc(ex, ey, wd, 0, 2 * math.pi); cr.close_path()
-    cr.save()
-    cr.new_path(); path()
-    cr.set_fill_rule(cairo.FILL_RULE_WINDING)  # overlapping pieces stay in
-    cr.clip()
-    try:
-        draw()
-    finally:
-        cr.restore()
-
