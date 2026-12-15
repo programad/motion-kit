@@ -2891,18 +2891,6 @@ def new_sheet(path, brand=None, debug=False, scale=1.0):
     return _compose(cells, path, cols=6, cw=300, ch=250, scale=scale, debug=debug, brand=brand)
 
 
-def _wrap(s, max_w, size, fname='text'):
-    """greedy word wrap: the lines of s, each no wider than max_w at this size"""
-    out, cur = [], ''
-    for wd in s.split():
-        nxt = (cur + ' ' + wd).strip()
-        if cur and C.text_w(nxt, size, fname) > max_w:
-            out.append(cur); cur = wd
-        else:
-            cur = nxt
-    return out + ([cur] if cur else [])
-
-
 def strips_sheet(path, which=1, brand=None, scale=1.0, debug=False):
     """the animated things, one row of eight frames across one move each: which=1 the furniture, doors, lamps, taps,
     kettle, clock, plant, phone, curtains, book and coffee; which=2 the carried and handled things"""
@@ -2926,7 +2914,7 @@ def strips_sheet(path, which=1, brand=None, scale=1.0, debug=False):
             y = pad + r_ * (ch + lab + pad)
             C.RS = scale
             sc.save(); sc.scale(scale, scale)
-            lines = _wrap(name.replace(',', ''), side - 14, 12, 'mono')
+            lines = C.wrap(name.replace(',', ''), side - 14, 12, 'mono')
             for j, wd in enumerate(lines):
                 C.text(sc, wd, 8, y + ch / 2 + 6 - 9 * (len(lines) - 1) + j * 18, 12, (0.92, 0.92, 0.92, 1), 'mono', 'l')
             sc.restore()

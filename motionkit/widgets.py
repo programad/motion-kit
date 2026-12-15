@@ -738,3 +738,942 @@ def stamp(ctx, s_, x, y, size, k=1.0, col='primary', rot=-0.14, fname='display',
             C.stroke(ctx, c, size * 0.04),
             C.text(ctx, s_, shift, base, size, c, fname, 'c')), min(1.0, 0.4 + e))   # centred on the word's ink, not on a guessed cap height
     C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)
+
+
+# ---------- app screens (round 2) ----------
+# Each is a card sized by its width w (u = w / 100), that holds what it writes (core.inside: the containment check
+# reports words that poke out, crowd its edge or overlap), returns its box and the anchors a film needs, and takes
+# its animation states as plain numbers. The words are the film's; the sheet's samples are generic.
+
+def _cn(name, fb='muted'):
+    """a brand colour by name, or the fallback's when this brand has no colour by that name"""
+    s = S()
+    if isinstance(name, tuple):
+        return name
+    return s.col(name) if name in s.colors else s.col(fb) if fb in s.colors else s.ink
+
+
+def _hair(a=0.1):
+    """ink at a low alpha: the hairlines, empty tracks and placeholders of a screen"""
+    return C.alpha(S().ink, a)
+
+
+def _on_col(c):
+    """the text colour (ink or paper) that reads best on the colour c"""
+    s = S()
+    from .style import contrast
+    return s.ink if contrast(c, s.ink) >= contrast(c, s.paper) else s.paper
+
+
+def money(v, unit='$'):
+    """an amount with two decimals and the unit in front: 1234.5 as '$1,234.50' (SEP '.' gives '$1.234,50')"""
+    t = f'{abs(v):,.2f}'
+    if SEP == '.':
+        t = t.replace(',', '#').replace('.', ',').replace('#', '.')
+    return ('-' if v < 0 else '') + unit + t
+
+
+def _tick(ctx, cx, cy, r, col, lw, k=1.0):
+    """a check mark centred on (cx, cy), r its half width, drawn on as k goes 0..1"""
+    pts = [(cx - r, cy), (cx - r * 0.3, cy + r * 0.65), (cx + r, cy - r * 0.7)]
+    l1 = math.dist(pts[0], pts[1]); l2 = math.dist(pts[1], pts[2])
+    d = C.clamp(k) * (l1 + l2)
+    if d <= 0:
+        return
+    ctx.new_path(); ctx.move_to(*pts[0])
+    if d <= l1:
+        f = d / l1
+        ctx.line_to(pts[0][0] + (pts[1][0] - pts[0][0]) * f, pts[0][1] + (pts[1][1] - pts[0][1]) * f)
+    else:
+        f = (d - l1) / l2
+        ctx.line_to(*pts[1]); ctx.line_to(pts[1][0] + (pts[2][0] - pts[1][0]) * f, pts[1][1] + (pts[2][1] - pts[1][1]) * f)
+    ctx.set_line_cap(1); ctx.set_line_join(1)
+    C.stroke(ctx, col, lw)
+
+
+def toggle(ctx, x, y, h, on=1.0, col='secondary', tag='switch'):
+    """A switch h tall and 1.8 h wide, its top left at (x, y). on 0..1 slides the knob across and fills the track
+    with col (a film animates on from 0 to 1 to flip it). Returns its box (x, y, w, h)."""
+    s = S()
+    w = h * 1.8
+    e = C.inout(C.clamp(on))
+    track = C.mixc(C.mixc(s.ink, s.paper, 0.84), _cn(col, 'primary'), e)
+    look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, h / 2), track, shadow=False)
+    r = h * 0.4
+    kx = x + h / 2 + (w - h) * e
+    C.circle(ctx, kx, y + h / 2 + h * 0.05, r, _hair(0.12))
+    look.block(ctx, lambda: ctx.arc(kx, y + h / 2, r, 0, C.TAU), s.paper, shadow=False)
+    C.log_box(ctx, x, y, w, h, tag)
+    return (x, y, w, h)
+
+
+def button(ctx, x, y, w, h, label, press=0.0, done=0.0, fill='primary', tag=None):
+    """A rounded button with its label centred. press 0..1 pushes it in (it sinks a little, its lip and shadow go,
+    it darkens; animate it up and back down for a click); done 0..1 swaps the label for a tick. Returns its box."""
+    s = S()
+    c = _cn(fill, 'primary')
+    p = C.clamp(press)
+    lip = h * 0.08 * (1 - p)
+    yy = y + h * 0.08 - lip
+    look.block(ctx, lambda: C.rrect(ctx, x, y + h * 0.08, w, h * 0.92, h * 0.3), C.mixc(c, s.ink, 0.35), shadow=False)
+    face = C.mixc(c, s.ink, 0.14 * p)
+    look.block(ctx, lambda: C.rrect(ctx, x, yy, w, h * 0.92, h * 0.3), face, shadow=False)
+    on = _on_col(c)
+    d = C.clamp(done)
+    with C.inside(ctx, x, yy, w, h * 0.92, tag or label, pad=0):
+        if d < 0.35:                                       # the label goes, then the tick draws on
+            C.group(ctx, lambda: C.text_box(ctx, label, x, yy, w, h * 0.92, h * 0.36, on, 'text'), 1 - d / 0.35)
+    if d > 0.35:
+        _tick(ctx, x + w / 2, yy + h * 0.46, h * 0.2, on, h * 0.09, C.lin(d, 0.35, 1.0))
+    return (x, y, w, h)
+
+
+def field(ctx, x, y, w, h, label, value, typed=1.0, focus=0.0, t=0.0, secret=False, fill='paper', accent='primary',
+          tag=None):
+    """A form field: the box h tall at (x, y), its label in small print in the 0.62 h above it, and its value typed in
+    letter by letter (typed 0..1) with a caret that blinks (with t) while focus; focus 0..1 lights its border.
+    secret shows dots for the letters. Returns its box, the label above included."""
+    s = S()
+    f = C.clamp(focus)
+    C.text_box(ctx, label, x - h * 0.1, y - h * 0.62, w * 0.8, h * 0.58, h * 0.25, _cn('muted'), 'text', align='l', pad=0.4)
+    look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, h * 0.22), _cn(fill, 'paper'), shadow=False)
+    ctx.new_path(); C.rrect(ctx, x, y, w, h, h * 0.22)
+    C.stroke(ctx, C.mixc(C.mixc(s.ink, s.paper, 0.78), _cn(accent, 'primary'), f), h * (0.03 + 0.03 * f))
+    n = int(round(len(value) * C.clamp(typed)))
+    shown = value[:n]
+    size = C.fit_size(value or 'M', w - h * 0.9, h * 0.3, 'text-medium')
+    with C.inside(ctx, x, y, w, h, tag or label, pad=0):
+        if secret:
+            for i in range(n):
+                C.circle(ctx, x + h * 0.42 + i * h * 0.3, y + h / 2, h * 0.08, s.ink)
+            cx = x + h * 0.3 + n * h * 0.3
+        else:
+            if shown:
+                C.text(ctx, shown, x + h * 0.36, y + h / 2 + size / 2, size, s.ink, 'text-medium', 'l')
+            cx = x + h * 0.38 + C.text_w(shown, size, 'text-medium')
+        if f > 0.01:
+            blink = 1.0 if 0 < typed < 1 else (1.0 if math.cos(t * C.TAU * 1.1) > -0.2 else 0.0)
+            C.rect(ctx, cx + h * 0.04, y + h * 0.25, max(1.5, h * 0.04), h * 0.5, C.alpha(_cn(accent, 'primary'), f * blink))
+    return (x, y - h * 0.62, w, h * 1.62)
+
+
+def form(ctx, x, y, w, title, fields, values, filled=None, press=0.0, done=0.0, t=0.0, cta='Continue', secret=(),
+         fill='paper', accent='primary', tag='form'):
+    """A sign-up card: a title, a field per label in fields, and a button (cta). filled 0..len(fields) types the
+    values in one field after the other (the one being typed is lit; None: all filled), press 0..1 pushes the button,
+    done 0..1 ticks it. secret: the indices of fields that show dots. Returns {'box', 'fields': [boxes], 'button'}."""
+    u = w / 100
+    n = len(fields)
+    h = u * (43 + 28 * n)
+    filled = n if filled is None else filled
+    out = {'box': (x, y, w, h), 'fields': []}
+    with look.card(ctx, x, y, w, h, fill, u * 5, tag):
+        C.text_box(ctx, title, x + u * 5, y + u * 6, w - u * 10, u * 10, u * 4.8, S().ink, 'display', align='l', pad=0.3)
+        for i, lab in enumerate(fields):
+            fy = y + u * (28 + 28 * i)
+            k = C.clamp(filled - i)
+            active = 1.0 if (i <= filled < i + 1 and filled < n) else 0.0
+            out['fields'].append(field(ctx, x + u * 7, fy, w - u * 14, u * 13, lab, values[i], k, active, t,
+                                       i in secret, accent=accent))
+        out['button'] = button(ctx, x + u * 7, y + u * (22 + 28 * n), w - u * 14, u * 14, cta, press, done, accent)
+    return out
+
+
+def settings(ctx, x, y, w, rows, on=None, flip=None, flip_k=0.0, title=None, col='secondary', tag='settings'):
+    """A settings list: a row per label in rows, each with a coloured icon tile and a switch (on: one 0/1 per row).
+    flip: the row whose switch slides over to the other side as flip_k goes 0..1 (its row lights while it moves);
+    title: a heading above. Returns {'box', 'rows': [boxes], 'switches': [boxes]}."""
+    s = S()
+    u = w / 100
+    n = len(rows)
+    on = list(on) if on is not None else [1 if i % 2 == 0 else 0 for i in range(n)]
+    top = u * 14 if title else u * 3
+    rh = u * 16
+    h = top + n * rh + u * 3
+    out = {'box': (x, y, w, h), 'rows': [], 'switches': []}
+    tiles = ('primary', 'secondary', 'accent', 'soft', 'muted')
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        if title:
+            C.text_box(ctx, title, x + u * 5, y + u * 4, w - u * 10, u * 9, u * 4.4, s.ink, 'display', align='l', pad=0.3)
+        for i, lab in enumerate(rows):
+            ry = y + top + i * rh
+            v = float(on[i])
+            lit = 0.0
+            if flip == i:
+                v = v + (1 - 2 * v) * C.clamp(flip_k)
+                lit = math.sin(math.pi * C.clamp(flip_k))
+            if lit > 0.01:
+                C.rect(ctx, x + u * 2, ry + u * 1, w - u * 4, rh - u * 2, C.alpha(_cn(col, 'primary'), 0.12 * lit), u * 3)
+            if i:
+                C.rect(ctx, x + u * 20, ry, w - u * 25, max(1.0, u * 0.25), _hair(0.1))
+            tc = _cn(tiles[i % len(tiles)], 'primary')
+            ix, iy, iw = x + u * 6, ry + u * 3.5, u * 9
+            look.block(ctx, lambda ix=ix, iy=iy: C.rrect(ctx, ix, iy, iw, iw, u * 2.4), tc, shadow=False)
+            g = i % 4                                     # a small glyph on the tile: a dot, a ring, two bars, a moon
+            gc, cx_, cy_ = _on_col(tc), ix + iw / 2, iy + iw / 2
+            if g == 0:
+                C.circle(ctx, cx_, cy_, iw * 0.2, gc)
+            elif g == 1:
+                ctx.new_path(); ctx.arc(cx_, cy_, iw * 0.24, 0, C.TAU); C.stroke(ctx, gc, iw * 0.1)
+            elif g == 2:
+                for q in (-1, 1):
+                    C.rect(ctx, cx_ - iw * 0.25, cy_ + q * iw * 0.12 - iw * 0.05, iw * 0.5, iw * 0.1, gc, iw * 0.05)
+            else:
+                with C.clip(ctx, lambda cx_=cx_, cy_=cy_: (ctx.rectangle(ix, iy, iw, iw), ctx.new_sub_path(),
+                                                             ctx.arc_negative(cx_ + iw * 0.12, cy_ - iw * 0.1, iw * 0.2, C.TAU, 0))):
+                    C.circle(ctx, cx_, cy_, iw * 0.26, gc)
+            sh = u * 8
+            sx = x + w - u * 6 - sh * 1.8
+            C.text_box(ctx, lab, x + u * 18, ry, sx - x - u * 20, rh, u * 3.4, s.ink, 'text-medium', align='l', pad=0.3)
+            out['rows'].append((x, ry, w, rh))
+            out['switches'].append(toggle(ctx, sx, ry + (rh - sh) / 2, sh, v, col))
+    return out
+
+
+def stepper(ctx, x, y, w, steps, at=0.0, col='primary', tag='steps'):
+    """A progress stepper: numbered dots joined by a line, each step's label under its dot. at 0..len(steps)-1
+    walks along it: the line fills to at, the steps behind turn into ticks, the current dot rings. Returns
+    {'box', 'dots': [(cx, cy)]}."""
+    s = S()
+    u = w / 100
+    n = len(steps)
+    h = u * 30
+    c = _cn(col, 'primary')
+    out = {'box': (x, y, w, h), 'dots': []}
+    span = (w - u * 22) / max(1, n - 1)
+    cy = y + u * 11
+    r = u * 4.4
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        x0 = x + u * 11
+        C.rect(ctx, x0, cy - u * 0.6, span * (n - 1), u * 1.2, _hair(0.12), u * 0.6)
+        C.rect(ctx, x0, cy - u * 0.6, span * C.clamp(at, 0, n - 1), u * 1.2, c, u * 0.6)
+        for i, lab in enumerate(steps):
+            cx = x0 + span * i
+            out['dots'].append((cx, cy))
+            past = C.clamp(at - i + 1) if i > 0 else 1.0       # how far the line has reached this dot
+            done = C.clamp((at - i) * 2)                         # ticked once the walk is half way to the next
+            cur = C.clamp(1 - abs(at - i) * 2)
+            if cur > 0.01:
+                C.circle(ctx, cx, cy, r * (1.2 + 0.35 * cur), C.alpha(c, 0.18 * cur))
+            fillc = C.mixc(s.paper, c, C.clamp(past))
+            look.block(ctx, lambda cx=cx: ctx.arc(cx, cy, r, 0, C.TAU), fillc, shadow=False)
+            if past < 0.99:
+                ctx.new_path(); ctx.arc(cx, cy, r, 0, C.TAU); C.stroke(ctx, C.mixc(_hair(0.25), c, past), u * 0.5)
+            nc = C.mixc(_cn('muted'), _on_col(c), C.clamp(past))
+            if done < 1:
+                C.group(ctx, lambda cx=cx, nc=nc: C.text_mid(ctx, str(i + 1), cx, cy, r * 0.8, nc, 'text'), 1 - done)
+            if done > 0:
+                _tick(ctx, cx, cy, r * 0.42, _on_col(c), u * 0.9, done)
+            lw_ = min(span, u * 30) * 0.96
+            C.text_box(ctx, lab, cx - lw_ / 2, y + u * 17.5, lw_, u * 8, u * 2.8,
+                       s.ink if past > 0.5 else _cn('muted'), 'text-medium', pad=0.2)
+    return out
+
+
+def calendar(ctx, x, y, w, title, first=0, days=30, today=None, marks=None, pick=None, pick_k=1.0, heads='MTWTFSS',
+             col='primary', tag='calendar'):
+    """A month: its title (the film's words) between two arrows, a row of weekday letters (heads) and the days in a
+    grid that starts on column `first`. today rings a day, marks {day: colour name} dots days, pick fills a day with a
+    circle that grows with pick_k 0..1. Returns {'box', 'days': {day: (cx, cy)}, 'cell'}."""
+    s = S()
+    u = w / 100
+    c = _cn(col, 'primary')
+    cw = (w - u * 8) / 7
+    rows = (first + days + 6) // 7
+    gy = y + u * 25
+    h = gy - y + rows * cw * 0.86 + u * 4
+    out = {'box': (x, y, w, h), 'days': {}, 'cell': cw}
+    marks = marks or {}
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        C.text_box(ctx, title, x + u * 16, y + u * 3, w - u * 32, u * 12, u * 4.6, s.ink, 'display', pad=0.3)
+        for q in (-1, 1):                                  # the month arrows
+            ax, ay = x + w / 2 + q * (w / 2 - u * 9), y + u * 9
+            ctx.new_path(); ctx.move_to(ax - q * u * 1.2, ay - u * 2.2); ctx.line_to(ax + q * u * 1.2, ay); ctx.line_to(ax - q * u * 1.2, ay + u * 2.2)
+            ctx.set_line_join(1); C.stroke(ctx, _cn('muted'), u * 0.9)
+        for j in range(7):
+            C.text_box(ctx, heads[j % len(heads)], x + u * 4 + j * cw, y + u * 15, cw, u * 7, u * 2.6, _cn('muted'), 'text', pad=0.2)
+        C.rect(ctx, x + u * 5, gy - u * 1.5, w - u * 10, max(1.0, u * 0.25), _hair(0.1))
+        for d in range(1, days + 1):
+            i = first + d - 1
+            cx = x + u * 4 + (i % 7 + 0.5) * cw
+            cy = gy + (i // 7 + 0.5) * cw * 0.86
+            out['days'][d] = (cx, cy)
+            r = cw * 0.36
+            txt = s.ink
+            if pick == d and pick_k > 0:
+                e = C.out_back(C.clamp(pick_k))
+                look.block(ctx, lambda cx=cx, cy=cy, e=e: ctx.arc(cx, cy, r * e, 0, C.TAU), c, shadow=False)
+                txt = C.mixc(s.ink, _on_col(c), C.clamp(pick_k * 2))
+            if today == d:
+                ctx.new_path(); ctx.arc(cx, cy, r, 0, C.TAU); C.stroke(ctx, c, u * 0.6)
+                if not (pick == d and pick_k > 0.5):
+                    txt = c
+            if d in marks:
+                C.circle(ctx, cx, cy + r * 0.62, u * 0.8, _cn(marks[d], 'accent'))
+            C.text_mid(ctx, str(d), cx, cy - (r * 0.08 if d in marks else 0), cw * 0.2, txt, 'text-medium')
+    return out
+
+
+def _street_map(ctx, x, y, w, h, seed=3):
+    """a little street map in the box: blocks, streets, a park and a river, laid out by the seed"""
+    s = S()
+    base = C.mixc(s.paper, _cn('bg', 'paper'), 0.7)
+    C.rect(ctx, x, y, w, h, base)
+    gap = w * 0.035
+    cols = [x + w * f for f in (0.0, 0.22, 0.47, 0.71, 1.0)]
+    rws = [y + h * f for f in (0.0, 0.36, 0.68, 1.0)]
+    for i in range(4):
+        for j in range(3):
+            bx, by = cols[i] + gap, rws[j] + gap
+            bw, bh = cols[i + 1] - cols[i] - 2 * gap, rws[j + 1] - rws[j] - 2 * gap
+            k = (i * 7 + j * 3 + seed) % 5
+            if k == 1:                                    # a park block
+                C.rect(ctx, bx, by, bw, bh, C.mixc(base, _cn('secondary', 'primary'), 0.35), gap * 0.6)
+                for q in range(3):
+                    C.circle(ctx, bx + bw * (0.25 + 0.25 * q), by + bh * (0.4 + 0.2 * (q % 2)), min(bw, bh) * 0.12,
+                             C.mixc(base, _cn('secondary', 'primary'), 0.55))
+            else:
+                C.rect(ctx, bx, by, bw, bh, C.mixc(base, s.ink, 0.05 + 0.02 * k), gap * 0.6)
+    ctx.new_path()                                        # the river, a soft band across a corner
+    ctx.move_to(x + w * 0.55, y + h); ctx.curve_to(x + w * 0.7, y + h * 0.7, x + w * 0.82, y + h * 0.75, x + w, y + h * 0.48)
+    ctx.line_to(x + w, y + h * 0.66); ctx.curve_to(x + w * 0.86, y + h * 0.9, x + w * 0.76, y + h * 0.86, x + w * 0.68, y + h)
+    ctx.close_path(); C.fill(ctx, C.mixc(base, _cn('primary'), 0.3))
+    C.line(ctx, [(x, y + h * 0.36), (x + w, y + h * 0.36)], C.alpha(s.paper, 0.9), gap * 1.6)   # the main road
+    C.line(ctx, [(x + w * 0.47, y), (x + w * 0.47, y + h)], C.alpha(s.paper, 0.9), gap * 1.6)
+
+
+def map_card(ctx, x, y, w, title, line, drop=1.0, t=0.0, seed=3, col='primary', tag='place'):
+    """A place card: a little street map (blocks, a park, a river) with a pin that drops in and bounces (drop 0..1)
+    and then pulses (t), and under it the place's name, a line (an address, a time) and a round go button.
+    Returns {'box', 'pin': (x, y) the point it marks, 'map': box, 'go': (cx, cy, r)}."""
+    s = S()
+    u = w / 100
+    c = _cn(col, 'primary')
+    mh = u * 52
+    h = mh + u * 28
+    px, py = x + w * 0.47, y + mh * 0.36 + u * 6
+    out = {'box': (x, y, w, h), 'pin': (px, py), 'map': (x, y, w, mh)}
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, u * 5)):
+            _street_map(ctx, x, y, w, mh, seed)
+            C.rect(ctx, x, y + mh - max(1.0, u * 0.3), w, max(1.0, u * 0.3), _hair(0.12))
+            d = C.clamp(drop)
+            if d > 0:
+                fall = C.clamp(d / 0.55)
+                hop = 0.0 if d < 0.55 else math.sin(math.pi * C.clamp((d - 0.55) / 0.45)) * 0.18 * (1 - d) / 0.45 * 2.2
+                lift = (1 - fall * fall) * u * 34 + hop * u * 10
+                if d >= 0.999:                             # the place pulses once it has landed
+                    ph = (t * 0.7) % 1.0
+                    ctx.new_path(); ctx.save(); ctx.translate(px, py); ctx.scale(1, 0.42)
+                    ctx.arc(0, 0, u * (3 + 12 * ph), 0, C.TAU); ctx.restore()
+                    C.stroke(ctx, C.alpha(c, 0.6 * (1 - ph)), u * 0.8)
+                sh = 1 - lift / (u * 40)
+                ctx.new_path(); ctx.save(); ctx.translate(px, py); ctx.scale(1, 0.4); ctx.arc(0, 0, u * 3.2 * sh, 0, C.TAU); ctx.restore()
+                C.fill(ctx, C.alpha(s.ink, 0.25 * sh))
+                C.group(ctx, lambda: _pin(ctx, px, py - lift, u * 13, c), min(1.0, d * 6))
+        C.text_box(ctx, title, x + u * 5, y + mh + u * 4, w - u * 30, u * 10, u * 4.4, s.ink, 'display', align='l', pad=0.3)
+        C.text_box(ctx, line, x + u * 5, y + mh + u * 14, w - u * 30, u * 8, u * 3, _cn('muted'), 'text-medium', align='l', pad=0.3)
+        gx, gy, gr = x + w - u * 13, y + mh + u * 14, u * 7.5
+        look.block(ctx, lambda: ctx.arc(gx, gy, gr, 0, C.TAU), c, shadow=False)
+        a = _on_col(c)
+        ctx.new_path(); ctx.move_to(gx - gr * 0.42, gy + gr * 0.05); ctx.line_to(gx + gr * 0.42, gy - gr * 0.38)
+        ctx.line_to(gx + gr * 0.08, gy + gr * 0.42); ctx.line_to(gx, gy + gr * 0.06); ctx.close_path(); C.fill(ctx, a)
+        out['go'] = (gx, gy, gr)
+    return out
+
+
+def _pin(ctx, x, y, h, col):
+    """a map pin h tall with its point at (x, y)"""
+    s = S()
+    r = h * 0.36
+    cy = y - h + r
+    def path():
+        ctx.new_path(); ctx.move_to(x, y)
+        ctx.curve_to(x - r * 0.35, y - h * 0.3, x - r, cy + r * 0.6, x - r, cy)
+        ctx.arc(x, cy, r, math.pi, 2 * math.pi)
+        ctx.curve_to(x + r, cy + r * 0.6, x + r * 0.35, y - h * 0.3, x, y)
+        ctx.close_path()
+    look.block(ctx, path, col, shadow=False)
+    C.circle(ctx, x, cy, r * 0.42, s.paper)
+
+
+def player(ctx, x, y, w, title, artist, pos=0.35, playing=1.0, t=0.0, length=214, col='primary', tag='player'):
+    """A music player bar: cover art (shapes in the brand's colours), the title and the artist, previous / play-pause
+    / next, and a seek bar at pos 0..1 with the times (length in seconds). playing 0..1 turns the play triangle into
+    the pause bars and sets the level bars on the cover dancing with t. Returns {'box', 'play': (cx, cy, r), 'seek'}."""
+    s = S()
+    u = w / 100
+    c = _cn(col, 'primary')
+    h = u * 31
+    out = {'box': (x, y, w, h)}
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        cx0, cy0, cs = x + u * 4, y + u * 4, u * 23
+        with C.clip(ctx, lambda: C.rrect(ctx, cx0, cy0, cs, cs, u * 3)):
+            C.rect(ctx, cx0, cy0, cs, cs, _cn('soft', 'secondary'))
+            C.circle(ctx, cx0 + cs * 0.7, cy0 + cs * 0.32, cs * 0.26, _cn('accent'))
+            ctx.new_path(); ctx.move_to(cx0, cy0 + cs * 0.75)
+            ctx.curve_to(cx0 + cs * 0.3, cy0 + cs * 0.55, cx0 + cs * 0.6, cy0 + cs * 0.9, cx0 + cs, cy0 + cs * 0.62)
+            ctx.line_to(cx0 + cs, cy0 + cs); ctx.line_to(cx0, cy0 + cs); ctx.close_path(); C.fill(ctx, c)
+            pl = C.clamp(playing)
+            for i in range(4):                             # level bars, dancing while it plays
+                lv = 0.25 + 0.75 * pl * (0.5 + 0.5 * math.sin(t * (7 + i * 2.3) + i * 1.7)) ** 2
+                bh = cs * 0.34 * lv
+                C.rect(ctx, cx0 + cs * (0.1 + i * 0.1), cy0 + cs * 0.92 - bh, cs * 0.06, bh, C.alpha(s.paper, 0.9), cs * 0.02)
+        tx = x + u * 31
+        C.text_box(ctx, title, tx, y + u * 3.5, u * 38, u * 9, u * 4, s.ink, 'text', align='l', pad=0.25)
+        C.text_box(ctx, artist, tx, y + u * 12, u * 38, u * 7, u * 3, _cn('muted'), 'text-medium', align='l', pad=0.25)
+        py_ = y + u * 11.5
+        pr = u * 6.5
+        px_ = x + u * 84
+        for q in (-1, 1):                                  # previous and next: a bar and a triangle
+            bx = px_ + q * u * 11
+            ctx.new_path(); ctx.move_to(bx - q * u * 1.6, py_ - u * 2.2); ctx.line_to(bx + q * u * 1.6, py_); ctx.line_to(bx - q * u * 1.6, py_ + u * 2.2)
+            ctx.close_path(); C.fill(ctx, s.ink)
+            C.rect(ctx, bx + q * u * 1.6 - u * 0.4 * (q + 1), py_ - u * 2.2, u * 0.8, u * 4.4, s.ink)
+        look.block(ctx, lambda: ctx.arc(px_, py_, pr, 0, C.TAU), c, shadow=False)
+        a = _on_col(c)
+        C.group(ctx, lambda: (C.rect(ctx, px_ - pr * 0.34, py_ - pr * 0.36, pr * 0.22, pr * 0.72, a, pr * 0.05),
+                              C.rect(ctx, px_ + pr * 0.12, py_ - pr * 0.36, pr * 0.22, pr * 0.72, a, pr * 0.05)), pl)
+        C.group(ctx, lambda: (C.poly(ctx, [(px_ - pr * 0.25, py_ - pr * 0.42), (px_ + pr * 0.45, py_), (px_ - pr * 0.25, py_ + pr * 0.42)]),
+                              C.fill(ctx, a)), 1 - pl)
+        out['play'] = (px_, py_, pr)
+        sy_ = y + u * 22
+        sx0, sw = tx, w - u * 35
+        C.rect(ctx, sx0, sy_ - u * 0.5, sw, u * 1, _hair(0.12), u * 0.5)
+        p = C.clamp(pos)
+        C.rect(ctx, sx0, sy_ - u * 0.5, sw * p, u * 1, c, u * 0.5)
+        C.circle(ctx, sx0 + sw * p, sy_, u * 1.5, c)
+        out['seek'] = (sx0, sy_ - u * 1.5, sw, u * 3)
+        tm = lambda v: f'{int(v) // 60}:{int(v) % 60:02d}'
+        C.text_box(ctx, tm(length * p), sx0 - u * 0.6, y + u * 24, u * 14, u * 5, u * 2.2, _cn('muted'), 'mono', align='l', pad=0.15)
+        C.text_box(ctx, tm(length), sx0 + sw - u * 13.4, y + u * 24, u * 14, u * 5, u * 2.2, _cn('muted'), 'mono', align='r', pad=0.15)
+    return out
+
+
+def call_tile(ctx, x, y, w, h, name, speaking=0.0, muted=False, t=0.0, cam=True, shirt='secondary', hair=None,
+              room='soft', col='secondary', avatar=None, tag=None):
+    """A video call tile: a person from the chest up in front of a soft wall (or avatar(ctx, cx, cy, r) there), their
+    name in a pill at the bottom left and a mic badge at the bottom right (struck through when muted). speaking 0..1
+    rings the tile in col and sets the badge's level moving with t; cam False shows their initial on a disc.
+    Returns {'box', 'face': (cx, cy, r)}."""
+    s = S()
+    from .scenes import tone
+    u = w / 100
+    r = min(w, h) * 0.17
+    fx, fy = x + w / 2, y + h * 0.47
+    out = {'box': (x, y, w, h), 'face': (fx, fy, r)}
+    rr = u * 4
+    look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, rr), C.mixc(_cn(room, 'paper'), s.ink, 0.12), shadow=False)
+    C.log_box(ctx, x, y, w, h, tag or name)
+    with C.inside(ctx, x, y, w, h, tag or name, pad=0):
+        with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, rr)):
+            wall = C.mixc(_cn(room, 'paper'), s.paper, 0.25)
+            ctx.rectangle(x, y, w, h)
+            ctx.set_source(C.lgrad(x, y, x + w, y + h, [(0, wall), (1, C.mixc(wall, s.ink, 0.12))])); ctx.fill()
+            C.rect(ctx, x + w * 0.08, y + h * 0.12, w * 0.22, h * 0.3, C.mixc(wall, s.paper, 0.5), u * 1)      # a frame on the wall
+            C.rect(ctx, x + w * 0.1, y + h * 0.15, w * 0.18, h * 0.24, C.mixc(wall, _cn('accent'), 0.35), u * 0.6)
+            C.rect(ctx, x + w * 0.72, y + h * 0.62, w * 0.3, h * 0.04, C.mixc(wall, s.ink, 0.2))                # a shelf
+            C.circle(ctx, x + w * 0.82, y + h * 0.55, h * 0.07, C.mixc(_cn('secondary', 'primary'), wall, 0.2))
+            if avatar:
+                avatar(ctx, fx, fy, r)
+            elif cam:
+                sk = tone('skin')
+                hc = s.col(hair) if hair else C.mixc(s.ink, tone('wood'), 0.35)
+                sc_ = _cn(shirt, 'primary')
+                bob = math.sin(t * 2.1) * r * 0.03 * (0.4 + speaking)
+                look.block(ctx, lambda: (ctx.move_to(fx - r * 2.1, y + h), ctx.curve_to(fx - r * 2.0, fy + r * 1.5, fx - r * 1.2, fy + r * 1.25, fx, fy + r * 1.25),
+                                         ctx.curve_to(fx + r * 1.2, fy + r * 1.25, fx + r * 2.0, fy + r * 1.5, fx + r * 2.1, y + h), ctx.close_path()), sc_, shadow=False)
+                C.rect(ctx, fx - r * 0.3, fy + r * 0.6 + bob, r * 0.6, r * 0.7, C.mixc(sk, s.ink, 0.15))
+                look.block(ctx, lambda: (ctx.save(), ctx.translate(fx, fy + bob), ctx.scale(0.86, 1), ctx.arc(0, 0, r, 0, C.TAU), ctx.restore()), sk, shadow=False)
+                look.block(ctx, lambda: (ctx.save(), ctx.translate(fx, fy + bob), ctx.scale(0.9, 1),
+                                         ctx.arc(0, -r * 0.05, r * 1.04, math.pi * 1.02, math.pi * 1.98),
+                                         ctx.curve_to(r * 0.7, -r * 0.55, -r * 0.2, -r * 0.62, -r * 0.98, -r * 0.1), ctx.restore()), hc, shadow=False)
+                for q in (-1, 1):
+                    C.circle(ctx, fx + q * r * 0.3, fy + bob + r * 0.05, r * 0.07, s.ink)
+                m = 0.25 + 0.75 * speaking * abs(math.sin(t * 9.0)) if speaking > 0.01 else 0.0
+                ctx.new_path(); ctx.save(); ctx.translate(fx, fy + bob + r * 0.42); ctx.scale(1, 0.25 + m)
+                ctx.arc(0, 0, r * 0.18, 0, math.pi); ctx.restore(); C.stroke(ctx, C.mixc(sk, s.ink, 0.55), r * 0.06)
+            else:
+                C.rect(ctx, x, y, w, h, C.mixc(s.ink, _cn(room, 'paper'), 0.15))
+                look.block(ctx, lambda: ctx.arc(fx, fy, r * 1.1, 0, C.TAU), _cn(shirt, 'primary'), shadow=False)
+                C.text_mid(ctx, name[:1].upper(), fx, fy, r * 0.9, _on_col(_cn(shirt, 'primary')), 'display')
+        pw, ph = C.pill_size(name, u * 4.2, 'text')
+        ph = max(ph, u * 8)
+        nx, ny = x + u * 4, y + h - u * 4 - ph
+        look.block(ctx, lambda: C.rrect(ctx, nx, ny, pw, ph, ph / 2), C.alpha(s.ink, 0.6), shadow=False, outline=False)
+        with C.inside(ctx, nx, ny, pw, ph, name, pad=0):
+            C.text_box(ctx, name, nx, ny, pw, ph, u * 4.2, s.paper, 'text')
+        mr = ph / 2
+        mx, my = x + w - u * 4 - mr, ny + mr
+        look.block(ctx, lambda: ctx.arc(mx, my, mr, 0, C.TAU), _cn('alarm', 'primary') if muted else C.alpha(s.ink, 0.6), shadow=False, outline=False)
+        C.rect(ctx, mx - mr * 0.18, my - mr * 0.5, mr * 0.36, mr * 0.66, s.paper, mr * 0.18)      # the mic
+        ctx.new_path(); ctx.arc_negative(mx, my - mr * 0.12, mr * 0.34, math.pi, 0); C.stroke(ctx, s.paper, mr * 0.09)
+        C.line(ctx, [(mx, my + mr * 0.22), (mx, my + mr * 0.45)], s.paper, mr * 0.09)
+        if muted:
+            C.line(ctx, [(mx - mr * 0.5, my - mr * 0.5), (mx + mr * 0.5, my + mr * 0.5)], s.paper, mr * 0.12)
+        elif speaking > 0.01:
+            lv = 0.3 + 0.7 * abs(math.sin(t * 8.3))
+            C.rect(ctx, mx - mr * 0.18, my - mr * 0.5 + mr * 0.66 * (1 - lv * speaking), mr * 0.36, mr * 0.66 * lv * speaking, _cn(col, 'secondary'), mr * 0.18)
+    if speaking > 0.01:
+        pulse = 0.75 + 0.25 * math.sin(t * 6.0)
+        ctx.new_path(); C.rrect(ctx, x + u * 0.6, y + u * 0.6, w - u * 1.2, h - u * 1.2, rr)
+        C.stroke(ctx, C.alpha(_cn(col, 'secondary'), speaking * pulse), u * 1.2)
+    return out
+
+
+def _note_card(ctx, x, y, w, title, line, col, when, tag):
+    """one notification card at (x, y), w wide (u = w / 100, 22 u tall): an app tile, a title, a line and a time"""
+    s = S()
+    u = w / 100
+    h = u * 22
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        tc = _cn(col, 'primary')
+        look.block(ctx, lambda: C.rrect(ctx, x + u * 5, y + u * 5, u * 12, u * 12, u * 3.2), tc, shadow=False)
+        C.circle(ctx, x + u * 11, y + u * 11, u * 2.4, _on_col(tc))
+        C.text_box(ctx, title, x + u * 21, y + u * 3.5, w - u * 40, u * 8, u * 3.6, s.ink, 'text', align='l', pad=0.25)
+        C.text_box(ctx, line, x + u * 21, y + u * 11.5, w - u * 26, u * 7, u * 3, _cn('muted'), 'text-medium', align='l', pad=0.25)
+        if when:
+            C.text_box(ctx, when, x + w - u * 18, y + u * 3.5, u * 14, u * 8, u * 2.6, _cn('muted'), 'text-medium', align='r', pad=0.25)
+    return (x, y, w, h)
+
+
+def notifications(ctx, x, y, w, items, k=None, stack=3, when='now', tag='notifications'):
+    """A stack of notifications, newest on top: items [(title, line, colour name)], oldest first. k 0..len(items)
+    brings them in one at a time (the older ones step down to make room, then the new one grows in at the top); past `stack`
+    the older ones tuck in behind the last, narrower, as a pile. Returns {'box', 'cards': [boxes], newest first}."""
+    s = S()
+    u = w / 100
+    n = len(items)
+    k = n if k is None else max(0.0, min(float(k), n))
+    ch, gap = u * 22, u * 3
+    h = stack * (ch + gap) + u * 6
+    out = {'box': (x, y, w, h), 'cards': []}
+    C.log_box(ctx, x, y, w, h, tag)
+    full = int(math.floor(k + 1e-9))
+    f = k - full
+    shown = [(i, items[i]) for i in range(min(n, full + (1 if f > 0.001 else 0)))]
+    shown.reverse()                                         # newest first
+    e = C.out_cubic(C.clamp(f / 0.6)) if f > 0.001 else 1.0     # the older ones make room first,
+    e2 = C.clamp((f - 0.6) / 0.4) if f > 0.001 else 1.0          # then the new one comes in
+    with C.inside(ctx, x, y, w, h, tag, pad=0):
+        for j, (i, (title, line, col)) in reversed(list(enumerate(shown))):
+            slot = j - (1 - e) if (f > 0.001) else j      # the older ones slide down one slot as the new one comes
+            if f > 0.001 and j == 0:
+                slot = 0
+            if slot > stack - 1:                            # the pile behind the last one
+                deep = min(slot - (stack - 1), 2.0)
+                py = y + (stack - 1) * (ch + gap) + deep * u * 4
+                inset = deep * u * 5
+                C.group(ctx, lambda py=py, inset=inset: look.block(ctx, lambda: C.rrect(ctx, x + inset, py, w - 2 * inset, ch, u * 5),
+                                                                    C.mixc(s.paper, s.ink, 0.06 * deep), shadow=False), max(0.0, 1 - (deep - 1.0)) if deep > 1 else 1.0)
+                continue
+            py = y + slot * (ch + gap)
+            if f > 0.001 and j == 0:
+                if e2 <= 0:
+                    continue
+                a = C.clamp(e2 * 2.5)
+                sc = 0.9 + 0.1 * C.out_back(e2)
+                with C.at(ctx, x + w / 2, py + ch / 2, scale=sc):
+                    with C.at(ctx, -(x + w / 2), -(py + ch / 2)):
+                        C.group(ctx, lambda py=py, title=title, line=line, col=col: _note_card(ctx, x, py, w, title, line, col, when, title), a)
+                out['cards'].insert(0, (x, py, w, ch))
+            else:
+                _note_card(ctx, x, py, w, title, line, col, when if j == 0 else None, title)
+                out['cards'].insert(0, (x, py, w, ch))
+    out['cards'] = sorted(out['cards'], key=lambda b: b[1])
+    return out
+
+
+def search_results(ctx, x, y, w, query, results, typed=1.0, shown=None, pick=None, t=0.0, col='primary',
+                   mark='accent', tag='search'):
+    """A search panel: a field where the query types in (typed 0..1, its caret blinking with t), then the results
+    dropping in under it one by one (shown 0..len(results)): a thumbnail, the title with the query marked in it, and
+    a line. results: [(title, line)] or [(title, line, colour name)]; pick lights a row. Returns {'box', 'field',
+    'rows': [boxes]}."""
+    s = S()
+    u = w / 100
+    n = len(results)
+    shown = n if shown is None else shown
+    rh = u * 17
+    h = u * 26 + n * rh + u * 3
+    out = {'box': (x, y, w, h), 'rows': []}
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        fx, fy, fw, fh = x + u * 5, y + u * 5, w - u * 10, u * 14
+        look.block(ctx, lambda: C.rrect(ctx, fx, fy, fw, fh, fh / 2), C.mixc(s.paper, s.ink, 0.05), shadow=False)
+        out['field'] = (fx, fy, fw, fh)
+        mx, my, mr = fx + fh * 0.5, fy + fh * 0.46, fh * 0.17
+        ctx.new_path(); ctx.arc(mx, my, mr, 0, C.TAU); C.stroke(ctx, _cn('muted'), fh * 0.07)
+        C.line(ctx, [(mx + mr * 0.7, my + mr * 0.7), (mx + mr * 1.5, my + mr * 1.5)], _cn('muted'), fh * 0.07)
+        nn = int(round(len(query) * C.clamp(typed)))
+        size = C.fit_size(query or 'M', fw - fh * 1.6, fh * 0.3, 'text-medium')
+        with C.inside(ctx, fx, fy, fw, fh, 'query', pad=0):
+            if nn:
+                C.text(ctx, query[:nn], fx + fh * 0.95, fy + fh / 2 + size / 2, size, s.ink, 'text-medium', 'l')
+            cx = fx + fh * 0.98 + C.text_w(query[:nn], size, 'text-medium')
+            blink = 1.0 if 0 < typed < 1 else (1.0 if math.cos(t * C.TAU * 1.1) > -0.2 else 0.0)
+            C.rect(ctx, cx, fy + fh * 0.25, max(1.5, fh * 0.04), fh * 0.5, C.alpha(_cn(col, 'primary'), blink))
+        thumbs = ('primary', 'secondary', 'accent', 'soft')
+        for i, row in enumerate(results):
+            a = C.clamp(shown - i)
+            if a <= 0:
+                continue
+            title, line = row[0], row[1]
+            tc = _cn(row[2] if len(row) > 2 else thumbs[i % len(thumbs)], 'primary')
+            ry = y + u * 24 + i * rh - (1 - C.out_cubic(a)) * u * 5
+            out['rows'].append((x + u * 3, ry, w - u * 6, rh))
+            def row_(ry=ry, title=title, line=line, tc=tc, i=i):
+                if pick == i:
+                    C.rect(ctx, x + u * 3, ry + u * 1, w - u * 6, rh - u * 2, C.alpha(_cn(col, 'primary'), 0.1), u * 3)
+                if i:
+                    C.rect(ctx, x + u * 22, ry, w - u * 27, max(1.0, u * 0.25), _hair(0.08))
+                look.block(ctx, lambda: C.rrect(ctx, x + u * 6, ry + u * 3, u * 11, u * 11, u * 2.6), tc, shadow=False)
+                C.circle(ctx, x + u * 11.5, ry + u * 8.5, u * 2.2, C.alpha(_on_col(tc), 0.8))
+                tsz = C.fit_size(title, w - u * 30, u * 3.4, 'text')
+                tx, ty = x + u * 21, ry + u * 3.5 + u * 4 + tsz / 2
+                at = title.lower().find(query.lower()) if query else -1
+                if at >= 0:                                 # the query marked in the title, like a highlighter
+                    x0 = tx + C.text_w(title[:at], tsz, 'text')
+                    mw = C.text_w(title[at:at + len(query)], tsz, 'text')
+                    C.rect(ctx, x0 - tsz * 0.12, ty - tsz * 1.25, mw + tsz * 0.24, tsz * 1.55, C.alpha(_cn(mark, 'accent'), 0.45), tsz * 0.2)
+                C.text(ctx, title, tx, ty, tsz, s.ink, 'text', 'l')
+                C.text_box(ctx, line, tx - u * 0.6, ry + u * 9.5, w - u * 28, u * 6, u * 2.8, _cn('muted'), 'text-medium', align='l', pad=0.2)
+            C.group(ctx, row_, min(1.0, a * 2))
+    return out
+
+
+def checkout(ctx, x, y, w, title, rows, extra=(), unit='$', k=1.0, cta='Pay', press=0.0, done=0.0, col='primary',
+             tag='checkout'):
+    """An order summary: the title, a row per item [(name, qty, price each)] with a thumbnail, then extra lines
+    [(label, amount)] (delivery, a discount), a rule and the total, and the pay button (cta). k 0..1 lists the rows
+    in and counts the total up; press 0..1 pushes the button, done 0..1 ticks it. Returns {'box', 'total', 'button'}."""
+    s = S()
+    u = w / 100
+    n, m = len(rows), len(extra)
+    ih, eh = u * 16, u * 9
+    h = u * 18 + n * ih + u * 4 + m * eh + u * 18 + u * 20
+    total = sum(q * p for _, q, p in rows) + sum(a for _, a in extra)
+    out = {'box': (x, y, w, h)}
+    thumbs = ('soft', 'accent', 'secondary', 'primary')
+    with look.card(ctx, x, y, w, h, 'paper', u * 5, tag):
+        C.text_box(ctx, title, x + u * 5, y + u * 5, w - u * 10, u * 10, u * 4.6, s.ink, 'display', align='l', pad=0.3)
+        yy = y + u * 18
+        for i, (name, q, p) in enumerate(rows):
+            a = C.clamp(k * (n + 2) - i)
+            def row_(yy=yy, name=name, q=q, p=p, i=i):
+                tc = _cn(thumbs[i % len(thumbs)], 'primary')
+                look.block(ctx, lambda: C.rrect(ctx, x + u * 5, yy + u * 2.5, u * 11, u * 11, u * 2.6), tc, shadow=False)
+                C.text_box(ctx, name, x + u * 19, yy + u * 1.5, w - u * 50, u * 7.5, u * 3.2, s.ink, 'text', align='l', pad=0.2)
+                C.text_box(ctx, f'Qty {q}', x + u * 19, yy + u * 8.5, u * 20, u * 6, u * 2.5, _cn('muted'), 'text-medium', align='l', pad=0.2)
+                C.text_box(ctx, money(q * p, unit), x + w - u * 33, yy + u * 1.5, u * 28, u * 7.5, u * 3.2, s.ink, 'text', align='r', pad=0.2)
+            C.group(ctx, row_, a)
+            yy += ih
+        C.rect(ctx, x + u * 5, yy + u * 1.5, w - u * 10, max(1.0, u * 0.25), _hair(0.12))
+        yy += u * 4
+        for j, (lab, amt) in enumerate(extra):
+            a = C.clamp(k * (n + 2) - n - 0.5 * j)
+            C.group(ctx, lambda yy=yy, lab=lab, amt=amt: (
+                C.text_box(ctx, lab, x + u * 5, yy, w * 0.5, eh, u * 2.8, _cn('muted'), 'text-medium', align='l', pad=0.25),
+                C.text_box(ctx, money(amt, unit), x + w - u * 35, yy, u * 30, eh, u * 2.8,
+                           _cn('secondary', 'ink') if amt < 0 else s.ink, 'text-medium', align='r', pad=0.25)), a)
+            yy += eh
+        C.rect(ctx, x + u * 5, yy + u * 1.5, w - u * 10, max(1.0, u * 0.4), _hair(0.5))
+        tk = C.out_cubic(C.lin(k, 0.55, 1.0))
+        C.text_box(ctx, 'Total', x + u * 5, yy + u * 3, w * 0.4, u * 13, u * 3.6, s.ink, 'text', align='l', pad=0.25)
+        C.text_box(ctx, money(total * tk, unit), x + w - u * 50, yy + u * 3, u * 45, u * 13, u * 5, s.ink, 'display', align='r', pad=0.25)
+        out['total'] = (x + w - u * 50, yy + u * 3, u * 45, u * 13)
+        out['button'] = button(ctx, x + u * 5, yy + u * 18, w - u * 10, u * 14, cta, press, done, col)
+    return out
+
+
+def skeleton(ctx, x, y, w, rows=3, t=0.0, loaded=0.0, content=None, tag='loading'):
+    """A loading placeholder card: rows of grey blocks (a disc and two bars of text) with a shimmer that sweeps across
+    with t; loaded 0..1 fades the blocks out and content(ctx, x, y, w, h) in (the real card, drawn by the film).
+    Returns its box."""
+    s = S()
+    u = w / 100
+    rh = u * 20
+    h = rows * rh + u * 6
+    L = C.clamp(loaded)
+    base = C.mixc(s.paper, s.ink, 0.08)
+    look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, u * 5), s.paper, shadow=False)
+    C.log_box(ctx, x, y, w, h, tag)
+    def blocks():
+        for i in range(rows):
+            ry = y + u * 3 + i * rh
+            ctx.new_sub_path(); ctx.arc(x + u * 13, ry + rh / 2, u * 7, 0, C.TAU)
+            for b, (bw, by) in enumerate(((0.62 - 0.12 * (i % 2), 0.3), (0.42 + 0.1 * (i % 3) / 2, 0.58))):
+                C.rrect(ctx, x + u * 25, ry + rh * by - u * 1.8, (w - u * 30) * bw, u * 3.6, u * 1.8)
+    def sk():
+        ctx.new_path(); blocks(); C.fill(ctx, base)
+        with C.clip(ctx, lambda: (ctx.new_path(), blocks())):
+            ph = ((t * 0.8) % 1.0) * 1.6 - 0.3                # the sweep, a soft light band moving right
+            sx = x + w * ph
+            ctx.rectangle(x, y, w, h)
+            ctx.set_source(C.lgrad(sx - w * 0.2, y, sx + w * 0.2, y, [(0, C.alpha(s.paper, 0)), (0.5, C.alpha(s.paper, 0.75)), (1, C.alpha(s.paper, 0))]))
+            ctx.fill()
+    C.group(ctx, sk, (1 - L) ** 2)
+    if content and L > 0:
+        C.group(ctx, lambda: content(ctx, x, y, w, h), L)
+    return (x, y, w, h)
+
+
+# ---------- the app-screen pieces as a table: the sheets and the check ----------
+def _feed(ctx, x, y, w, h):
+    """the loaded card a skeleton turns into, for the sheets: three people and a line each"""
+    s = S()
+    u = w / 100
+    rh = (h - u * 6) / 3
+    with C.inside(ctx, x, y, w, h, 'feed', pad=0):
+        for i, (nm, msg, c) in enumerate((('Alex', 'Shared a new photo', 'primary'), ('Rui', 'Liked your post', 'secondary'),
+                                          ('Mia', 'Started following you', 'accent'))):
+            ry = y + u * 3 + i * rh
+            look.block(ctx, lambda ry=ry, c=c: ctx.arc(x + u * 13, ry + rh / 2, u * 7, 0, C.TAU), c, shadow=False)
+            C.text_box(ctx, nm, x + u * 24, ry + rh * 0.12, w * 0.5, rh * 0.42, u * 3.4, s.ink, 'text', align='l', pad=0.2)
+            C.text_box(ctx, msg, x + u * 24, ry + rh * 0.5, w - u * 30, rh * 0.38, u * 2.8, _cn('muted'), 'text-medium', align='l', pad=0.2)
+
+
+_SETTINGS = ('Notifications', 'Dark mode', 'Location', 'Sounds', 'Auto-update')
+_NOTES = [('Package on its way', 'Arrives tomorrow before noon', 'secondary'), ('New message', 'See you at the corner at seven?', 'primary'),
+          ('Reminder', 'Water the plants', 'accent'), ('Payment received', 'Your invoice is paid', 'soft')]
+_FOUND = [('Desk lamp, brass', 'Lighting, 4.8 stars'), ('Floor lamp with shade', 'Lighting, in stock'), ('Lamp shade, linen', 'Home, three colours')]
+_ITEMS = [('Canvas tote', 1, 24.0), ('Ceramic mug', 2, 12.5), ('Notebook', 3, 4.0)]
+
+# (name, width at 1080p, draw(ctx, x, y, w, k, t) -> anchors with 'box', states [(k, t)] checked, strip [(k, t)])
+APP = [
+    ('toggle', 120, lambda c, x, y, w, k, t: {'box': toggle(c, x, y, w / 1.8, k)},
+     [(0, 0), (0.5, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('button', 320, lambda c, x, y, w, k, t: {'box': button(c, x, y, w, w * 0.26, 'Continue', press=min(1, k * 2) if k < 0.5 else max(0, 2 - k * 2.6),
+                                                             done=C.lin(k, 0.7, 1.0))},
+     [(0, 0), (0.5, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('field', 400, lambda c, x, y, w, k, t: {'box': field(c, x, y + w * 0.1, w, w * 0.16, 'Email', 'alex@example.com', typed=k, focus=1.0, t=t)},
+     [(0, 0), (0.5, 0), (1, 0.4)], [(i / 6, i * 0.25) for i in range(7)]),
+    ('form', 400, lambda c, x, y, w, k, t: form(c, x, y, w, 'Create account', ('Name', 'Email', 'Password'), ('Alex', 'alex@example.com', 'secret12'),
+                                                filled=min(3.0, k * 4), press=math.sin(math.pi * C.lin(k, 0.75, 0.9)), done=C.lin(k, 0.88, 1.0), t=t, secret=(2,)),
+     [(0, 0), (0.4, 0), (0.8, 0), (1, 0)], [(i / 6, i * 0.3) for i in range(7)]),
+    ('settings', 400, lambda c, x, y, w, k, t: settings(c, x, y, w, _SETTINGS, (1, 0, 1, 1, 0), flip=1, flip_k=k, title='Settings'),
+     [(0, 0), (0.5, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('stepper', 520, lambda c, x, y, w, k, t: stepper(c, x, y, w, ('Cart', 'Address', 'Payment', 'Done'), at=k * 3),
+     [(0, 0), (0.5, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('calendar', 400, lambda c, x, y, w, k, t: calendar(c, x, y, w, 'June', first=2, days=30, today=12,
+                                                        marks={4: 'secondary', 18: 'accent', 23: 'primary'}, pick=21, pick_k=k),
+     [(0, 0), (0.5, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('map card', 400, lambda c, x, y, w, k, t: map_card(c, x, y, w, 'Corner Bakery', 'Open until six, 400 m away', drop=k, t=t),
+     [(0, 0), (0.4, 0), (0.8, 0), (1, 0.5)], [(i / 6, max(0, i - 5) * 0.4) for i in range(7)]),
+    ('player', 520, lambda c, x, y, w, k, t: player(c, x, y, w, 'Slow Tide', 'Juniper Row', pos=0.2 + 0.6 * k, playing=C.lin(k, 0.0, 0.2), t=t),
+     [(0, 0), (1, 1.0)], [(i / 6, i * 0.2) for i in range(7)]),
+    ('call tile', 320, lambda c, x, y, w, k, t: call_tile(c, x, y, w, w * 0.72, 'Ana', speaking=k, t=t),
+     [(0, 0), (1, 0.3)], [(min(1, i / 3), i * 0.12) for i in range(7)]),
+    ('notifications', 400, lambda c, x, y, w, k, t: notifications(c, x, y, w, _NOTES, k=k * 4),
+     [(0, 0), (0.1, 0), (0.375, 0), (0.6, 0), (0.675, 0), (0.975, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('search', 400, lambda c, x, y, w, k, t: search_results(c, x, y, w, 'lamp', _FOUND, typed=min(1, k * 2.5), shown=max(0, k * 5 - 1.6) if k > 0.32 else 0,
+                                                             pick=1 if k > 0.95 else None, t=t),
+     [(0, 0), (0.3, 0), (0.5, 0), (1, 0)], [(i / 6, i * 0.2) for i in range(7)]),
+    ('checkout', 400, lambda c, x, y, w, k, t: checkout(c, x, y, w, 'Order summary', _ITEMS, (('Delivery', 4.99), ('Discount', -5.0)),
+                                                        k=min(1, k * 1.3), press=math.sin(math.pi * C.lin(k, 0.78, 0.9)), done=C.lin(k, 0.9, 1.0)),
+     [(0, 0), (0.4, 0), (0.85, 0), (1, 0)], [(i / 6, 0) for i in range(7)]),
+    ('skeleton', 400, lambda c, x, y, w, k, t: {'box': skeleton(c, x, y, w, 3, t=t, loaded=C.lin(k, 0.6, 1.0), content=_feed)},
+     [(0, 0), (0.8, 0.3), (1, 0)], [(i / 6, i * 0.2) for i in range(7)]),
+]
+
+
+def measure(fn):
+    """draw fn(ctx) (1080p units) with the containment check on: (what fn returned, logged boxes, spills); a spill is
+    a word that pokes out of its container, crowds its edge or overlaps another thing in it"""
+    import cairo
+    rs = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+    ctx = cairo.Context(rs)
+    old = C.RS, C.LOG, C.SPILL
+    C.RS, C.LOG, C.SPILL = 1.0, [], []
+    C._HOLD[:] = []
+    C._ROOM.clear()
+    try:
+        got = fn(ctx)
+        log, spill = C.LOG, C.SPILL
+    finally:
+        C.RS, C.LOG, C.SPILL = old
+        C._HOLD[:] = []
+        C._ROOM.clear()
+    rs.finish()
+    return got, log, spill
+
+
+TOL = 2.0
+
+
+def app_problems(name, w, draw, states, shrink=0.0):
+    """what is wrong with one piece in these states: a spill (words out of their card, too near its edge, or over
+    each other), something logged outside the box it returns, or a letter the font lacks. shrink: the self-test's
+    fault (the returned box made that much smaller)."""
+    bad = []
+    C.MISSING.clear()
+    for k, t in states:
+        got, log, spill = measure(lambda c: draw(c, 100.0, 100.0, float(w), k, t))
+        bx, by, bw, bh = got['box']
+        bx, by, bw, bh = bx + bw * shrink / 2, by + bh * shrink / 2, bw * (1 - shrink), bh * (1 - shrink)
+        for x0, y0, x1, y1, tag, why in spill:
+            bad.append(f'{name} k={k:.2f}: {tag!r} {why}')
+        for x0, y0, x1, y1, tag in log:
+            if x0 < bx - TOL or y0 < by - TOL or x1 > bx + bw + TOL or y1 > by + bh + TOL:
+                bad.append(f'{name} k={k:.2f}: {tag!r} is outside the box it returns')
+                break
+    for ch, f in sorted(C.MISSING):
+        bad.append(f'{name}: the font {f} has no {ch!r}')
+    C.MISSING.clear()
+    return bad
+
+
+def app_selftest():
+    """the check catches what it is for: words pushed out of a card, two lines of words drawn over each other, and
+    a box that does not hold the piece. Returns the faults it missed (empty: all caught)."""
+    missed = []
+    def out_of_card(c, x, y, w, k, t):
+        with look.card(c, x, y, w, w * 0.3, 'paper', 20, 'card'):
+            C.text(c, 'a line too long for its card', x + w * 0.5, y + w * 0.2, w * 0.08, S().ink, 'text', 'l')
+        return {'box': (x, y, w, w * 0.3)}
+    def on_top(c, x, y, w, k, t):
+        with look.card(c, x, y, w, w * 0.5, 'paper', 20, 'card'):
+            C.text_box(c, 'Title', x + 20, y + 30, w * 0.6, 60, 30, S().ink, 'text', align='l')
+            C.text_box(c, 'Subtitle', x + 20, y + 45, w * 0.6, 60, 30, S().ink, 'text', align='l')
+        return {'box': (x, y, w, w * 0.5)}
+    if not app_problems('out of card', 400, out_of_card, [(0, 0)]):
+        missed.append('words out of their card')
+    if not app_problems('on top', 400, on_top, [(0, 0)]):
+        missed.append('two lines over each other')
+    nm, w, draw, states, _ = APP[4]
+    if not app_problems(nm, w, draw, states[:1], shrink=0.2):
+        missed.append('a box that does not hold the piece')
+    if app_problems(nm, w, draw, states[:1]):
+        missed.append('a false alarm on a good piece')
+    return missed
+
+
+def app_report(verbose=False):
+    """run the check on every app-screen piece in its states and the self-test; print and return the problems"""
+    bad = []
+    n = 0
+    for name, w, draw, states, strip in APP:
+        st = list(states) + [p for p in strip if p not in states]      # its states and every frame of its strip
+        n += len(st)
+        b = app_problems(name, w, draw, st)
+        if verbose:
+            print(f'  {name:14s} {len(st):2d} state(s)  {"ok" if not b else str(len(b)) + " problem(s)"}')
+        bad += b
+    missed = app_selftest()
+    for b in bad:
+        print('  ' + b)
+    print(f'app check: {len(APP)} pieces, {n} states, {len(bad)} problem(s); self-test '
+          + ('catches all 3 faults and passes a good piece' if not missed else 'MISSED: ' + ', '.join(missed)))
+    return bad + missed
+
+
+def _load(brand):
+    """load the brand for a sheet (default: examples/blank)"""
+    import os
+    from . import style
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    style.load(brand or os.path.join(root, 'examples', 'blank', 'brand.json'))
+
+
+def app_sheet(path, brand=None, scale=0.75):
+    """a contact sheet of the app-screen pieces at rest, in three columns, with four call tiles under them"""
+    import os
+    import cairo
+    _load(brand)
+    s = S()
+    cols = [[('form', 0.82), ('stepper', 0.4), ('player', 0.0), ('skeleton', 0.0)],
+            [('settings', 0.0), ('calendar', 1.0), ('search', 1.0)],
+            [('checkout', 0.77), ('notifications', 0.75), ('map card', 1.0)]]
+    cw, gap, lab = 560, 44, 34
+    W_ = 3 * cw + 4 * gap
+    by_name = {a[0]: a for a in APP}
+    def height(nm, k):
+        got, _, _ = measure(lambda c: by_name[nm][2](c, 0, 0, cw, k, 0.4))
+        return got['box'][3]
+    colh = [sum(height(nm, k) + lab + gap for nm, k in col) for col in cols]
+    th = 250
+    H_ = int(max(colh) + gap + lab + th + gap * 2)
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(W_ * scale), int(H_ * scale))
+    ctx = cairo.Context(surf)
+    ctx.scale(scale, scale)
+    old = C.RS
+    C.RS = scale
+    try:
+        ctx.set_source_rgba(*_cn('bg', 'paper')); ctx.paint()
+        for j, col in enumerate(cols):
+            x = gap + j * (cw + gap)
+            y = gap
+            for nm, k in col:
+                C.text(ctx, nm, x + 4, y + 20, 18, C.alpha(s.ink, 0.55), 'mono', 'l')
+                got = by_name[nm][2](ctx, x, y + lab, cw, k, 0.4)
+                y += lab + got['box'][3] + gap
+        y = max(colh) + gap
+        tw = (W_ - gap * 5) / 4
+        C.text(ctx, 'call tile', gap + 4, y + 20, 18, C.alpha(s.ink, 0.55), 'mono', 'l')
+        for i, (nm, sp, mu, cam, shirt) in enumerate((('Ana', 1.0, False, True, 'secondary'), ('Leo', 0.0, True, True, 'accent'),
+                                                      ('Mia', 0.0, False, False, 'primary'), ('Rui', 0.0, False, True, 'soft'))):
+            call_tile(ctx, gap + i * (tw + gap), y + lab, tw, th, nm, speaking=sp, muted=mu, t=0.3, cam=cam, shirt=shirt)
+    finally:
+        C.RS = old
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    surf.write_to_png(path)
+    return path
+
+
+def app_strips(path, brand=None, scale=0.5, names=None):
+    """each app-screen piece's move as a row of seven frames (its strip), for review"""
+    import os
+    import cairo
+    _load(brand)
+    s = S()
+    rows = [a for a in APP if names is None or a[0] in names]
+    fw, gap, side = 300, 24, 190
+    heights = []
+    for name, w, draw, states, strip in rows:
+        hh = 0
+        for k, t in strip:
+            got, _, _ = measure(lambda c: draw(c, 0, 0, fw if name != 'toggle' else fw * 0.5, k, t))
+            b = got['box']
+            hh = max(hh, b[1] + b[3])
+        heights.append(hh)
+    W_ = side + 7 * (fw + gap) + gap
+    H_ = sum(h + gap * 2 for h in heights) + gap
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(W_ * scale), int(H_ * scale))
+    ctx = cairo.Context(surf)
+    ctx.scale(scale, scale)
+    old = C.RS
+    C.RS = scale
+    try:
+        ctx.set_source_rgba(*_cn('bg', 'paper')); ctx.paint()
+        y = gap
+        for (name, w, draw, states, strip), hh in zip(rows, heights):
+            C.text(ctx, name, gap, y + 28, 22, C.alpha(s.ink, 0.6), 'mono', 'l')
+            for i, (k, t) in enumerate(strip):
+                x = side + gap + i * (fw + gap)
+                draw(ctx, x, y, fw if name != 'toggle' else fw * 0.5, k, t)
+                C.text(ctx, f'k {k:.2f}', x, y + hh + 26, 16, C.alpha(s.ink, 0.45), 'mono', 'l')
+            y += hh + gap * 2
+    finally:
+        C.RS = old
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    surf.write_to_png(path)
+    return path
+
+
+if __name__ == '__main__':
+    import argparse, sys
+    ap = argparse.ArgumentParser(description='app-screen pieces in the film\'s look')
+    ap.add_argument('--sheet', help='write a contact sheet of the app-screen pieces at rest')
+    ap.add_argument('--strips', help='write each piece\'s move, seven frames a row')
+    ap.add_argument('--check', action='store_true', help='every piece holds its words in its card, and stays in its box')
+    ap.add_argument('--brand', help='brand.json to draw them in (default: examples/blank)')
+    ap.add_argument('--scale', type=float, default=0.75)
+    a = ap.parse_args()
+    if a.sheet:
+        print(app_sheet(a.sheet, a.brand, a.scale))
+    if a.strips:
+        print(app_strips(a.strips, a.brand, min(a.scale, 0.75)))
+    if a.check:
+        _load(a.brand)
+        sys.exit(1 if app_report(verbose=True) else 0)
+    if not (a.sheet or a.strips or a.check):
+        ap.print_help()
