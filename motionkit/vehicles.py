@@ -58,6 +58,18 @@ _SIDE = {
         light=.2),
 }
 
+_LOG = None             # a list while the check records what the vehicles draw: wheels, their angles, top-view tyres
+
+
+def _note(ctx, what, x, y, r=0.0, a=0.0, **kw):
+    """record a wheel (or a tyre seen from above) on the screen while the check listens; free otherwise"""
+    if _LOG is None:
+        return
+    dx, dy = ctx.user_to_device(x, y)
+    dr = math.hypot(*ctx.user_to_device_distance(r, 0))
+    _LOG.append(dict(what=what, x=dx, y=dy, r=dr, a=a, **kw))
+
+
 def _tone(name):
     from . import scenes
     return scenes.tone(name)
@@ -89,6 +101,7 @@ def wheel(ctx, x, y, r, roll=0.0, hub='metal', spokes=5):
     C.circle(ctx, x, y, r * 0.62, metal)
     C.circle(ctx, x, y, r * 0.5, C.mixc(metal, s.ink, 0.45))
     a0 = roll / max(r, 1e-3)
+    _note(ctx, 'wheel', x, y, r, a0)
     for k in range(spokes):
         a = a0 + k * C.TAU / spokes
         C.line(ctx, [(x + r * 0.12 * math.cos(a), y + r * 0.12 * math.sin(a)),
@@ -96,6 +109,27 @@ def wheel(ctx, x, y, r, roll=0.0, hub='metal', spokes=5):
     C.circle(ctx, x, y, r * 0.16, metal)
     ctx.new_path(); ctx.arc(x, y, r * 0.86, math.pi * 1.15, math.pi * 1.7)
     C.stroke(ctx, C.alpha(s.paper, 0.16), r * 0.07)
+
+
+def springs(t, dist, L, heading=None, k=0.028, lean_k=0.045, f=1.5, damp=0.42):
+    """How a vehicle's body rides its springs at second t, worked out from how it moves: dist(t) the distance it has
+    travelled (pixels) and heading(t) its direction (radians, clockwise on screen; for turns). It dips its nose when
+    it brakes, squats when it pulls away and leans out of a turn, then swings past and settles (f swings a second,
+    damp 0..1). Returns {'pitch': nose down (radians), 'lift': pixels, 'lean': toward the right (radians)}, the
+    arguments car(), car_angle(), car_front() and car_rear() take."""
+    h = 1 / 60
+
+    def acc(tt):
+        return (dist(tt + h) - 2 * dist(tt) + dist(tt - h)) / (h * h)
+    pitch = C.follow(lambda tt: C.clamp(-acc(tt) / L * k, -0.1, 0.1), t, f, damp, 2.0, 1 / 120)
+    lean = 0.0
+    if heading is not None:
+        def side_acc(tt):
+            v = (dist(tt + h) - dist(tt - h)) / (2 * h)
+            w = (heading(tt + h) - heading(tt - h)) / (2 * h)
+            return v * w
+        lean = C.follow(lambda tt: C.clamp(-side_acc(tt) / L * lean_k, -0.1, 0.1), t, f, damp, 2.0, 1 / 120)
+    return {'pitch': pitch, 'lift': -abs(pitch) * L * 0.1 - abs(lean) * L * 0.05, 'lean': lean}
 
 
 def bust(ctx, x, y, r, col=None):
@@ -121,11 +155,12 @@ def _glow(ctx, x, y, r, col, a):
 
 
 def car(ctx, x, y, L, kind='hatch', col='primary', roll=0.0, facing=1, driver=True, lights=0.0, brake=0.0, lift=0.0,
-        pitch=0.0, drive='left', shadow=True):
+        pitch=0.0, drive='left', shadow=True, door=0.0):
     """A car from the side, standing on the ground at (x, y), L its length. kind: hatch, sedan, suv, pickup, van.
     facing 1: nose to the right, -1: to the left. roll turns the wheels (pixels travelled). driver: True a plain bust,
     a function (ctx, x, y, r) for the film's own head, None an empty seat. lights and brake 0..1; lift (pixels) and
-    pitch (radians, nose down positive) move the body on its springs. Returns anchors: roof, hood, driver, head_r,
+    pitch (radians, nose down positive) move the body on its springs (springs() works them out from the motion);
+    door 0..1 swings the front door toward the camera on its hinge. Returns anchors: roof, hood, driver, head_r,
     door, wheels, plate, panel (the blank side of a van or a pickup's bed), top(u) -> the height of the body at u."""
     k = _SIDE[kind]
     s = look.S()
@@ -161,11 +196,30 @@ def car(ctx, x, y, L, kind='hatch', col='primary', roll=0.0, facing=1, driver=Tr
     dxy = P(du, dv)
     glass = [[P(u, v) for u, v in g] for g in k['glass']]
     inside = C.mixc(s.ink, body_col, 0.22)
+    ang = DOOR_OPEN * C.smooth(C.clamp(door))
+    dshape = _door_shape(kind)
+    if ang > 0.004:                                           # the doorway: the cabin, the seat, whoever sits there
+        hole = [P(u, v) for u, v in dshape[0]]
+        with C.clip(ctx, lambda: _rpoly(ctx, hole, L * 0.006)):
+            ctx.new_path(); _rpoly(ctx, hole, L * 0.006); C.fill(ctx, inside)
+            seat = C.mixc(inside, s.muted, 0.35)
+            sx_, sy_ = P(du - 0.055, dv - 0.06)
+            look.block(ctx, lambda: C.rrect(ctx, sx_ - L * 0.014, sy_ - L * 0.05, L * 0.028, L * 0.13, L * 0.012), seat, shadow=False, outline=False)
+            c0, c1 = P(du - 0.1, 0.17), P(du + 0.04, 0.13)
+            look.block(ctx, lambda: C.rrect(ctx, min(c0[0], c1[0]), c0[1], abs(c1[0] - c0[0]), c1[1] - c0[1], L * 0.012), seat, shadow=False, outline=False)
+            if driver is True:
+                bust(ctx, dxy[0], dxy[1], head_r)
+            elif callable(driver):
+                driver(ctx, dxy[0], dxy[1], head_r)
+            C.line(ctx, [P(du + 0.088, dv - 0.075), P(du + 0.062, dv - 0.02)], C.mixc(s.ink, s.muted, 0.3), L * 0.012)
+            a_, b_ = P(dshape[2], 0.095), P(dshape[3], 0.125)
+            C.rect(ctx, min(a_[0], b_[0]), b_[1], abs(b_[0] - a_[0]), a_[1] - b_[1], C.mixc(inside, s.ink, 0.3))
+        glass = glass[:-1]
     for gi, g in enumerate(glass):
         with C.clip(ctx, lambda g=g: _rpoly(ctx, g, L * 0.012)):
             ctx.paint_with_alpha(0)                           # (keeps the clip's box in the log)
             ctx.new_path(); _rpoly(ctx, g, L * 0.012); C.fill(ctx, inside)
-            if gi == len(glass) - 1:
+            if gi == len(k['glass']) - 1:
                 # the seat back, the wheel ahead of the driver, the driver
                 sx_, sy_ = P(du - 0.055, dv - 0.06)
                 look.block(ctx, lambda: C.rrect(ctx, sx_ - L * 0.014, sy_ - L * 0.05, L * 0.028, L * 0.13, L * 0.012),
@@ -191,6 +245,30 @@ def car(ctx, x, y, L, kind='hatch', col='primary', roll=0.0, facing=1, driver=Tr
     mu = k['glass'][-1][-1][0] - 0.008                         # the mirror, as car_angle() draws it: ahead of the window
     mir = [P(mu - 0.012, k['belt'] + 0.008), P(mu + 0.011, k['belt'] + 0.008), P(mu + 0.014, k['belt'] + 0.032), P(mu - 0.012, k['belt'] + 0.034)]
     look.block(ctx, lambda: _rpoly(ctx, mir, L * 0.006), C.mixc(body_col, s.ink, 0.18), shadow=False)
+    if ang > 0.004:                                           # the door, swung toward the camera: its free edge nearer, so larger
+        sh3 = _car_shell(kind)
+        vm = (0.095 + k['belt']) / 2
+
+        def DP(uv, out=0.004):
+            pts = []
+            for (u, v), (u3, y3, _) in zip(uv, _door_open(sh3, kind, 1, ang, uv, out)):
+                near = (y3 - sh3.hw(v)) * 0.32
+                pts.append(P(u3, vm + (v - vm) * (1 + near)))
+            return pts
+        op, wp = DP(dshape[0]), DP(dshape[1], 0.006)
+        look.block(ctx, lambda: _rpoly(ctx, op, L * 0.008), body_col, shadow=False)
+        ya = min(q[1] for q in op); yb = max(q[1] for q in op)
+        with C.clip(ctx, lambda: _rpoly(ctx, op, L * 0.008)):
+            ctx.set_source(C.lgrad(0, y - k['belt'] * L, 0, y - 0.06 * L, [(0, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.22))]))
+            ctx.rectangle(min(q[0] for q in op) - 2, ya, max(q[0] for q in op) - min(q[0] for q in op) + 4, yb - ya + 2); ctx.fill()
+        hp_ = DP([(dshape[2] + 0.03, k['belt'] - 0.034), (dshape[2] + 0.062, k['belt'] - 0.034), (dshape[2] + 0.062, k['belt'] - 0.026),
+                  (dshape[2] + 0.03, k['belt'] - 0.026)], 0.006)
+        look.block(ctx, lambda: C.poly(ctx, hp_), C.alpha(s.ink, 0.4), shadow=False, outline=False)
+        look.block(ctx, lambda: _rpoly(ctx, wp, L * 0.008), C.mixc(inside, _tone('sky'), 0.3), shadow=False, outline=False)
+        xs_ = [q[0] for q in wp]; ys_ = [q[1] for q in wp]
+        C.poly(ctx, [(min(xs_) + (max(xs_) - min(xs_)) * 0.2, max(ys_)), (min(xs_) + (max(xs_) - min(xs_)) * 0.45, min(ys_)),
+                     (min(xs_) + (max(xs_) - min(xs_)) * 0.58, min(ys_)), (min(xs_) + (max(xs_) - min(xs_)) * 0.33, max(ys_))])
+        C.fill(ctx, C.alpha(s.paper, 0.13))
     if kind == 'pickup':                                      # the bed's rail and tailgate line
         C.line(ctx, [P(-0.495, .236), P(-0.085, .236)], C.alpha(s.ink, 0.25), L * 0.006)
     # bumpers and lights: the same sizes and places as every other view of the car
@@ -274,10 +352,12 @@ def _face_anchors(A, end):
     return out
 
 
-def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=None, door=0.0, shadow=True, side='kerb'):
+def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=None, door=0.0, shadow=True, side='kerb',
+        rear_door=0.0):
     """A city bus from the side, on the ground at (x, y), L its length: a row of windows, two doors on the kerb side,
     a blank route box over the windshield. riders: a function (ctx, i, x, y, r) called for each window (the film's
-    heads), True for plain busts, None for empty seats. door 0..1 slides the front door open. side='street' shows the
+    heads), True for plain busts, None for empty seats. door 0..1 folds the front door open (each leaf folds in two
+    panels, inward), rear_door the back one. side='street' shows the
     side without doors (what the camera sees of a bus on the far side of the road, where traffic keeps right). Returns anchors:
     route (box), panel (the blank side under the windows), windows [(x, y, w, h)], door (box), roof, top."""
     s = look.S()
@@ -337,7 +417,10 @@ def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=No
         if side == 'street':
             continue
         C.rect(ctx, *b, C.mixc(body_col, s.ink, 0.5), L * 0.006)
-        op = C.smooth(C.clamp(door)) if di == 1 else 0.0
+        op = C.smooth(C.clamp(door if di == 1 else rear_door))
+        if op > 0.002:
+            _fold_door(ctx, b, op, body_col, inside, L)
+            continue
         for leaf in (0, 1):
             lw_ = b[2] / 2 * (1 - 0.82 * op)
             lx = b[0] if leaf == 0 else b[0] + b[2] - lw_
@@ -359,6 +442,43 @@ def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=No
         wheel(ctx, P(u, 0)[0], y - rw, rw, roll * f, spokes=6)
     return {'route': route, 'panel': box(-0.46, 0.155, 0.31, 0.09), 'windows': wins, 'door': doors[1],
             'roof': (x, y - 0.325 * L), 'top': y - 0.325 * L, 'driver': dxy}
+
+
+def _fold_door(ctx, b, op, body_col, inside, L):
+    """a bus doorway (box b) whose two leaves fold inward in two panels each, op 0..1 open: the step and the pole
+    behind, each panel narrowing as it turns, the fold line further away (a little shorter), one panel lit, one in
+    shade. At op 0 it is the closed door exactly: two leaves, one pane of glass each."""
+    s = look.S()
+    x0, y0, w, h = b
+    metal = _tone('metal')
+    C.rect(ctx, x0 + 1, y0 + h * 0.8, w - 2, h * 0.08, C.mixc(inside, s.muted, 0.3))                 # the steps
+    C.rect(ctx, x0 + 1, y0 + h * 0.9, w - 2, h * 0.08, C.mixc(inside, s.muted, 0.45))
+    C.line(ctx, [(x0 + w / 2, y0 + h * 0.06), (x0 + w / 2, y0 + h * 0.8)], C.mixc(metal, s.ink, 0.15), L * 0.004)
+    a = 1.35 * op
+    sa = math.sin(a)
+    lw = w / 2 - 1                                              # a leaf, as the closed door draws it
+    pw = lw / 2
+    leaf_c = C.mixc(body_col, s.paper, 0.12)
+    pane = C.mixc(inside, _tone('sky'), 0.25)
+    for hx, dx in ((x0 + 1, 1), (x0 + w - 1, -1)):
+        e1 = hx + dx * pw * math.cos(a)
+        e2 = hx + dx * 2 * pw * math.cos(a)
+        kf = 1 - 0.1 * sa                                       # the fold line is further in: a little shorter
+        top, bot = y0 + 1, y0 + h - 1
+        mid = (top + bot) / 2
+        for pa, pb, ka, kb, tone_, g0, g1 in ((hx, e1, 1.0, kf, C.mixc(leaf_c, C.mixc(body_col, s.ink, 0.2), sa), 0.36, 1.0),
+                                              (e1, e2, kf, 1.0, C.mixc(leaf_c, C.mixc(body_col, s.paper, 0.2), sa), 0.0, 0.64)):
+            if abs(pb - pa) < 0.5:
+                continue
+
+            def at(f, v, ka=ka, kb=kb, pa=pa, pb=pb):
+                kk = ka + (kb - ka) * f
+                return (pa + (pb - pa) * f, mid + (v - mid) * kk)
+            C.poly(ctx, [at(0, top), at(1, top), at(1, bot), at(0, bot)]); C.fill(ctx, tone_)
+            gy0, gy1 = y0 + h * 0.08, y0 + h * 0.58
+            C.poly(ctx, [at(g0, gy0), at(g1, gy0), at(g1, gy1), at(g0, gy1)]); C.fill(ctx, pane)
+        ctx.new_path(); ctx.move_to(*(e1, mid - (mid - top) * kf)); ctx.line_to(e1, mid + (bot - mid) * kf)
+        C.stroke(ctx, C.alpha(s.ink, 0.3 * C.clamp(op * 8)), L * 0.002)
 
 
 def truck(ctx, x, y, L, col='accent', box_col='paper', roll=0.0, facing=1, lights=0.0, driver=True, shadow=True):
@@ -425,6 +545,7 @@ def _spoked(ctx, x, y, r, roll, col, n=12):
     s = look.S()
     ctx.new_path(); ctx.arc(x, y, r * 0.93, 0, C.TAU); C.stroke(ctx, C.mixc(s.ink, s.muted, 0.18), r * 0.14)
     a0 = roll / max(r, 1e-3)
+    _note(ctx, 'wheel', x, y, r, a0)
     for k in range(n):
         a = a0 + k * C.TAU / n
         C.line(ctx, [(x, y), (x + r * 0.86 * math.cos(a), y + r * 0.86 * math.sin(a))], C.alpha(col, 0.7), max(1.0, r * 0.02))
@@ -1435,7 +1556,12 @@ def wheel3(ctx, cam, X, Y, r, tw, side, roll=0.0, steer=0.0, spokes=5, hub='meta
             out.append((X + fx * cs + ax[0] * off, Y + fx * ss + ax[1] * off, r + fz))
         return out
     outer, inner = ring(r, tw / 2), ring(r, -tw / 2)
-    look.block(ctx, lambda: C.poly(ctx, _hull([cam.p(q) for q in outer + inner])), tyre, shadow=False)
+    hull = _hull([cam.p(q) for q in outer + inner])
+    look.block(ctx, lambda: C.poly(ctx, hull), tyre, shadow=False)
+    if _LOG is not None:
+        low = max(q[1] for q in hull)
+        ground = max(cam.p((X + ax[0] * o, Y + ax[1] * o, 0.0))[1] for o in (tw / 2, -tw / 2))
+        _LOG.append(dict(what='wheel3', x=cam.p((X, Y, r))[0], y=low, r=r * cam.k, a=roll / max(r * cam.k, 1e-6), ground=ground))
     shows = cam.faces(ax)
     if face and shows:
         a0 = roll / max(r * cam.k, 1e-6)
@@ -1509,6 +1635,33 @@ def _draw_band(ctx, cam, P, hint, col, move, r=0.0, out=None):
     look.block(ctx, (lambda: _rpoly(ctx, pts, r)) if r else (lambda: C.poly(ctx, pts)), col, shadow=False)
     if out is not None:
         out.append(pts)
+    return pts
+
+
+DOOR_OPEN = 1.1                                                 # how far a car door swings at door=1 (radians)
+
+
+def _door_shape(kind):
+    """the front door of a car of this kind in side units (u, v): its outline and its window, and its rear and
+    front edges (the hinge is on the front edge)"""
+    k = _SIDE[kind]
+    ur, uf = k['seams'][-2][0], k['seams'][-1][0]
+    g = k['glass'][-1]                                          # the front side window: rear-bottom, rear-top, front-top, front-bottom
+    belt = k['belt']
+    out = [(ur, 0.095), (uf, 0.095), (uf, belt), (g[3][0] + 0.014, g[3][1]), (g[2][0] + 0.008, g[2][1] + 0.012),
+           (ur, g[1][1] + 0.012)]
+    return out, list(g), ur, uf
+
+
+def _door_open(sh, kind, side, ang, uv, out=0.0):
+    """3D points of (u, v) on the near door of this side, swung open by ang about the hinge on its front edge"""
+    _, _, ur, uf = _door_shape(kind)
+    ca, sa = math.cos(ang), math.sin(ang)
+    pts = []
+    for u, v in uv:
+        y0 = side * (sh.hw(v) + out)
+        du = u - uf
+        pts.append((uf + du * ca, y0 - side * du * sa, v))
     return pts
 
 
@@ -1616,12 +1769,19 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
     for w in wheels:
         if w[2] == side and near_shows:
             contacts[(w[0], w[2])] = wheel3(ctx, cam, w[0], w[1], rw, tw, w[2], roll, steer if w[3] else 0.0)
-    # glass, and the people seen through it
-    glass = []
+    # glass, and the people seen through it (and through the doorway when the door is open)
+    ang = DOOR_OPEN * C.smooth(C.clamp(door))
+    dshape = _door_shape(kind)
+    open_ = ang > 0.004 and lo_vis
+    glass, holes = [], []
     for sg in (-1, 1):
         if tagvis['side%shi' % ('+' if sg > 0 else '-')][0]:
-            for g in k['glass']:
+            for gi, g in enumerate(k['glass']):
+                if open_ and sg == side and gi == len(k['glass']) - 1:
+                    continue
                 glass.append([(u, sg * (sh.hw(v) + 0.001), v) for u, v in g])
+    if open_:
+        holes.append([(u, side * (sh.hw(v) + 0.001), v) for u, v in dshape[0]])
     du, dv = k['driver']
     for which, (v0, v1) in (('ws', p['ws']), ('rear', p['rear'])):
         e = 1 if which == 'ws' else -1
@@ -1632,6 +1792,7 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
         if _faces3(cam, P, (e, 0, 0.6), move):
             glass.append(P)
     gl2 = [[cam.p(move(q)) for q in g] for g in glass]
+    ho2 = [[cam.p(move(q)) for q in g] for g in holes]
     inside = C.mixc(s.ink, body, 0.22)
     head_r = 0.034
     dy = -0.22 * W * (1 if drive == 'left' else -1)            # left-hand drive: the driver sits on the car's left
@@ -1640,15 +1801,22 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
     def glass_path():
         for g in gl2:
             _rpoly(ctx, g, L * 0.01)
-    if gl2:
-        ctx.new_path(); glass_path(); C.fill(ctx, inside)
-        with C.clip(ctx, glass_path):
+
+    def seen_path():
+        glass_path()
+        for g in ho2:
+            _rpoly(ctx, g, L * 0.006)
+    if gl2 or ho2:
+        ctx.new_path(); seen_path(); C.fill(ctx, inside)
+        with C.clip(ctx, seen_path):
             seat = C.mixc(inside, s.muted, 0.35)
             things = []
             rows_ = [(du - 0.055, 0)] + ([(du - 0.28, 1)] if kind in ('hatch', 'sedan', 'suv') else [])
             for su, row in rows_:
                 for sy_ in (-0.22 * W, 0.22 * W):
                     things.append(('seat', (su, sy_, dv - 0.03)))
+            if open_:                                           # the seat cushion seen through the doorway
+                things.append(('cushion', (du - 0.03, side * 0.22 * W, 0.15)))
             things.append(('wheel', (du + 0.085, dy, dv - 0.07)))
             if driver:
                 things.append(('head', (du, dy, dv)))
@@ -1660,6 +1828,9 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
                     look.block(ctx, lambda q=q: _rpoly(ctx, q, L * 0.012), seat, shadow=False, outline=False)
                     hq = [cam.p(move((X - 0.008, Y + yy * 0.055 * W, Z + zz))) for yy, zz in ((-1, 0.04), (1, 0.04), (1, 0.075), (-1, 0.075))]
                     look.block(ctx, lambda hq=hq: _rpoly(ctx, hq, L * 0.008), seat, shadow=False, outline=False)
+                elif what == 'cushion':
+                    X, Y, Z = P
+                    box3(ctx, cam, (X - 0.07, Y - 0.1 * W, Z - 0.03), (X + 0.06, Y + 0.1 * W, Z + 0.02), C.mixc(inside, s.muted, 0.35), move)
                 elif what == 'wheel':
                     X, Y, Z = P
                     ring_ = [cam.p(move((X - 0.45 * 0.034 * math.sin(a), Y + 0.034 * math.cos(a), Z + 0.89 * 0.034 * math.sin(a))))
@@ -1674,6 +1845,9 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
                         driver(ctx, hx, hy, head_r * L)
             ctx.new_path(); glass_path()
             C.fill(ctx, C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.2))
+            for g in ho2:                                       # the sill and the floor at the bottom of the doorway
+                ys_ = [q[1] for q in g]
+                C.rect(ctx, min(q[0] for q in g) - 2, max(ys_) - L * 0.03, max(q[0] for q in g) - min(q[0] for q in g) + 4, L * 0.03, C.mixc(inside, s.ink, 0.3))
             for g in gl2:
                 xs = [q[0] for q in g]; ys = [q[1] for q in g]
                 x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
@@ -1733,6 +1907,36 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
             if pp:
                 plates['rear'] = pp
     mirror(side)
+    if open_:                                                   # the door, swung out on its hinge
+        o3 = _door_open(sh, kind, side, ang, dshape[0], 0.004)
+        w3 = _door_open(sh, kind, side, ang, dshape[1], 0.006)
+        op = [cam.p(move(q)) for q in o3]
+        wp = [cam.p(move(q)) for q in w3]
+        face_out = _faces3(cam, o3, (-math.sin(ang) * side * 0, side * math.cos(ang), 0), move)
+        n_ = _newell([move(q) for q in o3])
+        want = (math.sin(ang) * 1.0, side * math.cos(ang), 0.0)
+        if n_[0] * want[0] + n_[1] * want[1] < 0:
+            n_ = (-n_[0], -n_[1], -n_[2])
+        face_out = cam.faces(n_)
+        skin = body if face_out else C.mixc(body, s.ink, 0.45)
+        look.block(ctx, lambda: _rpoly(ctx, op, L * 0.008), skin, shadow=False)
+        if face_out:
+            ya, yb = min(q[1] for q in op), max(q[1] for q in op)
+            with C.clip(ctx, lambda: _rpoly(ctx, op, L * 0.008)):
+                ctx.set_source(C.lgrad(0, ya, 0, yb, [(0, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.2))]))
+                ctx.rectangle(min(q[0] for q in op) - 2, ya, max(q[0] for q in op) - min(q[0] for q in op) + 4, yb - ya); ctx.fill()
+            hp_ = [cam.p(move(q)) for q in _door_open(sh, kind, side, ang, [(dshape[2] + 0.03, belt - 0.034), (dshape[2] + 0.062, belt - 0.034),
+                                                                           (dshape[2] + 0.062, belt - 0.026), (dshape[2] + 0.03, belt - 0.026)], 0.006)]
+            look.block(ctx, lambda: C.poly(ctx, hp_), C.alpha(s.ink, 0.4), shadow=False, outline=False)
+        else:
+            arm = [cam.p(move(q)) for q in _door_open(sh, kind, side, ang, [(dshape[2] + 0.02, belt - 0.07), (dshape[3] - 0.05, belt - 0.07),
+                                                                           (dshape[3] - 0.05, belt - 0.05), (dshape[2] + 0.02, belt - 0.05)], -0.004)]
+            look.block(ctx, lambda: C.poly(ctx, arm), C.mixc(body, s.ink, 0.6), shadow=False, outline=False)
+        look.block(ctx, lambda: _rpoly(ctx, wp, L * 0.008), C.mixc(inside, _tone('sky'), 0.3), shadow=False, outline=False)
+        xs_ = [q[0] for q in wp]; ys_ = [q[1] for q in wp]
+        C.poly(ctx, [(min(xs_) + (max(xs_) - min(xs_)) * 0.2, max(ys_)), (min(xs_) + (max(xs_) - min(xs_)) * 0.45, min(ys_)),
+                     (min(xs_) + (max(xs_) - min(xs_)) * 0.58, min(ys_)), (min(xs_) + (max(xs_) - min(xs_)) * 0.33, max(ys_))])
+        C.fill(ctx, C.alpha(s.paper, 0.13))
     if lights > 0.01:
         for lx, ly in lamps:
             _glow(ctx, lx, ly, L * 0.12, lamp_c, 0.55 * lights)
