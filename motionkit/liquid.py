@@ -15,7 +15,9 @@ table and stops at its edge.
     Q.splash(ctx, t, t0, x, y, 120)         # something lands in liquid: a crown, drops on arcs, a jet, rings
     Q.rings(ctx, t, t0, x, y, 140)          # ripples that spread and fade
     Q.puddle(ctx, t, x, y, 520, rain=5)     # a puddle in the rain: each drop seen falling, then its rings; a loop
+    Q.rain(ctx, t)                          # streaks of rain over the frame (or a box); a loop
     Q.sea(ctx, t, y)                        # bands of rolling waves for a sea, or one calm band for a pool; a loop
+    Q.sea(ctx, t, y, after=lambda c, i, P: ...)   # draw a bottle riding band i: y, a = Q.ride(P, x)
     Q.fizz(ctx, t, glass)                   # bubbles rising in a fizzy drink and popping at its surface; a loop
     Q.steam(ctx, t, x, y, 140)              # soft curls over a hot drink; a loop
     Q.Spill(x, y, vol).draw(ctx, t)         # a puddle that spreads on a table top, stops at its edge and drips off it
@@ -567,8 +569,10 @@ class Fill:
                     ctx.save(); ctx.translate(0, -V.base); ctx.scale(1, V.view)
                     ctx.new_path(); ctx.arc(0, 0, wb, 0, C.TAU); ctx.restore()
                     C.stroke(ctx, C.alpha(g, 0.35), max(1.0, V.h * 0.006))
-        if self.tag is not False:
-            C.log_box(ctx, x - V.rim * 1.3, y - V.h * 1.02, V.rim * 2.6, V.h * 1.02, self.tag or self.kind)
+        if self.tag is not False:                               # the box turns with the vessel
+            x_, y_, a_ = self.at(t)
+            with C.at(ctx, x_, y_, rot=a_):
+                C.log_box(ctx, -V.rim * 1.3, -V.h * 1.02, V.rim * 2.6, V.h * 1.02, self.tag or self.kind)
 
     def _mug_back(self, ctx):
         s = _S()
@@ -1537,10 +1541,11 @@ def wave_line(t, x0, x1, y, amp=20.0, loop=6.0, seed=1, step=8.0, steep=0.55, dr
 
 
 def sea(ctx, t, y, col='sea', amp=22, layers=3, gap=None, loop=6.0, seed=1, foam='light', bottom=None, x0=None, x1=None,
-        far=None):
+        far=None, after=None):
     """the sea from the line y down, far to near: `layers` bands of rolling waves (each band its own wave line, the
     near ones bigger, darker and quicker, alternate bands drifting the other way), a foam edge on every crest line,
-    caps on the nearest crests. A calm pool is layers=1 with a small amp. Loops every `loop` s"""
+    caps on the nearest crests. A calm pool is layers=1 with a small amp. Loops every `loop` s. after(ctx, i, P) is
+    called after band i with its wave line P (N x 2): draw a boat or a bottle riding it there, half in the water"""
     s = _S()
     c = tone(col)
     x0 = -60 if x0 is None else x0
@@ -1569,6 +1574,41 @@ def sea(ctx, t, y, col='sea', amp=22, layers=3, gap=None, loop=6.0, seed=1, foam
                         cx_, cy_ = P[j]
                         ctx.new_path(); ctx.arc(cx_ + a_ * 0.35, cy_ + a_ * 0.25, a_ * 0.42, math.pi * 1.05, math.pi * 1.75)
                         C.stroke(ctx, C.alpha(fc, 0.85), max(2.0, a_ * 0.14))
+            if after is not None:
+                after(ctx, i, P)
+
+
+def ride(P, x):
+    """where a thing floating on wave line P (from wave_line, or sea's after) at x sits: (y, angle of the water)"""
+    X, Y = P[:, 0], P[:, 1]
+    y = float(np.interp(x, X, Y))
+    d = 24.0
+    a = math.atan2(float(np.interp(x + d, X, Y)) - float(np.interp(x - d, X, Y)), 2 * d)
+    return y, a
+
+
+def rain(ctx, t, box=None, rate=40.0, loop=2.0, lean=0.12, ln=80.0, w=2.6, col='light', a=0.5, speed=2400.0, seed=1):
+    """rain falling over a box (x, y, w, h; the whole frame by default): about `rate` streaks a second for each
+    1000 px of width, each a short line leaning with the wind; near ones (seeded) longer, thicker, faster and
+    brighter. Every streak comes back each `loop` s, so it loops exactly"""
+    x, y, bw, bh = box or (-60.0, -60.0, C.W + 120.0, C.H + 120.0)
+    n = max(1, int(rate * loop * bw / 1000.0))
+    rn = C.rnd(seed * 41 + 9)
+    c = tone(col)
+    with C.bleed():
+        for i in range(n):
+            z = rn.random()                                   # 0 far .. 1 near
+            sp, L_ = speed * (0.6 + 0.4 * z), ln * (0.45 + 0.55 * z)
+            ph, x0 = rn.random() * loop, x + rn.random() * bw
+            cross = (bh + L_) / sp
+            for k in range(int(math.ceil(cross / loop)) + 1):
+                tt = (t - ph) % loop + k * loop
+                if tt > cross:
+                    continue
+                yy = y + tt * sp
+                xx = x0 + lean * tt * sp
+                ctx.new_path(); ctx.move_to(xx, min(yy, y + bh)); ctx.line_to(xx - lean * L_, max(y, yy - L_))
+                C.stroke(ctx, C.alpha(c, a * (0.35 + 0.65 * z)), w * (0.5 + 0.5 * z))
 
 
 # ---------- bubbles ----------
@@ -2013,6 +2053,7 @@ def _loop_cases(k=1.0):
         ('sea', 6.0, lambda ctx, t, L: sea(ctx, t, 300, loop=L * k, x0=0, x1=800, bottom=600)),
         ('fizz', 4.0, lambda ctx, t, L: fizz(ctx, t, Fill('tall', 300, vol=0.8, col='soda', pose=(400, 560, 0.0)), loop=L)),
         ('steam', 4.0, lambda ctx, t, L: steam(ctx, t, 400, 420, 140, loop=L, col='ink')),
+        ('rain', 2.0, lambda ctx, t, L: rain(ctx, t, (0, 0, 800, 600), loop=L, col='ink', seed=4)),
     ]
 
 
@@ -2238,9 +2279,10 @@ def _strips():
     def rain(ctx, t):
         _room(ctx, (0, 60, 400, 450), wall=C.mixc(S_.ink, S_.bg, 0.3))
         C.rect(ctx, -5, 330, 410, 200, C.mixc(S_.ink, S_.muted, 0.45))
+        rain(ctx, t, (0, 60, 400, 290), rate=30, loop=4.0, ln=50, w=2.0, a=0.35, seed=3)
         puddle(ctx, t, 200, 410, 340, rain=7.0, loop=4.0, seed=2)
         return f'{t / 4.0:.0%} of the loop'
-    out.append(('RAIN ON A PUDDLE (LOOP)', 'puddle(ctx, t, x, y, w, rain=drops a second, loop=4): each drop seen falling, a fleck, rings',
+    out.append(('RAIN ON A PUDDLE (LOOP)', 'rain(ctx, t, box) + puddle(ctx, t, x, y, w, rain=drops a second, loop=4): each drop a fleck and rings',
                 (0, 60, 400, 450), tuple(0.5 * i for i in range(8)), rain))
 
     # 11 the sea
