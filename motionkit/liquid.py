@@ -2276,14 +2276,14 @@ def _strips():
                 (0, 60, 400, 480), (0.3, 0.5, 0.54, 0.6, 0.68, 0.8, 1.0, 1.8), ice))
 
     # 10 rain on a puddle
-    def rain(ctx, t):
+    def rainy(ctx, t):
         _room(ctx, (0, 60, 400, 450), wall=C.mixc(S_.ink, S_.bg, 0.3))
         C.rect(ctx, -5, 330, 410, 200, C.mixc(S_.ink, S_.muted, 0.45))
         rain(ctx, t, (0, 60, 400, 290), rate=30, loop=4.0, ln=50, w=2.0, a=0.35, seed=3)
         puddle(ctx, t, 200, 410, 340, rain=7.0, loop=4.0, seed=2)
         return f'{t / 4.0:.0%} of the loop'
     out.append(('RAIN ON A PUDDLE (LOOP)', 'rain(ctx, t, box) + puddle(ctx, t, x, y, w, rain=drops a second, loop=4): each drop a fleck and rings',
-                (0, 60, 400, 450), tuple(0.5 * i for i in range(8)), rain))
+                (0, 60, 400, 450), tuple(0.5 * i for i in range(8)), rainy))
 
     # 11 the sea
     def sea_(ctx, t):

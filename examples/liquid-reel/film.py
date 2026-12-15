@@ -190,11 +190,16 @@ CUES += [(_hit, 'pop'), (4 * BAR - 0.55, 'tick')]
 @shot('A POUR', 2)
 def pour(ctx, t, lt, t0):
     """a bottle tips over a glass: the stream arcs from its lip, glugs, thins as it falls; the level rises by what lands"""
+    with view(ctx, 1.12 + 0.1 * C.smooth(lt / (2 * BAR)), 920, 700):
+        _pour(ctx, t)
+    return ['Pour(bottle, glass, t0, t1)', 'Fill.level', f'glass {GL3.vol(t):.0%}']
+
+
+def _pour(ctx, t):
     fill_frame(ctx, 'wall')
     P.window(ctx, 360, 400, 480, 440, t=t)
-    P.counter(ctx, -80, C.W + 80, TOP3 + 340 * 1.06, 340, col='paper')
+    P.counter(ctx, -80, C.W + 80, TOP3 + 340 * 1.06, 340, col='secondary')
     P3.draw(ctx, t)
-    return ['Pour(bottle, glass, t0, t1)', 'Fill.level', f'glass {GL3.vol(t):.0%}']
 
 
 # ---------- 4: 10.0 - 12.5 ----------
