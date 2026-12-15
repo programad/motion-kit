@@ -3,13 +3,15 @@
     python3 tools/check_history.py           # the whole history, the branches, and the identity of the next commit
     python3 tools/check_history.py --next    # only the identity of the next commit (the pre-commit hook runs this)
 
-Every author and committer must use a no-reply address (noreply@anthropic.com, or a GitHub
-<id>+<name>@users.noreply.github.com address), so that nobody's personal email is published with the code.
+Every author and committer must use a no-reply address (a coding tool's own: noreply@anthropic.com or
+noreply@openai.com, or a GitHub <id>+<name>@users.noreply.github.com address), so that nobody's personal email
+is published with the code (AGENTS.md: Claude's identity, or your own tool's no-reply identity).
 Work happens on main only: any other branch, here or on the remote, is reported. Exit code 1 when anything is off.
 """
 import subprocess, sys
 
-ALLOWED = ('noreply@anthropic.com', '@users.noreply.github.com')
+TOOLS = ('noreply@anthropic.com', 'noreply@openai.com')      # coding tools' own no-reply identities
+GITHUB = '@users.noreply.github.com'
 
 
 def git(*args):
@@ -21,7 +23,7 @@ def git(*args):
 def ok(email):
     """True for a no-reply address"""
     email = email.strip().lower()
-    return email == ALLOWED[0] or email.endswith(ALLOWED[1])
+    return email in TOOLS or email.endswith(GITHUB)
 
 
 def next_identity():
