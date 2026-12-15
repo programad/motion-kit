@@ -204,7 +204,7 @@ KINDS = {
     'desk':    dict(rel=0.62, hip=(22, -50), leg=(23, 24), limb=13, foot=(32, 12), sho=(55, -106), arm=(30, 28), stride=50, shadow=62,
                     head=(0, -164, 76, 50), style='box'),
     'android': dict(rel=1.0, hip=(15, -106), leg=(52, 52), limb=12, foot=(30, 10), sho=(37, -157), arm=(38, 36), stride=90, shadow=48,
-                    head=(0, -183, 44, 24), style='visor', hand='hand', hang=7, track=0.4),
+                    head=(0, -183, 44, 24), style='crest', hand='hand', hang=7, track=0.4),
     'chat':    dict(rel=0.4, hip=(28, -32), leg=(14.5, 14.5), limb=12, foot=(32, 13), sho=(64, -100), arm=(24, 22), stride=34, shadow=70,
                     head=(0, -112, 96, 72)),
     'drone':   dict(rel=0.5, sho=(50, -88), arm=(24, 22), limb=10, shadow=50, head=(0, -124, 78, 50)),
@@ -212,7 +212,7 @@ KINDS = {
     'rover':   dict(rel=0.7, sho=(45, -92), arm=(30, 28), limb=12, shadow=84, head=(0, -160, 78, 44), wheel=14, wheels=(-48, 0, 48), style='hood'),
 }
 WALKERS = ('desk', 'android', 'chat')
-HEADS = ('box', 'visor', 'dome', 'hood')                # robot(head_style=): the head around the screen; chat and drone carry the screen on the body
+HEADS = ('box', 'visor', 'dome', 'hood', 'crest')              # robot(head_style=): the head around the screen; chat and drone carry the screen on the body
 TOOLS = ('claw', 'hand', 'welder', 'brush', 'screwdriver', 'tray', 'magnet')      # robot(tool=): what sits on a wrist
 STANCE = 0.6        # the share of a step cycle a foot spends planted (above 0.5: both feet are down between steps)
 
@@ -514,6 +514,13 @@ def _cable(ctx, kind, dark, joint, drop):
     look.block(ctx, lambda: C.rrect(ctx, -164, -10 - drop, 16, 12, 3), joint, shadow=False)
 
 
+def _stalk(limbc):
+    """the colour of thin ink parts (an antenna's stalk): the ink, or the limbs' colour where the ink would vanish
+    into the background (a dark look whose ink is dark: the antenna's ball floated over the head)"""
+    s = look.S()
+    return None if _style.contrast(s.col('ink'), s.col('bg')) >= 1.5 else limbc
+
+
 def _head(ctx, style, cx, cy, w, h):
     """(path, top y) of a head of the given style around a screen w x h centred on cx, cy"""
     if style == 'visor':                                    # a tall helmet; the screen is a band across it
@@ -523,9 +530,57 @@ def _head(ctx, style, cx, cy, w, h):
         r = math.hypot(w / 2, h / 2) + 3
         return (lambda: (ctx.move_to(cx - r, cy + h / 2 + 4), ctx.line_to(cx - r, cy + h * 0.1), ctx.arc(cx, cy + h * 0.1, r, math.pi, 0),
                          ctx.line_to(cx + r, cy + h / 2 + 4), ctx.close_path())), cy + h * 0.1 - r
+    if style == 'crest':                                    # an egg: a round crown over a narrower jaw
+        r = w / 2 + 5
+        jy, jw = cy + h / 2 + 12, r * 0.46
+        return (lambda: (ctx.move_to(cx - r, cy - 2), ctx.arc(cx, cy - 2, r, math.pi, 0),
+                         ctx.curve_to(cx + r, cy + h * 0.45, cx + r * 0.82, jy, cx + jw, jy), ctx.line_to(cx - jw, jy),
+                         ctx.curve_to(cx - r * 0.82, jy, cx - r, cy + h * 0.45, cx - r, cy - 2), ctx.close_path())), cy - 2 - r
     if style == 'hood':                                     # wider at the brow than at the chin
         return (lambda: _rpoly(ctx, [(cx - w / 2 - 17, cy - h / 2 - 11), (cx + w / 2 + 17, cy - h / 2 - 11), (cx + w / 2 + 6, cy + h / 2 + 9), (cx - w / 2 - 6, cy + h / 2 + 9)], 12)), cy - h / 2 - 11
     return (lambda: C.rrect(ctx, cx - w / 2 - 8, cy - h / 2 - 9, w + 16, h + 18, 16)), cy - h / 2 - 9
+
+
+def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, glassc, droop=0.0):
+    """the shell of a head of style `hstyle` round a screen hw_ x hh_ on hcx, hcy (ears, collar, band, brow; the
+    screen itself is drawn after it), turned by `turn` towards `facing`; returns the y of its top"""
+    tc, ts = math.cos(turn * math.pi / 2), math.sin(turn * math.pi / 2) * facing
+    head, top_y = _head(ctx, hstyle, hcx, hcy, hw_, hh_)
+    def ear(sgn):                                            # a round speaker on a short axle: a tab from the front, a disc from the side
+        ex, ew = hcx + sgn * (hw_ / 2 + 13) * tc - ts * hw_ * 0.2 * turn, 11 + 14 * turn
+        look.block(ctx, lambda: C.rrect(ctx, ex - ew / 2, hcy - 13, ew, 26, min(ew, 26) * 0.42), jointc, shadow=False)
+        if turn > 0.05:
+            C.group(ctx, lambda: (ctx.new_path(), ctx.arc(ex, hcy, 3 + 5 * turn, 0, C.TAU), C.fill(ctx, C.shade(jointc, 0.35))), min(1.0, turn * 2))
+    ears = hstyle == 'box'
+    if ears and turn > 0.5:
+        ear(facing)                                          # the far ear, behind the head
+    if hstyle == 'crest':                                    # swept fins on both sides, behind the shell
+        r = hw_ / 2 + 5
+        for sgn in (-1, 1):
+            if turn > 0.5 and sgn == facing:
+                continue
+            bx = hcx + sgn * r * tc - ts * hw_ * 0.25 * turn
+            look.block(ctx, lambda: _rpoly(ctx, [(bx - sgn * 4, hcy - 4), (bx + sgn * 12, hcy - 17), (bx + sgn * 15, hcy - 12), (bx + sgn * 6, hcy + 7), (bx - sgn * 3, hcy + 7)], 4), jointc, shadow=False)
+    with C.at(ctx, hcx, 0, sx=1 - 0.16 * turn, sy=1.0):  # a head is a little less deep than wide
+        with C.at(ctx, -hcx, 0):
+            if hstyle == 'dome':
+                look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ * 0.42, hcy + hh_ / 2 + 1, hw_ * 0.84, 10, 4), jointc, shadow=False)
+            if hstyle == 'visor':
+                for sgn in (-1, 1):
+                    if not (turn > 0.5 and sgn == facing):
+                        look.block(ctx, lambda: ctx.arc(hcx + sgn * (hw_ / 2 + 3) * tc - ts * hw_ * 0.2 * turn, hcy + 2, 6.5, 0, C.TAU), jointc, shadow=False)
+            look.block(ctx, head, headc)
+            if hstyle in ('visor', 'crest'):                # the band the screen sits in, from side to side
+                with C.clip(ctx, head):
+                    C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, glassc)
+            elif hstyle == 'hood':                          # a brow that shades the screen
+                look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ / 2 - 21, top_y - 3, hw_ + 42, 11, 5), jointc, shadow=False)
+            elif hstyle == 'dome':
+                look.ink(ctx, lambda: ctx.arc(hcx, hcy + hh_ * 0.1, math.hypot(hw_ / 2, hh_ / 2) - 3, math.pi * 1.12, math.pi * 1.42), lw=3, col=C.shade(headc, 0.4))
+    if ears:
+        for sgn in ((-1, 1) if turn <= 0.5 else (-facing,)):
+            ear(sgn)
+    return top_y
 
 
 def shadow_k(alt, s):
@@ -826,41 +881,18 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             with C.at(ctx, hcx, hcy + hh_ * 0.8, rot=ha):
                 oy = -hh_ * 0.8 - hcy
                 with C.at(ctx, 0, oy):
+                    if head and hstyle == 'crest':                      # the antenna stands on the crown
+                        top = (0, _head(ctx, hstyle, hcx, hcy, hw_, hh_)[1] + 3)
                     if antenna:
                         ax = 0 if kind != 'chat' else 22
                         droop = sk if state else 0.0
                         sway = 3 * math.sin(t * 1.3 + seed) * (1 - droop) + 11 * droop
                         tip = top[1] - 16 + 9 * droop
-                        look.ink(ctx, lambda: (ctx.move_to(ax, top[1] + 4), ctx.curve_to(ax, top[1] - 8, ax + sway * 0.4, top[1] - 13, ax + sway, tip)), lw=4)
+                        look.ink(ctx, lambda: (ctx.move_to(ax, top[1] + 4), ctx.curve_to(ax, top[1] - 8, ax + sway * 0.4, top[1] - 13, ax + sway, tip)), lw=4, col=_stalk(limbc))
                         look.block(ctx, lambda: ctx.arc(ax + sway, tip - 3, 5.5, 0, C.TAU), C.mixc(S_.col('accent'), trimc, 0.6 * droop), shadow=False)
                     if head:
-                        head, top_y = _head(ctx, hstyle, hcx, hcy, hw_, hh_)
-                        top = (0, top_y)
-                    ear = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * (hw_ / 2 + 10) * tc - ts * hw_ * 0.2 * turn - 4 - 3 * turn, hcy - 9 - 2 * turn, 8 + 6 * turn, 18 + 4 * turn, 3 + 4 * turn), jointc, shadow=False)
-                    ears = head and hstyle == 'box'
-                    if ears and turn > 0.5:
-                        ear(facing)                                          # the far ear, behind the head
-                    if head:
-                        headc = C.shade(bodyc, 0.12) if kind != 'android' else bodyc
-                        with C.at(ctx, hcx, 0, sx=1 - 0.16 * turn, sy=1.0):  # a head is a little less deep than wide
-                            with C.at(ctx, -hcx, 0):
-                                if hstyle == 'dome':
-                                    look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ * 0.42, hcy + hh_ / 2 + 1, hw_ * 0.84, 10, 4), jointc, shadow=False)
-                                if hstyle == 'visor':
-                                    for sgn in (-1, 1):
-                                        if not (turn > 0.5 and sgn == facing):
-                                            look.block(ctx, lambda: ctx.arc(hcx + sgn * (hw_ / 2 + 3) * tc - ts * hw_ * 0.2 * turn, hcy + 2, 6.5, 0, C.TAU), jointc, shadow=False)
-                                look.block(ctx, head, headc)
-                                if hstyle == 'visor':                           # the band the screen sits in, from side to side
-                                    with C.clip(ctx, head):
-                                        C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, _pal(led, None, screen)[0])
-                                elif hstyle == 'hood':                          # a brow that shades the screen
-                                    look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ / 2 - 21, top_y - 3, hw_ + 42, 11, 5), jointc, shadow=False)
-                                elif hstyle == 'dome':
-                                    look.ink(ctx, lambda: ctx.arc(hcx, hcy + hh_ * 0.1, math.hypot(hw_ / 2, hh_ / 2) - 3, math.pi * 1.12, math.pi * 1.42), lw=3, col=C.shade(headc, 0.4))
-                    if ears:
-                        for sgn in ((-1, 1) if turn <= 0.5 else (-facing,)):
-                            ear(sgn)
+                        top = (0, _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, C.shade(bodyc, 0.12) if kind != 'android' else bodyc,
+                                             jointc, _pal(led, None, screen)[0], droop=sk if state else 0.0))
                     fw_ = hw_ * (1 - 0.4 * turn)
                     screen_face(ctx, hcx + ts * ((hw_ - fw_) * 0.5 + hw_ * 0.06 * turn), hcy, fw_, hh_, expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led)
                     mark('head', hcx, hcy)
@@ -1588,6 +1620,101 @@ def check_reach():
 CHECKS += [check_talk, check_reach]
 
 
+# ---------- silhouettes: every kind reads from its outline alone ----------
+SIL = dict(head=0.9, body=0.85, n=48)        # the most two heads / two bodies may overlap (IoU, fitted in an n x n square)
+
+
+def _plain():
+    """a context in which the kit's default look is current, so no brand's outline, shadow or wobble changes a measure"""
+    import contextlib
+
+    @contextlib.contextmanager
+    def cm():
+        prev, hand = _style.CURRENT, dict(C.HAND)
+        plain = _style.Style(_style.DEFAULTS)
+        _style.CURRENT = plain
+        C.HAND.update({k: plain.hand[k] for k in ('wobble', 'boil', 'misreg', 'text')})
+        try:
+            yield plain
+        finally:
+            _style.CURRENT = prev
+            C.HAND.clear(); C.HAND.update(hand)
+    return cm()
+
+
+def sil_mask(draw, n=None):
+    """the silhouette of whatever draw(ctx) paints, fitted into an n x n square (aspect kept, centred): a bool array"""
+    import cairo
+    import numpy as np
+    n = n or SIL['n']
+    W = 640
+    s1 = cairo.ImageSurface(cairo.FORMAT_A8, W, W)
+    draw(cairo.Context(s1))
+    s1.flush()
+    a = np.frombuffer(s1.get_data(), np.uint8).reshape(W, s1.get_stride())[:, :W] > 30
+    ys, xs = np.nonzero(a)
+    if not len(xs):
+        return np.zeros((n, n), bool)
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    k = n / max(x1 - x0, y1 - y0)
+    s2 = cairo.ImageSurface(cairo.FORMAT_A8, n, n)
+    c2 = cairo.Context(s2)
+    c2.translate(n / 2, n / 2); c2.scale(k, k); c2.translate(-(x0 + x1) / 2, -(y0 + y1) / 2)
+    draw(c2)
+    s2.flush()
+    return np.frombuffer(s2.get_data(), np.uint8).reshape(n, s2.get_stride())[:, :n] > 127
+
+
+def sil_iou(a, b):
+    """how much two silhouettes overlap, 0..1 (1: the same outline)"""
+    return float((a & b).sum()) / max(1, int((a | b).sum()))
+
+
+def _head_draw(kind, hstyle=None, sx=1.0):
+    """draw(ctx) of a kind's head shell alone (its own screen size), black, for sil_mask"""
+    K = KINDS[kind]
+    hcx, hcy, w, h = K['head']
+    blk = (0.0, 0.0, 0.0, 1.0)
+
+    def draw(ctx):
+        with C.at(ctx, 320, 320, sx=2 * sx, sy=2):
+            _draw_head(ctx, hstyle or K['style'], 0, 0, w, h, 0.0, 1, blk, blk, blk)
+    return draw
+
+
+def _body_draw(kind, turn=0.0, pose='idle'):
+    """draw(ctx) of a whole robot of this kind, standing still, for sil_mask"""
+    return lambda ctx: robot(ctx, 320, 600, 520, kind, 'neutral', pose, t=0.0, shadow=False, turn=turn, state='sleep' if kind == 'drone' else None, state_k=0.0)
+
+
+def check_silhouettes():
+    """every kind reads from its silhouette alone: no two kinds share a head style, and no two heads, nor two whole
+    bodies (front and three-quarter), are near copies of each other (self-test: a head 7% wider is caught)"""
+    with _plain():
+        return _check_silhouettes()
+
+
+def _check_silhouettes():
+    """check_silhouettes() in the plain look"""
+    heads = [k for k in KINDS if KINDS[k].get('style')]
+    styles = [KINDS[k]['style'] for k in heads]
+    shared = len(styles) - len(set(styles))
+    hm = {k: sil_mask(_head_draw(k)) for k in heads}
+    worst_h = max((sil_iou(hm[a], hm[b]), a, b) for i, a in enumerate(heads) for b in heads[i + 1:])
+    worst_b = (0.0, '', '')
+    for turn in (0.0, 0.5):
+        bm = {k: sil_mask(_body_draw(k, turn)) for k in KINDS}
+        ks = list(KINDS)
+        worst_b = max([worst_b] + [(sil_iou(bm[a], bm[b]), a, b) for i, a in enumerate(ks) for b in ks[i + 1:]])
+    twin = sil_iou(hm['desk'], sil_mask(_head_draw('desk', sx=1.07)))          # the self-test: a near copy must be caught
+    ok = shared == 0 and worst_h[0] < SIL['head'] and worst_b[0] < SIL['body'] and twin >= SIL['head']
+    return ok, ('silhouettes: %d kinds share a head style; closest heads %s/%s %.2f (limit %.2f), closest bodies %s/%s %.2f (limit %.2f); '
+                'self-test: a head 7%% wider scores %.2f, caught' % (shared, worst_h[1], worst_h[2], worst_h[0], SIL['head'], worst_b[1], worst_b[2], worst_b[0], SIL['body'], twin))
+
+
+CHECKS += [check_silhouettes]
+
+
 # ---------- the review sheets ----------
 def _label(ctx, s, x, y, size=18, align='c'):
     look.label(ctx, s, x, y, size, 'ink', 'mono', align)
@@ -1983,6 +2110,49 @@ def sheet_delivery(ctx, W, H):
         _label(ctx, 'swing %d deg' % round(math.degrees(sw)), x, gy + 48, 14)
 
 
+def _sil(ctx, fn, col='ink'):
+    """draw whatever fn() draws as one flat silhouette in a brand colour"""
+    ctx.push_group()
+    fn()
+    pat = ctx.pop_group()
+    C.src(ctx, look.S().col(col))
+    ctx.mask(pat)
+
+
+def sheet_silhouettes(ctx, W, H):
+    """every kind as a black silhouette (front, three-quarter, side), the heads alone, and the closest pairs measured"""
+    _label(ctx, 'silhouettes: each kind must read from its outline alone (check_silhouettes)', 60, 56, 22, 'l')
+    order = ('chat', 'drone', 'wheel', 'desk', 'rover', 'android')
+    for r_, (turn, note) in enumerate(((0.0, 'front'), (0.5, 'three-quarter'), (1.0, 'side'))):
+        gy = 400 + r_ * 350
+        for i, k in enumerate(order):
+            x = 190 + i * 240
+            s_ = 240 if k != 'android' else 250
+            _sil(ctx, lambda: robot(ctx, x, gy, s_, k, 'neutral', 'idle', t=1.0, seed=i, turn=turn, shadow=False))
+            _label(ctx, k, x, gy + 28, 14)
+        _label(ctx, '%s (turn=%s)' % (note, turn), 60, gy - 290, 16, 'l')
+    hx0 = 1690
+    _label(ctx, 'the heads alone', hx0, 120, 18)
+    for j, k in enumerate(('desk', 'android', 'wheel', 'rover')):
+        hcx, hcy, w_, h_ = KINDS[k]['head']
+        y = 250 + j * 200
+        blk = look.S().col('ink')
+
+        def one():
+            with C.at(ctx, hx0, y, scale=1.3):
+                _draw_head(ctx, KINDS[k]['style'], 0, 0, w_, h_, 0.0, 1, blk, blk, blk)
+        _sil(ctx, one)
+        _label(ctx, "%s: '%s'" % (k, KINDS[k]['style']), hx0, y + 76, 14)
+    heads = [k for k in KINDS if KINDS[k].get('style')]
+    with _plain():
+        hm = {k: sil_mask(_head_draw(k)) for k in heads}
+        bm = {k: sil_mask(_body_draw(k)) for k in KINDS}
+    ph = sorted(((sil_iou(hm[a], hm[b]), a, b) for i, a in enumerate(heads) for b in heads[i + 1:]), reverse=True)[:3]
+    pb = sorted(((sil_iou(bm[a], bm[b]), a, b) for i, a in enumerate(KINDS) for b in list(KINDS)[i + 1:]), reverse=True)[:3]
+    _label(ctx, 'closest heads: ' + ', '.join('%s/%s %.2f' % (a, b, v) for v, a, b in ph) + ' (limit %.2f)' % SIL['head'], 60, H - 70, 16, 'l')
+    _label(ctx, 'closest bodies, front: ' + ', '.join('%s/%s %.2f' % (a, b, v) for v, a, b in pb) + ' (limit %.2f)' % SIL['body'], 60, H - 40, 16, 'l')
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -1992,7 +2162,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('pet', sheet_pet, 1920, 1010),
           ('steps', sheet_steps, 1920, 1020),
           ('delivery', sheet_delivery, 1920, 640),
-          ('tools', sheet_tools, 1920, 1020)]
+          ('tools', sheet_tools, 1920, 1020),
+          ('silhouettes', sheet_silhouettes, 1920, 1250)]
 
 
 def main(out, only=()):
