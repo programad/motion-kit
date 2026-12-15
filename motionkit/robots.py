@@ -2692,6 +2692,281 @@ CHECKS += [check_silhouettes]
 
 
 # ---------- the review sheets ----------
+# --- a robot and a person (figure.person, used as it is)
+PERSON = dict(build='pop', height=420.0)       # the person the sheets and checks use
+
+
+def _person_rig(build, x, y, height, pose='stand', yaw=180.0, **joints):
+    """a person's solved rig without drawing it (figure's own setup, no idle noise): for finding where a hand lands"""
+    from . import figure as F
+    st = F.STYLES[build] if isinstance(build, str) else build
+    p = F.named(pose, st, yaw=yaw) if isinstance(pose, str) else dict(pose)
+    for kk, v in joints.items():
+        p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
+    k = height / F.stature(st)
+    p['x'], p['y'], p['yaw'] = x, y, yaw
+    return F.Rig(st, p, k)
+
+
+def person_reach(target, x, y, height, build='pop', yaw=180.0, nm='L', pose='stand', part='hand', **joints):
+    """the reach (f, y in head units) to pass as person(..., reachL=...) (nm 'L') so that this person's palm (part
+    'hand') or wrist lands on a screen point; solved by trying it on the rig, never by guessing"""
+    from . import figure as F
+    st = F.STYLES[build] if isinstance(build, str) else build
+    k = height / F.stature(st)
+    c = math.cos(math.radians(yaw))
+    c = c if abs(c) > 0.3 else math.copysign(0.3, c or 1.0)
+    f, h = (target[0] - x) / (k * c), (target[1] - y) / k
+    for _ in range(6):
+        r = _person_rig(build, x, y, height, pose, yaw, **{'reach' + nm: (f, h)}, **joints)
+        hx, hy = r.screen(part + nm)
+        f, h = f + (target[0] - hx) / (k * c), h + (target[1] - hy) / k
+    return f, h
+
+
+def handover(t, t0, rx, px, y, s, height=None, build=None, kind='android', back=None, yaw=150.0):
+    """a robot at rx hands a thing to a person at px (both standing on y; the robot s tall) at t0, and, with back
+    (seconds after t0), the person hands it back. The robot reaches out like a machine (servo), the person like a
+    person (eased), both hold it a beat at the meeting point, then the robot lets go and the person brings it in.
+    Returns {'robot': robot() keywords, 'person': person() keywords, 'holder': 'robot', 'both' or 'person', 'meet'}:
+    draw it with draw_handover(ctx, plan, thing)."""
+    height = PERSON['height'] if height is None else height
+    build = PERSON['build'] if build is None else build
+    u = s / 200.0
+    meet = (C.mix(rx, px, 0.47), y - 0.52 * height)
+    sd = 1.0 if px > rx else -1.0
+    hw = KINDS[kind]['limb'] * u
+    box = (meet[0] + sd * 0.32 * hw, meet[1])                       # the parcel's middle: in the robot's grip, a little past its reach point
+    take = (box[0] + sd * PARCEL * hw * 0.3, box[1])                 # the person takes it by the near side
+    hold = (px + (rx - px) * 0.12, y - 0.6 * height)              # the person holds it in front of the chest
+    tt = t - t0
+    out, rev = 1.0, False
+    if back is not None and tt >= back:                             # the way back: the same moves the other way round
+        tt, rev = tt - back, True
+    rk_out = servo_at([(0.0, 0.0), (0.0, 1.0)], tt, dur=0.6) if not rev else servo_at([(0.0, 0.0), (0.75, 1.0)], tt, dur=0.6)
+    if not rev:
+        pk = C.smooth(C.lin(tt, 0.45, 1.15))                         # the person reaches out
+        pin = C.smooth(C.lin(tt, 1.55, 2.35))                        # and brings it in
+        rk = rk_out * (1 - C.smooth(C.lin(tt, 1.55, 2.1)))
+        holder = 'robot' if tt < 1.15 else 'both' if tt < 1.55 else 'person'
+        ptarget = (C.mix(take[0], hold[0], pin), C.mix(take[1], hold[1], pin))
+        pw = pk
+    else:
+        pout = C.smooth(C.lin(tt, 0.0, 0.7))                         # the person holds it out
+        rk = rk_out * (1 - C.smooth(C.lin(tt, 1.6, 2.15)))
+        holder = 'person' if tt < 1.15 else 'both' if tt < 1.6 else 'robot'
+        ptarget = (C.mix(hold[0], take[0], pout), C.mix(hold[1], take[1], pout))
+        pw = 1 - C.smooth(C.lin(tt, 1.6, 2.3)) if tt >= 1.6 else 1.0
+    gripping = holder in ('robot', 'both')
+    rob = dict(kind=kind, pose='idle', reach={'r': meet}, reach_k=rk, look_at=look_to((rx, y - 0.9 * s), meet if rk > 0.2 else (px, y - 0.9 * height)),
+               hand={'r': 'grip' if gripping else 'open'} if kind == 'android' else None)
+    rest = _person_rig(build, px, y, height, 'stand', yaw).screen('handL')
+    tgt = (C.mix(rest[0], ptarget[0], pw), C.mix(rest[1], ptarget[1], pw))
+    per = dict(build=build, pose='stand', yaw=yaw, reachL=person_reach(tgt, px, y, height, build, yaw), handL='grip' if holder != 'robot' else None)
+    return dict(robot=rob, person=per, holder=holder, meet=meet, rx=rx, px=px, y=y, s=s, height=height, off=(box[0] - take[0], box[1] - take[1]))
+
+
+def draw_handover(ctx, plan, thing, t=0.0, robot_kw=None, person_kw=None):
+    """draw a handover() moment: the robot, the person and thing(ctx, x, y, angle, size) in whoever's hand (the
+    person's fingers drawn over it). Returns (the robot's anchors, the person's rig, where the thing was drawn)."""
+    from . import figure as F
+    drawn = []
+
+    def put(c, x, y, ang, sz):
+        drawn.append((x, y))
+        thing(c, x, y, ang, sz)
+    rk = dict(plan['robot'])
+    rk.update(robot_kw or {})
+    kind = rk.pop('kind')
+    rb = plan['holder'] in ('robot', 'both')
+    if kind == 'android':
+        rk['held'] = {'r': put} if rb else None
+    elif rb:
+        rk['hold'] = lambda c, gx, gy: put(c, gx, gy, 0.0, plan['s'] * 0.06)
+    an = robot(ctx, plan['rx'], plan['y'], plan['s'], kind, 'happy', t=t, **rk)
+    pk = dict(plan['person'])
+    pk.update(person_kw or {})
+    rig = F.person(ctx, plan['px'], plan['y'], plan['height'], t=None, **pk)
+    if plan['holder'] == 'person':                                  # held by its near side: the parcel sits off the palm by plan['off']
+        gx, gy, ga, gs = F.grip(rig, 'L')
+        put(ctx, gx + plan['off'][0], gy + plan['off'][1], ga, KINDS[kind]['limb'] * plan['s'] / 200.0)
+        F.hand_over(ctx, rig, 'L')
+    return an, rig, drawn[0] if drawn else None
+
+
+PARCEL = 4.2        # the sheet's parcel is this many robot hand widths across (0.72 of that high)
+
+
+def _parcel(ctx, x, y, ang, size):
+    """a sheet prop: a small parcel held at x, y (a box with a band), level whatever the hand does"""
+    w = size * PARCEL
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - w * 0.36, w, w * 0.72, w * 0.1), 'accent')
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.08, y - w * 0.36, w * 0.16, w * 0.72, 1), C.shade(look.S().col('accent'), -0.25), shadow=False)
+
+
+def point_show(t, t0, rx, px, y, s, screen_at, height=None, build=None, yaw=100.0):
+    """a robot at rx points at a thing on a screen (screen_at, a point) while a person at px turns to look at it:
+    the arm comes up like a machine (servo, aim eased in), the person's head and eyes follow a beat later. Returns
+    {'robot': robot() keywords, 'person': person() keywords}."""
+    height = PERSON['height'] if height is None else height
+    build = PERSON['build'] if build is None else build
+    tt = t - t0
+    ak = servo_at([(0.0, 0.0), (0.0, 1.0)], tt, dur=0.5)
+    lk = C.smooth(C.lin(tt, 0.35, 0.95))
+    side = 1.0 if screen_at[0] > px else -1.0
+    key = 'r' if screen_at[0] > rx else 'l'
+    rob = dict(kind='android', pose='idle', aim={key: screen_at}, aim_k=ak, look_at=look_to((rx, y - 0.9 * s), screen_at if ak > 0.3 else (px, y - 0.9 * height)))
+    per = dict(build=build, pose='stand', yaw=C.mix(yaw, 90.0 - 70.0 * side, lk * 0.6), turn=side * 30.0 * lk, nod=-10.0 * lk)
+    return dict(robot=rob, person=per, aim_k=ak, look_k=lk)
+
+
+def high_five(t, t0, rx, px, y, s, height=None, build=None, yaw=150.0):
+    """a robot at rx and a person at px give each other a high five at t0 + 0.9: both raise a hand to the same point
+    above their heads, the palms meet flat (a flash on the hit), bounce off and come down. Returns {'robot',
+    'person', 'contact' (0..1, the flash), 'meet'}."""
+    height = PERSON['height'] if height is None else height
+    build = PERSON['build'] if build is None else build
+    meet = (C.mix(rx, px, 0.5), y - 0.98 * height)
+    tt = t - t0
+    up = C.smooth(C.lin(tt, 0.0, 0.8))
+    hit = math.exp(-((tt - 0.9) / 0.07) ** 2)                       # the palms are together at 0.9 s
+    down = C.smooth(C.lin(tt, 1.05, 1.8))
+    gap = 26.0 * (1 - C.smooth(C.lin(tt, 0.5, 0.9))) + 30.0 * C.smooth(C.lin(tt, 0.9, 1.1))    # how far apart the palms are
+    rmeet = (meet[0] - gap * 0.5 - s * 0.035, meet[1])
+    pmeet = (meet[0] + gap * 0.5 + height * 0.018, meet[1])
+    rk = up * (1 - down)
+
+    def arc(a, b, k):                                               # out to the side first, then up: a hand never crosses the face
+        c = (b[0], a[1])
+        return ((1 - k) ** 2 * a[0] + 2 * k * (1 - k) * c[0] + k * k * b[0], (1 - k) ** 2 * a[1] + 2 * k * (1 - k) * c[1] + k * k * b[1])
+    rrest = (rx + 0.2 * s, y - 0.42 * s)
+    rob = dict(kind='android', pose='idle', reach={'r': arc(rrest, rmeet, rk)}, reach_k=C.smooth(C.clamp(rk * 4)), hand={'r': 'open'}, wrist={'r': -60 * rk},
+               look_at=look_to((rx, y - 0.9 * s), meet))
+    rest = _person_rig(build, px, y, height, 'stand', yaw).screen('handL')
+    pk = rk
+    tgt = arc(rest, pmeet, pk)
+    per = dict(build=build, pose='stand', yaw=yaw, reachL=person_reach(tgt, px, y, height, build, yaw), handL='flat' if pk > 0.3 else None)
+    return dict(robot=rob, person=per, contact=hit, meet=meet, k=rk)
+
+
+def _together_measure(shift=0.0, fps=15):
+    """measures of handover() and high_five() (the person moved by `shift` px for the self-test): (how far the
+    person's palm is from the middle of the parcel the robot holds, while both hold it, as a share of the parcel's
+    half size: up to 1 it is on it; how far it would jump changing hands, in parcel widths; its fastest move a frame,
+    in px; the palms' distance at the hit and 0.4 s either side, in the person's hand sizes)"""
+    import cairo
+    from . import figure as F
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+    rx, px, y, s, h = 300.0, 430.0, 700.0, 240.0, 300.0
+    both, jump, fast, prev = 0.0, 0.0, 0.0, None
+    for f in range(int(6.0 * fps) + 1):
+        tt = f / fps
+        plan = handover(tt, 0.0, rx, px, y, s, height=h, back=3.6)
+        pk = dict(plan['person'])
+        rig = _person_rig(pk.pop('build'), px + shift, y, h, pk.pop('pose'), pk.pop('yaw'), **{k: v for k, v in pk.items() if k.startswith('reach')})
+        rk = dict(plan['robot'])
+        an = robot(ctx, rx, y, s, rk.pop('kind'), shadow=False, antenna=False, **rk)
+        g = F.grip(rig, 'L')
+        at = an['grip_r'] if plan['holder'] in ('robot', 'both') else (g[0] + plan['off'][0], g[1] + plan['off'][1])
+        if plan['holder'] == 'both':                               # the person's palm on the parcel the robot holds
+            w = PARCEL * KINDS['android']['limb'] * s / 200.0
+            both = max(both, abs(g[0] - an['grip_r'][0]) / (w / 2), abs(g[1] - an['grip_r'][1]) / (0.36 * w))
+            jump = max(jump, math.dist(an['grip_r'], (g[0] + plan['off'][0], g[1] + plan['off'][1])) / w)    # what changing hands here would jump
+        if prev is not None:
+            fast = max(fast, math.dist(at, prev))
+        prev = at
+    d = {}
+    for tt in (0.5, 0.9, 1.3):
+        plan = high_five(tt, 0.0, rx, px, y, s, height=h)
+        pk = dict(plan['person'])
+        rig = _person_rig(pk.pop('build'), px + shift, y, h, pk.pop('pose'), pk.pop('yaw'), **{k: v for k, v in pk.items() if k.startswith('reach')})
+        rk = dict(plan['robot'])
+        an = robot(ctx, rx, y, s, rk.pop('kind'), shadow=False, antenna=False, **rk)
+        g = F.grip(rig, 'L')
+        d[tt] = math.dist(an['palm_r'], g[:2]) / g[3]
+    return both, jump, fast, d
+
+
+def check_together():
+    """a robot and a person: while both hold the parcel their hands are on it together, the parcel never jumps
+    from hand to hand, the robot's finger runs on to the screen it shows, the person looks after the robot points,
+    and in a high five the palms close in, meet on the beat and part. Self-test: the person standing 40 px off is
+    caught (the hands miss the parcel and each other)."""
+    import cairo
+    both, jump, fast, d = _together_measure()
+    b2, j2, f2, d2 = _together_measure(40.0)
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+    sp = (150.0, 300.0)
+    late = min(f / 30 for f in range(60) if point_show(f / 30, 0.0, 300, 430, 700, 240, sp)['look_k'] > 0.05) - \
+        min(f / 30 for f in range(60) if point_show(f / 30, 0.0, 300, 430, 700, 240, sp)['aim_k'] > 0.05)
+    pl = point_show(2.0, 0.0, 300, 430, 700, 240, sp)
+    rk = dict(pl['robot'])
+    an = robot(ctx, 300, 700, 240, rk.pop('kind'), shadow=False, antenna=False, **rk)
+    w = an['wrist_l']
+    miss = abs(math.degrees(_wrap(math.atan2(sp[1] - w[1], sp[0] - w[0]) - an['dir_l'])))
+    toward = pl['person']['yaw'] > 100.0                              # it turned towards the screen on its left
+    hit_ok = d[0.9] < 0.7 and d[0.5] > d[0.9] + 0.3 and d[1.3] > d[0.9] + 0.3
+    self_ok = b2 > 0.5 and d2[0.9] > 0.7
+    self_ok = b2 > 1.0 and j2 > 0.25 and d2[0.9] > 0.7
+    ok = both <= 1.0 and jump <= 0.25 and fast < 30.0 and miss < 0.5 and late > 0.2 and toward and hit_ok and self_ok
+    return ok, ('together: while both hold the parcel the person\'s palm is on it (%.2f of its half size, limit 1), changing hands it jumps %.2f of its width (limit 0.25), its fastest move %.1f px a frame at 15 fps (limit 30), '
+                'the pointing forearm runs through the screen point (%.2f deg), the person looks %.2f s after the robot points and turns '
+                'towards the screen (%s); high five: palms %.2f hand sizes apart at the hit (limit 0.7), %.2f before and %.2f after; '
+                'self-test: the person 40 px off puts the palm %.2f out on the parcel, a %.2f jump, %.2f apart at the hit, caught %s') % (
+        both, jump, fast, miss, late, 'yes' if toward else 'no', d[0.9], d[0.5], d[1.3], b2, j2, d2[0.9], self_ok)
+
+
+CHECKS += [check_together]
+
+
+def _flash(ctx, x, y, r, k):
+    """a sheet mark: a burst of short strokes round a hit, faded by k"""
+    if k < 0.03:
+        return
+    for i in range(8):
+        a = i * C.TAU / 8 + 0.2
+        C.group(ctx, lambda: look.ink(ctx, lambda: (ctx.move_to(x + r * 0.55 * math.cos(a), y + r * 0.55 * math.sin(a)),
+                                                    ctx.line_to(x + r * math.cos(a), y + r * math.sin(a))), lw=4, col=look.S().col('accent')), k)
+
+
+def sheet_together(ctx, W, H):
+    """a robot and a person: a handover there and back, pointing at a screen while the person looks, a high five"""
+    from . import figure as F
+    _label(ctx, 'robots.handover(): the robot hands a parcel over (a machine reach), the person takes it, and later hands it back', 60, 90, 18, 'l')
+    gy = 400
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    times = (0.0, 0.6, 1.0, 1.3, 1.8, 2.6, 4.3, 4.9)
+    for i, tt in enumerate(times):
+        cx = 120 + i * 236
+        plan = handover(tt, 0.0, cx - 40, cx + 75, gy, 190, height=250, back=3.6)
+        draw_handover(ctx, plan, _parcel, t=tt)
+        _label(ctx, '%.1f s, %s' % (tt, plan['holder']), cx + 20, gy + 26, 13)
+    gy = 940
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'robots.point_show(): it points at the screen, the person turns to look a beat later', 60, gy - 470, 18, 'l')
+    for i, tt in enumerate((0.0, 0.4, 0.8, 1.4)):
+        ox = 50 + i * 470
+        look.block(ctx, lambda: C.rrect(ctx, ox, gy - 420, 170, 115, 12), 'ink')
+        for j in range(4):
+            hh = (26, 52, 40, 75)[j]
+            look.block(ctx, lambda: C.rrect(ctx, ox + 24 + j * 34, gy - 325 - hh, 22, hh, 3), ('accent', 'secondary', 'primary', 'accent')[j], shadow=False)
+        sp = (ox + 141, gy - 405)
+        plan = point_show(tt, 0.0, ox + 230, ox + 360, gy, 240, sp, height=300)
+        robot(ctx, ox + 230, gy, 240, expr='happy', t=tt, body='soft', **plan['robot'])
+        F.person(ctx, ox + 360, gy, 300, **plan['person'])
+        _label(ctx, '%.1f s' % tt, ox + 290, gy + 26, 13)
+    gy = 1440
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'robots.high_five(): both hands go up to one point, the palms meet flat on the beat, bounce off and come down', 60, gy - 380, 18, 'l')
+    for i, tt in enumerate((0.0, 0.5, 0.8, 0.9, 1.05, 1.4, 2.0)):
+        cx = 140 + i * 268
+        plan = high_five(tt, 0.0, cx - 55, cx + 70, gy, 220, height=260)
+        robot(ctx, cx - 55, gy, 220, expr='joy' if plan['contact'] > 0.3 else 'happy', t=tt, body='soft', **plan['robot'])
+        F.person(ctx, cx + 70, gy, 260, expr='happy', **plan['person'])
+        _flash(ctx, plan['meet'][0], plan['meet'][1] - 10, 46, plan['contact'])
+        _label(ctx, '%.2f s' % tt, cx, gy + 26, 13)
+
+
 def _label(ctx, s, x, y, size=18, align='c'):
     look.label(ctx, s, x, y, size, 'ink', 'mono', align)
 
@@ -3394,7 +3669,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('groove', sheet_groove, 1920, 1450),
           ('hands', sheet_hands, 1920, 1980),
           ('route', sheet_route, 1920, 1450),
-          ('gear', sheet_gear, 1920, 1500)]
+          ('gear', sheet_gear, 1920, 1500),
+          ('together', sheet_together, 1920, 1500)]
 
 
 def main(out, only=()):
