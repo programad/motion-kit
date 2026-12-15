@@ -2950,7 +2950,8 @@ if __name__ == '__main__':
     ap.add_argument('--sheet', help='write a contact sheet of every prop (the older rooms)')
     ap.add_argument('--new', help='write a contact sheet of the round-2 things, each with its box')
     ap.add_argument('--strips', help='write the animated things, eight frames a move (two files: <name>-1, <name>-2)')
-    ap.add_argument('--check', action='store_true', help='every round-2 thing stands on its line and stays in its box')
+    ap.add_argument('--check', action='store_true', help='every round-2 thing stands on its line and stays in its box '
+                    '(measured in the plain brand: the drawing, not a brand\'s outline, shadow or wobble)')
     ap.add_argument('--debug', action='store_true', help='outline the boxes on the sheets')
     ap.add_argument('--brand', help='brand.json to draw them in (default: examples/blank)')
     a = ap.parse_args()
@@ -2963,6 +2964,8 @@ if __name__ == '__main__':
         for wh in (1, 2):
             print(strips_sheet(f'{root_}-{wh}{ext}', wh, a.brand, debug=a.debug))
     if a.check:
+        from . import style
+        style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
         sys.exit(1 if stand_report() else 0)
     if not (a.sheet or a.new or a.strips or a.check):
         ap.print_help()
