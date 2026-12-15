@@ -148,7 +148,8 @@ def back(ctx, t, dial=0.0, **o):
         ctx.rectangle(-300, hz, W + 600, H - hz + 300); ctx.fill()
     _pond(ctx, A, s, t, d, sky_t, sky_b, rain, o)
     _trace(ctx, _path(A))
-    gravel = C.mixc(C.mixc(tone('wood'), s.paper, 0.55), s.ink, 0.3 * rain + 0.2 * dusk)
+    gravel = C.mixc(C.mixc(tone('wood'), s.paper, 0.55), s.ink, 0.15 * rain + 0.1 * dusk)
+    gravel = C.mixc(gravel, sky_b, 0.3 * rain)                 # wet, it takes the sky's colour
     C.fill(ctx, gravel)
     with C.clip(ctx, lambda: _trace(ctx, _path(A))):
         rg = C.rnd(77)
