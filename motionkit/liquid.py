@@ -83,14 +83,16 @@ def _scene(name):
 
 def tone(name):
     """a liquid's colour by name: the brand's own if it names it, else mixed from the brand (TONES); a brand colour
-    name, a scene tone (sky, wood ...) or an (r, g, b, a) tuple also works"""
+    name, a scene tone (sky, wood ...), 'light' or 'dark' (paper or ink, whichever is) or an (r, g, b, a) tuple"""
     if not isinstance(name, str):
         return name
     s = style.CURRENT
+    if name in ('light', 'dark'):                               # paper or ink, whichever is lighter (darker)
+        return getattr(_S(), 'paper' if name == 'light' else 'ink')
     if name in s.colors:
         return s.colors[name]
     if name in TONES:
-        return TONES[name](s)
+        return TONES[name](_S())
     return _scene(name)
 
 
@@ -104,6 +106,25 @@ _kind = kind
 
 def _lum(c):
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+class _Light:
+    """the style's tokens, with paper the lighter of paper and ink and ink the darker: a glint is light and a
+    shade is dark even in a style that writes light on a dark board"""
+
+    def __init__(self, s):
+        self._s = s
+
+    def __getattr__(self, k):
+        s = self._s
+        if k in ('paper', 'ink'):
+            lo, hi = (s.paper, s.ink) if _lum(s.paper) < _lum(s.ink) else (s.ink, s.paper)
+            return hi if k == 'paper' else lo
+        return getattr(s, k)
+
+
+def _S():
+    return _Light(look.S())
 
 
 def _seed(*a):
@@ -341,7 +362,7 @@ class Fill:
     a function of t) on top. Draw it with draw(), or back() / liquid() / front() with your own things between."""
 
     def __init__(self, kind='glass', h=300, vol=0.5, col='water', pose=(960.0, 900.0, 0.0), slosh=1.0, t0=0.0,
-                 meniscus=1.0, body='paper', label=None, foam=0.0, seed=1, tag=None):
+                 meniscus=1.0, body='light', label=None, foam=0.0, seed=1, tag=None):
         self.V = vessel(kind, h)
         self.kind, self.h, self.col, self.seed = kind, float(h), col, seed
         self.props = kind_ = _kind(col)
@@ -481,7 +502,7 @@ class Fill:
 
     # ----- drawing -----
     def _colors(self):
-        s = look.S()
+        s = _S()
         c = tone(self.col)
         cl = self.props['clear']
         body = C.alpha(c, 1 - 0.55 * cl)
@@ -526,7 +547,7 @@ class Fill:
 
     def back(self, ctx, t):
         """the vessel behind its liquid: the glass's far side and rim (a mug: its handle, body and dark inside)"""
-        s = look.S()
+        s = _S()
         x, y, a = self.at(t)
         V = self.V
         with C.at(ctx, x, y, rot=a):
@@ -550,9 +571,9 @@ class Fill:
             C.log_box(ctx, x - V.rim * 1.3, y - V.h * 1.02, V.rim * 2.6, V.h * 1.02, self.tag or self.kind)
 
     def _mug_back(self, ctx):
-        s = look.S()
+        s = _S()
         V = self.V
-        body = s.col(self.body)
+        body = tone(self.body)
         hx, hy, hr = V.rim + V.h * 0.05, -V.h * 0.5, V.h * 0.22
         ctx.new_path(); ctx.arc(hx, hy, hr, -math.pi * 0.55, math.pi * 0.55)
         C.stroke(ctx, body, V.h * 0.09)
@@ -570,7 +591,7 @@ class Fill:
         S_ = S_ or self.surface(t)
         if S_ is None:
             return S_
-        s = look.S()
+        s = _S()
         c, body, top = self._colors()
         self._clip_inside(ctx, t)
         look.block(ctx, lambda: self._body_path(ctx, S_), body, shadow=False, outline=False)
@@ -598,7 +619,7 @@ class Fill:
 
     def _foam(self, ctx, t, S_, f):
         """a head of foam f px deep on the surface: a band with a bubbly top"""
-        s = look.S()
+        s = _S()
         c = tone(self.col)
         fc = C.mixc(s.paper, c, 0.12)
         nrm = S_['nrm']
@@ -621,12 +642,12 @@ class Fill:
 
     def front(self, ctx, t):
         """the vessel in front of its liquid: the glass walls and base, highlights, the rim's near half, a label"""
-        s = look.S()
+        s = _S()
         x, y, a = self.at(t)
         V = self.V
         with C.at(ctx, x, y, rot=a):
             if V.opaque:
-                body = s.col(self.body)
+                body = tone(self.body)
                 ctx.save(); ctx.translate(0, -V.h); ctx.scale(1, V.view)
                 ctx.new_path(); ctx.arc(0, 0, (V.rim + V.mouth) / 2, 0, C.TAU); ctx.restore()
                 C.stroke(ctx, C.mixc(body, s.paper, 0.35), max(1.5, V.rim - V.mouth))
@@ -659,13 +680,13 @@ class Fill:
 
     def _label(self, ctx):
         """a blank paper band round the body of a bottle or a jar"""
-        s = look.S()
+        s = _S()
         V = self.V
         u0, u1 = (0.16, 0.44) if self.kind == 'bottle' else (0.22, 0.62)
         hs = np.linspace(u0, u1, 24)
         w = np.array([V.half(u) for u in hs]) + 0.6
         P = np.concatenate([np.stack([w, -hs * V.h], 1), np.stack([-w[::-1], -hs[::-1] * V.h], 1)])
-        look.block(ctx, lambda: _poly(ctx, P), s.col(self.label), shadow=False)
+        look.block(ctx, lambda: _poly(ctx, P), tone(self.label), shadow=False)
         ctx.save(); ctx.translate(0, -u0 * V.h); ctx.scale(1, V.view * 0.5)
         ctx.new_path(); ctx.arc(0, 0, w[0], 0, math.pi); ctx.restore()
         C.stroke(ctx, C.alpha(s.ink, 0.12), max(1.0, V.h * 0.005))
@@ -788,7 +809,7 @@ class Pour:
         T = self.t0 + h * np.arange(n_tot + 1)
         VS, VD, SP, FO, OV = (np.zeros(n_tot + 1) for _ in range(5))
         p0, v0 = np.zeros((n_emit, 2)), np.zeros((n_emit, 2))
-        dv = np.zeros(n_emit)
+        dv, LV = np.zeros(n_emit), np.full(n_emit, np.nan)
         land_t = np.full(n_emit, np.inf)
         land_p = np.zeros((n_emit, 2))
         where = np.zeros(n_emit, int)                        # 1 in dst, 2 on the floor, 3 on dst's rim, 4 gone
@@ -803,6 +824,7 @@ class Pour:
             VS[i], VD[i], SP[i], FO[i] = Vs, Vd, spilled, foam
             if i < n_emit and Vs > 0.5:
                 q, out, vel, L0 = self._outflow(t, Vs, L0)
+                LV[i] = L0
                 if q > 0:
                     d_ = min(q * h, Vs)
                     Vs -= d_
@@ -865,7 +887,7 @@ class Pour:
         self.T, self.VS, self.VD, self.SP, self.FO, self.OV = T, VS, VD, SP, FO, OV
         self.p0, self.v0, self.dv, self.land_t, self.land_p, self.where = p0, v0, dv, land_t, land_p, where
         self.te = T[:n_emit]
-        self.in_t = in_t
+        self.in_t, self.LV = in_t, LV
         self.lost = float(dv[flying].sum())                    # still in the air when the sim ended
         fl = (where == 2) | (where == 3)
         self.spill_x = float((land_p[fl, 0] * dv[fl]).sum() / dv[fl].sum()) if fl.any() else None
@@ -919,7 +941,7 @@ class Pour:
         idx = self._parcels(t)
         if not len(idx):
             return
-        s = look.S()
+        s = _S()
         c = tone(self.src.col)
         cl = self.src.props['clear']
         body = C.alpha(c, 1 - 0.3 * cl)
@@ -939,6 +961,14 @@ class Pour:
                 wi = np.array([self.dst.V.half(v, True) for v in u])
                 lim = np.maximum(0.0, wi - w[ins] / 2)
                 P[ins, 0] = np.clip(P[ins, 0], dx_ - lim, dx_ + lim)
+        short = np.zeros(len(idx), bool)
+        if self.floor is not None:                          # a fall shorter than the mouth: a gush, not a stream
+            short = (self.where[idx] == 2) & (self.land_p[idx, 1] - self.p0[idx, 1] < 1.6 * self.src.V.mouth)
+            if short.any():
+                self._gush(ctx, t, P[short], w[short], body)
+            idx, P, w = idx[~short], P[~short], w[~short]
+            if not len(idx):
+                return
         breaks = np.nonzero(np.diff(idx) > 1)[0] + 1
         with C.bleed():
             for seg in np.split(np.arange(len(idx)), breaks):
@@ -952,6 +982,26 @@ class Pour:
                     Ps = np.concatenate([[self.land_p[j_old]], Ps])
                     ws = np.concatenate([[ws[0]], ws])
                 self._ribbon(ctx, Ps, ws, body, hi, t)
+
+    def _gush(self, ctx, t, P, w, body):
+        """liquid leaving a lip that is close to the floor (a glass on its side): one tongue from the lip, as deep
+        as the liquid stands over it, to where it lands"""
+        lip = self.src.lip(t, outer=True)
+        pts = [lip, lip + [0.0, 3.0]]
+        i = int((t - self.t0) / DT)
+        if 0 <= i < len(self.LV) and self.dv[i] > 0 and np.isfinite(self.LV[i]):
+            pts.append([lip[0], min(lip[1] - 2.0, self.LV[i])])
+            pts.append([lip[0] - 6.0, min(lip[1] - 2.0, self.LV[i])])
+        r = np.maximum(1.5, np.minimum(w, 30.0) / 2)
+        for k in (0.0, 0.25, 0.5, 0.75):
+            a = C.TAU * k
+            pts.extend(P + np.stack([r * math.cos(a), r * math.sin(a)], 1))
+        m = (self.where == 2) & (self.land_t <= t) & (self.land_t > t - 0.06)
+        pts.extend(self.land_p[m])
+        H = _chaikin(_hull(np.asarray(pts, float)), 2)
+        if len(H) >= 3:
+            with C.bleed():
+                look.block(ctx, lambda: _poly(ctx, H), body, shadow=False, outline=False)
 
     def _ribbon(self, ctx, Ps, ws, body, hi, t):
         thick = ws >= 1.6
@@ -1019,7 +1069,7 @@ class Pour:
         if L_ is None or self.dst is None:
             return
         x, y, rate, imp = L_
-        s = look.S()
+        s = _S()
         c = tone(self.dst.col)
         w = max(3.0, math.sqrt(rate / 60.0))
         depth = min(self.dst.h * 0.55, imp * 0.09)
@@ -1044,7 +1094,7 @@ class Pour:
         if L_ is None or self.dst is None:
             return
         x, y, rate, imp = L_
-        s = look.S()
+        s = _S()
         w = max(3.0, math.sqrt(rate / 60.0))
         r = w * 1.4 + 4 + 1.5 * math.sin(t * 31)
         ctx.save(); ctx.translate(x, y); ctx.scale(1, self.dst.V.view * 1.4)
@@ -1158,12 +1208,13 @@ def drip(ctx, t, x, y, period=1.6, size=12, to=None, into=None, col='water', t0=
     that thins, lets go (the neck springs back up: the next drop's start), falls with a wobble that keeps its area, and
     lands on `to` (a surface y): a flat splat with a ring of flecks (into=None), or into liquid (into='liquid': a small
     crown, a jet, rings). size = the falling drop's radius. Returns {'land': the next landing time, 'phase': ...}"""
-    s = look.S()
+    s = _S()
     c = tone(col)
     pr = kind(col)
     visc = pr['visc'] if visc is None else visc
     body = C.alpha(c, 1 - 0.4 * pr['clear'])
     lite = C.mixc(c, s.paper, 0.55)
+    edge = C.alpha(C.mixc(c, s.ink, 0.4), 0.7) if pr['clear'] > 0.3 else None   # a clear drop shows by its edge
     wn = size * 0.55 if nozzle is None else nozzle
     cy_ = _drop_cycle(size, wn, visc, period)
     to = y + 400 if to is None else to
@@ -1190,6 +1241,8 @@ def drip(ctx, t, x, y, period=1.6, size=12, to=None, into=None, col='water', t0=
             phase = 'stretch'
         P_, ball = hanging(A, st, wn, 0.0, visc)
         look.block(ctx, lambda: _poly(ctx, P_ + np.array([x, y])), body, shadow=False, outline=False)
+        if edge:
+            ctx.new_path(); _poly(ctx, P_ + np.array([x, y])); C.stroke(ctx, edge, max(1.0, rb * 0.13))
         bx, by = x - ball[0] * 0.35, y + ball[2] - ball[1] * 0.25
         C.circle(ctx, bx, by, max(0.8, ball[0] * 0.22), C.alpha(s.paper, 0.6))
         # the drops let go before: falling, landing, spreading
@@ -1203,6 +1256,8 @@ def drip(ctx, t, x, y, period=1.6, size=12, to=None, into=None, col='water', t0=
                 st_ = 1 + 0.22 * C.clamp((G * tt - 900) / 1400)          # fast: drawn a little long, same area
                 rx_, ry_ = rb * (1 + e) / math.sqrt(st_), rb / (1 + e) * math.sqrt(st_)
                 look.block(ctx, lambda: C.oval(ctx, x, yy, rx_, ry_), body, shadow=False, outline=False)
+                if edge:
+                    ctx.new_path(); C.oval(ctx, x, yy, rx_, ry_); C.stroke(ctx, edge, max(1.0, rb * 0.13))
                 C.circle(ctx, x - rx_ * 0.35, yy - ry_ * 0.3, max(0.8, rx_ * 0.22), C.alpha(s.paper, 0.6))
                 if j == 0:
                     phase = phase if phase != 'recoil' else 'fall'
@@ -1248,14 +1303,14 @@ def _splat(ctx, d, x, y, rb, body, lite, flat, seed, period):
 
 
 def _small_splash(ctx, t, t0, x, y, rb, c, lite, flat, seed):
-    rings(ctx, t, t0, x, y, rb * 9, col=C.mixc(c, look.S().paper, 0.5), n=2, dur=1.0, flat=flat, lw=max(1.2, rb * 0.22))
+    rings(ctx, t, t0, x, y, rb * 9, col=C.mixc(c, _S().paper, 0.5), n=2, dur=1.0, flat=flat, lw=max(1.2, rb * 0.22))
     d = t - t0
     if d < 0.5:
         splash(ctx, t, t0, x, y, rb * 4.2, col=c, seed=seed, flat=flat, drops=5, ring=False)
 
 
 # ---------- splashes and ripples ----------
-def rings(ctx, t, t0, x, y, r=120, col='paper', n=3, dur=1.4, flat=0.28, lw=None, a=0.75, gap=0.18):
+def rings(ctx, t, t0, x, y, r=120, col='light', n=3, dur=1.4, flat=0.28, lw=None, a=0.75, gap=0.18):
     """ripples that spread from where something touched the surface at (x, y) at t0: n rings flattened by the view,
     each later, slower and fainter than the one before; they thin and fade as they grow"""
     cc = tone(col)
@@ -1279,7 +1334,7 @@ def splash(ctx, t, t0, x, y, size=100, col='water', seed=1, flat=0.28, drops=12,
     d = t - t0
     if d < 0 or d > 1.8:
         return
-    s = look.S()
+    s = _S()
     c = tone(col)
     pr = kind(col)
     body = C.alpha(c, 1 - 0.35 * pr['clear'])
@@ -1411,7 +1466,7 @@ def puddle(ctx, t, x, y, w, col='water', rain=5.0, loop=4.0, seed=1, flat=0.3, s
     """a puddle on the ground centred on (x, y), w wide: a dark wet body with the sky in it, and rain on it: each
     drop seen falling the last `fall` px, then a fleck thrown up and rings that spread, clipped to the puddle. rain =
     drops a second, on a loop of `loop` s (every drop comes back on the same spot each loop). Returns the outline"""
-    s = look.S()
+    s = _S()
     c = tone(col)
     h = w * flat if h is None else h
     B = _blob(x, y, w, h, seed)
@@ -1451,7 +1506,7 @@ def puddle(ctx, t, x, y, w, col='water', rain=5.0, loop=4.0, seed=1, flat=0.3, s
                 d = t - t_hit
                 if streaks and -fall / vs < d < 0:           # the drop on its way down, leaning with the rain
                     yy = py + d * vs
-                    ln = 46 * sz
+                    ln = 64 * sz
                     ctx.new_path(); ctx.move_to(px + lean * (yy - py), yy); ctx.line_to(px + lean * (yy - ln - py), yy - ln)
                     C.stroke(ctx, C.alpha(lite, 0.75), 2.6 * sz)
                 if 0 <= d < 0.22:                            # the fleck it throws up
@@ -1481,12 +1536,12 @@ def wave_line(t, x0, x1, y, amp=20.0, loop=6.0, seed=1, step=8.0, steep=0.55, dr
     return np.stack([X, Y], 1)
 
 
-def sea(ctx, t, y, col='sea', amp=22, layers=3, gap=None, loop=6.0, seed=1, foam='paper', bottom=None, x0=None, x1=None,
+def sea(ctx, t, y, col='sea', amp=22, layers=3, gap=None, loop=6.0, seed=1, foam='light', bottom=None, x0=None, x1=None,
         far=None):
     """the sea from the line y down, far to near: `layers` bands of rolling waves (each band its own wave line, the
     near ones bigger, darker and quicker, alternate bands drifting the other way), a foam edge on every crest line,
     caps on the nearest crests. A calm pool is layers=1 with a small amp. Loops every `loop` s"""
-    s = look.S()
+    s = _S()
     c = tone(col)
     x0 = -60 if x0 is None else x0
     x1 = C.W + 60 if x1 is None else x1
@@ -1523,7 +1578,7 @@ def fizz(ctx, t, fill, rate=16.0, size=(2.2, 5.5), seed=1, loop=4.0, cling=10, c
     S_ = S_ or fill.surface(t)
     if S_ is None:
         return
-    s = look.S()
+    s = _S()
     c = tone(fill.col)
     bc = tone(col) if col is not None else C.mixc(s.paper, c, 0.2)
     V = fill.V
@@ -1584,7 +1639,7 @@ def fizz(ctx, t, fill, rate=16.0, size=(2.2, 5.5), seed=1, loop=4.0, cling=10, c
 
 
 # ---------- steam ----------
-def steam(ctx, t, x, y, w=120, h=None, n=3, col='paper', a=0.45, loop=4.0, seed=1, soft=5.0, k=1.0):
+def steam(ctx, t, x, y, w=120, h=None, n=3, col='light', a=0.45, loop=4.0, seed=1, soft=5.0, k=1.0):
     """soft curls of steam over a hot drink at (x, y) (the middle of its surface), w wide: n wisps that rise, curl,
     widen and fade at the top, blurred soft. Loops every `loop` s; k (0..1) fades it in or out (it cools)"""
     if k <= 0.01:
@@ -1621,17 +1676,31 @@ def steam(ctx, t, x, y, w=120, h=None, n=3, col='paper', a=0.45, loop=4.0, seed=
                 g.add_color_stop_rgba(sv, c[0], c[1], c[2], c[3] * a * k * e)
             c2.new_path(); _poly(c2, np.concatenate([Lp, Rp[::-1]]))
             c2.set_source(g); c2.fill()
-    depth.blurred(ctx, soft, draw, box=(x - w * 1.2, y - h * 1.15, w * 2.4, h * 1.25))
+    depth.blurred(ctx, soft, draw, box=_screen_box(ctx, (x - w * 1.2, y - h * 1.15, w * 2.4, h * 1.25)))
+
+
+def _screen_box(ctx, box):
+    """a box in the drawing's own units as a box on the screen (full-size px), whatever the camera or scale"""
+    bx, by, bw, bh = box
+    P = np.array([ctx.user_to_device(px, py) for px, py in ((bx, by), (bx + bw, by), (bx, by + bh), (bx + bw, by + bh))])
+    P /= C.RS
+    x0, y0 = P.min(0)
+    x1, y1 = P.max(0)
+    return float(x0), float(y0), float(x1 - x0), float(y1 - y0)
 
 
 # ---------- spills ----------
 class Spill:
-    """liquid on a table top: a puddle that spreads from (x, y) (where it lands) as vol(t) grows (an area, px2, or
-    a Pour's spilled), lagging as a thick liquid does, flattened by the view; it stops at the table's edges (x0, x1,
-    and its front y1): it bulges against them, and what would spread past runs off as drips to `drip_to`."""
+    """liquid on a table top: a puddle that spreads from (x, y) (where it lands; None: where the Pour lands it) as
+    vol(t) grows (an area, px2, or a Pour's spilled), lagging as a thick liquid does, flattened by the view; side
+    (-1..1) moves its middle that share of its radius from x as it grows (toward the open table). It stops at the table's edges (x0, x1, and its front y1): it bulges
+    against them, and what would spread past runs off as drips to `drip_to`."""
 
-    def __init__(self, x, y, vol, col='water', edges=(None, None, None), flat=0.3, spread=1.6, seed=1, drip_to=None, t0=0.0):
-        self.x, self.y, self.col, self.flat, self.seed = x, y, col, flat, seed
+    def __init__(self, x, y, vol, col='water', edges=(None, None, None), flat=0.3, spread=1.6, seed=1, drip_to=None, t0=0.0,
+                 side=0.0):
+        if x is None and isinstance(vol, Pour):
+            x = vol.spill_x if vol.spill_x is not None else vol.src.lip(vol.t1)[0]
+        self.x, self.y, self.col, self.flat, self.seed, self.side = x, y, col, flat, seed, side
         self.vol = vol.spilled if isinstance(vol, Pour) else _const(vol)
         self.edges, self.spread, self.drip_to, self.t0 = edges, spread, drip_to, t0
         self.tau = 0.3 * kind(col)['visc'] ** 0.5
@@ -1654,7 +1723,7 @@ class Spill:
         R = self.radius(t)
         if R < 1.0:
             return None, 0.0
-        B = _blob(self.x, self.y, 2 * R, 2 * R * self.flat, self.seed, n=96, wob=min(1.0, R / 60))
+        B = _blob(self.x + self.side * R, self.y, 2 * R, 2 * R * self.flat, self.seed, n=96, wob=min(1.0, R / 60))
         full = _area(B)
         x0, x1, y1 = self.edges
         X, Y = B[:, 0].copy(), B[:, 1].copy()
@@ -1673,7 +1742,7 @@ class Spill:
         P, lost = self.outline(t)
         if P is None:
             return None
-        s = look.S()
+        s = _S()
         c = tone(self.col)
         pr = kind(self.col)
         body = C.alpha(c, 1 - 0.45 * pr['clear'])
@@ -1693,20 +1762,52 @@ class Spill:
                     nd = 1 + min(2, int(len(xs) / 12))
                     for j in range(nd):
                         dx = float(xs[int((j + 0.5) / nd * (len(xs) - 1))])
-                        drip(ctx, t, dx, y1, period=0.5 + 0.25 * j, size=4.5 + 2 * min(1.0, lost * 8), to=self.drip_to,
+                        drip(ctx, t, dx, y1, period=0.5 + 0.25 * j, size=6.5 + 2.5 * min(1.0, lost * 8), to=self.drip_to,
                              col=self.col, t0=self.seed * 0.37 + j * 0.21, seed=self.seed + j, nozzle=6.0)
+            reach = max(2.0, self.radius(t) * 0.03) + 3.0
             for xe in (x0, x1):
                 if xe is None:
                     continue
-                if np.abs(P[:, 0] - xe).min() < 4:
-                    drip(ctx, t, xe, self.y, period=0.55, size=5.0, to=self.drip_to, col=self.col, t0=self.seed * 0.29,
-                         seed=self.seed + 7, nozzle=6.0)
+                near = np.abs(P[:, 0] - xe) < reach
+                if near.any():                                # it hangs over the end and drips from there
+                    ye = float(P[near, 1].max()) - 2.0
+                    drip(ctx, t, xe, ye, period=0.55, size=6.5 + 2.5 * min(1.0, lost * 8), to=self.drip_to, col=self.col,
+                         t0=self.seed * 0.29, seed=self.seed + 7, nozzle=6.0)
         return P
+
+
+def _hull(P):
+    """the convex hull of the points P (N x 2), counter-clockwise"""
+    P = np.unique(np.round(np.asarray(P, float), 3), axis=0)
+    if len(P) < 3:
+        return P
+
+    def half(pts):
+        out = []
+        for p in pts:
+            while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out
+    lo, hi = half(P), half(P[::-1])
+    return np.array(lo[:-1] + hi[:-1])
+
+
+def _chaikin(P, n=2):
+    """a closed outline with its corners cut n times (rounder each time)"""
+    P = np.asarray(P, float)
+    for _ in range(n):
+        if len(P) < 3:
+            return P
+        Q = np.roll(P, -1, axis=0)
+        P = np.stack([0.75 * P + 0.25 * Q, 0.25 * P + 0.75 * Q], 1).reshape(-1, 2)
+    return P
 
 
 def _softpos(v, k):
     """a soft max(v, 0): 0 far below, v far above, round within about k"""
-    return k * np.log1p(np.exp(np.clip(v / max(k, 1e-6), -40, 40)))
+    u = np.asarray(v, float) / max(k, 1e-6)
+    return np.where(u > 30, u, np.log1p(np.exp(np.clip(u, -40, 30)))) * k
 
 
 # ---------- the checks (each with a self-test that proves it catches a broken case) ----------
@@ -1971,21 +2072,25 @@ def _cell(draw, t, view, cw, ch):
     return s_, out
 
 
-def _room(ctx, view, table=None, wall='bg', top=None, front=None):
-    """the sheet's little set: a wall, and a table top from y = table down (its front edge at y = front)"""
-    s = look.S()
+def _room(ctx, view, table=None, wall='bg', top=None, front=None, right=None):
+    """the sheet's little set: a wall, and a table top from y = table down (its front edge at y = front, its right
+    end at x = right, with the floor beyond)"""
+    s = _S()
     x, y, w, h = view
     C.rect(ctx, x - 5, y - 5, w + 10, h + 10, s.col(wall) if isinstance(wall, str) else wall)
     if table is not None:
         tc = _scene('wood') if top is None else tone(top)
-        C.rect(ctx, x - 5, table, w + 10, (front or y + h + 5) - table, C.mixc(tc, s.paper, 0.35))
+        tw = (right - x + 5) if right is not None else w + 10
+        if right is not None and front is not None:
+            C.rect(ctx, x - 5, front + 140, w + 10, y + h + 10 - front - 140, C.mixc(_scene('floor'), s.ink, 0.05))
+        C.rect(ctx, x - 5, table, tw, (front or y + h + 5) - table, C.mixc(tc, s.paper, 0.35))
         if front is not None:
-            C.rect(ctx, x - 5, front, w + 10, y + h + 10 - front, C.mixc(tc, s.ink, 0.15))
+            C.rect(ctx, x - 5, front, tw, (140 if right is not None else y + h + 10 - front), C.mixc(tc, s.ink, 0.15))
 
 
 def _strips():
     """the effects of the sheet: (title, the call, view box, times, draw(ctx, t) -> caption)"""
-    S_ = look.S()
+    S_ = _S()
     out = []
 
     # 1 a level that rises
@@ -2005,36 +2110,39 @@ def _strips():
     def same(ctx, t):
         i = int(round(t))
         _room(ctx, (0, 60, 400, 450), table=420)
-        f = Fill(kinds[i], 300, vol=1.0, col='slime' if i % 2 else 'tea', pose=(200, 420, tilt[i]), body='accent')
+        f = Fill(kinds[i], 280, vol=1.0, col='slime' if i % 2 else 'tea', pose=(200 - 70 * tilt[i], 420, tilt[i]), body='accent')
+        low = float(f.world(f.V.outer, 0.0)[:, 1].max())        # tilted, it rests on its lowest corner
+        f.pose = _const((200.0 - 70 * tilt[i], 420.0 - (low - 420.0), tilt[i]))
         f.vol = _const(14000.0 / f.V.cap)
         f.draw(ctx, 0.0)
-        return f'{kinds[i]}{" tilted" if tilt[i] else ""}: {f.vol(0):.0%} full'
+        return f'{kinds[i]}{" leaning" if tilt[i] else ""} {f.vol(0):.0%}'
     out.append(('ONE VOLUME, EIGHT LEVELS', 'the level comes from the vessel\'s own profile; tilted, the surface stays level',
                 (0, 60, 400, 450), tuple(float(i) for i in range(8)), same))
 
     # 3 tilt: the surface stays level, lags and sloshes
     def tpose(t):
         a = 0.75 * (C.smooth(C.lin(t, 0.1, 0.9)) - C.smooth(C.lin(t, 1.6, 2.3)))
-        cx, cy = 200, 300
-        return cx - math.sin(a) * -130 * 0 + math.sin(a) * 130, cy + math.cos(a) * 130, a
+        cx, cy = 200, 290                                     # it turns about its middle
+        return cx - math.sin(a) * 130, cy + math.cos(a) * 130, a
     g3 = Fill('glass', 260, vol=0.5, col='water', pose=tpose)
 
     def tilt_(ctx, t):
         _room(ctx, (0, 60, 400, 450))
         g3.draw(ctx, t)
-        return f'glass {math.degrees(g3.at(t)[2]):.0f}, surface {math.degrees(g3.angle(t)[0]):.0f} deg'
+        return f'glass {round(math.degrees(g3.at(t)[2])):d}°, surface {round(math.degrees(g3.angle(t)[0])) + 0:d}°'
     out.append(('TILT: THE SURFACE STAYS LEVEL', "Fill(..., pose=lambda t: (x, y, angle)): it lags a quick turn, swings, settles",
                 (0, 60, 400, 450), (0.0, 0.35, 0.6, 0.9, 1.3, 1.8, 2.2, 3.4), tilt_))
 
     # 4 slide and stop
     def spose(t):
-        return 90 + 220 * C.inout(C.lin(t, 0.1, 0.7)), 420, 0.0
+        return 115 + 175 * C.inout(C.lin(t, 0.1, 0.7)), 420, 0.0
     g4 = Fill('glass', 220, vol=0.62, col='lemonade', pose=spose)
 
     def slide(ctx, t):
         _room(ctx, (0, 60, 400, 450), table=420)
         g4.draw(ctx, t)
-        return f'surface {math.degrees(g4.angle(t)[0]):+.0f} deg'
+        d = round(math.degrees(g4.angle(t)[0]))
+        return f'surface {d:+d}°' if d else 'surface level'
     out.append(('SLIDE AND STOP: SLOSH, THEN SETTLE', 'the surface leans against the push, swings past level after the stop and dies away',
                 (0, 60, 400, 450), (0.1, 0.3, 0.5, 0.7, 0.85, 1.05, 1.4, 3.6), slide))
 
@@ -2044,30 +2152,30 @@ def _strips():
         a = -2.05 * k
         px, py = 1010 - 40 * k, 600 - 120 * k
         return px - math.sin(a) * 190, py + math.cos(a) * 190, a
-    src = Fill('bottle', 380, vol=0.85, col='juice', pose=bpose, label='paper')
+    src = Fill('bottle', 380, vol=0.85, col='juice', pose=bpose, label='light')
     dst = Fill('glass', 300, vol=0.04, col='juice', pose=(760, 980, 0.0))
     p5 = Pour(src, dst, t0=0.0, t1=4.6, floor=980)
 
     def pour(ctx, t):
         _room(ctx, (500, 330, 760, 760), table=980)
         p5.draw(ctx, t)
-        return f'bottle {src.vol(t):.0%}, glass {dst.vol(t):.0%}'
+        return f'{src.vol(t):.0%} / {dst.vol(t):.0%} full'
     out.append(('A POUR', 'Pour(bottle, glass, t0, t1): the stream arcs from the lip, thins as it falls, glugs, splashes; its tail falls away',
                 (500, 330, 760, 860), (1.0, 1.2, 1.45, 1.8, 2.6, 3.5, 3.85, 4.1), pour))
 
     # 6 knocked over: a spill that stops at the edge
-    gp = tip('glass', 220, 230, 420, 0.3, side=1)
-    g6 = Fill('glass', 220, vol=0.75, col='paint', pose=gp)
-    p6 = Pour(g6, None, t0=0.0, t1=3.0, floor=430)
-    sp6 = Spill(360, 436, p6, col='paint', edges=(None, 560, 470), drip_to=640, seed=4, t0=0.0)
+    gp = tip('glass', 180, 125, 425, 0.3, side=1)
+    g6 = Fill('glass', 180, vol=0.75, col='paint', pose=gp)
+    p6 = Pour(g6, None, t0=0.0, t1=3.0, floor=428)
+    sp6 = Spill(None, 438, p6, col='paint', edges=(None, 480, 486), flat=0.36, spread=2.4, drip_to=626, seed=4, side=-0.25)
 
     def spill(ctx, t):
-        _room(ctx, (60, 130, 560, 630), table=420, front=470)
+        _room(ctx, (20, 60, 560, 630), table=370, front=486, right=480)
         sp6.draw(ctx, t)
         p6.draw(ctx, t)
         return f'spilled {p6.spilled(t) / g6.V.cap:.0%}'
     out.append(('KNOCKED OVER: A SPILL STOPS AT THE EDGE', 'tip(...) + Pour(glass, None, floor=y) + Spill(x, y, pour, edges=...): it spreads, bulges at the edge, drips off',
-                (60, 130, 560, 630), (0.3, 0.55, 0.75, 0.9, 1.1, 1.5, 2.1, 2.9), spill))
+                (20, 60, 560, 630), (0.3, 0.55, 0.75, 0.9, 1.1, 1.5, 2.1, 2.9), spill))
 
     # 7 a tap that drips
     def tap(ctx, x, y):
@@ -2078,26 +2186,27 @@ def _strips():
     def drips(ctx, t):
         _room(ctx, (0, 60, 400, 450), table=420)
         tap(ctx, 200, 130)
-        r = drip(ctx, t, 200, 130, period=1.4, size=13, to=420, col='water' if False else 'paint', t0=0.0)
+        r = drip(ctx, t, 200, 130, period=1.4, size=17, to=420, col='paint', t0=0.0)
         return r['phase']
     out.append(('A TAP THAT DRIPS (LOOP)', 'drip(ctx, t, x, y, period, size, to=floor): swell, neck, let go, fall, splat',
                 (0, 60, 400, 450), (0.2, 0.6, 0.95, 1.18, 1.3, 1.36, 1.45, 1.62), drips))
 
     # 8 drops into a full glass
-    g8 = Fill('jar', 260, vol=0.78, col='water', pose=(200, 470, 0.0))
-    land = drip_times(0.0, 1.4, 150, 0, 12, 10)
+    g8 = Fill('jar', 230, vol=0.7, col='water', pose=(200, 470, 0.0))
+    sy8 = g8.surface(0.0)['y']
+    t8 = drip_times(0.0, 1.4, 130, sy8, 14, 3.0)[0]            # the first landing: the moments round it
 
     def drips2(ctx, t):
         _room(ctx, (0, 60, 400, 450), table=470)
-        tap(ctx, 200, 150)
+        tap(ctx, 200, 130)
         S2 = g8.surface(t)
-        sy = S2['y']
         g8.back(ctx, t); g8.liquid(ctx, t, S2)
-        drip(ctx, t, 200, 150, period=1.4, size=11, to=sy, into='liquid', col='water', t0=0.0)
+        drip(ctx, t, 200, 130, period=1.4, size=14, to=sy8, into='liquid', col='water', t0=0.0)
         g8.front(ctx, t)
-        return f'{t:.2f} s'
-    out.append(('DROPS INTO LIQUID', "drip(..., into='liquid'): a small crown, a jet, rings", (0, 60, 400, 450),
-                (0.3, 0.62, 0.68, 0.74, 0.82, 0.95, 1.1, 1.3), drips2))
+        d = t - t8
+        return 'falls' if d < 0 else f'+{d * 1000:.0f} ms'
+    out.append(('DROPS INTO LIQUID', "drip(..., into='liquid'): a small crown, a jet, rings (drip_times gives the landings)",
+                (0, 60, 400, 450), tuple(t8 + d for d in (-0.12, -0.03, 0.02, 0.06, 0.1, 0.16, 0.26, 0.5)), drips2))
 
     # 9 something dropped in: splash, bob, rings
     g9 = Fill('jar', 300, vol=0.55, col='soda', pose=(200, 500, 0.0))
@@ -2122,15 +2231,15 @@ def _strips():
         splash(ctx, t, hit, 200, S9['y'], 90, col='soda', seed=2, flat=g9.V.view)
         g9.front(ctx, t)
         return st['phase']
-    out.append(('SOMETHING DROPPED IN', 'drop_in(t, t_hit, x, height, surface, floats=0.15) + splash(...): crown, drops, jet, rings; it bobs; the level rises by what went under',
+    out.append(('SOMETHING DROPPED IN', 'drop_in(t, t_hit, x, height, surface) + splash(...): crown, drops, jet, rings; it bobs; the level rises',
                 (0, 60, 400, 480), (0.3, 0.5, 0.54, 0.6, 0.68, 0.8, 1.0, 1.8), ice))
 
     # 10 rain on a puddle
     def rain(ctx, t):
         _room(ctx, (0, 60, 400, 450), wall=C.mixc(S_.ink, S_.bg, 0.3))
         C.rect(ctx, -5, 330, 410, 200, C.mixc(S_.ink, S_.muted, 0.45))
-        puddle(ctx, t, 200, 410, 340, rain=4.0, loop=4.0, seed=2)
-        return f'{t:.1f} s'
+        puddle(ctx, t, 200, 410, 340, rain=7.0, loop=4.0, seed=2)
+        return f'{t / 4.0:.0%} of the loop'
     out.append(('RAIN ON A PUDDLE (LOOP)', 'puddle(ctx, t, x, y, w, rain=drops a second, loop=4): each drop seen falling, a fleck, rings',
                 (0, 60, 400, 450), tuple(0.5 * i for i in range(8)), rain))
 
@@ -2138,7 +2247,7 @@ def _strips():
     def sea_(ctx, t):
         _room(ctx, (0, 60, 400, 450), wall=C.mixc(S_.paper, _scene('sky'), 0.6))
         sea(ctx, t, 270, amp=20, layers=3, loop=6.0, x0=-20, x1=420, bottom=520)
-        return f'{t:.2f} s'
+        return f'{t / 6.0:.0%} of the loop'
     out.append(('THE SEA (LOOP)', 'sea(ctx, t, y, amp, layers=3, loop=6): trochoid waves, far bands paler; layers=1 for a pool',
                 (0, 60, 400, 450), tuple(0.75 * i for i in range(8)), sea_))
 
@@ -2158,8 +2267,8 @@ def _strips():
     def st(ctx, t):
         _room(ctx, (0, 60, 400, 450), table=470)
         m13.draw(ctx, t)
-        steam(ctx, t, 200, 470 - 170 + 6, 130, col='paper' if _lum(S_.bg) < 0.5 else 'muted', a=0.6)
-        return f'{t:.1f} s'
+        steam(ctx, t, 200, 470 - 170 + 6, 130, h=190, col='light' if _lum(S_.bg) < 0.5 else 'muted', a=0.6)
+        return f'{t / 4.0:.0%} of the loop'
     out.append(('STEAM (LOOP)', 'steam(ctx, t, x, y, w, loop=4): soft curls that rise, widen and fade', (0, 60, 400, 450),
                 tuple(0.5 * i for i in range(8)), st))
     return out
@@ -2169,7 +2278,7 @@ def sheet(path, brand=None, only=None, cw=240, ch=270):
     """the review sheet: one strip of eight moments per effect, each named with the call that makes it"""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     style.load(brand or os.path.join(root, 'examples', 'blank', 'brand.json'))
-    s = look.S()
+    s = _S()
     strips = _strips()
     if only:
         strips = [st for i, st in enumerate(strips) if i in only]
