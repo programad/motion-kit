@@ -45,7 +45,27 @@ def _dark(trimc):
     return d if _style.contrast(d, s.col('bg')) >= 1.5 else C.shade(trimc, -0.25)
 
 
-def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks):
+def _hz(f, loop):
+    """a rate in cycles a second, snapped to a whole number of cycles in `loop` seconds when a loop is given"""
+    return f if not loop else max(1, round(f * loop)) / loop
+
+
+def _rad(w, loop):
+    """a rate in radians a second, snapped to a whole number of turns in `loop` seconds when a loop is given"""
+    return w if not loop else max(1, round(w * loop / C.TAU)) * C.TAU / loop
+
+
+def _loop_blink(t, seed, loop, every=3.4, dur=0.16):
+    """faces.blink() inside a loop of `loop` seconds: only the blinks that start and end inside it, so the last
+    frame is the first"""
+    ph = t % loop
+    q = (ph + seed * 1.37) % every
+    if q >= dur or ph - q < 0 or ph - q > loop - dur:
+        return 1.0
+    return 1 - math.sin(math.pi * C.lin(q, 0, dur))
+
+
+def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks, loop=None):
     """one screen's lit shapes around the origin; g > 0 fattens every shape (the glow pass)"""
     r = min(w * 0.5, h * 0.72)
     lw = max(r * 0.1, 2.0) + g
@@ -65,7 +85,7 @@ def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks):
 
     if name == 'loading':                                   # three dots, each swelling in turn (no hop)
         for i in (-1, 0, 1):
-            p = 0.5 + 0.5 * math.cos(C.TAU * (t * 0.8 - (i + 1) / 3.0))
+            p = 0.5 + 0.5 * math.cos(C.TAU * (t * _hz(0.8, loop) - (i + 1) / 3.0))
             fill(lambda: ctx.arc(i * r * 0.62, 0, er * (0.55 + 0.75 * p * p), 0, C.TAU))
         return
     if name == 'offline':                                   # the dot a switched-off tube leaves
@@ -78,8 +98,8 @@ def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks):
             fill(lambda: C.rrect(ctx, i * r * 0.36 - lw * 0.7, -hh, lw * 1.4, 2 * hh, lw * 0.6))
         return
     if name == 'scan':                                      # a bar sweeping from side to side, eased at each end
-        x = w * 0.36 * math.sin(C.TAU * 0.35 * t + seed)
-        v = math.cos(C.TAU * 0.35 * t + seed)
+        x = w * 0.36 * math.sin(C.TAU * _hz(0.35, loop) * t + seed)
+        v = math.cos(C.TAU * _hz(0.35, loop) * t + seed)
         fill(lambda: C.rrect(ctx, x - lw * 0.6, -h * 0.3, lw * 1.2, h * 0.6, lw * 0.5))
         fill(lambda: C.rrect(ctx, x - v * lw * 2.2 - lw * 0.3, -h * 0.24, lw * 0.6, h * 0.48, lw * 0.3), C.alpha(col, 0.4))
         return
@@ -89,7 +109,7 @@ def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks):
     else:
         eyes, mouth, brows = faces.EXPRESSIONS[name]
     gx, gy = look_at[0] * w * 0.07, look_at[1] * h * 0.07
-    open_ = faces.blink(t, seed) if blinks else 1.0
+    open_ = (faces.blink(t, seed) if not loop else _loop_blink(t, seed, loop)) if blinks else 1.0
 
     for side in (-1, 1):
         x, y = side * ex + gx, ey + gy
@@ -149,16 +169,17 @@ def _leds(ctx, name, w, h, t, seed, look_at, talk, col, warn, g, blinks):
         fill(lambda: C.oval(ctx, mx, my + mw * 0.1, mw * 0.5, mw * 0.7))
     if name == 'cry':
         for side in (-1, 1):
-            k = (t * 1.3 + (0.5 if side == 1 else 0)) % 1.0
+            k = (t * _hz(1.3, loop) + (0.5 if side == 1 else 0)) % 1.0
             d = er * 0.8 * math.sin(math.pi * k) ** 0.5
             fill(lambda: C.rrect(ctx, side * ex - d / 2, ey + er * 1.2 + k * h * 0.3, d, d * 1.5, d * 0.3))
 
 
 def screen_face(ctx, cx, cy, w, h, expr='neutral', t=0.0, seed=0, look_at=(0.0, 0.0), talk=0.0, expr_mix=None,
-                screen='ink', led=None, warn=None, glow=True, blinks=True, frame=True):
+                screen='ink', led=None, warn=None, glow=True, blinks=True, frame=True, loop=None):
     """a machine's face: LED eyes and mouth on a dark screen w x h centred on cx, cy. expr: any name in SCREENS
     (the 16 of faces.EXPRESSIONS, or 'loading', 'error', 'offline', 'scan', 'speak': voice bars driven by talk). expr_mix=(a, b, k) is the change from
-    a to b at k 0..1 (the old face shuts to a line, the new one opens: never a pop); look_at -1..1; talk 0..1."""
+    a to b at k 0..1 (the old face shuts to a line, the new one opens: never a pop); look_at -1..1; talk 0..1.
+    loop: seconds after which the face is the same again (blinks and the loading and scan cycles fit inside it)."""
     a, b, k = expr_mix if expr_mix else (expr, expr, 1.0)
     if a == b:
         k = 1.0
@@ -177,8 +198,8 @@ def screen_face(ctx, cx, cy, w, h, expr='neutral', t=0.0, seed=0, look_at=(0.0, 
     with C.clip(ctx, path):
         with C.at(ctx, cx, cy, sx=1.0, sy=sy):
             if glow:
-                C.group(ctx, lambda: _leds(ctx, name, w, h, t, seed, look_at, talk, ledc, warnc, min(w, h) * 0.09, blinks), 0.22)
-            _leds(ctx, name, w, h, t, seed, look_at, talk, ledc, warnc, 0.0, blinks)
+                C.group(ctx, lambda: _leds(ctx, name, w, h, t, seed, look_at, talk, ledc, warnc, min(w, h) * 0.09, blinks, loop), 0.22)
+            _leds(ctx, name, w, h, t, seed, look_at, talk, ledc, warnc, 0.0, blinks, loop)
         if frame and off < 1:                                              # a soft highlight across the glass
             C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(cx - w * 0.5, cy - h * 0.5), (cx - w * 0.12, cy - h * 0.5), (cx - w * 0.42, cy + h * 0.5), (cx - w * 0.5, cy + h * 0.5)]),
                                   C.fill(ctx, look.S().col('paper'))), 0.07 * (1 - off))
@@ -239,11 +260,12 @@ POSES.update({
 POSES['sad-slump'] = POSES['slump']
 
 
-def blend_pose(a, b, k):
-    """the pose between two poses (names or pose dicts) at k 0..1: every joint angle is mixed, so arms swing over"""
+def blend_pose(a, b, k, clamp=True):
+    """the pose between two poses (names or pose dicts) at k 0..1: every joint angle is mixed, so arms swing over
+    (clamp=False lets k run past 1: a servo's overshoot)"""
     a = POSES[a] if isinstance(a, str) else a
     b = POSES[b] if isinstance(b, str) else b
-    k = C.clamp(k)
+    k = C.clamp(k) if clamp else k
     out = {}
     for key in ('l', 'r'):
         out[key] = (C.mix(a[key][0], b[key][0], k), C.mix(a[key][1], b[key][1], k))
@@ -253,18 +275,131 @@ def blend_pose(a, b, k):
     return out
 
 
-def pose_at(plan, t, dur=0.45):
+def pose_at(plan, t, dur=0.45, ease=None):
     """[(t0, pose name), ...] -> the pose dict at t; each change starts at its t0 and eases over `dur` seconds.
-    Pass the result as pose= to robot()."""
+    Pass the result as pose= to robot(). ease=robots.servo (with dur=SERVO['dur']) moves like a machine."""
     plan = sorted(plan)
     cur = dict(POSES[plan[0][1]], live=(plan[0][1], 1.0))
     for t0, name in plan[1:]:
         if t <= t0:
             break
-        k = C.inout(C.lin(t, t0, t0 + max(dur, C.MIN_EASE)))
-        cur = dict(blend_pose(cur, name, k), live=(name, k))
+        if ease is None:
+            k = C.inout(C.lin(t, t0, t0 + max(dur, C.MIN_EASE)))
+            cur = dict(blend_pose(cur, name, k), live=(name, k))
+        else:
+            k = ease(C.lin(t, t0, t0 + max(dur, C.MIN_EASE)))
+            cur = dict(blend_pose(cur, name, k, clamp=False), live=(name, C.clamp(k)))
     return cur
 
+
+# ---------- servo motion: a machine moves quickly, overshoots a hair, stops dead and holds ----------
+SERVO = dict(dur=0.2, over=0.05, peak=0.7)     # seconds a move takes, its overshoot (share of the move), where the overshoot peaks
+
+
+def servo(x, over=None):
+    """a machine's ease 0..1 -> 0..1: it spins up at once, runs at full speed, brakes hard past the mark by `over`
+    (at SERVO['peak']) and snaps back, dead still from 1 on. The organic ease is core.inout."""
+    over = SERVO['over'] if over is None else over
+    x = C.clamp(x)
+    a = SERVO['peak']
+    if x >= 1:
+        return 1.0
+    if x < a:
+        u, ta, td = x / a, 0.12, 0.14                      # a short spin-up, full speed, a short hard brake
+        vm = 1.0 / (1 - ta / 2 - td / 2)
+        if u < ta:
+            p = vm * u * u / (2 * ta)
+        elif u < 1 - td:
+            p = vm * (u - ta / 2)
+        else:
+            p = 1 - vm * (1 - u) ** 2 / (2 * td)
+        return (1 + over) * p
+    return 1 + over * (1 - C.smooth((x - a) / (1 - a)))
+
+
+def servo_at(keys, t, dur=None, over=None, organic=False):
+    """[(t0, value), ...] -> the value at t: each change starts at its t0 and takes `dur` s with servo() (quick, a
+    hair past, a dead stop, then held until the next key); organic=True eases with core.inout over twice as long"""
+    dur = SERVO['dur'] if dur is None else dur
+    keys = sorted(keys)
+    v = keys[0][1]
+    for t0, b in keys[1:]:
+        if t <= t0:
+            break
+        if organic:
+            e = C.inout(C.lin(t, t0, t0 + 2 * dur))
+        else:
+            e = servo(C.lin(t, t0, t0 + dur), over)
+        v = v + (b - v) * e
+    return v
+
+
+# gesture name: (seconds, {robot keyword: [(time after t0, value), ...]}); every value starts and ends at 0
+GESTURES = {
+    'nod':   (0.95, {'nod': [(0.0, 0.6), (0.26, -0.08), (0.48, 0.5), (0.74, 0.0)]}),
+    'shake': (1.1, {'head_turn': [(0.0, -0.45), (0.28, 0.45), (0.56, -0.36), (0.84, 0.0)]}),
+    'scan':  (2.3, {'head_turn': [(0.0, -0.55), (0.55, -0.18), (0.95, 0.18), (1.35, 0.55), (1.95, 0.0)]}),
+    'look':  (1.7, {'head_turn': [(0.0, 0.6), (1.3, 0.0)]}),
+    'shrug': (1.4, {'shrug': [(0.0, 1.0), (0.95, 0.0)], 'nod': [(0.05, -0.25), (0.95, 0.0)]}),
+}
+
+
+def gesture(name, t, t0, organic=False, side=1, amount=1.0, pose='idle'):
+    """a head or shoulder move starting at t0, as keyword arguments for robot(): 'nod' (two quick nods), 'shake'
+    (no), 'scan' (the head steps across and back, holding at each stop: pair it with expr='scan'), 'look' (to
+    `side` and back) or 'shrug' (shoulders up, palms out, held, down). Servo moves by default; organic=True eases.
+    pose: the pose the shrug starts from and returns to. Before t0 and after GESTURES[name][0] s all is at rest."""
+    dur, tracks = GESTURES[name]
+    out = {}
+    for key, keys in tracks.items():
+        sg = side if key == 'head_turn' else 1
+        out[key] = amount * sg * servo_at([(-1e9, 0.0)] + [(t0 + a, v) for a, v in keys], t, organic=organic)
+    if name == 'shrug':
+        up, down = t0, t0 + tracks['shrug'][1][0]
+        out['pose'] = pose_at([(-1e9, pose), (up, 'shrug'), (down, pose)], t, *((0.55,) if organic else (SERVO['dur'] * 1.5, servo)))
+    return out
+
+
+
+# ---------- groove: a robot dance that loops on a count of beats ----------
+GROOVE = (                                               # one pose a beat: the arms hit it ON the beat (a servo's overshoot)
+    dict(l=(90, 88), r=(25, -70), head=-7, look=0.0),    # left forearm up, right across the belly
+    dict(l=(25, -70), r=(90, 88), head=7, look=0.0),
+    dict(l=(92, 86), r=(92, 86), head=0, look=0.0),      # both up: goal posts
+    dict(l=(70, -84), r=(70, -84), head=0, look=0.0),    # forearms folded in front
+    dict(l=(12, 14), r=(148, 10), head=-6, look=0.35),   # point up, then down, on each side
+    dict(l=(12, 14), r=(48, 4), head=6, look=0.35),
+    dict(l=(148, 10), r=(12, 14), head=6, look=-0.35),
+    dict(l=(48, 4), r=(12, 14), head=-6, look=-0.35),
+)
+
+
+def groove(t, beat, count=8, t0=0.0, moves=GROOVE, organic=False, kind=None):
+    """a robot dancing in place, as keyword arguments for robot(): pose, crouch, head_turn, lean and loop. Every
+    beat (`beat` seconds, the first at t0) the arms snap to the next of `moves` and land ON the beat, the body dips
+    into the beat and comes up between, the head looks where the hand points. It loops after `count` beats: the
+    frame at t0 + count * beat is the frame at t0 (pass t as it is; loop= makes the blink, sway and antenna fit).
+    kind='drone' sways instead of dipping. organic=True eases the moves instead of snapping them."""
+    n = len(moves)
+    period = count * beat
+    p = ((t - t0) % period) / beat                          # beats into the loop
+    db = min(0.6, C.clamp(0.6 * beat, SERVO['dur'], 1.8 * SERVO['dur']) * (1.5 if organic else 1.0) / beat)    # a held moment after each move
+    lead = (0.5 if organic else SERVO['peak']) * db          # a move starts early so that it lands on its beat
+    j = math.floor(p + lead)
+    k = (p + lead - j) / db
+    e = C.inout(C.clamp(k)) if organic else servo(k)
+    a, b = moves[(j - 1) % count % n], moves[j % count % n]
+    pose = {key: (C.mix(a[key][0], b[key][0], e), C.mix(a[key][1], b[key][1], e)) for key in ('l', 'r')}
+    pose.update(head=C.mix(a['head'], b['head'], e), drop=0.0, claw=0.7, live=('groove', 1.0))
+    look_ = C.mix(a.get('look', 0.0), b.get('look', 0.0), e)
+    i = math.floor(p)
+    q = p - i
+    dip = 1 - C.smooth(q / 0.6) if q < 0.6 else (C.smooth((q - 0.82) / 0.18) if q > 0.82 else 0.0)    # down ON the beat
+    side = math.sin(math.pi * p / 2 + 0.0) if count % 4 == 0 else 0.0                                   # a slow sway over two beats
+    out = dict(pose=pose, head_turn=look_, loop=period, lean=0.025 * side, crouch=5.0 * dip)
+    if kind == 'drone':
+        out.update(crouch=0.0, lean=0.06 * side)
+    return out
 
 def _cap(ctx, x0, y0, x1, y1, wd):
     """path: a capsule from one point to another"""
@@ -423,10 +558,15 @@ def wheel_angle(kind, s, dist):
     return dist / (KINDS[kind]['wheel'] * s / 200.0)
 
 
-def hover(t, seed=0, amp=7.0):
-    """(dx, tilt) of a hovering bot: a slow drift from side to side and the lean that goes with it; no vertical bob"""
-    ph = C.TAU * 0.21 * t + seed * 1.7
-    return amp * math.sin(ph) + amp * 0.35 * math.sin(ph * 0.47 + 1.0), -0.045 * math.cos(ph)
+def hover(t, seed=0, amp=7.0, loop=None):
+    """(dx, tilt) of a hovering bot: a slow drift from side to side and the lean that goes with it; no vertical bob.
+    loop: seconds after which the drift is back where it started"""
+    if not loop:
+        ph = C.TAU * 0.21 * t + seed * 1.7
+        return amp * math.sin(ph) + amp * 0.35 * math.sin(ph * 0.47 + 1.0), -0.045 * math.cos(ph)
+    ph = C.TAU * _hz(0.21, loop) * t + seed * 1.7
+    ph2 = C.TAU * _hz(0.21 * 0.47, loop) * t + seed * 1.7 * 0.47 + 1.0
+    return amp * math.sin(ph) + amp * 0.35 * math.sin(ph2), -0.045 * math.cos(ph)
 
 
 def _leg(ctx, hip, ankle, L1, L2, bend, wd, limb, joint, front=0.0):
@@ -591,7 +731,8 @@ def shadow_k(alt, s):
 
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
-          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None, alt=0.0, head_style=None, tool=None, tool_k=1.0, land=0.0):
+          antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None, alt=0.0, head_style=None, tool=None, tool_k=1.0, land=0.0,
+          head_turn=0.0, nod=0.0, shrug=0.0, lean=0.0, crouch=0.0, loop=None):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -607,8 +748,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     top of the pose and eased in by reach_k 0..1; out of reach it stretches towards it. Colours are brand names. head_style: a name in
     HEADS for another head around the screen (each kind has its own). tool: a name in TOOLS, or {'l': ..., 'r': ...},
     for what sits on the wrists ('welder' sparks and 'screwdriver' turns by tool_k 0..1, a 'tray' stays level).
-    alt: a drone's height in pixels; land 0..1 sets it down (thruster off, sitting on its belly). Returns the
-    anchors (hand_l, hand_r, tool_l, tool_r, head, top, feet) in the caller's coordinates."""
+    alt: a drone's height in pixels; land 0..1 sets it down (thruster off, sitting on its belly). head_turn -1..1
+    turns the head alone on its neck (+ to the right of the screen), nod -1..1 tips it (+ chin down), shrug 0..1
+    lifts the shoulders and sinks the head (drive all three with servo_at() or gesture()). lean: radians the body
+    tips on its base (+ clockwise), crouch: units a walker's hips sink on bending knees (others sink on their base).
+    loop: seconds after which every idle motion (blink, sway, antenna, hover) is back where it started (groove()).
+    Returns the
+    anchors (hand_l, hand_r, tool_l, tool_r, head, face, top, feet) in the caller's coordinates."""
     K = KINDS[kind]
     S_ = look.S()
     u = s / 200.0
@@ -650,8 +796,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     bodyc, trimc = S_.col(body), S_.col(trim)
     limbc, jointc, darkc = C.shade(trimc, 0.25), C.shade(trimc, -0.35), _dark(trimc)
     moving = dist is not None and walk > 0
+    hturn, hfacing = turn, facing                                          # the head's own turn: the body's plus head_turn
+    if head_turn:
+        yaw_ = C.clamp(turn * facing + head_turn, -1, 1)
+        hturn, hfacing = abs(yaw_), (1 if yaw_ > 0 else -1 if yaw_ < 0 else facing)
+    htc, hts = (tc, ts) if not head_turn else (math.cos(hturn * math.pi / 2), math.sin(hturn * math.pi / 2) * hfacing)
     if look_at is None:
-        look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * 0.5 + seed) * (1 - turn) + 0.5 * ts, 0.0)
+        look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * _rad(0.5, loop) + seed) * (1 - hturn) + 0.5 * hts, 0.0)
     m0 = ctx.get_matrix()
     inv = ctx.get_matrix(); inv.invert()
     anchors = {}
@@ -661,7 +812,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
 
     dx, tilt = 0.0, 0.0
     if kind == 'drone':
-        dx, tilt = hover(t, seed)
+        dx, tilt = hover(t, seed, loop=loop)
         if dist is not None:
             tilt += 0.07 * facing * walk
         dx, tilt = dx * (1 - rest), tilt * (1 - rest)
@@ -670,7 +821,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     elif moving and kind in WALKERS:
         tilt = 0.018 * math.sin(C.TAU * dist / u / K['stride']) * walk       # a small side-to-side sway, never a bob
     else:
-        tilt = 0.008 * math.sin(t * 0.9 + seed)
+        tilt = 0.008 * math.sin(t * _rad(0.9, loop) + seed)
+    tilt += lean
     drop = P['drop']
     if shadow:
         high = shadow_k(alt, s) if kind == 'drone' else 1.0                   # a drone flying higher throws a smaller, paler shadow that never vanishes
@@ -697,7 +849,10 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 side = (-1, 1)[i]
                 fx, fy = fpos[i]
                 bend = facing if w_ > 0.5 else side
-                _leg(ctx, (side * hx * tc * C.mix(1.0, K.get('track', 1.0) if steps is not None else 0.3, w_), hy), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=1 - w_)
+                fr = 1 - w_
+                if crouch:                                                  # bent knees: forward in a side view, towards us from the front
+                    fr, bend = fr * (1 - turn), (facing if turn > 0.5 or w_ > 0.5 else side)
+                _leg(ctx, (side * hx * tc * C.mix(1.0, K.get('track', 1.0) if steps is not None else 0.3, w_), hy + crouch), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=fr)
                 look.block(ctx, lambda: C.rrect(ctx, fx - fw / 2 + facing * 3 * max(w_, turn) - (fw * 0.12 * turn if facing < 0 else 0), fy - fh, fw * (1 + 0.12 * turn), fh, fh * 0.45), darkc, shadow=False)
             mark('feet', 0, 0)
         elif kind == 'wheel':
@@ -735,11 +890,12 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
 
         with C.at(ctx, dx, 0):
             piv = K['hip'][1] if kind in WALKERS else dict(drone=-124, wheel=-30).get(kind, -40)
-            ctx.translate(0, piv); ctx.rotate(tilt); ctx.translate(0, -piv + (drop if kind != 'drone' else 54 * rest - alt / u))
+            ctx.translate(0, piv + crouch); ctx.rotate(tilt); ctx.translate(0, -piv + (drop if kind != 'drone' else 54 * rest - alt / u))
             if state == 'charging':
                 C.group(ctx, lambda: _cable(ctx, kind, darkc, jointc, 54 * rest if kind == 'drone' else drop), sk)
             hcx, hcy, hw_, hh_ = K['head']
             sxx, syy = K['sho']
+            syy -= 10 * shrug                                               # a shrug lifts the shoulders
             L1, L2 = K['arm']
             hands = {}
 
@@ -752,11 +908,11 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     sh, el = sh - K['hang'] * hk, el - 4 * hk
                 nm, nk = live
                 if nm == 'wave' and key == 'r':
-                    el += nk * 26 * math.sin(C.TAU * 1.6 * t)
+                    el += nk * 26 * math.sin(_rad(C.TAU * 1.6, loop) * t)
                 elif nm == 'type':
-                    el += nk * 7 * math.sin(C.TAU * 3.1 * t + (0 if key == 'l' else 2.1))
+                    el += nk * 7 * math.sin(_rad(C.TAU * 3.1, loop) * t + (0 if key == 'l' else 2.1))
                 elif nm in ('idle', None):
-                    sh += 1.5 * math.sin(t * 1.1 + seed + side)
+                    sh += 1.5 * math.sin(t * _rad(1.1, loop) + seed + side)
                 if moving and kind in WALKERS:                              # seen from the side, the arms swing with the stride
                     sh += turn * walk * 20 * side * facing * math.sin(C.TAU * dist / u / K['stride'])
                 rf = side * (1 - turn) + facing * turn                       # turned, a raised arm reaches forward
@@ -824,7 +980,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 head = None
                 top = (0, -180)
             elif kind == 'drone':
-                g_ = 0.5 + 0.12 * math.sin(t * 5.3 + seed) + 0.08 * math.sin(t * 8.1)
+                g_ = 0.5 + 0.12 * math.sin(t * _rad(5.3, loop) + seed) + 0.08 * math.sin(t * _rad(8.1, loop))
                 glowc = S_.col('accent')
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-15, -62), (15, -62), (26, -14), (-26, -14)]), C.fill(ctx, glowc)), (0.3 * g_ + 0.1) * (1 - rest))
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-9, -62), (9, -62), (12, -32), (-12, -32)]), C.fill(ctx, C.shade(glowc, 0.5))), (0.5 * g_ + 0.3) * (1 - rest))
@@ -877,8 +1033,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 top = (0, -196)
 
             # --- head (turns a little on its neck) and face
-            ha = math.radians(P['head'])
-            with C.at(ctx, hcx, hcy + hh_ * 0.8, rot=ha):
+            ha = math.radians(P['head'] + 18 * nod * hts)                   # a nod tips the head in a side view, slides the face in a front view
+            with C.at(ctx, hcx, hcy + hh_ * 0.8 + 6 * shrug + 5 * nod * (1 - hturn), rot=ha):
                 oy = -hh_ * 0.8 - hcy
                 with C.at(ctx, 0, oy):
                     if head and hstyle == 'crest':                      # the antenna stands on the crown
@@ -886,16 +1042,19 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     if antenna:
                         ax = 0 if kind != 'chat' else 22
                         droop = sk if state else 0.0
-                        sway = 3 * math.sin(t * 1.3 + seed) * (1 - droop) + 11 * droop
+                        sway = 3 * math.sin(t * _rad(1.3, loop) + seed) * (1 - droop) + 11 * droop
                         tip = top[1] - 16 + 9 * droop
                         look.ink(ctx, lambda: (ctx.move_to(ax, top[1] + 4), ctx.curve_to(ax, top[1] - 8, ax + sway * 0.4, top[1] - 13, ax + sway, tip)), lw=4, col=_stalk(limbc))
                         look.block(ctx, lambda: ctx.arc(ax + sway, tip - 3, 5.5, 0, C.TAU), C.mixc(S_.col('accent'), trimc, 0.6 * droop), shadow=False)
                     if head:
-                        top = (0, _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, C.shade(bodyc, 0.12) if kind != 'android' else bodyc,
+                        top = (0, _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, hturn, hfacing, C.shade(bodyc, 0.12) if kind != 'android' else bodyc,
                                              jointc, _pal(led, None, screen)[0], droop=sk if state else 0.0))
-                    fw_ = hw_ * (1 - 0.4 * turn)
-                    screen_face(ctx, hcx + ts * ((hw_ - fw_) * 0.5 + hw_ * 0.06 * turn), hcy, fw_, hh_, expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led)
+                    fw_ = hw_ * (1 - 0.4 * hturn)
+                    nd = nod * (1 - hturn)
+                    fx_, fy_ = hcx + hts * ((hw_ - fw_) * 0.5 + hw_ * 0.06 * hturn), hcy + hh_ * 0.24 * nd
+                    screen_face(ctx, fx_, fy_, fw_, hh_ * (1 - 0.2 * abs(nd)), expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led, loop=loop)
                     mark('head', hcx, hcy)
+                    mark('face', fx_, fy_)
                     mark('top', top[0], top[1])
 
             # --- arms, always from the shoulder joint on the body
@@ -1620,6 +1779,114 @@ def check_reach():
 CHECKS += [check_talk, check_reach]
 
 
+
+def _anchor_steps(frames):
+    """the most any anchor moves from one frame to the next, over a list of anchor dicts"""
+    keys = ('hand_l', 'hand_r', 'head', 'face', 'top')
+    return max(max(math.dist(a[k], b[k]) for k in keys) for a, b in zip(frames, frames[1:]))
+
+
+def _servo_shape(fn, fps=30, dur=None):
+    """(overshoot, share of the way covered at half time, the most it moves in a frame, moves after the end) of an
+    ease fn over a move of `dur` s"""
+    dur = SERVO['dur'] if dur is None else dur
+    n = int(round(dur * fps))
+    vals = [fn(i / n) for i in range(n + 1)] + [fn(1 + i / n) for i in range(1, 6)]
+    return max(vals) - 1, fn(0.5), max(abs(a - b) for a, b in zip(vals, vals[1:])), max(abs(v - 1) for v in vals[n:])
+
+
+def check_servo():
+    """servo(): quick (most of the way by half time), a hair past the mark (3..8%), a dead stop that holds, no jump of
+    more than 35% of the move in a frame; organic has no overshoot. Self-test: a plain ease and a jump are caught."""
+    def judge(fn):
+        over, half, step, after = _servo_shape(fn)
+        return 0.03 <= over <= 0.08 and half >= 0.7 and step <= 0.35 and after < 1e-12, (over, half, step)
+    ok_s, (over, half, step) = judge(servo)
+    plain_caught = not judge(C.inout)[0]
+    jump_caught = not judge(lambda x: 1.0 if x >= 0.3 else 0.0)[0]
+    org = max(servo_at([(0, 0.0), (0.1, 1.0)], f / 60.0, organic=True) for f in range(60))
+    ok = ok_s and plain_caught and jump_caught and org <= 1.0
+    return ok, ('servo: overshoot %.3f, %.2f of the way at half time, at most %.2f of the move a frame (limit 0.35), dead still after; '
+                'organic peaks at %.3f; self-test: plain ease caught %s, a jump caught %s' % (over, half, step, org, plain_caught, jump_caught))
+
+
+def check_gestures():
+    """every gesture starts and ends at rest, holds still between its servo moves, and moves no anchor more than a
+    tenth of the robot's height in a frame (30 fps), servo and organic"""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
+    worst, ends, holds = 0.0, 0.0, 0
+    s = 240.0
+    for name, (dur, tracks) in GESTURES.items():
+        for org in (False, True):
+            for kind in ('desk', 'android', 'wheel'):
+                frames = []
+                for f in range(-3, int(dur * 30) + 12):
+                    tt = 1.0 + f / 30.0
+                    g = gesture(name, tt, 1.0, organic=org)
+                    frames.append(robot(ctx, 300, 400, s, kind, t=0.0, shadow=False, antenna=False, **dict({'pose': 'idle'}, **g)))
+                worst = max(worst, _anchor_steps(frames) / s)
+            for key in tracks:
+                v0, v1 = gesture(name, 0.99, 1.0, organic=org).get(key, 0.0), gesture(name, 1.0 + dur + 0.6, 1.0, organic=org).get(key, 0.0)
+                ends = max(ends, abs(v0), abs(v1))
+        if name == 'scan':                                   # between two steps the head is still
+            a, b = gesture(name, 1.0 + 0.3, 1.0)['head_turn'], gesture(name, 1.0 + 0.52, 1.0)['head_turn']
+            holds += abs(a - b) > 1e-9
+    return worst <= 0.12 and ends < 1e-9 and holds == 0, ('gestures: %d gestures start and end at rest (%.1g), scan holds between steps (%d moving), '
+                                                          'an anchor moves at most %.3f of the height a frame (limit 0.12)' % (len(GESTURES), ends, holds, worst))
+
+
+def _closes(fn, period, times=(0.0, 0.37, 1.13)):
+    """the most a dict of numbers (or nested poses) differs between t and t + period"""
+    def flat(d):
+        out = []
+        for v in (d.values() if isinstance(d, dict) else d):
+            if isinstance(v, (dict, tuple, list)):
+                out += flat(v)
+            elif isinstance(v, (int, float)):
+                out.append(float(v))
+        return out
+    return max(max([0.0] + [abs(a - b) for a, b in zip(flat(fn(t)), flat(fn(t + period)))]) for t in times)
+
+
+def check_groove():
+    """the groove loops: every value, every anchor and every pixel of the last frame is the first again, on any
+    tempo; the arms land ON the beat; no anchor jumps. Self-test: a hover clock that is not fitted to the loop is caught."""
+    import cairo
+    import numpy as np
+    gap, px, late, worst = 0.0, 0, 0, 0.0
+    for bpm, count in ((120, 8), (100, 8), (128, 4), (93, 8)):
+        beat = 60.0 / bpm
+        period = beat * count
+        gap = max(gap, _closes(lambda tt: groove(tt, beat, count, t0=0.25), period))
+        for kind in ('desk', 'android', 'drone'):
+            shots = []
+            for tt in (0.25, 0.25 + period):
+                surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 360)
+                ctx = cairo.Context(surf)
+                a = robot(ctx, 160, 330, 260, kind, 'happy', t=tt, seed=4, **groove(tt, beat, count, t0=0.25, kind=kind))
+                surf.flush()
+                shots.append((np.frombuffer(surf.get_data(), np.uint8).copy(), a))
+            px += int((shots[0][0] != shots[1][0]).sum())
+            gap = max(gap, max(math.dist(shots[0][1][k], shots[1][1][k]) for k in ('hand_l', 'hand_r', 'head', 'face', 'top')))
+        for j in range(1, count):                            # the overshoot of each move peaks on its beat (within a frame at 60 fps)
+            fr = [groove(j * beat + f / 60.0, beat, count)['pose']['r'][0] for f in range(-8, 9)]
+            dev = [abs(v - fr[-1]) for v in fr]
+            pk = max(range(len(fr)), key=lambda i: dev[i] if i >= 8 else -1)
+            late += abs(pk - 8) > 1 and max(dev) > 1
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
+    beat = 0.5
+    frames = [robot(ctx, 300, 400, 240, 'desk', t=f / 30.0, shadow=False, **groove(f / 30.0, beat, 8)) for f in range(130)]
+    worst = _anchor_steps(frames) / 240.0
+    caught = _closes(lambda tt: hover(tt, 3), 3.7) > 0.5 and _closes(lambda tt: hover(tt, 3, loop=3.7), 3.7) < 1e-9
+    ok = gap < 1e-6 and px == 0 and late == 0 and worst <= 0.2 and caught
+    return ok, ('groove: last frame = first on 4 tempos (values and anchors %.1g, %d pixels differ), %d moves off their beat, an anchor moves at most %.3f '
+                'of the height a frame (limit 0.2); self-test: an unfitted hover clock caught %s' % (gap, px, late, worst, caught))
+
+
+CHECKS += [check_servo, check_gestures, check_groove]
+
+
 # ---------- silhouettes: every kind reads from its outline alone ----------
 SIL = dict(head=0.9, body=0.85, n=48)        # the most two heads / two bodies may overlap (IoU, fitted in an n x n square)
 
@@ -2153,6 +2420,72 @@ def sheet_silhouettes(ctx, W, H):
     _label(ctx, 'closest bodies, front: ' + ', '.join('%s/%s %.2f' % (a, b, v) for v, a, b in pb) + ' (limit %.2f)' % SIL['body'], 60, H - 40, 16, 'l')
 
 
+def _plot(ctx, x, y, w, h, fns, labels):
+    """a small graph of value-over-time curves for a sheet: fns map 0..1 to a value (0 at the bottom line, 1 at the top)"""
+    look.ink(ctx, lambda: (ctx.move_to(x, y), ctx.line_to(x, y + h), ctx.line_to(x + w, y + h)), lw=2)
+    look.ink(ctx, lambda: (ctx.move_to(x, y), ctx.line_to(x + w, y)), lw=1, col=look.S().col('muted'))
+    for i, (fn, lab) in enumerate(zip(fns, labels)):
+        col = look.S().col(('primary', 'accent', 'secondary')[i % 3])
+        pts = [(x + w * j / 200, y + h - h * fn(j / 200)) for j in range(201)]
+        look.ink(ctx, lambda: (ctx.move_to(*pts[0]), [ctx.line_to(*q) for q in pts[1:]]), lw=4, col=col)
+        look.label(ctx, lab, x + w + 14, y + 16 + i * 24, 15, col, 'mono', 'l')
+
+
+def sheet_servo(ctx, W, H):
+    """servo() against the organic ease, and every gesture() as a strip of frames, servo above organic"""
+    _label(ctx, 'servo motion: quick, a hair past the mark, a dead stop, a held beat (servo, servo_at, gesture)', 60, 56, 21, 'l')
+    _plot(ctx, 80, 110, 360, 150, (lambda x: servo(x), lambda x: C.inout(x)), ('servo(x)', 'core.inout(x)'))
+    keys = [(0.0, 0.0), (0.15, 0.25), (0.4, 0.5), (0.65, 0.75), (0.9, 1.0)]
+    _plot(ctx, 700, 110, 360, 150, (lambda x: servo_at(keys, x * 1.2, dur=0.12), lambda x: servo_at(keys, x * 1.2, dur=0.12, organic=True)),
+          ('servo_at: steps and holds', 'organic=True'))
+    _label(ctx, '1.2 s', 1060, 290, 14, 'r')
+    _label(ctx, '1', 70, 116, 14, 'r'); _label(ctx, '0', 70, 266, 14, 'r')
+    rows = (('nod', 'desk', 0.0, 'happy', 190), ('shake', 'android', 0.0, 'deadpan', 230), ('scan', 'rover', 0.0, 'scan', 200),
+            ('look', 'wheel', 0.5, 'neutral', 190), ('shrug', 'desk', 0.0, 'deadpan', 150), ('shrug', 'chat', 0.0, 'thinking', 130))
+    gy = 330
+    for name, kind, turn, e, s_ in rows:
+        dur = GESTURES[name][0]
+        for org in (False, True):
+            if org and name not in ('nod', 'shrug'):
+                continue
+            gy += s_ + 120
+            look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+            _label(ctx, "gesture('%s')%s on %s: 11 frames over %.2f s" % (name, ', organic=True' if org else '', kind, dur), 60, gy - s_ - 62, 16, 'l')
+            for i in range(11):
+                tt = 1.0 + dur * i / 10
+                g = gesture(name, tt, 1.0, organic=org)
+                robot(ctx, 120 + i * 172, gy, s_, kind, e, t=tt, seed=2, turn=turn, **dict({'pose': 'idle'}, **g))
+                _label(ctx, '%.2f s' % (tt - 1.0), 120 + i * 172, gy + 26, 13)
+
+
+
+def sheet_groove(ctx, W, H):
+    """groove(): the dance at every beat of its loop (beat 8 is beat 0 again), at 30 fps round one hit, on every kind"""
+    _label(ctx, 'robots.groove(t, beat=0.5, count=8): a dance that loops; first frame = last frame', 60, 56, 21, 'l')
+    bt = 0.5
+    rows = (('desk', 190, [i * bt for i in range(9)], lambda tt: 'beat %d' % round(tt / bt)),
+            ('android', 240, [i * bt / 2 for i in range(9)], lambda tt: 'beat %.1f' % (tt / bt)),
+            ('desk', 190, [bt - 0.2 + i / 30.0 for i in range(10)], lambda tt: '%+d fr' % round((tt - bt) * 30)))
+    notes = ('desk: one frame on each beat of the 8-beat loop', 'android: every half beat', 'desk at 30 fps round the hit on beat 1 (0 fr = ON the beat)')
+    gy = 60
+    for (kind, s_, times, lab), note in zip(rows, notes):
+        gy += s_ + 130
+        look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+        _label(ctx, note, 60, gy - s_ - 70, 16, 'l')
+        for i, tt in enumerate(times):
+            x = 130 + i * (1700 / max(1, len(times) - 1))
+            robot(ctx, x, gy, s_, kind, 'joy', t=tt, seed=3, **groove(tt, bt, 8, kind=kind))
+            _label(ctx, lab(tt), x, gy + 28, 13)
+    gy += 330
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'every kind on beat 4 (point up) and beat 6 (point up, other side); the drone sways instead of dipping', 60, gy - 250, 16, 'l')
+    for i, kind in enumerate(('chat', 'wheel', 'rover', 'drone', 'chat', 'wheel', 'rover', 'drone')):
+        tt = (4 if i < 4 else 6) * bt
+        x = 140 + i * 225
+        robot(ctx, x, gy, dict(chat=150, wheel=190, rover=190, drone=170)[kind], kind, 'happy', t=tt, seed=i, body=('primary', 'secondary', 'accent', 'soft')[i % 4], **groove(tt, bt, 8, kind=kind))
+        _label(ctx, '%s, beat %d' % (kind, tt / bt), x, gy + 28, 13)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -2163,7 +2496,9 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('steps', sheet_steps, 1920, 1020),
           ('delivery', sheet_delivery, 1920, 640),
           ('tools', sheet_tools, 1920, 1020),
-          ('silhouettes', sheet_silhouettes, 1920, 1250)]
+          ('silhouettes', sheet_silhouettes, 1920, 1250),
+          ('servo', sheet_servo, 1920, 2600),
+          ('groove', sheet_groove, 1920, 1450)]
 
 
 def main(out, only=()):
