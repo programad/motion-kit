@@ -14,7 +14,7 @@ x, y is the ground point between the feet; s=1 is about 250 px tall. A body is o
 attach points (face, shoulders, hips, top, crown, ears, neck) are MEASURED on that path, so a limb, a hat or a
 scarf always lands on the body. Every design here is a plain geometric shape: original and generic.
 """
-import math, os, sys
+import bisect, math, os, sys
 import cairo
 from . import core as C
 from . import look, faces, style
@@ -24,7 +24,13 @@ HAND = 14           # mitten radius
 STRIDE = 80        # px a walk covers in one full cycle (both feet)
 RUN = dict(stride=170, lift=44, stance=0.34)             # a run: longer steps, both feet in the air between them
 FOOT_GAP = 32       # px each walking foot stands out from the middle, so the legs never cross
+# a walk: the foot lifts (px), the body sinks on each contact (dip, px), leans over the planted foot (shift px, roll rad)
+# and squashes a little; the swinging foot rolls (pitch, rad); the arms follow `lag` of a cycle behind the legs
+WALK = dict(stride=STRIDE, lift=32, stance=0.5, dip=8.0, shift=8.0, roll=0.045, squash=0.03, pitch=0.5, lag=0.06)
+BREATH = 1.0        # how deep a mascot breathes at rest (0: not at all); `mascot(breath=)` sets it for one
 EASE = 0.45         # seconds a gesture change takes
+SITS = ('sit', 'sleep')                                     # the gestures that sit on the ground
+SIT_EASE = 1.35     # sitting down and getting up take this many times EASE: the whole body moves, and a hand comes all the way down
 
 
 # ---------- the bodies: each is ONE path, origin at the bottom centre, y up is negative ----------
@@ -188,8 +194,24 @@ def _polar(a, side, deg, reach):
     return (sx + side * a['arm'] * reach * math.sin(r), sy + a['arm'] * reach * math.cos(r))
 
 
+def _sit_hand(a, side):
+    """where a sitting hand rests, on the body: beside it and on the ground, or as low as its arm goes"""
+    sh = a['sh'][0 if side < 0 else 1]
+    x, y = side * (a['hipw'] + 14), (-46 if a['floats'] else 4 - HAND)
+    k = min(1.0, a['arm'] / math.hypot(x - sh[0], y - sh[1]))
+    return (sh[0] + (x - sh[0]) * k, sh[1] + (y - sh[1]) * k)
+
+
 def pose(shape, name, t=0.0):
     """a named gesture on a shape: the two hand points, the lean, how far it sits, the hand kinds"""
+    p = _pose(shape, name, t, C.wob)
+    if name in ('wave', 'cheer', 'clap', 'dance'):                       # where its hands are without their own wave:
+        q = _pose(shape, name, t, lambda *a: 0.0)                         # `blend` chooses its way round by these, so
+        p['L0'], p['R0'] = q['L'], q['R']                                 # the way never changes while a hand waves
+    return p
+
+
+def _pose(shape, name, t, wob):
     a = attach(shape)
     fx, fy, fr = a['face']
     rest = min(0.96, 98 / a['arm'])                                      # a long arm hangs bent, its hand above the ground
@@ -197,15 +219,15 @@ def pose(shape, name, t=0.0):
     p = dict(L=_polar(a, -1, 24, rest), R=_polar(a, 1, 24, rest), lean=0.0, sit=0.0, hl='mitt', hr='mitt', front=0.0, name=name, shape=shape, ebx=0.7, eby=1.0)
     p['L'], p['R'] = (p['L'][0], min(p['L'][1], low)), (p['R'][0], min(p['R'][1], low))
     if name == 'wave':
-        p['R'] = _polar(a, 1, 148 + 20 * C.wob(t, 2.2), 0.97)
+        p['R'] = _polar(a, 1, 148 + 20 * wob(t, 2.2), 0.97)
     elif name in ('point_r', 'point_l'):
         s = 1 if name == 'point_r' else -1
         p['R' if s > 0 else 'L'] = _polar(a, s, 96, min(1.0, 124 / a['arm']))
         p['hr' if s > 0 else 'hl'] = 'point'
         p['lean'] = 0.05 * s
     elif name == 'cheer':
-        p['L'] = _polar(a, -1, 158 + 7 * C.wob(t, 1.6), 0.98)
-        p['R'] = _polar(a, 1, 158 + 7 * C.wob(t, 1.6, 2.0), 0.98)
+        p['L'] = _polar(a, -1, 158 + 7 * wob(t, 1.6), 0.98)
+        p['R'] = _polar(a, 1, 158 + 7 * wob(t, 1.6, 2.0), 0.98)
     elif name == 'shrug':
         p['L'], p['R'] = _polar(a, -1, 82, 0.66), _polar(a, 1, 82, 0.66)
         p['hl'] = p['hr'] = 'palm'
@@ -217,7 +239,7 @@ def pose(shape, name, t=0.0):
         p['front'] = 1.0; p['lean'] = -0.05; p['hr'] = 'big'
         p['ebx'], p['eby'] = 1.0, -0.35                                  # the elbow out to the side: the forearm stays off the mouth
     elif name == 'clap':
-        g = HAND + 2 + 20 * (0.5 + 0.5 * C.wob(t, 3.0))
+        g = HAND + 2 + 20 * (0.5 + 0.5 * wob(t, 3.0))
         y = _clap_y(fx, fy, fr)
         p['L'], p['R'] = (fx - g, y), (fx + g, y)
         p['front'] = 1.0
@@ -227,11 +249,11 @@ def pose(shape, name, t=0.0):
         p['R'] = _polar(a, 1, 104, 0.74); p['hr'] = 'thumb'
     elif name in ('sit', 'sleep'):
         p['sit'] = 1.0
-        p['L'], p['R'] = (-a['hipw'] - 14, -46), (a['hipw'] + 14, -46)   # the hands rest beside the body, above the feet
+        p['L'], p['R'] = _sit_hand(a, -1), _sit_hand(a, 1)               # the hands rest on the ground beside the body
         if name == 'sleep':
-            p['lean'] = 0.1 + 0.015 * C.wob(t, 0.25)
+            p['lean'] = 0.1 + 0.015 * wob(t, 0.25)
     elif name == 'dance':                                                # a side-to-side sway, the arms trading places: never a bounce
-        w = C.wob(t, 1.0)
+        w = wob(t, 1.0)
         p['L'], p['R'] = _polar(a, -1, 100 + 44 * w, 0.82), _polar(a, 1, 100 - 44 * w, 0.82)
         p['lean'] = 0.09 * w
     elif name == 'hold_up':                                              # both hands overhead: a sign or a box rests on hand_l and hand_r
@@ -248,38 +270,122 @@ def pose(shape, name, t=0.0):
         up = max(0.1 * fr, math.sqrt(max(0.0, (HAND + 0.3 * fr + 2) ** 2 - (0.36 * fr) ** 2)) - 0.36 * fr)
         p['L'], p['R'] = (fx - 0.36 * fr, fy - up), (fx + 0.36 * fr, fy - up)
         p['front'] = 1.0; p['hl'] = p['hr'] = 'big'
+        p['ebx'], p['eby'] = 1.0, -0.35                                  # the elbows out to the sides, like a facepalm's: the hands come and go sideways
+    elif name == '_back':                                                # (the moves' own in-betweens) arms swung back and down: a wind-up
+        p['L'], p['R'] = _polar(a, -1, 46, rest), _polar(a, 1, 46, rest)
+        p['L'], p['R'] = (p['L'][0], min(p['L'][1], low)), (p['R'][0], min(p['R'][1], low))
+    elif name == '_out':                                                 # arms flung out for balance: a landing
+        p['L'], p['R'] = _polar(a, -1, 68, min(0.9, 104 / a['arm'])), _polar(a, 1, 68, min(0.9, 104 / a['arm']))
     elif name != 'idle':
         raise KeyError(f'no gesture {name!r}: one of {GESTURES}')
     return p
 
 
+def face_zone(shape):
+    """(x, y, radius) of the part of the face a passing hand keeps off: the eyes and the mouth, a hand's width more"""
+    fx, fy, fr = attach(shape)['face']
+    return fx, fy + 0.1 * fr, 0.62 * fr + HAND
+
+
+NEAR = 1.3          # a hand within this many face-zone radii of the face is "at the face": it comes and goes sideways
+
+
+def _beside(p, side, zone):
+    """where a hand at the face leaves it: the point beside the head at the hand's own height, on its own side, and
+    how far in it lay (0 = not at the face, 1 = well in). A hand away from the face is its own point."""
+    zx, zy, zr = zone[0], zone[1], zone[2] * NEAR
+    d = math.hypot(p[0] - zx, p[1] - zy)
+    if d >= zr:
+        return p, 0.0
+    return (zx + side * math.sqrt(zr * zr - (p[1] - zy) ** 2), p[1]), C.clamp((zr - d) / 12)
+
+
+def _way(sh, side, n0, n1, zone):
+    """how a hand swings round its shoulder from n0 to n1: (angle at n0, angle at n1, the angle it turns by). The
+    short way, unless that way crosses the face and the long way does not."""
+    (sx, sy), (zx, zy, zr) = sh, zone
+    a0, r0 = math.atan2(side * (n0[0] - sx), n0[1] - sy), math.hypot(n0[0] - sx, n0[1] - sy)
+    a1, r1 = math.atan2(side * (n1[0] - sx), n1[1] - sy), math.hypot(n1[0] - sx, n1[1] - sy)
+    short = (a1 - a0 + math.pi) % C.TAU - math.pi
+
+    def clear(da):                                                        # the nearest this way comes to the face
+        return min(math.hypot(sx + side * C.mix(r0, r1, j / 12) * math.sin(a0 + da * j / 12) - zx,
+                              sy + C.mix(r0, r1, j / 12) * math.cos(a0 + da * j / 12) - zy) for j in range(1, 12))
+    c_short = clear(short)
+    if c_short >= zr or short == 0:
+        return a0, a1, short
+    far = short - math.copysign(C.TAU, short)
+    return a0, a1, far if clear(far) > c_short else short
+
+
 def blend(a, b, k):
-    """the pose between two poses of one shape, k = 0..1 (already eased by the caller, or use gesture_at)"""
+    """the pose between two poses of one shape, k = 0..1 (already eased by the caller, or use gesture_at). Each hand
+    swings round its own shoulder and never through the face: the swing goes the way that keeps off the eyes and the
+    mouth; a hand at the face (a facepalm, covered eyes, a hand at the chin) leaves and arrives sideways, from beside
+    the head; and between two places at the face it travels round the head, not across it."""
     if k <= 0:
         return a
     if k >= 1:
         return b
     o = dict(b if k > 0.5 else a)
     sh = attach(b['shape'])['sh']
-    for key, (sx, sy), side in (('L', sh[0], -1), ('R', sh[1], 1)):       # each hand swings round its own shoulder
-        a0, r0 = math.atan2(side * (a[key][0] - sx), a[key][1] - sy), math.hypot(a[key][0] - sx, a[key][1] - sy)
-        a1, r1 = math.atan2(side * (b[key][0] - sx), b[key][1] - sy), math.hypot(b[key][0] - sx, b[key][1] - sy)
-        da = (a1 - a0 + math.pi) % C.TAU - math.pi
-        an, r = a0 + da * k, C.mix(r0, r1, k)
-        o[key] = (sx + side * r * math.sin(an), sy + r * math.cos(an))
+    zone = face_zone(b['shape'])
+    zx, zy, zr = zone
+    for key, (sx, sy), side in (('L', sh[0], -1), ('R', sh[1], 1)):
+        n0, n1 = a.get(key + '0', a[key]), b.get(key + '0', b[key])       # the two hands without their own wave
+        d0, d1 = _beside(n0, side, zone)[1], _beside(n1, side, zone)[1]
+        q0, q1 = _beside(a[key], side, zone)[0] if d0 else a[key], _beside(b[key], side, zone)[0] if d1 else b[key]
+        wide = False
+        if d0 and d1:                                                     # from the face to the face: round the head
+            a0, r0 = math.atan2(q0[1] - zy, side * (q0[0] - zx)), math.hypot(q0[0] - zx, q0[1] - zy)
+            a1, r1 = math.atan2(q1[1] - zy, side * (q1[0] - zx)), math.hypot(q1[0] - zx, q1[1] - zy)
+            an, r = C.mix(a0, a1, k), C.mix(r0, r1, k)
+            out = 1 - 0.7 * C.clamp(abs(a1 - a0) / 0.7) * math.sin(math.pi * k)       # a long way round goes wide
+            e0, e1 = (1 - k) * out, k * out
+            o[key] = (zx + side * r * math.cos(an), zy + r * math.sin(an))
+        else:                                                             # each hand swings round its own shoulder
+            a0, r0 = math.atan2(side * (q0[0] - sx), q0[1] - sy), math.hypot(q0[0] - sx, q0[1] - sy)
+            a1, r1 = math.atan2(side * (q1[0] - sx), q1[1] - sy), math.hypot(q1[0] - sx, q1[1] - sy)
+            da = (a1 - a0 + math.pi) % C.TAU - math.pi
+            m0, m1, turn = _way((sx, sy), side, _beside(n0, side, zone)[0], _beside(n1, side, zone)[0], zone)
+            wide = abs(turn) > math.pi                                    # (by the hands without their own wave)
+            turn += (a1 - m1 + math.pi) % C.TAU - math.pi - ((a0 - m0 + math.pi) % C.TAU - math.pi)
+            if abs(turn - da) > 1e-9:                                     # the short way crosses the face, or a waving
+                da = turn                                                 # hand has just changed which way is short
+            if d0 or d1 or wide:                                          # a way round: one even move, out, round and in
+                l0, l1 = math.hypot(a[key][0] - q0[0], a[key][1] - q0[1]), math.hypot(b[key][0] - q1[0], b[key][1] - q1[1])
+                dip = 0.3 * C.clamp((abs(da) - 2.2) / 0.9)                # on a long way round the arm bends more
+                ls = abs(da) * (r0 + r1) / 2 * (1 - 0.6 * dip) + abs(r1 - r0)
+                k1, k2 = l0 / (l0 + ls + l1 + 1e-9), 1 - l1 / (l0 + ls + l1 + 1e-9)
+                kk = C.lin(k, max(0.0, k1 - 0.06), min(1.0, k2 + 0.06))
+                an, r = a0 + da * kk, C.mix(r0, r1, kk) * (1 - dip * math.sin(math.pi * kk))
+                e0, e1 = 1 - C.smooth(C.lin(k, 0, k1 + 0.06)), C.smooth(C.lin(k, k2 - 0.06, 1))
+            else:
+                an, r = a0 + da * k, C.mix(r0, r1, k)
+            o[key] = (sx + side * r * math.sin(an), sy + r * math.cos(an))
+        if d0 or d1:
+            o[key] = (o[key][0] + e0 * (a[key][0] - q0[0]) + e1 * (b[key][0] - q1[0]),
+                      o[key][1] + e0 * (a[key][1] - q0[1]) + e1 * (b[key][1] - q1[1]))
+        o.pop(key + '0', None)
+        if d0 or d1 or wide or 'b' + key in a or 'b' + key in b or (a['ebx'], a['eby']) != (b['ebx'], b['eby']):
+            o['b' + key] = C.mix(_side((sx, sy), a[key], _bias(a, key, side)), _side((sx, sy), b[key], _bias(b, key, side)), k)
+        else:                                                             # (on a way round, or between two poses whose elbows
+            o.pop('b' + key, None)                                        # bend differently, the bend goes over evenly)
     for key in ('lean', 'sit', 'front', 'ebx', 'eby'):
         o[key] = C.mix(a[key], b[key], k)
     return o
 
 
 def gesture_at(plan, t, ease=EASE):
-    """a plan [(time, name), ...] as a gesture for `mascot(gesture=...)`: each change is eased over `ease` seconds"""
+    """a plan [(time, name), ...] as a gesture for `mascot(gesture=...)`: each change is eased over `ease` seconds
+    (sitting down and getting up move the whole body, and take SIT_EASE times as long)"""
     cur = plan[0][1]
     for i in range(1, len(plan)):
         t0, name = plan[i]
         if t < t0:
             break
-        k = C.smooth(C.lin(t, t0, t0 + max(ease, C.MIN_EASE)))
+        dur = max(ease, C.MIN_EASE) * (SIT_EASE if (name in SITS) != (plan[i - 1][1] in SITS) else 1.0)
+        k = C.smooth(C.lin(t, t0, t0 + dur))
         if k < 1:
             return (plan[i - 1][1], name, k)
         cur = name
@@ -294,12 +400,14 @@ def pulse(t, t0, t1, ease=0.3):
 def limb_points(shape, gesture, t):
     """[(elbow, hand)] of the left and the right arm for a gesture at time t, in body coordinates (for checks)"""
     a, P = attach(shape), _pose_of(shape, gesture, t)
-    return [(_bend(a['sh'][i], P[k], a['arm'], (side * P['ebx'], P['eby'])), P[k]) for i, (k, side) in enumerate((('L', -1), ('R', 1)))]
+    return [(_bend(a['sh'][i], P[k], a['arm'], _bias(P, k, side)), P[k]) for i, (k, side) in enumerate((('L', -1), ('R', 1)))]
 
 
 def _pose_of(shape, g, t):
     if isinstance(g, dict):
         return g
+    if callable(g):                                                       # a move's own arms: a function of the shape and the time
+        return _pose_of(shape, g(shape, t), t)
     if isinstance(g, str):
         return pose(shape, g, t)
     if len(g) == 3 and isinstance(g[2], (int, float)):
@@ -355,22 +463,126 @@ def pop_in(t, t0, dur=0.4):
 
 
 def jump(t, t0, dur=0.7, h=170):
-    """ONE jump that leaves the ground at t0: (lift, (sx, sy)) for `mascot(lift=, squash=)`. It crouches first,
-    stretches on the way up and down, and squashes on landing (`core.squash`). Not for a rhythmic bounce."""
-    crouch = C.smooth(C.lin(t, t0 - 0.32, t0 - 0.06)) * (1 - C.smooth(C.lin(t, t0 - 0.06, t0 + 0.05)))
+    """ONE jump that leaves the ground at t0: (lift, (sx, sy)) for `mascot(lift=, squash=)`. It sinks into a crouch
+    and holds it (anticipation), pushes off stretched, tucks a little at the top, stretches again as it falls, squashes
+    on landing and rocks back to rest (settle); its volume stays the same all the way. Not for a rhythmic bounce.
+    `jump_arms` gives the arms that go with it."""
     u = C.lin(t, t0, t0 + dur)
     lift = h * 4 * u * (1 - u)
-    sy = (1 - 0.2 * crouch) * (1 + 0.14 * abs(1 - 2 * u) * math.sin(math.pi * u) ** 0.5)
-    sx2, sy2 = C.squash(t, [t0 + dur], 0.2)
-    sy *= sy2
+    if t < t0:                                                           # down slowly, a hold, and out of it in three frames
+        sy = 1 - 0.24 * C.smooth(C.lin(t, t0 - 0.42, t0 - 0.15)) + 0.4 * C.lin(t, t0 - 0.09, t0) ** 2
+    else:
+        e = abs(1 - 2 * u) ** 1.6                                        # stretched as it leaves and as it lands, tucked at the top
+        sy = (1 + 0.16 * e - 0.05 * (1 - e)) if u < 1 else 1 + 0.16 * (1 - C.lin(t, t0 + dur, t0 + dur + 0.07))
+        sy *= C.squash(t, [t0 + dur], 0.36, 2.4, 6.0)[1]
     return lift, (1 / sy, sy)
 
 
+def jump_arms(t, t0, dur=0.7, up='cheer', rest='idle'):
+    """the arms of a `jump`, as a gesture for `mascot(gesture=)`: they swing back in the crouch, go up a little after
+    the body does, stay up as it lands and come down late, out to the sides first (balance), then to rest."""
+    t1 = t0 + dur
+    back = C.smooth(C.lin(t, t0 - 0.42, t0 - 0.15)) * (1 - C.smooth(C.lin(t, t0 - 0.08, t0 + 0.06)))
+    high = C.smooth(C.lin(t, t0 - 0.04, t0 + 0.22)) * (1 - C.smooth(C.lin(t, t1 + 0.02, t1 + 0.3)))
+    out = math.sin(math.pi * C.lin(t, t1 + 0.04, t1 + 0.62)) ** 2 * 0.6
+    return (((rest, '_back', back), up, high), '_out', out)
+
+
 def scoot(x_fn, t, k=0.0006, cap=0.2):
-    """a legless mascot's drift: (x, lean) from a position function of time. It leans into the move and straightens
-    as it stops, a beat late; it never hops."""
-    vx = C.velocity(lambda u: (x_fn(u), 0.0), t - 0.08)[0]
-    return x_fn(t), C.clamp(k * vx, -cap, cap)
+    """a legless mascot's drift: (x, lean) from a position function of time. It leans back a moment before it goes
+    (anticipation), leans into the move, pitches forward as it brakes and rocks back to upright (settle); it never
+    hops. `scoot_squash` gives the stretch that goes with it."""
+    def vel(u):
+        return C.velocity(lambda w: (x_fn(w), 0.0), u)[0]
+
+    def want(u):
+        acc = (vel(u + 0.2) - vel(u + 0.08)) / 0.12                      # what it is about to do, a few frames ahead
+        return C.clamp(k * vel(u - 0.08), -cap, cap) - 0.4 * cap * math.tanh(acc / 2500)
+    return x_fn(t), C.clamp(C.follow(want, t, f=1.7, damp=0.42, window=1.6, step=1 / 120), -cap, cap)
+
+
+def scoot_squash(x_fn, t, amount=0.1):
+    """(sx, sy) for a `scoot`: the body stretches along its travel while it moves and piles up, taller, as it stops,
+    then settles; the volume stays the same."""
+    def want(u):
+        return min(amount, abs(C.velocity(lambda w: (x_fn(w), 0.0), u - 0.04)[0]) * 0.00006)
+    e = C.follow(want, t, f=2.1, damp=0.36, window=1.6, step=1 / 120)
+    return 1 + e, 1 / (1 + e)
+
+
+def turn_to(t, t0, a=0.0, b=1.0, dur=0.4):
+    """a look round from a to b (-1..1, as `turn=`) that starts at t0, as keyword arguments for `mascot`: the eyes go
+    first, the face follows three frames later over `dur` s, and the eyes come to rest in it."""
+    eyes = C.smooth(C.lin(t, t0, t0 + 0.14))
+    face = C.smooth(C.lin(t, t0 + 0.1, t0 + 0.1 + max(dur, C.MIN_EASE)))
+    turn = C.mix(a, b, face)
+    return dict(turn=turn, look_at=(C.clamp(0.45 * turn + 0.6 * (b - a) * (eyes - face), -1, 1), 0.0))
+
+
+def glance(t, seed=0, every=4.7):
+    """where the eyes of a mascot at rest look, for `look_at=`: ahead, and now and then a look to one side and back"""
+    n, ph = divmod(t + seed * 2.31, every)
+    side = 1 if C.noise1(n * 1.7, seed + 3) > 0 else -1
+    return (0.9 * side * pulse(ph, 0.0, 1.2, 0.16), 0.0)
+
+
+HIT = 0.36          # seconds the arms of a groove's hit take to come up: they start this long before its time, and are there ON it
+
+
+def _beat(beats, t):
+    """the beat count at t: 2.5 is half way from the third beat to the fourth (it runs on evenly before the first and
+    after the last)"""
+    i = max(0, min(len(beats) - 2, bisect.bisect_right(beats, t) - 1))
+    return i + (t - beats[i]) / max(1e-6, beats[i + 1] - beats[i])
+
+
+def groove(t, t0, t1, beats, bars=None, sway=1.0, bounce=1.0, accents=(), hit='cheer', per=2, ease=0.8, arms=True):
+    """a mascot that moves with the music between t0 and t1, as keyword arguments for `mascot` (hip, lean, squash, turn
+    and, with arms=True, gesture). beats: the film's beat times (T.beats); bars: its bar lines (T.bars), so that every
+    bar starts on the same side. The hips sway from one foot to the other and land on a side every `per` beats (a whole
+    sway takes a bar of four); the body sinks into its knees ON every beat and comes up between them (`bounce`, 0 for
+    none: the feet never leave the ground); the top of the body, the face and the loose arms follow a little late.
+    accents: times (T.at('word'), a beat) that get a hit: a deeper knee on the half-beat before (the wind-up), then the
+    body comes UP and stretches and the arms are at the `hit` gesture ON the time, and all of it goes back into the
+    groove. It eases in and out over `ease` s, so it never starts or stops in a frame."""
+    if len(beats) < 2 or t <= t0 or t >= t1:
+        return dict(hip=(0.0, 0.0), lean=0.0, squash=(1.0, 1.0), turn=0.0, **({'gesture': 'idle'} if arms else {}))
+    env = C.smooth(C.clamp((t - t0) / ease)) * C.smooth(C.clamp((t1 - t) / ease))
+    b0 = 0
+    if bars:                                                             # the beat that the first bar line in the groove falls on
+        first = min((x for x in bars if x >= t0 - 1e-6), default=bars[-1])
+        b0 = round(_beat(beats, first))
+    bp = _beat(beats, t) - b0
+
+    def side(b):                                                         # -1 on a bar's first beat, 1 on its third: it lands and rests
+        return math.sin(math.pi / 2 * -math.cos(math.pi * b / per))
+
+    def down(b):                                                         # 1 ON a beat, 0 between two
+        return (0.5 + 0.5 * math.cos(C.TAU * b)) ** 1.4
+    wind = rise = up = pop = 0.0                                         # the hit under way: its wind-up, the body up, the arms up, the stretch
+    for ta in accents:
+        j = max(0, min(len(beats) - 2, bisect.bisect_right(beats, ta) - 1))
+        bl = beats[j + 1] - beats[j]
+        wind = max(wind, math.sin(math.pi * C.lin(t, ta - 0.78 * bl, ta - 0.2 * bl)) ** 2)
+        rise = max(rise, C.smooth(C.lin(t, ta - 0.3 * bl, ta)) * (1 - C.smooth(C.lin(t, ta + 0.1 * bl, ta + 0.6 * bl))))
+        up = max(up, C.smooth(C.lin(t, ta - HIT, ta)) * (1 - C.smooth(C.lin(t, ta + 0.25, ta + 0.25 + 1.3 * HIT))))
+        pop = max(pop, C.smooth(C.lin(t, ta - 0.12, ta)) * (1 - C.smooth(C.lin(t, ta + 0.05, ta + 0.4))))
+    dn = bounce * down(bp) * (1 - rise) + 1.2 * wind                     # no dip ON a hit: it winds up deeper before, and comes up
+    sy = (1 - 0.05 * env * dn) * (1 + 0.09 * env * pop)
+    kw = dict(hip=(13.0 * sway * env * side(bp), env * (9.0 * dn + 3.0 * min(1.0, abs(sway)))),     # (soft knees all through: 3 px)
+              lean=0.055 * sway * env * side(bp - 0.22), squash=(1 / sy, sy), turn=0.4 * sway * env * side(bp - 0.3))
+    if arms:
+        w, late = side(bp - 0.32), bounce * down(bp - 0.16)
+
+        def gesture(shape, tt):                                          # loose arms: they trade places a little after the hips,
+            a = attach(shape)                                            # and drop a little after the body does
+            p = pose(shape, 'idle', tt)
+            p = dict(p, L=_polar(a, -1, 66 + 30 * sway * w - 12 * late, min(0.8, 96 / a['arm'])),
+                     R=_polar(a, 1, 66 - 30 * sway * w - 12 * late, min(0.8, 96 / a['arm'])), name='groove')
+            p = blend(pose(shape, 'idle', tt), p, env)
+            return blend(p, pose(shape, hit, tt), up * env) if up > 0 else p
+        kw['gesture'] = gesture
+    return kw
 
 
 # ---------- drawing ----------
@@ -380,13 +592,30 @@ def line_col():
     return None if S.on('bg') == 'ink' else 'paper'
 
 
+def _bias(P, key, side):
+    """which way an arm of this pose bends: (x, y) for `_bend`, or the bend itself (-1..1) half-way between two poses"""
+    return P['b' + key] if 'b' + key in P else (side * P['ebx'], P['eby'])
+
+
+def _side(p0, p1, bias):
+    """how far and to which side a limb from p0 to p1 bends, -1..1: it swings through straight, it never flips"""
+    if not isinstance(bias, tuple):
+        return bias
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+    d = math.hypot(dx, dy) or 1e-6
+    return math.sin(math.pi / 2 * C.clamp(1.6 * (-dy / d * bias[0] + dx / d * bias[1]), -1, 1))
+
+
 def _bend(p0, p1, length, bias):
     """the elbow or knee between two points of a two-part limb of this length"""
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     d = math.hypot(dx, dy) or 1e-6
     h = math.sqrt(max(0.0, (length / 2) ** 2 - (min(d, length) / 2) ** 2))
     nx, ny = -dy / d, dx / d
-    h *= math.sin(math.pi / 2 * C.clamp(1.6 * (nx * bias[0] + ny * bias[1]), -1, 1))                # the bend swings through straight, it never flips
+    if isinstance(bias, tuple):
+        h *= math.sin(math.pi / 2 * C.clamp(1.6 * (nx * bias[0] + ny * bias[1]), -1, 1))            # the bend swings through straight, it never flips
+    else:
+        h *= bias
     return ((p0[0] + p1[0]) / 2 + nx * h, (p0[1] + p1[1]) / 2 + ny * h)
 
 
@@ -467,9 +696,142 @@ def _scaled(ctx, k, fn):
         fn()
 
 
+def _frame(a, P, t, s=1.0, walk=None, run=None, lean=0.0, lift=0.0, squash=(1.0, 1.0), seed=0, hip=None, breath=None):
+    """where a mascot's body stands, in the mascot's own frame (the ground point at 0, 0, unscaled, facing right): its
+    lean, the place of its bottom centre, its squash, and `out`, which takes a point of the body to that frame. The
+    drawing and the checks both read it, so a check measures what is drawn."""
+    floats, sit = a['floats'], P['sit']
+    running = run is not None and not floats
+    if running:
+        walk = run
+    walking = walk is not None and not floats
+    gait = RUN if running else dict(stride=WALK['stride'], lift=WALK['lift'], stance=WALK['stance'])
+    sway = 0.022 * C.wob(t, 0.35, seed * 1.3)                            # alive at rest: side to side, never a bob
+    rot = lean + P['lean'] + sway + (0.13 if running else 0.035 if walking else 0.0)
+    sxq, syq = squash
+    base = 34 if floats else LEG                                         # how high the body's bottom stands
+    drop = sit * (base - 4) + (0 if lift > 0 or floats else max(0.0, 1 - syq) * LEG * 1.4)
+    bx, by = 0.0, -base + drop - lift
+    dip = 0.0
+    if walking and not running:                                          # a walk has weight: the body sinks as a foot lands and
+        ph = walk / s / WALK['stride']                                   # rises over the planted leg, leans over that foot, and
+        c2 = 0.5 + 0.5 * math.cos(2 * C.TAU * ph)                        # squashes a little on each contact
+        dip = WALK['dip'] * c2
+        bx -= WALK['shift'] * math.sin(C.TAU * ph)
+        rot -= WALK['roll'] * math.sin(C.TAU * (ph - 0.03))
+        sxq, syq = sxq / (1 - WALK['squash'] * c2), syq * (1 - WALK['squash'] * c2)
+        by += dip
+    if hip is not None:                                                  # the body moved over its feet (a groove): they stay
+        bx, by = bx + hip[0], by + (hip[1] if floats else min(hip[1], base - 8))
+    br = BREATH if breath is None else breath
+    if br:                                                               # a breath: the body widens, and rises a little less
+        b = 0.5 - 0.5 * math.cos(C.TAU * (0.27 * t + 0.19 * seed))
+        b = b * b * (3 - 2 * b)                                          # in a little faster than out, a rest when empty
+        sxq, syq = sxq * (1 + 0.016 * br * b), syq * (1 + 0.008 * br * b)
+    cr, sr = math.cos(rot), math.sin(rot)
+    if hip is not None and not floats and lift <= 0:                     # and no leg is pulled longer than it is: the body sinks
+        for i, side in enumerate((-1, 1)):                               # until both feet reach the ground they stand on
+            hp = a['hips'][i]
+            hx, hy = bx + hp[0] * sxq * cr - hp[1] * syq * sr, by + hp[0] * sxq * sr + hp[1] * syq * cr
+            far = (base - hp[1] - 11) * 1.04 - 0.5
+            by += max(0.0, -11 - 9 * sit - math.sqrt(max(0.0, far * far - (hx - C.mix(hp[0] + side * 4, hp[0] + side * 8, sit)) ** 2)) - hy)
+
+    def out(p):                                                          # a body point in the mascot's own frame
+        px, py = p[0] * sxq, p[1] * syq
+        return (bx + px * cr - py * sr, by + px * sr + py * cr)
+
+    def back(q):                                                         # and a point of that frame, on the body
+        lx, ly = q[0] - bx, q[1] - by
+        return ((lx * cr + ly * sr) / sxq, (-lx * sr + ly * cr) / syq)
+    return dict(rot=rot, bx=bx, by=by, sx=sxq, sy=syq, base=base, out=out, back=back, walking=walking, running=running,
+                gait=gait, walk=walk, s=s, lift=lift, dip=dip, floats=floats, fixed=hip is not None)
+
+
+def _arm(a, P, F, i):
+    """(shoulder, hand) of arm i (0 left, 1 right) on the body, with the swing of a walk and never past its reach"""
+    side = 1 if i else -1
+    sh, hand = a['sh'][i], P['L' if side < 0 else 'R']
+    if F['walking'] and P['sit'] < 0.5:
+        lag = 0.0 if F['running'] else WALK['lag']                       # the arms follow the legs a little late
+        swing = (44 if F['running'] else 26) * math.sin(C.TAU * F['walk'] / F['s'] / F['gait']['stride'] - C.TAU * lag + (0 if i else math.pi))
+        hand = (hand[0] + swing * 0.9, hand[1] - abs(swing) * 0.15)
+        if F['running']:                                                 # bent arms pumping beside the body
+            hand = (sh[0] + side * 30 + swing * 0.35, sh[1] + 0.34 * a['arm'] - swing * 0.6)
+        elif lag:                                                        # and their hands come down after the body has
+            ph = F['walk'] / F['s'] / WALK['stride'] - lag
+            hand = (hand[0], hand[1] - 0.8 * (F['dip'] - WALK['dip'] * (0.5 + 0.5 * math.cos(2 * C.TAU * ph))))
+    if P['sit'] > 0 and not F['floats']:                                 # sitting, a resting hand stays ON the ground however the body leans
+        rest = _sit_hand(a, side)
+        near = C.smooth(C.clamp(1 - math.hypot(hand[0] - rest[0], hand[1] - rest[1]) / 40))
+        hand = (hand[0], hand[1] + P['sit'] * near * (-HAND - F['out'](rest)[1]) / (math.cos(F['rot']) * F['sy']))
+    d = math.hypot(hand[0] - sh[0], hand[1] - sh[1])
+    if d > a['arm']:                                                     # a hand never leaves its arm
+        hand = (sh[0] + (hand[0] - sh[0]) * a['arm'] / d, sh[1] + (hand[1] - sh[1]) * a['arm'] / d)
+    return sh, hand
+
+
+def _legs(a, P, F):
+    """the two legs in the mascot's own frame: dicts of hip, foot (its ankle), toe (how far the foot stands forward of
+    it), pitch (how far the foot is tipped), length and bias for `_limb`; none for a body that floats"""
+    if F['floats']:
+        return []
+    sit, lift, running = P['sit'], F['lift'], F['running']
+    ft = feet(F['walk'] / F['s'], **F['gait']) if F['walking'] else None
+    legs = []
+    for i, side in enumerate((-1, 1)):
+        hp = a['hips'][i]
+        pitch = 0.0
+        if ft:
+            hip = F['out']((C.mix(hp[0], side * (a['hipw'] - 8), sit), hp[1]))
+            foot = (ft[i][0] * (1 - sit) + side * (FOOT_GAP - 10 * running), -ft[i][1] - 11)
+            toe = 8
+            if not running and not ft[i][2] and WALK['pitch']:           # the foot rolls: heel up as it leaves, toe up as it lands
+                u = ((F['walk'] / F['s'] / WALK['stride'] + 0.5 * i) % 1.0 - WALK['stance']) / (1 - WALK['stance'])
+                pitch = WALK['pitch'] * math.sin(C.TAU * u) * math.sin(math.pi * u) ** 0.5
+                foot = (foot[0], foot[1] - max(0.0, max(22 * math.sin(pitch), -6 * math.sin(pitch)) - ft[i][1]))   # and never dips under the ground
+        else:
+            hip = F['out'](hp)
+            stand = (hp[0] + side * 4) if F['fixed'] else hip[0] + side * 4               # a groove keeps its feet where they stand
+            foot = (C.mix(stand, hp[0] + side * 8, sit), -11 - lift + 0.25 * min(lift, 40) - 9 * sit)
+            toe = side * 8 * (1 - sit)
+        n = math.hypot(foot[0] - hip[0], foot[1] - hip[1])
+        legs.append(dict(hip=hip, foot=foot, toe=toe, pitch=pitch, sit=0.0 if ft else sit, side=side,
+                         length=max(n + 0.5, (F['base'] - hp[1] - 11) * 1.04), stretch=n + 0.5 - (F['base'] - hp[1] - 11) * 1.04,
+                         bias=(side * 0.8 * (1 - sit) if not ft else 1.0, -0.4 - sit)))
+    return legs
+
+
+def _foot(ctx, leg, dark):
+    """one foot: flat on the ground, tipped as it steps, or, sitting, its sole turned to us"""
+    k, foot, toe = leg['sit'], leg['foot'], leg['toe']
+    if not k and not leg['pitch']:
+        look.block(ctx, lambda: C.rrect(ctx, foot[0] - 26 + toe, foot[1] - 12, 52, 24, 12), dark, shadow=False)
+        return
+    w, h = C.mix(52, 36, k), C.mix(24, 42, k)
+    with C.at(ctx, foot[0], foot[1], rot=leg['pitch'] + leg['side'] * 0.16 * k):
+        look.block(ctx, lambda: C.rrect(ctx, -w / 2 + toe, -h / 2, w, h, C.mix(12, 16, k)), dark, shadow=False)
+
+
+def points(shape, gesture='idle', t=0.0, **kw):
+    """where a mascot's hands, elbows, feet, head and top are, in its own frame (the ground point at 0, 0, s = 1,
+    facing right), without drawing it: what the checks measure. kw: walk, run, lean, lift, squash, seed, hip, breath."""
+    a = attach(shape)
+    P = _pose_of(shape, gesture, t)
+    F = _frame(a, P, t, **kw)
+    pts = dict(head=F['out'](a['face'][:2]), top=F['out'](a['top']))
+    for i, key in enumerate('LR'):
+        sh, hand = _arm(a, P, F, i)
+        pts['hand_' + key.lower()] = F['out'](hand)
+        pts['elbow_' + key.lower()] = F['out'](_bend(sh, hand, a['arm'], _bias(P, key, 1 if i else -1)))
+    for i, leg in enumerate(_legs(a, P, F)):
+        pts['foot_' + 'lr'[i]] = leg['foot']
+    return pts
+
+
 def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, color='primary', limbs='noodle',
            acc=(), acc_color='accent', emote=None, emote_k=1.0, walk=None, run=None, lean=0.0, lift=0.0, squash=(1.0, 1.0),
-           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, turn=None, top=None, mark=None, look_to=None, tag='mascot'):
+           facing=1, look_at=(0, 0), talk=0.0, seed=0, vx=0.0, reach_to=None, reach_k=1.0, turn=None, top=None, mark=None, look_to=None, tag='mascot',
+           hip=None, breath=None, reach_l=None, reach_lk=None):
     """an original mascot: a body from SHAPES, a face from faces.EXPRESSIONS, limbs and a gesture from GESTURES.
     x, y: the ground point between the feet. s=1: about 250 px tall. expr: a name, or a plan [(time, name), ...] that
     `faces.acting` eases. gesture: a name, (a, b, k) or a plan
@@ -479,8 +841,11 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
     the cape. turn: -1..1 slides the face toward one side (a walk turns it by itself). top: a name from TOPS (a
     tuft, a sprout, ears, horns). mark: a name from MARKS (belly, spots, stripes, cheeks), cut by the body. look_to: a point in the caller's coordinates
     that the eyes follow. reach_to: a point in the caller's coordinates that the right hand goes to (reach_k 0..1 eases it; with
-    facing=-1 that hand is on the left of the picture). Returns the anchors hand, hand_l, hand_r, top, face, mouth and above (where a speech
-    bubble's tail or an emote goes), as x, y in the caller's coordinates."""
+    facing=-1 that hand is on the left of the picture); reach_l, reach_lk: the same for the left hand (reach_lk follows
+    reach_k when it is not given). hip: (dx, dy) moves the body over its feet, which stay where they stand (from
+    `groove`). breath: how deep it breathes, 0 for none (BREATH when not given). Returns the anchors hand, hand_l, hand_r,
+    foot_l, foot_r, top, face, mouth and above (where a speech bubble's tail or an emote goes), as x, y in the caller's
+    coordinates."""
     a = attach(shape)
     P = _pose_of(shape, gesture, t)
     col = look.S().col(color)
@@ -492,37 +857,21 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
     sit = P['sit']
     if P.get('name') == 'sleep' and sit > 0.5:
         expr = 'sleepy'
-    running = run is not None and not floats
-    if running:
-        walk = run
-    walking = walk is not None and not floats
-    gait = RUN if running else dict(stride=STRIDE, lift=26, stance=0.5)
+    F = _frame(a, P, t, s, walk, run, lean, lift, squash, seed, hip, breath)
+    walking, running, rot, by, sxq, syq, out = F['walking'], F['running'], F['rot'], F['by'], F['sx'], F['sy'], F['out']
     if turn is None:
         turn = 0.75 if walking else 0.0
     fx += C.clamp(turn, -1, 1) * a['turn']
     if walking and look_at == (0, 0):
         look_at = (0.9, 0)                                               # it looks where it walks
-    sway = 0.022 * C.wob(t, 0.35, seed * 1.3)                            # alive at rest: side to side, never a bob
-    rot = lean + P['lean'] + sway + (0.13 if running else 0.035 if walking else 0.0)
-    sxq, syq = squash
-    base = 34 if floats else LEG                                         # how high the body's bottom stands
-    drop = sit * (base - 4) + (0 if lift > 0 or floats else max(0.0, 1 - syq) * LEG * 1.4)
-    by = -base + drop - lift
     m0 = ctx.get_matrix()
-    cr, sr = math.cos(rot), math.sin(rot)
-
-    def out(p):                                                          # a body point in the mascot's own frame
-        px, py = p[0] * sxq, p[1] * syq
-        return (px * cr - py * sr, by + px * sr + py * cr)
-
-    if reach_to is not None and reach_k > 0:                             # the caller's point, in the body's own frame
-        f = 1 if facing >= 0 else -1
-        lx, ly = (reach_to[0] - x) / (s * f), (reach_to[1] - y) / s - by
-        tgt = ((lx * cr + ly * sr) / sxq, (-lx * sr + ly * cr) / syq)
-        k = C.clamp(reach_k)
-        P = dict(P, R=(C.mix(P['R'][0], tgt[0], k), C.mix(P['R'][1], tgt[1], k)))
+    f = 1 if facing >= 0 else -1
+    for key, pt, kk in (('R', reach_to, reach_k), ('L', reach_l, reach_k if reach_lk is None else reach_lk)):
+        if pt is not None and kk > 0:                                    # the caller's point, in the body's own frame
+            tgt = F['back'](((pt[0] - x) / (s * f), (pt[1] - y) / s))
+            k = C.clamp(kk)
+            P = dict(P, **{key: (C.mix(P[key][0], tgt[0], k), C.mix(P[key][1], tgt[1], k))})
     if look_to is not None:                                              # the eyes follow a point of the picture
-        f = 1 if facing >= 0 else -1
         dx, dy = (look_to[0] - x) / (s * f) - fx, (look_to[1] - y) / s - (by + fy)
         d = math.hypot(dx, dy) or 1.0
         g = min(1.0, d / 160)
@@ -532,43 +881,21 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
         ctx.scale(s * (1 if facing >= 0 else -1), s)                    # facing -1 mirrors the whole mascot
         air = C.clamp(lift / 220)
         C.soft_shadow(ctx, 0, 4, (104 if not floats else 84) * (1 - 0.45 * air), 15 * (1 - 0.3 * air), (0.2 if not floats else 0.13) * (1 - 0.5 * air))
-
-        def legs():
-            if floats or limbs is None:
-                return
-            ft = feet(walk / s, **gait) if walking else None
-            for i, side in enumerate((-1, 1)):
-                hp = a['hips'][i]
-                hip = out((C.mix(hp[0], side * (a['hipw'] - 8), sit), hp[1]))     # sitting, the legs leave from the body's sides
-                if ft:
-                    foot = (ft[i][0] * (1 - sit) + side * (FOOT_GAP - 10 * running), -ft[i][1] - 11)
-                    toe = 8
-                else:
-                    foot = (hip[0] + side * (4 + 50 * sit), -11 - lift + 0.25 * min(lift, 40))
-                    toe = side * 8
-                n = math.hypot(foot[0] - hip[0], foot[1] - hip[1])
-                _limb(ctx, hip, foot, max(n + 0.5, (base - a['hips'][i][1] - 11) * 1.04), (side * 0.8 * (1 - sit) if not ft else 1.0, -0.4 - sit), 10, limbs == 'noodle')
-                look.block(ctx, lambda: C.rrect(ctx, foot[0] - 26 + toe, foot[1] - 12, 52, 24, 12), dark, shadow=False)
+        legs = _legs(a, P, F) if limbs is not None else []
+        for i, leg in enumerate(legs):
+            _limb(ctx, leg['hip'], leg['foot'], leg['length'], leg['bias'], 10, limbs == 'noodle')
+            _foot(ctx, leg, dark)
+            anchors['foot_l' if i == 0 else 'foot_r'] = ctx.user_to_device(*leg['foot'])
 
         def arm(i, side):
             if limbs is None:
                 return
-            sh, hand = a['sh'][i], P['L' if side < 0 else 'R']
-            swing = 0.0
-            if walking and sit < 0.5:
-                swing = (44 if running else 26) * math.sin(C.TAU * walk / s / gait['stride'] + (0 if i else math.pi))
-                hand = (hand[0] + swing * 0.9, hand[1] - abs(swing) * 0.15)
-                if running:                                              # bent arms pumping beside the body
-                    hand = (sh[0] + side * 30 + swing * 0.35, sh[1] + 0.34 * a['arm'] - swing * 0.6)
-            d = math.hypot(hand[0] - sh[0], hand[1] - sh[1])
-            if d > a['arm']:                                             # a hand never leaves its arm
-                hand = (sh[0] + (hand[0] - sh[0]) * a['arm'] / d, sh[1] + (hand[1] - sh[1]) * a['arm'] / d)
-            ang = _limb(ctx, sh, hand, a['arm'], (side * P['ebx'], P['eby']), 10, limbs == 'noodle')
+            sh, hand = _arm(a, P, F, i)
+            ang = _limb(ctx, sh, hand, a['arm'], _bias(P, 'L' if side < 0 else 'R', side), 10, limbs == 'noodle')
             _hand(ctx, hand, P['hl' if side < 0 else 'hr'], ang, side, dark)
             anchors['hand_l' if side < 0 else 'hand_r'] = ctx.user_to_device(*hand)
 
-        legs()
-        with C.at(ctx, 0, by, rot=rot):
+        with C.at(ctx, F['bx'], by, rot=rot):
             with C.at(ctx, 0, 0, sx=sxq, sy=syq):
                 if 'cape' in acc:
                     _cape(ctx, a, t, vx / max(s, 1e-3) * (1 if facing >= 0 else -1), acc_color)
@@ -600,6 +927,9 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
                 anchors['face'] = ctx.user_to_device(fx, fy)
                 anchors['mouth'] = ctx.user_to_device(fx, fy + 0.36 * fr)
                 anchors['above'] = ctx.user_to_device(a['top'][0], a['top'][1] - 30 - (50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0))
+        if sit > 0:                                                      # sitting, the feet point at us: in front of the body from
+            for leg in legs:                                             # the first frame of the move (they are clear of it then)
+                _foot(ctx, leg, dark)
         if emote and emote_k > 0.01:
             tx, ty = out(a['top'])
             ty -= 50 if top or any(h in acc for h in ('hat', 'cap', 'crown', 'antenna')) else 0      # above what it wears or grows
@@ -608,13 +938,14 @@ def mascot(ctx, x, y, s=1.0, shape='blob', expr='happy', gesture='idle', t=0.0, 
         C.log_box(ctx, -a['w'] - 6, by + a['top'][1] - 6, 2 * a['w'] + 12, -(by + a['top'][1] - 6), tag)     # the body, for the safe check
     res = {k: _to_user(m0, v) for k, v in anchors.items()}
     res['hand'] = res.get('hand_r', res['face'])
-    if reach_to is not None and reach_k >= 0.999 and 'hand_r' in res and C.LOG is not None:
-        gap = math.hypot(res['hand_r'][0] - reach_to[0], res['hand_r'][1] - reach_to[1])
-        if gap > HAND * s * 0.5:                                         # a hand that holds a thing is ON it (owner, 14 Dec)
-            hx, hy = res['hand_r']
-            C.SPILL.append(C._dev_box(ctx, hx - HAND * s, hy - HAND * s, 2 * HAND * s, 2 * HAND * s)
-                           + (tag, f'!the hand of {tag} stops {gap:.0f} px short of what it holds (out of reach: move the '
-                                    f'thing or the body, see mascots.reach_of)'))
+    for key, pt, kk in (('hand_r', reach_to, reach_k), ('hand_l', reach_l, reach_k if reach_lk is None else reach_lk)):
+        if pt is not None and kk >= 0.999 and key in res and C.LOG is not None:
+            gap = math.hypot(res[key][0] - pt[0], res[key][1] - pt[1])
+            if gap > HAND * s * 0.5:                                     # a hand that holds a thing is ON it (owner, 14 Dec)
+                hx, hy = res[key]
+                C.SPILL.append(C._dev_box(ctx, hx - HAND * s, hy - HAND * s, 2 * HAND * s, 2 * HAND * s)
+                               + (tag, f'!the hand of {tag} stops {gap:.0f} px short of what it holds (out of reach: move the '
+                                        f'thing or the body, see mascots.reach_of)'))
     return res
 
 
@@ -953,6 +1284,152 @@ def crowd(ctx, x0, x1, y, n, t, s=0.5, seed=0, cheer=0.0, look_to=None, rows=2):
 
 
 # ---------- the review sheets and the checks ----------
+POP = 48            # px (at s = 1) a hand, an elbow, a foot or the head may move in one frame at 30 fps: more is a pop
+
+
+_CHANGES = {}
+
+
+def _blend_plain(a, b, k):
+    """the blend as it was before the hands learnt their way round the head (each hand the short way round its
+    shoulder): kept as the broken case that the checks must catch"""
+    o = dict(b if k > 0.5 else a)
+    sh = attach(b['shape'])['sh']
+    for key, (sx, sy), side in (('L', sh[0], -1), ('R', sh[1], 1)):
+        a0, r0 = math.atan2(side * (a[key][0] - sx), a[key][1] - sy), math.hypot(a[key][0] - sx, a[key][1] - sy)
+        a1, r1 = math.atan2(side * (b[key][0] - sx), b[key][1] - sy), math.hypot(b[key][0] - sx, b[key][1] - sy)
+        an, r = a0 + ((a1 - a0 + math.pi) % C.TAU - math.pi) * k, C.mix(r0, r1, k)
+        o[key] = (sx + side * r * math.sin(an), sy + r * math.cos(an))
+    for key in ('lean', 'sit', 'front', 'ebx', 'eby'):
+        o[key] = C.mix(a[key], b[key], k)
+    return o
+
+
+def change_faults(shape, ga, gb, t0=1.0, fps=30, via=None, ease=EASE):
+    """one gesture change on one shape, played at `fps` from t0: (moves, faults). moves: the most a hand, an elbow, a
+    foot and the head move in one frame, in px at s = 1, as a dict. faults: a list, one line for a hand that passes
+    over the mouth and one for a hand that goes deeper into the face than where it starts or ends (it went through
+    the face, not round it). via: a blend function to judge in place of `blend` (the self-test passes broken ones)."""
+    a = attach(shape)
+    fx, fy, fr = a['face']
+    mouth, (zx, zy, zr) = (fx, fy + 0.36 * fr), face_zone(shape)
+    moves, faults, prev = dict(hand=0.0, elbow=0.0, foot=0.0, head=0.0), [], None
+    for n in range(-1, int(ease * SIT_EASE * fps) + 3):
+        t = t0 + n / fps
+        g = gesture_at([(t0 - 9.0, ga), (t0, gb)], t, ease)              # the change as a film's plan plays it
+        k = g[2] if isinstance(g, tuple) else 1.0 if t >= t0 else 0.0
+        A, B = pose(shape, ga, t), pose(shape, gb, t)
+        P = A if k <= 0 else B if k >= 1 else (via or blend)(A, B, k)
+        cur = points(shape, P, t, breath=0)
+        if prev:
+            for key in cur:
+                kind = key.split('_')[0] if '_' in key else 'head'
+                moves[kind] = max(moves[kind], math.hypot(cur[key][0] - prev[key][0], cur[key][1] - prev[key][1]))
+        prev = cur
+        if 0 < k < 1:
+            for key in 'LR':
+                if P['front'] > 0.02 and math.hypot(P[key][0] - mouth[0], P[key][1] - mouth[1]) < HAND + 0.3 * fr:
+                    faults.append(f'the {key} hand passes over the mouth')
+                deep = min(math.hypot(A[key][0] - zx, A[key][1] - zy), math.hypot(B[key][0] - zx, B[key][1] - zy), zr)
+                if math.hypot(P[key][0] - zx, P[key][1] - zy) < deep - 1.0:
+                    faults.append(f'the {key} hand goes through the face ({deep - math.hypot(P[key][0] - zx, P[key][1] - zy):.0f} px deeper than where it starts or ends)')
+    return moves, sorted(set(faults))
+
+
+def all_changes(shapes=None, starts=(1.0, 1.37), via=None):
+    """every gesture after every other on every shape: (the worst (px, shape, from, to) per kind of point, as a dict;
+    the failures as lines). A change fails when a point moves more than POP px in a frame at 30 fps or a hand crosses
+    the face. starts: the moments the changes begin at (the waving gestures are at another point of their wave)."""
+    key = (tuple(shapes or SHAPES), tuple(starts), via)
+    if key in _CHANGES:                                                  # (the sheets and the checks ask for the same answer)
+        return _CHANGES[key]
+    worst, bad = {}, []
+    for shape in shapes or SHAPES:
+        for ga in GESTURES:
+            for gb in GESTURES:
+                if ga == gb:
+                    continue
+                for t0 in starts if {ga, gb} & {'wave', 'cheer', 'clap', 'dance'} else starts[:1]:
+                    moves, faults = change_faults(shape, ga, gb, t0, via=via)
+                    for kind, v in moves.items():
+                        if v > worst.get(kind, (0,))[0]:
+                            worst[kind] = (v, shape, ga, gb)
+                        if v > POP:
+                            bad.append(f'{shape}: from {ga} to {gb} the {kind} moves {v:.0f} px in one frame at 30 fps (a pop: the limit is {POP})')
+                    bad += [f'{shape}: from {ga} to {gb} {f}' for f in faults]
+    _CHANGES[key] = (worst, bad)
+    return worst, bad
+
+
+def walk_measure(shape='blob', frames=120):
+    """one walk cycle of a shape, measured: dict(bounce: px the head rises and falls, shift: px it goes from side to
+    side, lift: px the swinging foot leaves the ground, low_on_contact: the head is lowest as a foot lands, loop: px
+    between the first pose and the pose one cycle later, step: the most any point moves between two of `frames` poses)"""
+    cyc = [points(shape, 'idle', 0.0, walk=WALK['stride'] * n / frames, breath=0, seed=0) for n in range(frames + 1)]
+    ys, xs = [c['head'][1] for c in cyc], [c['head'][0] for c in cyc]
+    lift = max(-min(c['foot_l'][1], c['foot_r'][1]) - 11 for c in cyc)
+    step = max(math.hypot(p[k][0] - q[k][0], p[k][1] - q[k][1]) for p, q in zip(cyc, cyc[1:]) for k in p if not k.startswith('foot'))
+    return dict(bounce=max(ys) - min(ys), shift=max(xs) - min(xs), lift=lift, low_on_contact=ys.index(max(ys)) % (frames // 2) in (0, 1, frames // 2 - 1),
+                loop=max(math.hypot(cyc[0][k][0] - cyc[-1][k][0], cyc[0][k][1] - cyc[-1][k][1]) for k in cyc[0]), step=step)
+
+
+def groove_measure(shape, beats, t0, t1, fps=30, against=None, hits=None, **kw):
+    """a groove on one shape, played at `fps` and measured: dict(drift: the most a foot moves in the whole groove, px;
+    off_beat: how many beats inside it the body is NOT at its lowest on (within a frame); off_side: how many of the
+    beats it should land on a side on where it is not farthest out; bounce: px the body comes up between two beats (the
+    middle one of all); late_hit: how many accents the hand is not at the hit's pose ON, or the body not up; step: the most a
+    hand, an elbow, the head or the top moves in a frame; stretch: px a leg is pulled longer than it is; start: px
+    anything moves in the first and last frame). against, hits: the beat and the accent times to judge it by (the
+    self-tests pass times that are not the groove's own)."""
+    judge = beats if against is None else against
+    hits = list(kw.get('accents', ())) if hits is None else hits
+    frames = [t0 - 2 / fps + n / fps for n in range(int((t1 - t0) * fps) + 5)]
+    a = attach(shape)
+    pts, hips, poses, stretch = [], [], [], 0.0
+    for t in frames:
+        g = groove(t, t0, t1, beats, **kw)
+        P = _pose_of(shape, g.get('gesture', 'idle'), t)
+        F = _frame(a, P, t, lean=g['lean'], squash=g['squash'], hip=g['hip'], breath=0)
+        hips.append((F['bx'], F['by']))                                  # where the body really is, over its feet
+        poses.append(P)
+        pts.append(points(shape, P, t, lean=g['lean'], squash=g['squash'], hip=g['hip'], breath=0))
+        stretch = max([stretch] + [leg['stretch'] for leg in _legs(a, P, F)])
+    feet_keys = [k for k in pts[0] if k.startswith('foot')]
+    drift = max([0.0] + [math.hypot(p[k][0] - pts[0][k][0], p[k][1] - pts[0][k][1]) for p in pts for k in feet_keys])
+    step = [max(math.hypot(p[k][0] - q[k][0], p[k][1] - q[k][1]) for k in p if not k.startswith('foot')) for p, q in zip(pts, pts[1:])]
+    ease = kw.get('ease', 0.8)
+
+    def at(b):
+        return min(range(len(frames)), key=lambda n: abs(frames[n] - b))
+    inside = [b for b in judge if t0 + ease + 0.05 < b < t1 - ease - 0.05]
+    plain = [b for b in inside if all(abs(b - h) > 0.12 for h in hits)]  # a hit comes UP on its time: judged by itself
+    off_beat = off_side = late_hit = 0
+    ups = []
+    for b in plain:
+        i = at(b)
+        lo = max(range(max(0, i - 4), min(len(frames), i + 5)), key=lambda n: hips[n][1])
+        off_beat += abs(lo - i) > 1
+        if all(abs(b - h) > 0.8 for h in hits):
+            ups.append(hips[i][1] - min(hips[n][1] for n in range(max(0, i - 9), min(len(frames), i + 10))))
+    per = kw.get('per', 2)
+    b0 = round(_beat(beats, min((x for x in kw['bars'] if x >= t0 - 1e-6), default=0.0))) if kw.get('bars') else 0
+    for b in inside:
+        n = round(_beat(judge, b)) - b0
+        if n % per == 0:
+            i = at(b)
+            far = max(range(max(0, i - 4), min(len(frames), i + 5)), key=lambda m: abs(hips[m][0]))
+            off_side += abs(far - i) > 1 or (hips[i][0] > 0) != ((n // per) % 2 == 1)
+    for h in hits:
+        i = at(h)
+
+        def off(n):                                                      # how far the right hand is from the hit's own pose
+            q = pose(shape, kw.get('hit', 'cheer'), frames[n])['R']
+            return math.hypot(poses[n]['R'][0] - q[0], poses[n]['R'][1] - q[1])
+        late_hit += off(i) > 3 or off(i - 7) < 30 or hips[i][1] > min(hips[n][1] for n in range(i - 6, i + 7)) + 4
+    return dict(drift=drift, off_beat=off_beat, off_side=off_side, bounce=sorted(ups)[len(ups) // 2] if ups else 0.0, late_hit=late_hit,
+                step=max(step), stretch=stretch, start=max(step[0], step[1], step[-1], step[-2]), beats=len(inside))
+
+
 def checks():
     """every check of the module as a list of failures (empty = all pass)"""
     bad = []
@@ -1026,6 +1503,74 @@ def checks():
     seen = {(from_seed(i)['shape'], from_seed(i)['color']) for i in range(48)}
     if len(seen) != 48:
         bad.append(f'from_seed: only {len(seen)} different mascots in 48 seeds')
+    bad += all_changes()[1]                                   # every gesture after every other: no pop, no hand through the face
+    if not change_faults('blob', 'idle', 'facepalm', via=_blend_plain)[1] or not change_faults('egg', 'cheer', 'clap', via=_blend_plain)[1]:
+        bad.append('self-test: a hand that crosses the mouth on its way to a facepalm or a clap is not caught')
+    if max(change_faults('blob', 'idle', 'cheer', via=lambda p, q, k: p if k < 0.5 else q)[0].values()) <= POP:
+        bad.append('self-test: a swap of poses half-way through a change is not caught as a pop')
+    if max(change_faults('star', 'wave', 'clap', 1.37, via=_blend_plain)[0].values()) <= POP:
+        bad.append('self-test: a hand that changes its way round in mid-wave is not caught as a pop')
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    for name in SHAPES:                                       # what `points` says is what `mascot` draws
+        for kw in (dict(gesture='idle'), dict(gesture=('cheer', 'think', 0.6), lean=0.1), dict(gesture='sit'), dict(gesture='wave', walk=53.0),
+                   dict(gesture='idle', hip=(9.0, 6.0), squash=(1.03, 0.97)), dict(gesture=('sleep', 'dance', 0.4), lift=30, squash=(0.9, 1.1))):
+            an = mascot(ctx, 0, 0, 1.0, name, t=0.7, seed=2, **kw)
+            pt = points(name, kw['gesture'], 0.7, seed=2, **{k: v for k, v in kw.items() if k != 'gesture'})
+            for key in ('hand_l', 'hand_r', 'foot_l', 'foot_r', 'top'):
+                if key in pt and math.hypot(an[key][0] - pt[key][0], an[key][1] - pt[key][1]) > 1e-6:
+                    bad.append(f'{name} {kw}: `points` puts {key} {math.hypot(an[key][0] - pt[key][0], an[key][1] - pt[key][1]):.2f} px from where `mascot` draws it')
+    for name in SHAPES:                                       # the walk has weight: a lift, a shift onto the planted foot, a bounce
+        if attach(name)['floats']:
+            continue
+        m = walk_measure(name)
+        if m['bounce'] < 5 or m['shift'] < 8 or m['lift'] < 24 or not m['low_on_contact']:
+            bad.append(f'{name}: the walk is a shuffle (bounce {m["bounce"]:.1f} px, shift {m["shift"]:.1f} px, lift {m["lift"]:.1f} px, lowest on contact: {m["low_on_contact"]})')
+        if m['loop'] > 1e-6:
+            bad.append(f'{name}: the walk cycle does not close ({m["loop"]:.2f} px)')
+        if m['step'] > 6:
+            bad.append(f'{name}: a point jumps {m["step"]:.1f} px between two of 120 poses of a walk cycle')
+    flat, WALK['dip'], WALK['shift'], WALK['roll'], WALK['lift'] = dict(WALK), 0.0, 0.0, 0.0, 12
+    m = walk_measure('blob')
+    WALK.update(flat)
+    if m['bounce'] >= 5 or m['shift'] >= 8 or m['lift'] >= 24:
+        bad.append('self-test: a flat walk (no dip, no shift, a low step) is not caught as a shuffle')
+    js = [jump(1.0 + n / 30, 1.5) for n in range(60)]         # the jump: a crouch before, a stretch as it leaves, a squash and a settle after
+    sy = [q[1][1] for q in js]
+    if min(sy[:15]) > 0.85 or jump(1.5, 1.5)[1][1] < 1.1 or min(sy[36:45]) > 0.88 or max(sy[40:55]) < 1.02 or abs(jump(3.2, 1.5)[1][1] - 1) > 0.01:
+        bad.append(f'jump: no crouch before ({min(sy[:15]):.2f}), stretch at take-off ({jump(1.5, 1.5)[1][1]:.2f}), squash after ({min(sy[36:45]):.2f}) or settle')
+    if any(abs(q[1][0] * q[1][1] - 1) > 1e-9 for q in js) or any(abs(scoot_squash(lambda u: 900 * C.inout(C.lin(u, 0.2, 1.2)), n / 10)[0] * scoot_squash(lambda u: 900 * C.inout(C.lin(u, 0.2, 1.2)), n / 10)[1] - 1) > 1e-9 for n in range(20)):
+        bad.append('jump or scoot: the squash does not keep the volume')
+    fn = lambda u: 900 * C.inout(C.lin(u, 0.5, 1.6))          # the scoot: a lean back before it goes, a rock back after it stops
+    ln = [scoot(fn, n / 30)[1] for n in range(100)]
+    if min(ln[:24]) > -0.02 or max(ln[20:50]) < 0.1 or min(ln[48:75]) > -0.01 or abs(ln[-1]) > 0.005 or any(scoot(fn, n / 30)[0] != fn(n / 30) for n in range(0, 100, 7)):
+        bad.append(f'scoot: no lean back before the move ({min(ln[:24]):.3f}), no lean into it ({max(ln[20:50]):.3f}), no rock back after it ({min(ln[48:75]):.3f}), or it does not come to rest')
+    if max(abs(p - q) for p, q in zip(ln, ln[1:])) > 0.06:
+        bad.append(f'scoot: the lean jumps {max(abs(p - q) for p, q in zip(ln, ln[1:])):.3f} rad in one frame')
+    tn = [turn_to(2.0 + n / 30, 2.0, -1.0, 1.0) for n in range(-2, 24)]      # a look round: the eyes are there before the face
+    if not (tn[5]['look_at'][0] - tn[0]['look_at'][0] > 0.5 and tn[5]['turn'] - tn[0]['turn'] < 0.05) or abs(tn[-1]['turn'] - 1) > 1e-6 or max(abs(p['turn'] - q['turn']) for p, q in zip(tn, tn[1:])) > 0.4:
+        bad.append('turn_to: the eyes do not lead the face, or the face jumps')
+    beats = [0.4 + 0.5 * n + 0.03 * math.sin(n * 1.9) for n in range(40)]    # a groove, on beats that are not a plain grid
+    bars = beats[2::4]
+    for name in SHAPES:
+        m = groove_measure(name, beats, 1.1, 11.3, bars=bars, accents=(beats[10], beats[17]))
+        if (m['drift'] > 1e-6 or m['off_beat'] or m['off_side'] or m['late_hit'] or m['step'] > POP or m['stretch'] > 1e-9 or m['start'] > 1.0
+                or (m['bounce'] < 5 and not attach(name)['floats'])):
+            bad.append(f'{name}: the groove: feet drift {m["drift"]:.3f} px, {m["off_beat"]} of {m["beats"]} beats not at its lowest, {m["off_side"]} sides not ON their beat, '
+                       f'{m["late_hit"]} hits not ON their time, a bounce of {m["bounce"]:.1f} px, {m["step"]:.0f} px in one frame, a leg {m["stretch"]:.1f} px too long, '
+                       f'{m["start"]:.2f} px in its first or last frame')
+    if not groove_measure('blob', beats, 1.1, 11.3, bars=bars, against=[b + 0.25 for b in beats])['off_beat']:
+        bad.append('self-test: a groove half a beat late is not caught')
+    if not groove_measure('blob', beats, 1.1, 11.3, bars=bars, accents=(beats[10],), hits=[beats[10] - 0.2])['late_hit']:
+        bad.append('self-test: a hit that comes 0.2 s after its time is not caught')
+    if groove_measure('blob', beats, 1.1, 11.3, bars=bars, bounce=0.3)['bounce'] >= 5:
+        bad.append('self-test: a groove that hardly bounces is not caught')
+    for name in SHAPES:                                       # the left hand reaches its point like the right one
+        a, (cx, gy, sc) = attach(name), (30, 60, 0.2)
+        to = [(cx + side * reach_of(name, sc) * 0.8, gy + sc * (a['sh'][i][1] - (34 if a['floats'] else LEG) + side * 12)) for i, side in enumerate((-1, 1))]
+        an = mascot(ctx, cx, gy, sc, name, reach_l=to[0], reach_to=to[1])
+        for key, pt in zip(('hand_l', 'hand_r'), to):
+            if math.hypot(an[key][0] - pt[0], an[key][1] - pt[1]) > 0.01:
+                bad.append(f'{name}: {key} does not reach the point it was sent to')
     return bad
 
 
@@ -1151,15 +1696,15 @@ def _sheets(out):
             tt = (0.1, 0.47, 0.56, 0.64, 0.71, 0.78, 0.85, 0.93, 1.03, 1.5)[i]
             fn = lambda u: 110 + 1640 * C.inout(C.lin(u, 0.1, 1.4))
             xx, ln = scoot(fn, tt)
-            mascot(ctx, xx, y, 0.6, n2, 'happy' if 0 < i < 9 else 'neutral', 'idle', t=tt, lean=ln, color='soft', acc=('scarf',) if bi else ())
-        cap(ctx, 'scoot: eases off, leans into the move, straightens as it stops, never hops', 960, y + 46, 15)
+            mascot(ctx, xx, y, 0.6, n2, 'happy' if 0 < i < 9 else 'neutral', 'idle', t=tt, lean=ln, squash=scoot_squash(fn, tt), color='soft', acc=('scarf',) if bi else ())
+        cap(ctx, 'scoot: leans back before it goes, into the move, rocks back as it stops; scoot_squash stretches it; never hops', 960, y + 46, 15)
         y = 1090
         ground(ctx, y)
         for i in range(11):                                  # the jump
             tt = 0.62 + i * 0.118
             lf, sq = jump(tt, 1.0)
-            mascot(ctx, 110 + i * 168, y, 0.56, n3, 'joy' if lf > 20 else 'happy', 'cheer' if lf > 20 else 'idle', t=tt, lift=lf * 0.56, squash=sq, color='accent')
-        cap(ctx, 'jump: crouch, one arc, landing squash', 960, y + 46, 15)
+            mascot(ctx, 100 + i * 163, y, 0.56, n3, 'joy' if lf > 20 else 'happy', jump_arms(tt, 1.0), t=tt, lift=lf * 0.56, squash=sq, color='accent')
+        cap(ctx, 'jump + jump_arms: a crouch with the arms back, one arc, a landing squash; the arms go up and come down a little late', 960, y + 46, 15)
         y = 1420
         ground(ctx, y)
         for i in range(10):                                  # the run
@@ -1245,6 +1790,138 @@ def _sheets(out):
             sign(ctx, '50% OFF', an, 0.72, k=C.lin(tt, 7.0, 7.3))
             cap(ctx, f'{tt:.2f} s', x, y + 34, 15)
     page(base + '-acting.png', 1070, acting)
+
+    def trace(ctx, pts, col='accent', r=2.6):
+        for q in pts:
+            C.circle(ctx, q[0], q[1], r, look.S().col(col))
+
+    def moves(ctx, bi):
+        look.label(ctx, 'MASCOTS: weight and timing. The poses of a row follow one another (the time is under each)', 50, 52, 24, 'ink', 'display', 'l')
+        sh = ('bean', 'blob', 'ghost', 'egg', 'drop', 'flame') if bi == 0 else ('badge', 'star', 'cloud', 'box', 'leaf', 'bolt')
+        y, sc = 330, 0.46
+        ground(ctx, y)
+        m = walk_measure(sh[0])
+        tops = []
+        for i in range(12):                                  # the walk: one cycle in twelve
+            d = i * WALK['stride'] / 12
+            x = 110 + i * 155
+            for j, (fxp, _, pl) in enumerate(feet(d)):
+                if pl:
+                    C.circle(ctx, x + (fxp + (2 * j - 1) * FOOT_GAP + 8) * sc, y + 14, 5, look.S().col('primary' if j else 'secondary'))
+            mascot(ctx, x, y, sc, sh[0], 'happy', 'idle', t=i * 0.04, walk=d * sc, color='secondary', breath=0)
+            tp = points(sh[0], 'idle', i * 0.04, walk=d, breath=0)['top']
+            tops.append((x + tp[0] * sc, y + tp[1] * sc - 16))
+            cap(ctx, f'{i}/12', x, y + 34, 13)
+        look.ink(ctx, lambda: [(ctx.line_to if i else ctx.move_to)(*q) for i, q in enumerate(tops)], lw=2.5, col='accent')
+        cap(ctx, f'walk, one cycle: it sinks as a foot lands and rises over the planted leg ({m["bounce"]:.0f} px), leans over that foot ({m["shift"]:.0f} px side to side),', 960, y + 60, 15)
+        cap(ctx, f'lifts the other foot {m["lift"]:.0f} px and rolls it; the arms swing a little late. The line: the top of the head. The dot: the planted foot', 960, y + 82, 15)
+        y = 720
+        ground(ctx, y)
+        for i in range(12):                                  # the jump, with its arms
+            tt = 0.5 + i * 0.125
+            lf, sq = jump(tt, 1.0)
+            mascot(ctx, 105 + i * 152, y, 0.46, sh[1], 'joy' if lf > 20 else 'happy', jump_arms(tt, 1.0), t=tt, lift=lf * 0.46, squash=sq, color='accent', breath=0)
+            cap(ctx, f'{tt - 1.0:+.2f} s', 105 + i * 152, y + 34, 13)
+        cap(ctx, 'jump + jump_arms: down and a hold with the arms back (anticipation), off the ground stretched, the arms up after the body,', 960, y + 60, 15)
+        cap(ctx, 'tucked at the top, a squash on landing with the arms out, then the arms down and the body back to rest (settle); the volume stays', 960, y + 82, 15)
+        y = 1040
+        ground(ctx, y)
+        fn = lambda u: 110 + 1700 * C.inout(C.lin(u, 0.4, 1.5))
+        for i, tt in enumerate((0.3, 0.52, 0.72, 0.8, 0.87, 0.94, 1.0, 1.07, 1.15, 1.27, 1.52, 1.66, 2.3)):       # the scoot
+            xx, ln = scoot(fn, tt)
+            mascot(ctx, 105 + i * 142, y, 0.5, sh[2], 'happy', 'idle', t=tt, lean=ln, squash=scoot_squash(fn, tt), color='soft', breath=0)
+            cap(ctx, f'{tt:.2f} s', 105 + i * 142, y + 34, 13)
+            cap(ctx, f'x {xx - 110:.0f}', 105 + i * 142, y + 52, 12)
+        cap(ctx, 'scoot + scoot_squash (drawn side by side; x is how far it has come): a lean back before it goes, stretched and leaning in the move,', 960, y + 78, 15)
+        cap(ctx, 'pitched forward as it brakes, a rock back after it has stopped, upright', 960, y + 100, 15)
+        y = 1400
+        ground(ctx, y, 40, 900)
+        t_bl, t_gl = (0.08 - 2 * 1.37) % 3.4, 4.7 - 2.31
+        for i, (tt, note) in enumerate((((1 - 0.19) / 0.27, 'breath out'), ((1.5 - 0.19) / 0.27, 'breath in'), (t_bl, 'blink'), (t_gl + 0.07, 'glance'), (t_gl + 0.5, 'glance'), (t_gl + 1.16, 'and back'))):   # alive at rest
+            x = 120 + i * 150
+            mascot(ctx, x, y, 0.55, sh[3], 'neutral', 'idle', t=tt, color='primary', seed=1, look_at=glance(tt, 1))
+            cap(ctx, f'{tt:.2f} s', x, y + 34, 13)
+            cap(ctx, note, x, y + 52, 12)
+        cap(ctx, f'at rest: a breath every 3.7 s ({1.6 * BREATH:.1f}% wider), a blink, look_at=glance(t)', 495, y + 78, 15)
+        ground(ctx, y, 1000, 1880)
+        for i in range(7):                                   # a look round: the eyes lead
+            tt = 2.0 + (i - 1) * 2 / 30 + (0.2 if i == 6 else 0)
+            x = 1070 + i * 125
+            mascot(ctx, x, y, 0.5, sh[4], 'neutral', 'idle', t=tt, color='secondary', seed=2, breath=0, **turn_to(tt, 2.0, -1.0, 1.0))
+            cap(ctx, f'{tt - 2.0:+.2f} s', x, y + 34, 13)
+        cap(ctx, 'turn_to: the eyes go first, the face follows three frames later', 1440, y + 78, 15)
+        y = 1740
+        ground(ctx, y)
+        plan = [(0, 'idle'), (1.0, 'sit'), (2.2, 'sleep')]
+        for i in range(12):                                  # sitting down: the whole body moves, so it takes longer
+            tt = 1.0 + (EASE * SIT_EASE * i / 9 if i < 10 else 1.3 + 0.5 * (i - 10))
+            x = 110 + i * 155
+            mascot(ctx, x, y, 0.5, sh[5], 'happy', plan, t=tt, color='soft', seed=3, breath=0, emote='zzz' if i == 11 else None)
+            cap(ctx, f'{tt - 1.0:+.2f} s', x, y + 34, 13)
+        cap(ctx, f'idle to sit in {EASE * SIT_EASE:.2f} s (a plan), then asleep: the soles turn to us, the hands come down to the ground beside the body', 960, y + 58, 15)
+    page(base + '-moves.png', 1830, moves)
+
+    worst = all_changes()[0]
+
+    def blends(ctx, bi):
+        look.label(ctx, 'MASCOTS: a hand goes round the head, never through it. Each strip is one change; the dots: the way the hands went', 50, 52, 24, 'ink', 'display', 'l')
+        cap(ctx, f'checked: every gesture after every other on all 12 shapes at 30 fps. The fastest hand moves {worst["hand"][0]:.1f} px in a frame ({worst["hand"][1]}, {worst["hand"][2]} to {worst["hand"][3]}),', 960, 92, 15)
+        cap(ctx, f'the fastest elbow {worst["elbow"][0]:.1f} px, the head {worst["head"][0]:.1f} px; more than {POP} px is a pop, and no hand in front passes over the mouth', 960, 114, 15)
+        sh = ('blob', 'egg', 'star', 'drop', 'bean', 'box') if bi == 0 else ('flame', 'badge', 'cloud', 'leaf', 'ghost', 'bolt')
+        for r, (ga, gb) in enumerate((('idle', 'facepalm'), ('clap', 'cover'), ('cheer', 'think'), ('think', 'facepalm'), ('wave', 'sit'), ('sleep', 'dance'))):
+            n = sh[r]
+            x0, y, sc = 70 + (r % 2) * 960, 350 + (r // 2) * 290, 0.36
+            ground(ctx, y, x0 - 50, x0 + 870)
+            dur = EASE * (SIT_EASE if (ga in SITS) != (gb in SITS) else 1.0)
+            plan = [(0, ga), (1.0, gb)]
+            for i in range(9):
+                tt = 1.0 + dur * i / 8
+                mascot(ctx, x0 + i * 100, y, sc, n, 'happy', plan, t=tt, color=('primary', 'secondary', 'soft')[r % 3], seed=r, breath=0, limbs='noodle' if r % 2 == 0 else 'stick')
+            for key in ('hand_l', 'hand_r'):                 # the way each hand went, on the last pose
+                path = [points(n, gesture_at(plan, 1.0 + dur * j / 24), 1.0 + dur * j / 24, seed=r, breath=0)[key] for j in range(25)]
+                if math.hypot(path[0][0] - path[-1][0], path[0][1] - path[-1][1]) > 20:
+                    trace(ctx, [(x0 + 8 * 100 + q[0] * sc, y + q[1] * sc) for q in path], r=2.0)
+            mv = change_faults(n, ga, gb)[0]
+            cap(ctx, f'{n}: {ga} to {gb} in {dur:.2f} s, at most {mv["hand"]:.0f} px a frame', x0 + 400, y + 34, 14)
+    page(base + '-blends.png', 1020, blends)
+
+    def groovy(ctx, bi):
+        look.label(ctx, 'MASCOTS: a groove. groove(t, t0, t1, T.beats, bars=T.bars, accents=[T.at(...)]) moves a mascot with the music', 50, 52, 24, 'ink', 'display', 'l')
+        beats = [0.5 + 0.5 * n + 0.02 * math.sin(n * 1.9) for n in range(24)]
+        bars, hit = beats[0::4], beats[10]
+        n1 = 'bean' if bi == 0 else 'egg'
+        ta, tb = beats[4], beats[12]
+        X = lambda u: 110 + 1700 * (u - ta) / (tb - ta)
+        y = 400
+        ground(ctx, y)
+        for i in range(17):                                  # two bars, a pose every half beat
+            u = _beat(beats, ta) + i * 0.5
+            tt = C.mix(beats[int(u)], beats[int(u) + 1], u - int(u))
+            g = groove(tt, 0.3, 11.0, beats, bars=bars, accents=(hit,))
+            mascot(ctx, X(tt), y, 0.4, n1, 'joy' if abs(tt - hit) < 0.3 else 'happy', t=tt, color='secondary', breath=0, **g)
+        fine = [ta + (tb - ta) * j / 400 for j in range(401)]
+        gs = [groove(u, 0.3, 11.0, beats, bars=bars, accents=(hit,)) for u in fine]
+        for row, (key, lab, k) in enumerate(((1, 'the knees: down ON every beat, up between; ON the hit it comes up', 3.0), (0, 'the hips: on a side every second beat, a bar for one whole sway', 2.0))):
+            yy = y + 80 + row * 105
+            look.ink(ctx, lambda: (ctx.move_to(X(ta), yy), ctx.line_to(X(tb), yy)), lw=1.5, col='muted')
+            look.ink(ctx, lambda: [(ctx.line_to if j else ctx.move_to)(X(u), yy + (g['hip'][key] - (3.0 if key else 0.0)) * k) for j, (u, g) in enumerate(zip(fine, gs))], lw=3.5, col='primary' if row else 'accent')
+            cap(ctx, lab, 960, yy + 52, 14)
+            for j in range(4, 13):
+                tall = (j - 4) % 4 == 0
+                look.ink(ctx, lambda: (ctx.move_to(X(beats[j]), yy - (30 if tall else 16)), ctx.line_to(X(beats[j]), yy + (30 if tall else 16))), lw=3 if tall else 1.5, col='ink' if tall else 'muted')
+                if row == 0:
+                    cap(ctx, str((j - 4) % 4 + 1), X(beats[j]) + 12, yy - 26, 13)
+            if row == 0:
+                look.block(ctx, lambda: C.star_path(ctx, X(hit), yy - 64, 13, 6), 'accent', shadow=False, lw=3)
+                cap(ctx, 'the hit', X(hit) + 52, yy - 60, 13)
+        for r, (tt, lab) in enumerate(((beats[6], 'ON a beat: every shape is down in its knees and on a side; the feet have not moved'), (hit, 'ON the hit: up, stretched, the arms there (they left 0.36 s before)'))):
+            y = 900 + r * 290
+            ground(ctx, y)
+            g = groove(tt, 0.3, 11.0, beats, bars=bars, accents=(hit,))
+            for i, n in enumerate(names):
+                mascot(ctx, 110 + i * 155, y, 0.42, n, 'joy' if r else 'happy', t=tt, color=('primary', 'secondary', 'accent', 'soft')[i % 4], seed=i, breath=0, limbs='noodle' if i % 3 else 'stick', **g)
+            cap(ctx, lab, 960, y + 36, 15)
+    page(base + '-groove.png', 1260, groovy)
 
     style.load(brands[1])                                    # one film's mascot, defined once, on its own review sheet
     made.append(Mascot('drop', 'secondary', top='sprout', mark='cheeks', acc=('scarf',)).sheet(base + '-one.png', 'ONE MASCOT, DEFINED ONCE: mascots.Mascot(...).sheet(path)'))
