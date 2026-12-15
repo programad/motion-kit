@@ -24,6 +24,12 @@ card, prop, scene and character that draws with look.* changes with it. No film 
     shadow     shadow theatre: every shape a dark silhouette against a dusk sky, only lamps and cards stay lit
     outline    every shape an ink outline on the page; only the accent colour and ink are filled
     terrazzo   the default drawing on a backdrop of small angular chips of every brand colour
+    lino       a linocut: colour blocks printed a little off a knife-cut black key line, shading carved as combs
+    torn       torn-paper collage: ragged pieces with a white torn rim, printed papers, tape on the cards
+    blocks     isometric blocks: every shape a slab with a lit top and a dark side, pushed back at 30 degrees
+    chrome     airbrushed chrome: mirror bands with a horizon in every shape, bevel light, star glints
+    gouache    opaque paint: brush streaks in every fill, a second tone on the far side, ends that run dry
+    woodcut    a woodblock print: the board's grain in every colour, colour graded from the top, a swelling key line
 
 A manner is a dict of functions with the signatures of look.block, look.title, look.backdrop and look.ink; a part
 it leaves out is drawn the kit's default way. Add one: write the functions, put them in MANNERS, add a style folder.
@@ -863,6 +869,888 @@ def _terrazzo_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8))
             ctx.close_path(); C.fill(ctx, c)
 
 
+# ---------- helpers of the print, paper, block, chrome and paint manners ----------
+_W = (1.0, 1.0, 1.0, 1.0)
+
+
+def _seed(x0, y0, x1, y1):
+    """a number that stays with a shape while a transform moves it: from its place and size in its own frame"""
+    return (round(x0 / 9) * 13 + round(y0 / 9) * 7 + round((x1 - x0) / 9) * 3) % 97
+
+
+def _flat(ctx):
+    """the current path, flattened: [(points, closed)] in user units"""
+    subs, cur = [], []
+    for kind, pts in ctx.copy_path_flat():
+        if kind == cairo.PATH_MOVE_TO:
+            if len(cur) > 1:
+                subs.append((cur, False))
+            cur = [pts]
+        elif kind == cairo.PATH_LINE_TO:
+            cur.append(pts)
+        elif kind == cairo.PATH_CLOSE_PATH:
+            if len(cur) > 1:
+                subs.append((cur, True))
+            cur = [cur[0]] if cur else []
+    if len(cur) > 1:
+        subs.append((cur, False))
+    return subs
+
+
+def _rough(ctx, amp, wave=24.0, step=6.0, seed=0, facet=0.0):
+    """Replace the current path with a rougher copy: every point pushed along the line's normal by noise of `amp`
+    screen px, its bumps about `wave` px apart, a point every `step` px. facet > 0 first straightens every curve into
+    flat cuts about that many px long (a knife, not a pen). The noise holds on to the shape and never boils."""
+    subs = _flat(ctx)
+    ctx.new_path()
+    k = look._k(ctx)
+    a, st = amp / k, step / k
+    for pts, closed in subs:
+        if closed and pts[0] != pts[-1]:
+            pts = pts + [pts[0]]
+        if facet > 0 and len(pts) > 3:
+            per = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts, pts[1:]))
+            fl = min(facet / k, per / 9)                       # a small round thing keeps at least nine sides
+            kept, acc, turn = [pts[0]], 0.0, 0.0
+            for i in range(1, len(pts) - 1):
+                (ax, ay), (bx, by), (cx, cy) = pts[i - 1], pts[i], pts[i + 1]
+                acc += math.hypot(bx - ax, by - ay)
+                turn += (math.atan2(cy - by, cx - bx) - math.atan2(by - ay, bx - ax) + math.pi) % C.TAU - math.pi
+                if acc >= fl or abs(turn) > 0.5:
+                    kept.append(pts[i]); acc = turn = 0.0
+            kept.append(pts[-1])
+            pts = kept
+        dense = [pts[0]]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            n = max(1, int(math.hypot(x1 - x0, y1 - y0) / st))
+            dense += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(1, n + 1)]
+        sd = seed + (round(pts[0][0] / 7) * 31 + round(pts[0][1] / 7) * 17) % 997
+        N = len(dense)
+        tot = sum(math.hypot(dense[j][0] - dense[j - 1][0], dense[j][1] - dense[j - 1][1]) for j in range(1, N)) * k / wave or 1.0
+        out, s_len = [], 0.0
+        for i, (x, y) in enumerate(dense):
+            px, py = dense[i - 1] if (i > 0 or closed) else dense[i]
+            qx, qy = dense[(i + 1) % N] if (i < N - 1 or closed) else dense[i]
+            tx, ty = qx - px, qy - py
+            tl = math.hypot(tx, ty) or 1.0
+            if i:
+                s_len += math.hypot(x - dense[i - 1][0], y - dense[i - 1][1])
+            v = s_len * k / wave
+            if closed:                                         # the noise meets itself where a closed line ends
+                w = v / tot
+                off = (1 - w) * C.noise1(v, sd) + w * C.noise1(v - tot, sd)
+            else:
+                off = C.noise1(v, sd)
+            out.append((x - ty / tl * a * off, y + tx / tl * a * off))
+        ctx.move_to(*out[0])
+        for q in out[1:]:
+            ctx.line_to(*q)
+        if closed:
+            ctx.close_path()
+
+
+def _rim(ctx, path_fn, draw, dx, dy, a=1.0, rough=None):
+    """draw() inside a shape, then take away what a copy of the shape moved by (dx, dy) user units covers: what is
+    left is the shape's rim on the far side (a comb of shading, a second tone). rough: (amp, wave, seed) of the cut."""
+    ctx.save()
+    ctx.new_path(); path_fn(); ctx.clip()
+    ctx.push_group()
+    draw()
+    ctx.set_operator(cairo.OPERATOR_DEST_OUT)
+    ctx.translate(dx, dy)
+    ctx.new_path(); path_fn()
+    if rough:
+        _rough(ctx, rough[0], wave=rough[1], step=max(2.5, rough[1] / 3), seed=rough[2])
+    ctx.set_source_rgba(0, 0, 0, 1); ctx.fill()
+    ctx.set_operator(cairo.OPERATOR_OVER)
+    ctx.pop_group_to_source()
+    ctx.paint_with_alpha(a)
+    ctx.restore()
+
+
+def _nicks(ctx, path_fn, col, n, box, seed, angle=-0.5, size=1.0):
+    """short knife nicks scattered inside a shape (lens-shaped, pointed at both ends), all leaning one way"""
+    x0, y0, x1, y1 = box
+    u = _px(ctx)
+    r = C.rnd(seed)
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    ctx.new_path()
+    for _ in range(n):
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        ln, wd, an = r.uniform(9, 24) * u * size, r.uniform(1.6, 3.4) * u * size, angle + r.uniform(-0.35, 0.35)
+        ca, sa = math.cos(an), math.sin(an)
+        ctx.move_to(x - ca * ln, y - sa * ln); ctx.line_to(x + sa * wd, y - ca * wd)
+        ctx.line_to(x + ca * ln, y + sa * ln); ctx.line_to(x - sa * wd, y + ca * wd); ctx.close_path()
+    C.fill(ctx, col)
+    ctx.restore()
+
+
+# ---------- linocut ----------
+def _lino_slip(fill, px):
+    """the few px a colour block prints off its key line: each ink has a direction of its own, from its colour"""
+    a = (fill[0] * 5.1 + fill[1] * 9.7 + fill[2] * 3.3) * C.TAU
+    return math.cos(a) * px, math.sin(a) * px
+
+
+def _lino_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: key (px of the black key line, 4), cut (px between the strokes of a carved comb, 8), slip (px a colour
+    prints off its key line, 2.5), facet (px of one knife cut along a curve, 22)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k                          # its lesser side in screen px
+    sd = _seed(x0, y0, x1, y1)
+    box = (x0, y0, x1, y1)
+
+    def knife():
+        ctx.new_path(); path_fn()
+        if small > 16:
+            f = opt('facet', 22.0)
+            _rough(ctx, 1.2, wave=f * 2.2, step=f * 3, seed=sd, facet=f)
+    black = _far(fill, s.ink) < 0.1 or _lum(fill) < 0.035
+    if black or share > 0.25:
+        knife(); C.fill(ctx, fill)
+    else:                                                      # the colour block, pulled a little off register
+        dx, dy = _lino_slip(fill, opt('slip', 2.5) * u * C.clamp(small / 50))
+        ctx.save(); ctx.translate(dx, dy); knife(); C.fill(ctx, fill); ctx.restore()
+    cut = opt('cut', 8.0)
+    if share > 0.25:                                           # a cleared ground keeps the ridges the gouge left
+        if not _plate(fill):
+            tone = C.mixc(fill, s.paper, 0.5) if _lum(fill) < 0.3 else C.shade(fill, -0.2)
+            _nicks(ctx, knife, tone, int(26 + 90 * min(share, 1.0)), box, sd + 5, size=1.5)
+    elif small > 44:                                           # a comb of tapering cuts: ink on the far side of a
+        d = C.clamp(small * (0.1 if black else 0.2), 6, 12 if _plate(fill) else 30) * u    # colour, paper on the near side of black
+        sg = -1 if black else 1
+        col = s.paper if black else s.ink
+        gap = cut * C.clamp(small / 150, 0.75, 1.5)
+        for reach, wide in ((1.0, 0.3), (0.55, 0.52)):         # each stroke is thick at the edge, thin at its tip
+            _rim(ctx, knife, lambda: hatch(ctx, path_fn, col, gap=gap, lw=gap * wide, angle=0.785, a=1.0, wander=0.6,
+                                           seed=sd, box=box),
+                 -sg * d * reach, -sg * d * reach, rough=(d / u * 0.28 * reach, gap * 2.6, sd + 9))
+    if outline and not black:
+        key = (opt('key', 4.0) if lw is None else C.clamp(lw, 2.5, 6.0)) * C.clamp(small / 34, 0.45, 1.0)
+        knife(); C.stroke(ctx, s.ink, key * u * k ** 0.5)
+
+
+def _lino_ink(ctx, path_fn, lw=None, col=None):
+    ctx.new_path(); path_fn()
+    C.stroke(ctx, S().col(col) if col is not None else S().ink, look.plain(look.line_w, ctx, opt('key', 4.0) if lw is None else lw))
+
+
+def _lino_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type cut in the block: the colour over a black key printed a little off, a highlight carved inside"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.ink
+    d = max(1.5, size * 0.045)
+    if shadow and _far(col, st.ink) > 0.1:
+        ctx.new_path(); C.text_path(ctx, s, x + d, y + d, size, fname, align, track, per_char); C.fill(ctx, st.ink)
+    w = C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+    if size >= 56:
+        e = size * 0.05
+        ctx.save(); ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char); ctx.clip()
+        ctx.new_path(); C.text_path(ctx, s, x + e, y + e, size, fname, align, track, per_char)
+        C.stroke(ctx, st.paper if _lum(col) < 0.6 else st.ink, max(1.3, size * 0.017))
+        ctx.restore()
+    return w
+
+
+def _lino_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """the bare paper, with the stray ridges a gouge leaves in a cleared ground, thicker toward the edges"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        mark = s.col(tint) if tint is not None else C.mixc(base, s.ink if _lum(base) > 0.3 else s.paper, 0.55)
+        r = C.rnd(31)
+        ctx.new_path()
+        for _ in range(520):
+            x, y = r.uniform(0, C.W), r.uniform(0, C.H)
+            edge = max(abs(x / C.W - 0.5), abs(y / C.H - 0.5)) * 2          # 0 in the middle, 1 at the frame
+            ln, wd, an = r.uniform(8, 22), r.uniform(1.5, 3.2), -0.5 + r.uniform(-0.3, 0.3)
+            if r.random() > edge ** 3.2:
+                continue
+            ca, sa = math.cos(an), math.sin(an)
+            ctx.move_to(x - ca * ln, y - sa * ln); ctx.line_to(x + sa * wd, y - ca * wd)
+            ctx.line_to(x + ca * ln, y + sa * ln); ctx.line_to(x - sa * wd, y + ca * wd); ctx.close_path()
+        C.fill(ctx, mark)
+
+
+# ---------- torn-paper collage ----------
+def _torn_print(ctx, path_fn, fill, kind, box, share, seed):
+    """the print on a piece of paper: 1 dots, 2 stripes, 3 squares, 4 flecks, in a tone of the paper's own colour"""
+    x0, y0, x1, y1 = box
+    u = _px(ctx)
+    k = opt('print', 0.5)
+    tone = C.alpha(C.shade(fill, -0.22) if _lum(fill) > 0.2 else C.mixc(fill, _W, 0.3), k)
+    step = 15.0 * (1 + 2.4 * math.sqrt(max(share, 0.0))) * u
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    ctx.new_path()
+    nx, ny = int((x1 - x0) / step) + 2, int((y1 - y0) / step) + 2
+    if kind == 1:
+        for j in range(ny):
+            for i in range(nx):
+                ctx.new_sub_path(); ctx.arc(x0 + (i + (0.5 if j % 2 else 0)) * step, y0 + j * step, step * 0.2, 0, C.TAU)
+        C.fill(ctx, tone)
+    elif kind == 2:
+        for j in range(ny * 2 + 2):
+            ctx.rectangle(x0 - step, y0 + j * step * 0.62, x1 - x0 + 2 * step, step * 0.2)
+        C.fill(ctx, tone)
+    elif kind == 3:
+        w = max(1.2 * u, step * 0.07)
+        for i in range(nx):
+            ctx.rectangle(x0 + i * step, y0 - step, w, y1 - y0 + 2 * step)
+        for j in range(ny):
+            ctx.rectangle(x0 - step, y0 + j * step, x1 - x0 + 2 * step, w)
+        C.fill(ctx, tone)
+    else:
+        r = C.rnd(seed)
+        n = int(min(260, (x1 - x0) * (y1 - y0) / (step * step) * 1.6))
+        for _ in range(n):
+            x, y, a, ln = r.uniform(x0, x1), r.uniform(y0, y1), r.uniform(0, C.TAU), r.uniform(0.2, 0.55) * step
+            ctx.move_to(x, y); ctx.line_to(x + math.cos(a) * ln, y + math.sin(a) * ln)
+        C.stroke(ctx, tone, max(1.2 * u, step * 0.07))
+    ctx.restore()
+
+
+def _tape(ctx, x, y, rot, ln, wd, col):
+    """a strip of sticky tape, see-through, its two short ends cut with pinking teeth"""
+    with C.at(ctx, x, y, rot=rot):
+        ctx.new_path()
+        t = wd / 4
+        pts = [(-ln / 2, -wd / 2), (ln / 2, -wd / 2)]
+        pts += [(ln / 2 + (t * 0.8 if i % 2 else 0), -wd / 2 + i * t / 2) for i in range(1, 8)] + [(ln / 2, wd / 2), (-ln / 2, wd / 2)]
+        pts += [(-ln / 2 - (t * 0.8 if i % 2 else 0), wd / 2 - i * t / 2) for i in range(1, 8)]
+        C.poly(ctx, pts)
+        C.src(ctx, C.alpha(col, 0.66)); ctx.fill_preserve()
+        C.stroke(ctx, C.alpha(C.shade(col, -0.3), 0.3), wd * 0.05)
+        ctx.new_path(); ctx.rectangle(-ln / 2, -wd / 2 + wd * 0.12, ln, wd * 0.14)
+        C.fill(ctx, C.alpha(_W, 0.3))
+
+
+def _torn_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: rip (px the torn edge wanders, 3), rim (px of the paper's white core at a torn edge, 3.5), lift (px the
+    shadow falls, 5), print (0..1 strength of the printed papers, 0.5), tape (0 or 1: tape on the cards, 1)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    sd = _seed(x0, y0, x1, y1)
+    rip = opt('rip', 3.0) * C.clamp(small / 70, 0.22, 1.0)
+
+    def tear(seed=sd, fine=True):
+        ctx.new_path(); path_fn()
+        if small > 9:
+            _rough(ctx, rip, wave=26, step=6.5, seed=seed)                 # the way the tear wanders
+            if fine and share < 0.3:
+                _rough(ctx, rip * 0.42, wave=6.5, step=3.2, seed=seed + 4)   # and the fibres along it
+    plate = _plate(fill)
+    if share < 0.6 and small > 9:
+        if shadow:
+            f = C.RS * k ** 0.5 * shadow_k
+            lift = opt('lift', 5.0) * C.clamp(small / 60, 0.4, 1.0)
+            dx, dy = ctx.device_to_user_distance(lift * 0.5 * f, lift * f)
+            ctx.save(); ctx.translate(dx, dy); tear(fine=False)
+            C.src(ctx, C.alpha(s.shadow_color, 0.1)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.set_line_width(lift * 1.2 * u); ctx.stroke_preserve(); ctx.fill_preserve()
+            C.src(ctx, C.alpha(s.shadow_color, 0.14)); ctx.fill()
+            ctx.restore()
+        rim = opt('rim', 3.5) * C.clamp(small / 70, 0.3, 1.0) * u        # the white core of the sheet, where it tore
+        ctx.save(); ctx.translate(-rim * 0.3, -rim * 0.3); tear(sd + 11)
+        C.src(ctx, C.mixc(s.paper, _W, 0.6)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.set_line_width(rim * 2); ctx.stroke_preserve(); ctx.fill()
+        ctx.restore()
+    tear(); C.fill(ctx, fill)
+    kind = 0
+    if not plate and _far(fill, s.ink) > 0.1 and small > 30:
+        near = [i for i, n in enumerate(('primary', 'secondary', 'accent', 'soft', 'muted')) if _far(fill, s.col(n)) < 0.03]
+        kind = (near[0] if near else int((fill[0] * 3 + fill[1] * 5 + fill[2] * 7) * 23)) % 5
+    if kind:
+        _torn_print(ctx, tear, fill, kind, (x0, y0, x1, y1), share, sd)
+    if plate and opt('tape', 1) and small > 200 and share < 0.5 and _boxy(ctx, path_fn, x0, y0, x1, y1):
+        ln = C.clamp(small * 0.3, 80, 130) * u
+        col = C.mixc(s.accent, s.paper, 0.45)
+        _tape(ctx, x0 + ln * 0.12, y0 + ln * 0.12, -0.785 + 0.12, ln, ln * 0.3, col)
+        _tape(ctx, x1 - ln * 0.12, y0 + ln * 0.12, 0.785 - 0.08, ln, ln * 0.3, col)
+
+
+def _torn_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type cut out with its margin: a ragged border of white paper round the letters, a soft shadow under it"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.paper) < 2.2:
+        col = st.ink
+    u = _px(ctx)
+    m = max(4.0 * u, size * 0.11)
+
+    def margin(seed):
+        ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char)
+        _rough(ctx, max(1.0, size * 0.018) / u * u, wave=18, step=6, seed=seed)
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.set_line_width(m * 2)
+    if size >= 44:
+        if shadow:
+            ctx.save(); ctx.translate(m * 0.2, m * 0.38); margin(3)
+            C.src(ctx, C.alpha(st.shadow_color, 0.2)); ctx.stroke_preserve(); ctx.fill(); ctx.restore()
+        margin(3)
+        C.src(ctx, C.mixc(st.paper, _W, 0.6)); ctx.stroke_preserve(); ctx.fill()
+    elif _style.contrast(col, st.bg) < 2.2:
+        col = st.ink
+    return C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+
+
+def _torn_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a sheet of squared paper with two torn pieces laid on it: a band along the bottom, a corner at the top right"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        mark = s.col(tint) if tint is not None else C.mixc(base, s.secondary, 0.16)
+        step = 48
+        ctx.new_path()
+        for i in range(-2, C.W // step + 3):
+            ctx.rectangle(i * step, -300, 2, C.H + 600)
+        for j in range(-2, C.H // step + 3):
+            ctx.rectangle(-300, j * step, C.W + 600, 2)
+        C.fill(ctx, mark)
+        W, H = C.W, C.H
+        sway = math.sin(t * 0.35) * 3                          # the loose pieces breathe a little, as if under a fan
+        for pts, name, kk, dy in (([(-60, H * 0.76), (W * 0.3, H * 0.8), (W * 0.62, H * 0.74), (W + 60, H * 0.79), (W + 60, H + 60), (-60, H + 60)], 'soft', 0.55, sway),
+                                  ([(W * 0.74, -60), (W + 60, -60), (W + 60, H * 0.44), (W * 0.9, H * 0.2)], 'accent', 0.5, -sway)):
+            piece = C.mixc(base, s.col(name), kk)
+            for dxy, c, seed, line in (((5, 8 + dy), C.alpha(s.shadow_color, 0.16), 5, 6), ((-2, -2 + dy), C.mixc(s.paper, _W, 0.6), 9, 9), ((0, dy), piece, 5, 0)):
+                ctx.save(); ctx.translate(*dxy); ctx.new_path(); C.poly(ctx, pts)
+                _rough(ctx, 7, wave=46, step=9, seed=seed); _rough(ctx, 2.6, wave=8, step=3.5, seed=seed + 2)
+                C.src(ctx, c)
+                if line:
+                    ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.set_line_width(line); ctx.stroke_preserve()
+                ctx.fill(); ctx.restore()
+
+
+# ---------- isometric blocks ----------
+def _block_tones(fill):
+    """(top, side) of a slab: its lit top and its far side, from the colour of its face"""
+    l = _lum(fill)
+    if l < 0.07:
+        return C.mixc(fill, _W, 0.34), C.mixc(fill, _W, 0.15)
+    if l > 0.72:
+        return C.shade(fill, -0.09), C.shade(fill, -0.26)
+    return C.mixc(fill, _W, 0.42), C.shade(fill, -0.32)
+
+
+def _extrude(ctx, path_fn, depth, top, side):
+    """the walls of a shape pushed `depth` screen px back, up and to the right (opt angle, 30 degrees): one flat
+    piece for every stretch of its edge that faces that way, toned from `top` to `side` by the way it faces.
+    Returns those stretches of edge, [(x0, y0, x1, y1)] in device px."""
+    ang = math.radians(opt('angle', 30.0))
+    vx, vy = math.cos(ang) * depth * C.RS, -math.sin(ang) * depth * C.RS
+    vl = math.hypot(vx, vy)
+    tol = ctx.get_tolerance(); ctx.set_tolerance(0.35)
+    ctx.new_path(); path_fn()
+    subs = _flat(ctx)
+    ctx.set_tolerance(tol)
+    dev = [[ctx.user_to_device(*p) for p in pts] for pts, _ in subs]
+    ctx.save(); ctx.identity_matrix(); ctx.new_path()
+    for pts in dev:
+        ctx.move_to(*pts[0])
+        for p in pts[1:]:
+            ctx.line_to(*p)
+        ctx.close_path()
+    front = []
+    for pts in dev:
+        if pts[0] != pts[-1]:
+            pts = pts + [pts[0]]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            ex, ey = bx - ax, by - ay
+            ln = math.hypot(ex, ey)
+            if ln < 0.2:
+                continue
+            nx, ny = ey / ln, -ex / ln
+            d = nx * vx + ny * vy
+            if d < 0:
+                nx, ny, d = -nx, -ny, -d
+            if d < 0.05 * vl:
+                continue
+            if not ctx.in_fill((ax + bx) / 2 + nx * 0.9, (ay + by) / 2 + ny * 0.9):      # the open side of the edge
+                front.append((ax, ay, bx, by, nx, ny))
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.set_line_width(0.9)
+    for ax, ay, bx, by, nx, ny in front:
+        up = C.clamp(-ny)                                       # 1 on a top, 0 on a side wall
+        c = C.mixc(side, top, up * up * (3 - 2 * up)) if ny <= 0 else C.shade(side, -0.12 * ny)
+        ctx.new_path(); ctx.move_to(ax, ay); ctx.line_to(bx, by); ctx.line_to(bx + vx, by + vy); ctx.line_to(ax + vx, ay + vy)
+        ctx.close_path(); C.src(ctx, c); ctx.fill_preserve(); ctx.stroke()
+    ctx.restore()
+    return [f[:4] for f in front]
+
+
+def _blocks_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: depth (px a slab goes back, 16), angle (degrees it goes back at, 30), edge (0..1 the light line where a
+    face meets its top, 0.5), cast (0..1 strength of the flat shadow a slab throws, 0.14)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    k = look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    depth = min(opt('depth', 16.0), small * 0.3) * k ** 0.5 if share < 0.45 else 0.0
+    edges = []
+    if depth >= 1.2:
+        cast = opt('cast', 0.14)
+        if shadow and cast and small > 40:                      # its flat shadow on what is behind it
+            ang = math.radians(opt('angle', 30.0))
+            dx, dy = ctx.device_to_user_distance((math.cos(ang) + 0.5) * depth * C.RS * shadow_k, (0.8 - math.sin(ang)) * depth * C.RS * shadow_k)
+            ctx.save(); ctx.translate(dx, dy); ctx.new_path(); path_fn()
+            C.src(ctx, C.alpha(s.shadow_color, cast * 0.45)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.set_line_width(depth * 0.6 / k); ctx.stroke_preserve(); ctx.fill_preserve(); ctx.fill()
+            ctx.restore()
+        edges = _extrude(ctx, path_fn, depth, *_block_tones(fill))
+    ctx.new_path(); path_fn(); C.fill(ctx, fill)
+    e = opt('edge', 0.5)
+    if edges and e and outline and _lum(fill) < 0.8:
+        ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+        ctx.identity_matrix(); ctx.new_path()
+        for ax, ay, bx, by in edges:
+            ctx.move_to(ax, ay); ctx.line_to(bx, by)
+        C.stroke(ctx, C.alpha(_W, e), max(1.0, 2.6 * C.RS))
+        ctx.restore()
+
+
+def _blocks_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type as solid letters: the face in its colour, the tops lit, the sides dark, pushed back at 30 degrees"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 1.6:
+        col = st.ink
+    if size >= 40:
+        top, side = _block_tones(col)
+        _extrude(ctx, lambda: C.text_path(ctx, s, x, y, size, fname, align, track, per_char), max(2.0, size * 0.12) * look._k(ctx) ** 0.5,
+                 top, C.mixc(side, st.ink, 0.35))
+    return C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+
+
+def _blocks_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """isometric paper: fine lines at 30 and 150 degrees and upright, drifting slowly along one of them"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        mark = s.col(tint) if tint is not None else C.mixc(base, s.ink if _lum(base) > 0.3 else s.paper, 0.09)
+        step = 78.0
+        tn = math.tan(math.radians(30))
+        gap = step / math.cos(math.radians(30))                # the upright distance between two slanted lines
+        o = (t * drift[0] * 0.4) % step
+        ctx.new_path()
+        n = int((C.H + C.W * tn) / gap) + 3
+        for i in range(-2, n):
+            y = i * gap - o * tn * 2
+            ctx.move_to(-40, y + 40 * tn); ctx.line_to(C.W + 40, y - (C.W + 40) * tn)          # rising to the right
+            y = i * gap - C.W * tn
+            ctx.move_to(-40, y - 40 * tn); ctx.line_to(C.W + 40, y + (C.W + 40) * tn)          # falling to the right
+        for i in range(-1, int(C.W / step) + 3):
+            ctx.move_to(i * step - o, -40); ctx.line_to(i * step - o, C.H + 40)
+        C.stroke(ctx, mark, 2.0, cap_round=False)
+
+
+# ---------- airbrushed chrome ----------
+def _chrome_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: shine (0..1 how hard the mirror bands are, 0.85), rim (px of the bevel's light and dark lines, 2.2),
+    glint (0 or 1: a star of light on mid-size shapes, 1), line (px of the dark edge that holds a shape, 1.6)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    w, h = x1 - x0, y1 - y0
+    small = min(w, h) * k
+    sd = _seed(x0, y0, x1, y1)
+    plate, black = _plate(fill), _lum(fill) < 0.06
+    sh = opt('shine', 0.85) * (0.3 if plate else 0.5 if black else 1.0)
+    lite = lambda q: C.mixc(fill, _W, q * sh)
+    dark = lambda q: C.shade(fill, -q * sh)
+    ctx.new_path(); path_fn()
+    if share > 0.4:                                            # a wall, a floor: sprayed from dark to light, no mirror
+        ctx.set_source(C.lgrad(0, y0, 0, y1, [(0, C.shade(fill, -0.22)), (0.6, fill), (1, C.mixc(fill, _W, 0.1))])); ctx.fill()
+        return
+    if small < 84 or plate:                                    # a rod, a pill, a card: a soft tube of light across it
+        if h <= w or plate:
+            g = C.lgrad(0, y0, 0, y1, [(0, lite(0.5)), (0.42, fill), (1, dark(0.42))])
+        else:
+            g = C.lgrad(x0, 0, x1, 0, [(0, dark(0.2)), (0.3, lite(0.6)), (0.55, fill), (1, dark(0.5))])
+        ctx.set_source(g); ctx.fill()
+    else:                                                      # a mirror: sky above a horizon, the ground under it
+        ctx.set_source(C.lgrad(0, y0, 0, y1, [(0, lite(0.12)), (0.5, lite(0.95)), (1, lite(0.95))])); ctx.fill()
+        ym, amp, ph = y0 + h * 0.52, h * 0.045, sd * 0.7
+        ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+        ctx.new_path(); ctx.move_to(x0 - 2, y1 + 2); ctx.line_to(x0 - 2, ym + amp * math.sin(ph))
+        for i in range(1, 25):
+            q = i / 24
+            ctx.line_to(x0 + w * q, ym + amp * math.sin(ph + q * 5.2) + amp * 0.5 * math.sin(ph * 2 + q * 11))
+        ctx.line_to(x1 + 2, y1 + 2); ctx.close_path()
+        warm = C.mixc(fill, s.col('glow') if 'glow' in s.colors else _W, 0.55 * sh)
+        ctx.set_source(C.lgrad(0, ym - amp, 0, y1, [(0, dark(0.78)), (0.5, fill), (1, C.mixc(warm, _W, 0.25 * sh))])); ctx.fill()
+        ctx.restore()
+    rim = opt('rim', 2.2) * C.clamp(small / 60, 0.35, 1.0) * u
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()           # the bevel: light along the top left, dark opposite
+    for dx, c in ((-1, C.alpha(C.shade(fill, -0.7), 0.5)), (1, C.alpha(_W, 0.75 if not plate else 0.9))):
+        ctx.save(); ctx.translate(dx * rim, dx * rim); ctx.new_path(); path_fn(); C.stroke(ctx, c, rim * 1.5); ctx.restore()
+    ctx.restore()
+    if outline:
+        ctx.new_path(); path_fn()
+        C.stroke(ctx, C.alpha(C.shade(fill, -0.82), 0.9), (opt('line', 1.6) if lw is None else min(lw, 2.5)) * u)
+    if opt('glint', 1) and small > 120 and share < 0.3 and not plate:
+        _glint(ctx, x0 + w * 0.27, y0 + h * 0.2, C.clamp(small * 0.17, 12, 34) * u * (0.82 + 0.18 * math.sin(C.T * 1.9 + sd)))
+
+
+def _glint(ctx, x, y, r, a=0.95):
+    """a star of light: a soft round bloom and four fine rays"""
+    g = cairo.RadialGradient(x, y, 0, x, y, r * 0.7)
+    g.add_color_stop_rgba(0, 1, 1, 1, 0.85 * a); g.add_color_stop_rgba(1, 1, 1, 1, 0)
+    ctx.new_path(); ctx.arc(x, y, r * 0.7, 0, C.TAU); ctx.set_source(g); ctx.fill()
+    ctx.new_path()
+    for ca, sa, ln in ((1, 0, 1.6), (0, 1, 1.6), (0.707, 0.707, 0.7), (0.707, -0.707, 0.7)):
+        wd = r * 0.07
+        ctx.move_to(x - ca * r * ln, y - sa * r * ln); ctx.line_to(x + sa * wd, y - ca * wd)
+        ctx.line_to(x + ca * r * ln, y + sa * r * ln); ctx.line_to(x - sa * wd, y + ca * wd); ctx.close_path()
+    C.fill(ctx, C.alpha(_W, a))
+
+
+def _chrome_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type in chrome: a sky down to a bright horizon, the dark ground under it, a dark edge, a star of light"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.paper
+    if size < 44:
+        return C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+    o = max(2.0, size * 0.09)
+    edge = C.shade(st.bg, -0.6) if _lum(st.bg) > 0.2 else C.mixc(st.bg, (0, 0, 0, 1), 0.6)
+    if shadow:
+        ctx.new_path(); C.text_path(ctx, s, x + o * 0.5, y + o * 0.9, size, fname, align, track, per_char)
+        C.stroke(ctx, C.alpha(edge, 0.55), o * 1.4)
+    w = C.text(ctx, s, x, y, size, col, fname, align, track, per_char, outline=(o, edge))
+    ctx.save(); ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char); ctx.clip()
+    top, hz = y - size * 1.04, y - size * 0.46
+    sky = C.mixc(col, st.secondary, 0.55)
+    ctx.set_source(C.lgrad(0, top, 0, hz, [(0, C.shade(sky, -0.25)), (0.55, C.mixc(sky, _W, 0.45)), (1, C.mixc(col, _W, 0.96))]))
+    ctx.rectangle(x - 4000, top - size, 8000, hz - top + size); ctx.fill()
+    ctx.set_source(C.lgrad(0, hz, 0, y + size * 0.06, [(0, C.shade(col, -0.72)), (0.55, col), (1, C.mixc(col, _W, 0.7))]))
+    ctx.rectangle(x - 4000, hz, 8000, size * 2); ctx.fill()
+    ctx.new_path(); C.text_path(ctx, s, x + size * 0.02, y + size * 0.035, size, fname, align, track, per_char)
+    C.stroke(ctx, C.alpha(_W, 0.85), max(1.2, size * 0.022))
+    ctx.restore()
+    if size >= 70 and not per_char:
+        x0 = x - w / 2 if align == 'c' else (x - w if align == 'r' else x)
+        _glint(ctx, x0 + w * 0.07, y - size * 0.9, size * (0.26 + 0.04 * math.sin(C.T * 2.1)))
+    return w
+
+
+def _chrome_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a studio sweep sprayed with an airbrush: dark above, a soft band of light at the horizon, a pool of light that
+    drifts on the floor, a few far glints"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix()
+        H = C.H * C.RS
+        top = C.shade(base, -0.5) if _lum(base) < 0.4 else C.shade(base, -0.12)
+        hz = C.mixc(base, s.secondary, 0.26) if _lum(base) < 0.4 else C.mixc(base, _W, 0.5)
+        ctx.set_source(C.lgrad(0, 0, 0, H, [(0, top), (0.56, base), (0.7, hz), (0.74, C.shade(base, -0.3) if _lum(base) < 0.4 else base), (1, top)]))
+        ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        c = s.col(tint) if tint is not None else s.primary
+        x, y = C.W * (0.5 + 0.2 * math.sin(t * 0.13)), C.H * 0.86
+        ctx.save(); ctx.translate(x, y); ctx.scale(C.W * 0.5, C.H * 0.16)
+        g = cairo.RadialGradient(0, 0, 0, 0, 0, 1)
+        g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.3); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
+        ctx.set_source(g); ctx.arc(0, 0, 1, 0, C.TAU); ctx.fill(); ctx.restore()
+        r = C.rnd(17)
+        for i in range(9):
+            gx, gy, gr = r.uniform(0.04, 0.96) * C.W, r.uniform(0.05, 0.5) * C.H, r.uniform(5, 12)
+            _glint(ctx, gx, gy, gr * (0.7 + 0.3 * math.sin(t * (0.8 + i * 0.17) + i * 2.4)), a=0.55)
+
+
+# ---------- gouache ----------
+def _dry(ctx, box, upright, grow, keep, seed):
+    """add to the path the gaps a brush leaves as it runs dry: thin strips across a box (pushed out by `grow`),
+    about a share `keep` of them, along the stroke (level, or upright)"""
+    x0, y0, x1, y1 = box
+    u = _px(ctx)
+    p = 4.2 * u
+    a0, a1 = (x0, x1) if upright else (y0, y1)
+    n = int((a1 - a0) / p) + 2
+    for i in range(-1, n):
+        v = C.noise1(i * 1.7, seed) * 0.5 + 0.5 + 0.25 * C.noise1(i * 0.31, seed + 3)
+        if v > keep:
+            continue
+        th = p * (0.35 + 0.5 * abs(C.noise1(i * 2.3, seed + 7)))
+        if upright:
+            ctx.rectangle(a0 + i * p, y0 - grow, th, y1 - y0 + 2 * grow)
+        else:
+            ctx.rectangle(x0 - grow, a0 + i * p, x1 - x0 + 2 * grow, th)
+
+
+def _dry_ends(ctx, path, box, upright, reach, seed):
+    """rub out of what was just painted (inside a group) the gaps a brush leaves as it runs dry: along about a third
+    of its hairs the paint stops short of the stroke's end, each by its own length, most a little and a few far.
+    A level stroke ends on the right, an upright one at the top. path: the shape, copied."""
+    x0, y0, x1, y1 = box
+    u = _px(ctx)
+    a0, a1 = (x0, x1) if upright else (y0, y1)
+    r = C.rnd(seed)
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_DEST_OUT); ctx.set_source_rgba(0, 0, 0, 1)
+    ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+    pos = a0 - 2 * u
+    while pos < a1 + 2 * u:
+        th = r.uniform(1.8, 4.6) * u
+        q = r.random()
+        if r.random() < 0.36:
+            for e, t0, t1 in ((reach * q ** 1.7, 0.0, 1.0), (reach * q ** 1.7 * 1.7, 0.3, 0.7)):      # a gap narrows as it goes in
+                ctx.save(); ctx.new_path()
+                if upright:
+                    ctx.rectangle(pos + th * t0, y0 - 9 * u, th * (t1 - t0), y1 - y0 + 18 * u)
+                else:
+                    ctx.rectangle(x0 - 9 * u, pos + th * t0, x1 - x0 + 18 * u, th * (t1 - t0))
+                ctx.clip()
+                ctx.new_path(); ctx.rectangle(x0 - 99 * u, y0 - 99 * u, x1 - x0 + 198 * u, y1 - y0 + 198 * u)
+                ctx.translate(0 if upright else -e, e if upright else 0)
+                ctx.append_path(path); ctx.fill()
+                ctx.restore()
+        pos += th
+    ctx.restore()
+
+
+def _gouache_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: streak (0..1 how strongly the brush shows in a fill, 0.5), dry (px the paint stops short where the
+    brush ran dry, at the end of a stroke, 20), tone (0..1 strength of the second tone painted on the far side, 0.5)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    w, h = x1 - x0, y1 - y0
+    small = min(w, h) * k
+    sd = _seed(x0, y0, x1, y1)
+    box = (x0, y0, x1, y1)
+    upright = h > w * 1.5
+    plate = _plate(fill)
+
+    def shape():
+        ctx.new_path(); path_fn()
+        if small > 14:
+            _rough(ctx, 1.5 * C.clamp(small / 80, 0.4, 1.0), wave=70, step=12, seed=sd)
+    reach = min(opt('dry', 20.0) * (0.6 if plate else 1.0), small * 0.3) * u
+    dry = reach > 2.5 * u and share < 0.45
+    if dry:                                                     # painted on a sheet of its own, so the gaps are bare
+        ctx.save(); ctx.new_path(); ctx.rectangle(x0 - 4 * u, y0 - 4 * u, w + 8 * u, h + 8 * u); ctx.clip()
+        ctx.push_group()
+    shape()
+    path = ctx.copy_path()
+    C.fill(ctx, fill)
+    st = opt('streak', 0.5) * (0.5 if plate else 1.0)
+    dk = C.shade(fill, -0.13) if _lum(fill) > 0.06 else C.mixc(fill, _W, 0.1)
+    lt = C.mixc(fill, _W, 0.16)
+    if small > 12 and st:
+        big = 1 + 2.2 * math.sqrt(max(share, 0.0))
+        an = 1.5708 if upright else 0.0
+        hatch(ctx, shape, dk, gap=13 * big, lw=6.5 * big, angle=an + 0.02, a=0.62 * st, wander=1.2, seed=sd, box=box)
+        hatch(ctx, shape, lt, gap=19 * big, lw=4.0 * big, angle=an - 0.015, a=0.6 * st, wander=1.4, seed=sd + 13, box=box)
+    tn = opt('tone', 0.5)
+    if tn and small > 46 and share < 0.45 and not plate:        # the far side, painted over in a second, darker tone
+        d = C.clamp(small * 0.17, 7, 34) * u
+        deep = C.shade(fill, -0.3) if _lum(fill) > 0.06 else C.mixc(fill, _W, 0.2)
+        _rim(ctx, shape, lambda: (ctx.new_path(), ctx.rectangle(x0 - 9, y0 - 9, w + 18, h + 18), C.fill(ctx, deep)),
+             d, -d * 0.8, a=tn * 1.1, rough=(d / u * 0.3, 7.0, sd + 21))
+    if dry:
+        _dry_ends(ctx, path, box, upright, reach, sd)
+        ctx.pop_group_to_source(); ctx.paint(); ctx.restore()
+
+
+def _gouache_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type painted with a loaded brush: its colour, a darker tone down the far side, bristle gaps across it"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.paper if _lum(st.bg) < 0.4 else st.ink
+    w = C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+    if size >= 56:
+        ctx.save(); ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char); ctx.clip()
+        e = size * 0.07
+        ctx.new_path(); C.text_path(ctx, s, x - e, y - e, size, fname, align, track, per_char)
+        ctx.rectangle(x - 4000, y - size * 2, 8000, size * 3)
+        ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD); C.fill(ctx, C.alpha(C.shade(col, -0.24), 0.75)); ctx.set_fill_rule(cairo.FILL_RULE_WINDING)
+        ctx.new_path(); _dry(ctx, (x - 3000, y - size * 1.2, x + 3000, y + size * 0.3), False, 0, 0.3, 5)
+        C.fill(ctx, C.alpha(C.mixc(col, _W, 0.3), 0.35))
+        ctx.restore()
+    return w
+
+
+def _gouache_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a ground laid in with a wide flat brush: level bands a little lighter and darker, bristle lines along them"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        r = C.rnd(41)
+        y = -30.0
+        while y < C.H + 30:
+            bh = r.uniform(70, 150)
+            q = r.uniform(-1, 1)
+            c = C.shade(base, 0.05 * q) if q > 0 else C.shade(base, 0.06 * q)
+            ctx.new_path(); ctx.rectangle(-60, y, C.W + 120, bh + 2); C.fill(ctx, c)
+            for _ in range(int(bh / 16)):
+                yy, x0, ln = y + r.uniform(0, bh), r.uniform(-200, C.W * 0.8), r.uniform(C.W * 0.15, C.W * 0.7)
+                c2 = C.alpha(C.shade(base, -0.14) if r.random() < 0.6 else C.mixc(base, _W, 0.2), r.uniform(0.12, 0.3))
+                th = r.uniform(3, 11)
+                ctx.new_path(); C.rrect(ctx, x0, yy, ln, th, th / 2); C.fill(ctx, c2)
+            y += bh
+
+
+# ---------- woodblock print ----------
+def _wood_grain(ctx, path_fn, col, box, seed, gap=7.0, a=0.4):
+    """the board's grain showing in a printed colour: long, nearly level lines that lean together and apart, some
+    strong, some faint. They hold on to the shape and never boil. gap = screen px between two lines."""
+    x0, y0, x1, y1 = box
+    u = _px(ctx)
+    g = gap * u
+    n = int((y1 - y0) / g) + 2
+    segs = max(2, int((x1 - x0) / (40 * u)))
+    ctx.save()
+    ctx.new_path(); path_fn(); ctx.clip()
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    for band, (wide, strength) in enumerate(((0.9, 0.45), (1.4, 0.75), (2.1, 1.0))):
+        ctx.new_path()
+        for i in range(-2, n + 2):
+            if (i * 7 + seed * 3 + (i // 5) * 2) % 3 != band:
+                continue
+            for j in range(segs + 1):
+                x = x0 + (x1 - x0) * j / segs
+                sx = (x - x0) / u
+                y = y0 + i * g + g * (1.5 * math.sin(sx / 240 + i * 0.15 + seed) + 0.8 * math.sin(sx / 93 - i * 0.1 + seed * 1.7))
+                ctx.line_to(x, y) if j else ctx.move_to(x, y)
+        ctx.set_line_width(wide * u)
+        C.src(ctx, C.alpha(col, a * strength)); ctx.stroke()
+    ctx.restore()
+
+
+def _wood_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: grain (px between two lines of the board's grain, 7), fade (0..1 how deep the colour is graded from
+    the top of a shape, 0.5), key (px of the key line, 2.6), swell (px the key line gains on its lower right, 2.2)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    sd = _seed(x0, y0, x1, y1)
+    plate = _plate(fill)
+    dark = _lum(fill) < 0.04
+    ctx.new_path(); path_fn(); C.fill(ctx, fill)
+    fade = opt('fade', 0.5)
+    if fade and small > 26 and not plate and not dark:            # the colour wiped thin by hand: deep at the top
+        deep = C.mixc(C.shade(fill, -0.3), s.secondary, 0.22)
+        g = cairo.LinearGradient(0, y0, 0, y0 + (y1 - y0) * (0.62 if share < 0.3 else 0.42))
+        g.add_color_stop_rgba(0, deep[0], deep[1], deep[2], 0.85 * fade * 2)
+        g.add_color_stop_rgba(0.45, deep[0], deep[1], deep[2], 0.3 * fade * 2)
+        g.add_color_stop_rgba(1, deep[0], deep[1], deep[2], 0)
+        ctx.save(); ctx.new_path(); path_fn(); ctx.clip(); ctx.set_source(g); ctx.paint(); ctx.restore()
+    if small > 12:
+        gap = opt('grain', 7.0) * C.clamp(small / 120, 0.62, 1.25)
+        if plate:
+            _wood_grain(ctx, path_fn, C.shade(fill, -0.1), (x0, y0, x1, y1), sd, gap * 1.3, 0.3)
+        else:
+            _wood_grain(ctx, path_fn, C.mixc(fill, s.paper, 0.6 if dark else 0.5), (x0, y0, x1, y1), sd, gap, 0.3 if dark else 0.5)
+    if outline:
+        key = (opt('key', 2.6) if lw is None else C.clamp(lw, 1.6, 5.0)) * C.clamp(small / 40, 0.5, 1.0)
+        line = s.ink if not dark else C.mixc(fill, s.paper, 0.35)
+        d = opt('swell', 2.2) * C.clamp(small / 60, 0.3, 1.0) * u
+        if small > 20 and d > 0:                                   # the line swells where the shape turns from the light
+
+            def body():
+                ctx.new_path(); path_fn(); C.fill(ctx, line)
+            _rim(ctx, path_fn, body, -d, -d)
+        ctx.new_path(); path_fn(); C.stroke(ctx, line, key * u * k ** 0.5)
+
+
+def _wood_ink(ctx, path_fn, lw=None, col=None):
+    ctx.new_path(); path_fn()
+    C.stroke(ctx, S().col(col) if col is not None else S().ink, look.plain(look.line_w, ctx, opt('key', 2.6) if lw is None else lw))
+
+
+def _wood_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """display type printed from the block: the colour graded darker toward its foot, the grain running through it"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.ink
+    w = C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+    if size >= 40:
+        ctx.save(); ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char)
+        x0, y0, x1, y1 = ctx.path_extents()
+        ctx.clip()
+        deep = C.shade(col, -0.38) if _lum(col) > 0.08 else C.mixc(col, st.paper, 0.3)
+        g = cairo.LinearGradient(0, y0, 0, y1)
+        g.add_color_stop_rgba(0.3, deep[0], deep[1], deep[2], 0)
+        g.add_color_stop_rgba(1, deep[0], deep[1], deep[2], 0.9)
+        ctx.set_source(g); ctx.paint()
+        ctx.restore()
+
+        def letters():
+            C.text_path(ctx, s, x, y, size, fname, align, track, per_char)
+        _wood_grain(ctx, letters, C.mixc(col, st.paper, 0.55), (x0, y0, x1, y1), 5, C.clamp(size / 16, 4.0, 7.0), 0.5)
+    return w
+
+
+def _wood_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """the sheet with a band of colour wiped across its top and a paler one along its foot, graded to nothing by
+    hand, and the board's grain showing where the colour lies"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        top = s.col(tint) if tint is not None else s.secondary
+        foot = s.accent
+        if _lum(base) < 0.3:
+            top, foot = C.mixc(base, s.paper, 0.4), C.mixc(base, s.accent, 0.5)
+        for (ya, yb, c, a) in ((0, C.H * 0.3, top, 0.62), (C.H, C.H * 0.8, foot, 0.4)):
+            g = cairo.LinearGradient(0, ya, 0, yb)
+            g.add_color_stop_rgba(0, c[0], c[1], c[2], a)
+            g.add_color_stop_rgba(0.5, c[0], c[1], c[2], a * 0.4)
+            g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
+            ctx.rectangle(-40, min(ya, yb), C.W + 80, abs(yb - ya)); ctx.set_source(g); ctx.fill()
+
+        def sheet():
+            ctx.rectangle(-40, -40, C.W + 80, C.H + 80)
+        _wood_grain(ctx, sheet, C.mixc(base, s.paper, 0.7), (-40, -40, C.W + 40, C.H + 40), 3, 9.0, 0.42)
+
+
 MANNERS = {
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
     'crayon': {'block': lambda *a, **k: _marker_block(*a, crayon=True, **k), 'ink': _marker_ink, 'title': _plain_title},
@@ -884,4 +1772,10 @@ MANNERS = {
     'shadow': {'block': _shadow_block, 'title': _shadow_title, 'backdrop': _dusk_backdrop},
     'outline': {'block': _outline_block, 'title': _plain_title},
     'terrazzo': {'backdrop': _terrazzo_backdrop},
+    'lino': {'block': _lino_block, 'ink': _lino_ink, 'title': _lino_title, 'backdrop': _lino_backdrop},
+    'torn': {'block': _torn_block, 'title': _torn_title, 'backdrop': _torn_backdrop},
+    'blocks': {'block': _blocks_block, 'title': _blocks_title, 'backdrop': _blocks_backdrop},
+    'chrome': {'block': _chrome_block, 'title': _chrome_title, 'backdrop': _chrome_backdrop},
+    'gouache': {'block': _gouache_block, 'title': _gouache_title, 'backdrop': _gouache_backdrop},
+    'woodcut': {'block': _wood_block, 'ink': _wood_ink, 'title': _wood_title, 'backdrop': _wood_backdrop},
 }

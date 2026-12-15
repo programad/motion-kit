@@ -1,0 +1,14 @@
+{
+  "name": "Airbrushed chrome",
+  "colors": {
+    "bg": "#1B1D24", "ink": "#0B0C10", "paper": "#EEF1F6", "primary": "#E8344E", "secondary": "#2E8CF0",
+    "accent": "#F5B92E", "soft": "#A58CF0", "muted": "#8A90A0",
+    "wall": "#2A2D37", "floor": "#20222A", "wood": "#7A4B2E", "metal": "#B9C0CC", "screen": "#0E1016",
+    "night": "#101219", "sky": "#2A3550", "skin": "#E7B08C", "alarm": "#FF4D4D", "ok": "#3DDC97", "glow": "#FFE2A8", "plant": "#2FA36B"
+  },
+  "fonts": {"display": "fonts/RussoOne-Regular.ttf", "text": "fonts/Poppins-SemiBold.ttf", "text-medium": "fonts/Poppins-SemiBold.ttf"},
+  "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 26, "grain": 0.012, "pattern": "dots",
+  "manner": "chrome",
+  "manner_opts": {"shine": 0.85, "rim": 2.2, "glint": 1, "line": 1.6},
+  "finish": [["airbrush", {"bloom": 0.4, "mist": 0.5}], ["vignette", {"strength": 0.3}]]
+}

@@ -33,20 +33,27 @@
   0
  ],
  "radius": 4,
- "grain": 0.04,
- "pattern": "none",
+ "grain": 0.012,
+ "pattern": "dots",
  "finish": [
   [
-   "rgb_split",
+   "fibres",
    {
-    "px": 2
+    "amount": 0.45
    }
   ],
   [
    "paper",
    {
-    "amount": 0.13
+    "amount": 0.05
    }
   ]
- ]
+ ],
+ "manner": "woodcut",
+ "manner_opts": {
+  "grain": 7,
+  "fade": 0.5,
+  "key": 2.6,
+  "swell": 2.2
+ }
 }

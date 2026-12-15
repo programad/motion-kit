@@ -391,9 +391,11 @@ def false_colour(fr, t=0.0, colors=((0.02, 0.0, 0.15), (0.45, 0.0, 0.6), (0.95, 
     return out
 
 
-def letterpress(fr, t=0.0, paper=(0.96, 0.95, 0.92), depth=1.0, keep=0.0, light=-0.8):
+def letterpress(fr, t=0.0, paper=(0.96, 0.95, 0.92), depth=1.0, keep=0.0, light=-0.8, ink=None, inked=0.36):
     """the picture pressed into thick paper with no ink: dark shapes sink, light ones stand, and only the light
-    from one side shows them. keep: 0..1 of the picture's own colour left in the hollows (0: blind, paper only)."""
+    from one side shows them. keep: 0..1 of the picture's own colour left in the hollows (0: blind, paper only).
+    ink: a colour, and then the darkest parts of the picture (everything darker than `inked`, 0..1: the type, the
+    lines, the black shapes) are printed in it, a little salty where the paper's tooth shows; the rest stays blind."""
     h, w = fr.shape[:2]
     from .depth import blur_array
     k = h / 1080
@@ -408,6 +410,10 @@ def letterpress(fr, t=0.0, paper=(0.96, 0.95, 0.92), depth=1.0, keep=0.0, light=
     up = fx._upscale(np.repeat(((rel * 0.7 + wide * 0.6) * 127 + 127)[..., None], 4, 2), h, w)[..., 0] / 127 - 1
     p = _bgr(paper)
     base = p * (1 - keep) + fr[..., :3].astype(np.float32) * keep if keep else np.broadcast_to(p, (h, w, 3))
+    if ink is not None:                                            # the forme's darkest parts carry the ink
+        a = np.clip((inked - _lum(fr)) * (1 / 0.07), 0, 1)
+        a *= 0.95 - 0.3 * np.clip(_static(h, w, 29, soft=1) * 3.0 - 2.05, 0, 1)
+        base = base + (_bgr(ink) - base) * a[..., None]
     tooth = 1 + (_static(h, w, 23, soft=1)[..., None] - 0.5) * 0.035
     out = fr.copy()
     out[..., :3] = np.clip(base * tooth * (1 + np.clip(up, -1, 1)[..., None] * 0.22), 0, 255).astype(np.uint8)
@@ -651,12 +657,246 @@ def _shrink(o, ph, pw):
     return np.ndarray((ph, pw, 4), np.uint8, dst.get_data()).astype(np.float32)
 
 
+# ---------- still textures of a print, a collage, a studio, an airbrush and a brush ----------
+def _even(n):
+    """a noise field (0..1) spread evenly: each value is its own rank, so a threshold of 0.1 passes a tenth of it"""
+    flat = n.ravel()
+    out = np.empty(flat.size, np.float32)
+    out[np.argsort(flat, kind='stable')] = np.linspace(0, 1, flat.size, dtype=np.float32)
+    return out.reshape(n.shape)
+
+
+def _wide(h, w, cell, seed):
+    """soft noise (0..1) with features about `cell` px wide, at full size"""
+    sm = _static(max(2, h // cell + 2), max(2, w // cell + 2), seed, soft=1)
+    up = fx._upscale(np.repeat((sm * 255)[..., None], 4, 2), h, w)[..., 0] / 255
+    return up
+
+
+def _quarter(fr):
+    """the frame at a quarter of its size, quickly: (h/4, w/4, 4) float32, each pixel the mean of four taps down the
+    diagonal of its 4 x 4 block (enough before a blur)"""
+    h, w = fr.shape[:2]
+    hh, ww = h // 4, w // 4
+    v = fr[:hh * 4, :ww * 4]
+    acc = v[0::4, 0::4].astype(np.uint16)
+    for i in (1, 2, 3):
+        acc += v[i::4, i::4]
+    return acc.astype(np.float32) * 0.25
+
+
+def _canvas(fr):
+    """(surface, context, array): a cairo surface holding a copy of the frame, to composite over it at C speed, and
+    the array that looks into the same memory (read it after surface.flush())"""
+    import cairo
+    h, w = fr.shape[:2]
+    buf = bytearray(fr.tobytes())
+    sf = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_RGB24, w, h)
+    return sf, cairo.Context(sf), np.frombuffer(buf, np.uint8).reshape(h, w, 4)
+
+
+def _done(sf, out, fr):
+    """finish a _canvas: the composited frame, with the alpha the frame came with"""
+    sf.flush(); sf.finish()
+    out[..., 3] = fr[..., 3]
+    return out
+
+
+def _a8(alpha):
+    """a cairo A8 mask from a (h, w) float array 0..1"""
+    import cairo
+    h, w = alpha.shape
+    stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_A8, w)
+    buf = np.zeros((h, stride), np.uint8)
+    buf[:, :w] = alpha * 255
+    return cairo.ImageSurface.create_for_data(bytearray(buf.tobytes()), cairo.FORMAT_A8, w, h, stride)
+
+
+def relief(fr, t=0.0, paper=(0.94, 0.91, 0.83), wear=0.5, lap=0.5, seed=17):
+    """a block inked with a roller and pressed by hand: wherever there is ink, specks of bare paper show through it,
+    more of them where the roller ran thin (broad soft bands across the sheet); bare paper stays clean. wear: 0.2 (a
+    fresh, well inked pull) to 0.8 (a dry one); lap: 0..1 how much the roller's bands show. The specks stay put, and
+    thin lines (type, a key line) keep their ink."""
+    h, w = fr.shape[:2]
+    key = ('relief', h, w, seed, wear, lap)
+    if key not in _masks:
+        c = 2 if h >= 720 else 1
+        salt = _even(_static(h // c + 1, w // c + 1, seed, soft=1)).repeat(c, 0).repeat(c, 1)[:h, :w]
+        clump = _wide(h, w, max(8, h // 22), seed + 1)
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        v = (ys + xs * 0.16) / (h / 4.6)
+        band = 0.5 + 0.5 * np.sin(v * 6.283 + 1.6 * np.sin(v * 2.1 + 1.0))
+        share = wear * (0.014 + 0.1 * lap * band ** 2 + 0.14 * np.clip(clump - 0.45, 0, 1))
+        _masks[key] = np.clip((share - salt) * 40 + 0.5, 0, 1).astype(np.float32) * 0.85
+    from .depth import blur_array
+    p = _bgr(paper)
+    lo = _quarter(fr)                                              # a thin line (a letter, a key line) holds its ink:
+    ink = np.clip(np.abs(lo[..., :3] - p).max(-1) * (5.0 / 255), 0, 1)        # only a mass of it is rolled thin enough to speck
+    mass = fx._upscale(blur_array(np.repeat((ink * 255)[..., None], 4, 2), 2.2 * h / 1080), h, w)[..., 0]
+    sf, cx, out = _canvas(fr)
+    cx.set_source_rgb(p[2] / 255, p[1] / 255, p[0] / 255)
+    cx.mask_surface(_a8(_masks[key] * np.clip(mass * (4 / 255) - 2.2, 0, 1)), 0, 0)
+    return _done(sf, out, fr)
+
+
+def fibres(fr, t=0.0, amount=0.5, seed=29, count=1.0):
+    """handmade paper under everything: short curled fibres, lighter and darker, pressed into the sheet, and a soft
+    mottle of pulp. Still (it belongs to the sheet, not to what moves on it). amount 0.3 (smooth) to 0.8 (rough)."""
+    h, w = fr.shape[:2]
+    key = ('fibres', h, w, seed, count)
+    if key not in _masks:
+        import cairo
+        k = h / 1080
+        sf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        cx = cairo.Context(sf)
+        cx.set_source_rgb(0.5, 0.5, 0.5); cx.paint()
+        rng = np.random.default_rng(seed)
+        cx.set_line_cap(cairo.LINE_CAP_ROUND)
+        for _ in range(int(3000 * count * (w * h) / (1920 * 1080))):
+            x, y, a = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(0, 6.283)
+            ln, bend = rng.uniform(12, 48) * k, rng.uniform(-0.9, 0.9)
+            v = 1.0 if rng.random() < 0.45 else 0.0
+            cx.set_source_rgba(v, v, v, rng.uniform(0.25, 0.75)); cx.set_line_width(rng.uniform(0.8, 1.7) * k)
+            cx.move_to(x, y)
+            cx.curve_to(x + np.cos(a) * ln / 3, y + np.sin(a) * ln / 3, x + np.cos(a + bend) * ln * 0.66, y + np.sin(a + bend) * ln * 0.66,
+                        x + np.cos(a + bend * 1.6) * ln, y + np.sin(a + bend * 1.6) * ln)
+            cx.stroke()
+        sf.flush()
+        hair = np.ndarray((h, w, 4), np.uint8, sf.get_data())[..., 1].astype(np.float32) / 127.5 - 1
+        pulp = _wide(h, w, max(6, int(34 * k)), seed + 1) - 0.5
+        tooth = _static(h, w, seed + 2) - 0.5
+        _masks[key] = (hair * 0.85 + pulp * 0.5 + tooth * 0.16)[..., None]
+    out = fr.copy()
+    out[..., :3] = np.clip(fr[..., :3] * (1 + _masks[key] * (amount * 0.22)), 0, 255).astype(np.uint8)
+    return out
+
+
+def sidelight(fr, t=0.0, strength=0.12, angle=-2.3, warm=0.3):
+    """one large soft lamp to a side of the picture (angle: where it stands, radians; -2.3 is the upper left): the
+    frame is a little lighter and warmer toward it, darker and cooler away from it. The light the blocks manner
+    shades by."""
+    h, w = fr.shape[:2]
+    key = ('side', h, w, strength, angle, warm)
+    if key not in _masks:
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        g = ((xs / w - 0.5) * np.cos(angle) + (ys / h - 0.5) * np.sin(angle)) * 1.6          # about -1 .. 1
+        g = np.clip(g, -1, 1)[..., None]
+        tint = np.array([-1.0, 0.0, 1.0], np.float32) * warm * 0.35                          # B, G, R
+        _masks[key] = (1 + strength * g * (1 + tint)).astype(np.float32)
+    out = fr.copy()
+    out[..., :3] = np.clip(fr[..., :3] * _masks[key], 0, 255).astype(np.uint8)
+    return out
+
+
+def airbrush(fr, t=0.0, bloom=0.5, mist=0.5, radius=16.0, seed=13):
+    """paint laid with an airbrush: light spreads from every bright shape into the dark beside it as a soft halo
+    (bloom 0..1; radius in px at 1080p), never into the middle of a light area, so dark type on a light card stays
+    sharp; and a fine still spatter of paint, darker and lighter specks, lies over the frame (mist 0..1)."""
+    import cairo
+    from .depth import blur_array
+    h, w = fr.shape[:2]
+    bl = np.clip(blur_array(_quarter(fr), radius * h / 1080 / 4), 0, 255)
+    room = (1 - bl[..., :3].max(-1) * (1 / 255)) * min(1.0, bloom * 1.8)           # how dark the neighbourhood is
+    halo = np.empty(bl.shape, np.uint8)
+    halo[..., :3] = bl[..., :3] * room[..., None]                                   # premultiplied, as cairo wants it
+    halo[..., 3] = room * 255
+    sf, cx, out = _canvas(fr)
+    lo = cairo.ImageSurface.create_for_data(bytearray(halo.tobytes()), cairo.FORMAT_ARGB32, halo.shape[1], halo.shape[0])
+    cx.save(); cx.scale(w / halo.shape[1], h / halo.shape[0])
+    pt = cairo.SurfacePattern(lo); pt.set_filter(cairo.FILTER_BILINEAR); pt.set_extend(cairo.EXTEND_PAD)
+    cx.set_source(pt); cx.set_operator(cairo.OPERATOR_LIGHTEN); cx.paint(); cx.restore()   # lighter where the halo is lighter
+    if mist:
+        key = ('mist', h, w, seed, mist)
+        if key not in _masks:
+            c = 2 if h >= 720 else 1
+            u = _even(_static(h // c + 1, w // c + 1, seed)).repeat(c, 0).repeat(c, 1)[:h, :w]
+            fine = _static(h, w, seed + 1) - 0.5
+            lite = np.clip((u > 0.975) * 0.6 + fine * 0.5, 0, 1) * (mist * 0.2)
+            dark = np.clip((u < 0.03) * 0.6 - fine * 0.5, 0, 1) * (mist * 0.26)
+            a = lite + dark
+            spk = np.zeros((h, w, 4), np.uint8)
+            spk[..., :3] = (lite * 255)[..., None]                                  # white specks, premultiplied; dark ones are alpha only
+            spk[..., 3] = a * 255
+            _masks[key] = cairo.ImageSurface.create_for_data(bytearray(spk.tobytes()), cairo.FORMAT_ARGB32, w, h)
+        cx.set_operator(cairo.OPERATOR_OVER); cx.set_source_surface(_masks[key], 0, 0); cx.paint()
+    return _done(sf, out, fr)
+
+
+def bristle(fr, t=0.0, amount=0.5, length=70.0, seed=37):
+    """paint brushed on by hand: fine level streaks, lighter and darker, each about `length` px long (at 1080p),
+    left by the hairs of a flat brush, and the grain of the pigment. Still. amount 0.3 (smooth) to 0.8 (dry)."""
+    h, w = fr.shape[:2]
+    key = ('bristle', h, w, seed, length)
+    if key not in _masks:
+        k = h / 1080
+
+        def streaks(ln, sd):
+            n = np.random.default_rng(sd).normal(0, 1, (h, w + ln)).astype(np.float32)
+            cs = np.cumsum(n, axis=1)
+            v = (cs[:, ln:] - cs[:, :-ln]) / np.sqrt(ln)          # a running mean along the stroke
+            return (v + np.roll(v, 1, 0)) * 0.5
+        tex = streaks(max(4, int(length * k)), seed) * 0.75 + streaks(max(3, int(length * k / 5)), seed + 1) * 0.45
+        tex += (_static(h, w, seed + 2) - 0.5) * 0.7
+        _masks[key] = np.clip(tex / 2.2, -1, 1)[..., None]
+    out = fr.copy()
+    out[..., :3] = np.clip(fr[..., :3] * (1 + _masks[key] * (amount * 0.2)), 0, 255).astype(np.uint8)
+    return out
+
+
+def sunprint(fr, t=0.0, blue=(0.04, 0.17, 0.4), paper=(0.96, 0.96, 0.93), edge=0.035, wash=0.5, seed=41, deep=0.08):
+    """the picture as a sun print (a cyanotype): its tones in one blue on white paper, the mid tones turning cyan,
+    and the blue coat brushed on by hand in level strokes, so it is streaked and stops in ragged brush ends short
+    of the frame. edge: share of the height left bare around the coat; wash: 0..1 how much the strokes show; deep:
+    tones darker than this (0..1) print the full blue, so a ground that dark is the deepest thing in the print. Still."""
+    h, w = fr.shape[:2]
+    key = ('sunprint', h, w, seed, edge, wash)
+    if key not in _masks:
+        r = np.random.default_rng(seed)
+        k = h / 1080
+        e = max(2.0, edge * h)
+        band = max(6, int(58 * k))                                 # one stroke of the coating brush
+        nb = h // band + 2
+        bi = (np.arange(h) + int(r.integers(0, band))) // band
+
+        def ends():
+            hair = np.convolve(r.uniform(0, 1, h + 2) ** 3, (0.25, 0.5, 0.25), 'same')[1:-1] * 0.65        # single hairs
+            hair = hair + np.convolve(r.uniform(0, 1, h + 10) ** 2, np.ones(11) / 11, 'same')[5:-5] * 0.6    # and tongues
+            return (e * r.uniform(0.35, 1.45, nb))[bi] + hair * e * 1.5
+
+        def lip(n):
+            knots = r.uniform(0.45, 1.3, max(3, int(n / (150 * k)) + 2))
+            return np.interp(np.linspace(0, len(knots) - 1, n), np.arange(len(knots)), knots) * e
+        xs = np.arange(w, dtype=np.float32)[None, :]
+        ys = np.arange(h, dtype=np.float32)[:, None]
+        s = 1 / (1.6 * k)
+        coat = np.clip((xs - ends()[:, None].astype(np.float32)) * s, 0, 1) * np.clip((w - 1 - ends()[:, None].astype(np.float32) - xs) * s, 0, 1)
+        coat = coat * np.clip((ys - lip(w)[None, :].astype(np.float32)) * s, 0, 1) * np.clip((h - 1 - lip(w)[None, :].astype(np.float32) - ys) * s, 0, 1)
+        row = np.convolve(r.uniform(0, 1, h + 4), np.ones(5) / 5, 'same')[2:-2].astype(np.float32)[:, None]
+        thin = wash * (0.3 * (row - 0.5) * (0.5 + _wide(h, w, max(8, int(260 * k)), seed + 1))
+                       + 0.26 * (_wide(h, w, max(8, int(150 * k)), seed + 2) - 0.5)
+                       + 0.16 * (r.uniform(0, 1, nb)[bi][:, None].astype(np.float32) - 0.5))       # each stroke its own load
+        _masks[key] = _a8(np.clip(1 - coat * (1 - np.clip(thin, -0.2, 0.6)), 0, 1))
+    b, p = _bgr(blue), _bgr(paper)
+    x = np.clip((np.linspace(0, 1, 256, dtype=np.float32)[:, None] - deep) / (1 - deep), 0, 1) ** 0.85
+    lut = (b + (p - b) * x ** np.array([0.78, 1.05, 1.55], np.float32)).astype(np.uint8)       # B, G, R: the mids go cyan
+    l = ((fr[..., 2].astype(np.uint16) * 77 + fr[..., 1].astype(np.uint16) * 150 + fr[..., 0].astype(np.uint16) * 29) >> 8).astype(np.uint8)
+    toned = np.empty_like(fr)
+    toned[..., :3] = lut[l]
+    toned[..., 3] = 255
+    sf, cx, out = _canvas(toned)
+    cx.set_source_rgb(p[2] / 255, p[1] / 255, p[0] / 255)
+    cx.mask_surface(_masks[key], 0, 0)
+    return _done(sf, out, fr)
+
+
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
     'mosaic': mosaic, 'led': led, 'false_colour': false_colour, 'letterpress': letterpress, 'spray': spray, 'photocopy': photocopy,
     'facets': facets, 'knit': knit, 'studs': studs, 'felt': felt,
     'stipple': stipple, 'glitch': glitch, 'instant': instant,
+    'relief': relief, 'fibres': fibres, 'sidelight': sidelight, 'airbrush': airbrush, 'bristle': bristle,
+    'sunprint': sunprint,
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

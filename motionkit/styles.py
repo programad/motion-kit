@@ -6,6 +6,8 @@
                                             # and six ready scenes, drawn at full size with its manner and finish
     python -m motionkit.styles --frame out/one.png pixel-art --shot 3       # one of those pictures at 1920x1080
     python -m motionkit.styles --check      # every style with a brand.json loads, draws and finishes
+    python -m motionkit.styles --gallery docs/STYLES.md                     # the page with every sample sheet
+    python -m motionkit.styles --overview docs/img/styles-built.jpg         # every built style, one title frame each
 
 A style is "ready" when a film in it was approved, "built" when the kit draws it today (tokens, manner, finish
 and a sample sheet) but no film in it was approved yet, and a "recipe" when its first film still has to build the
@@ -144,6 +146,26 @@ def sheet(slug, path, cols=3, tw=640):
     return _save(s, path)
 
 
+def overview(path, cols=4, tw=640, pad=8):
+    """every built style on one picture, one title frame each, by name: the picture at the top of the gallery"""
+    import cairo
+    from . import core as C
+    slugs = sorted(s for s, f, _ in all_styles() if (f.get('status') or '').split()[:1] == ['built']
+                   and os.path.exists(os.path.join(DIR, s, 'brand.json')))
+    th = int(tw * C.H / C.W)
+    rows = -(-len(slugs) // cols)
+    s = cairo.ImageSurface(cairo.FORMAT_RGB24, cols * (tw + pad) + pad, rows * (th + pad) + pad)
+    ctx = cairo.Context(s)
+    ctx.set_source_rgb(0.1, 0.1, 0.12); ctx.paint()
+    for i, slug in enumerate(slugs):
+        fr = frame(slug, 0)
+        img = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
+        ctx.save(); ctx.translate(pad + (i % cols) * (tw + pad), pad + (i // cols) * (th + pad)); ctx.scale(tw / C.W, tw / C.W)
+        ctx.set_source_surface(img, 0, 0); ctx.get_source().set_filter(cairo.FILTER_BEST); ctx.paint(); ctx.restore()
+    _save(s, path)
+    return f'{path}: {len(slugs)} built styles'
+
+
 def check():
     """every style that has a brand.json: it loads, names a known manner and known finish steps, draws and finishes"""
     from . import manners, finish, style
@@ -218,6 +240,9 @@ def main():
         return 1 if check() else 0
     if '--gallery' in args:
         print(gallery(args[args.index('--gallery') + 1]))
+        return 0
+    if '--overview' in args:
+        print(overview(args[args.index('--overview') + 1]))
         return 0
     if '--sheet' in args or '--frame' in args:
         flag = '--sheet' if '--sheet' in args else '--frame'

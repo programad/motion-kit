@@ -1,0 +1,14 @@
+{
+  "name": "Isometric blocks",
+  "colors": {
+    "bg": "#E6EAF4", "ink": "#1C2340", "paper": "#FFFFFF", "primary": "#3F5BF6", "secondary": "#18B6A4",
+    "accent": "#FFB627", "soft": "#B7A6F6", "muted": "#8F96AD",
+    "wall": "#D5DBEB", "floor": "#BFC7DD", "wood": "#D9A066", "metal": "#AAB3C7", "screen": "#232B4D",
+    "night": "#232B4D", "sky": "#C9E4F7", "skin": "#F0BE9B", "alarm": "#F2545B", "ok": "#23B37A", "glow": "#FFD66B", "plant": "#3DBB7E"
+  },
+  "fonts": {"display": "fonts/Unbounded-Black.ttf", "text": "fonts/SpaceGrotesk-Bold.ttf", "text-medium": "fonts/SpaceGrotesk-Bold.ttf"},
+  "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 10, "grain": 0.006, "pattern": "grid",
+  "manner": "blocks",
+  "manner_opts": {"depth": 16, "angle": 30, "edge": 0.5, "cast": 0.14},
+  "finish": [["sidelight", {"strength": 0.1, "warm": 0.3}]]
+}

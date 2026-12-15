@@ -1,0 +1,15 @@
+{
+  "name": "Linocut",
+  "colors": {
+    "bg": "#EDE4CF", "ink": "#1A1C22", "paper": "#F6F0E0", "primary": "#C2402B", "secondary": "#1F6B70",
+    "accent": "#E3A62B", "soft": "#A9BFA5", "muted": "#8C8576",
+    "wall": "#E3D7BB", "floor": "#C9A86B", "wood": "#9A6238", "metal": "#8F979A", "screen": "#1A1C22",
+    "night": "#20303F", "sky": "#BFD5D2", "skin": "#E6BE98", "alarm": "#C2402B", "ok": "#1F6B70", "glow": "#F2CF73", "plant": "#4F7F5A"
+  },
+  "fonts": {"display": "fonts/ArchivoBlack-Regular.ttf", "text": "fonts/BarlowCondensed-SemiBold.ttf", "text-medium": "fonts/BarlowCondensed-SemiBold.ttf"},
+  "outline": 3, "shadow": [0, 0], "shadow_color": "ink", "radius": 8, "grain": 0.012, "pattern": "dots",
+  "manner": "lino",
+  "manner_opts": {"key": 4, "cut": 8, "slip": 2.5, "facet": 22},
+  "hand": {"wobble": 1.2, "boil": 0, "misreg": [0, 0], "text": 0.5, "paper": 0.0},
+  "finish": [["relief", {"paper": "bg", "wear": 0.5, "lap": 0.5}], ["paper", {"amount": 0.09}]]
+}

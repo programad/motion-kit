@@ -50,6 +50,16 @@ Good for: product promos, friendly explainers, app screens.
 
 ![Sticker](img/kerfuffle.jpg)
 
+## Airbrushed chrome
+
+`airbrush-chrome` · built · [style page](../styles/airbrush-chrome/style.md)
+
+Every shape is polished metal in its own colour: a sky running down to a bright horizon, the dark ground under it, a bevel of light, a star where the lamp hits; all of it on a graphite studio sweep, sprayed soft with an airbrush.
+
+Good for: cars and motor culture, arcade and pinball nostalgia, rock and synth music, a product hero shot, a loud title.
+
+![Airbrushed chrome](img/style-airbrush-chrome.jpg)
+
 ## Art deco
 
 `art-deco` · built · [style page](../styles/art-deco/style.md)
@@ -124,7 +134,7 @@ Good for: home and craft, family stories, holiday greetings, a proverb or a mott
 
 `cyanotype` · built · [style page](../styles/cyanotype/style.md)
 
-One ink only, Prussian blue, from deep blue shadows to white paper, with the wash of the brush and the grain of the sheet.
+A sun print: one Prussian blue brushed on white paper by hand, so the coat is streaked and stops in ragged brush ends short of the frame; the ground is the deepest blue and every shape is a paler silhouette on it, down to bare white.
 
 Good for: botany and science, archives, memory and family history, calm documentaries.
 
@@ -220,6 +230,16 @@ Good for: awards, year-in-review, milestones, premium launches, a thank-you card
 
 ![Gold foil](img/style-gold-foil.jpg)
 
+## Gouache storybook
+
+`gouache-storybook` · built · [style page](../styles/gouache-storybook/style.md)
+
+Opaque paint laid with a flat brush: every fill shows its strokes, a second, darker tone is painted down the far side, and each stroke runs dry at its end, where the ground shows through the bristle marks. No outlines.
+
+Good for: children's stories, fables, family and seasonal films, gentle brand stories, a narrated memory.
+
+![Gouache storybook](img/style-gouache-storybook.jpg)
+
 ## Grainy gradient
 
 `grainy-gradient` · built · [style page](../styles/grainy-gradient/style.md)
@@ -270,6 +290,16 @@ Good for: memories, travel diaries, team and family moments, a recap of the year
 
 ![Instant photo](img/style-instant-photo.jpg)
 
+## Isometric blocks
+
+`isometric-blocks` · built · [style page](../styles/isometric-blocks/style.md)
+
+Every shape is a slab standing on isometric paper: its face flat in its own colour, its top lit, its side dark, pushed back at 30 degrees, with a fine light edge where the face meets the top and a soft flat shadow behind it.
+
+Good for: how a system works, product architecture, data and infrastructure, onboarding, a clean launch film.
+
+![Isometric blocks](img/style-isometric-blocks.jpg)
+
 ## Kawaii pastel
 
 `kawaii` · built · [style page](../styles/kawaii/style.md)
@@ -314,11 +344,21 @@ Good for: sports and scores, countdowns, concerts, departures and arrivals, a bi
 
 `letterpress` · built · [style page](../styles/letterpress/style.md)
 
-No ink at all: the picture is pressed into thick cream paper, and only light from the upper left shows the raised and sunken shapes.
+One dark ink and a heavy press: type, lines and the darkest shapes are printed, a little salty where the paper's tooth shows, and everything else is pressed blind into thick cream paper, shown only by light from the upper left.
 
 Good for: invitations, wedding and anniversary films, premium brands, a quiet opening title, credits.
 
 ![Letterpress](img/style-letterpress.jpg)
+
+## Linocut
+
+`linocut` · built · [style page](../styles/linocut/style.md)
+
+A relief print: every shape is a block of colour printed a little off its black key line, the line is cut with a knife in short straight facets, shading is carved as a comb of tapering cuts, and the ink is salted with bare paper.
+
+Good for: folk tales, food and markets, festivals, community and campaign films, a seasonal greeting.
+
+![Linocut](img/style-linocut.jpg)
 
 ## Low poly
 
@@ -580,6 +620,16 @@ Good for: interiors, lifestyle and wellness, cafes, design studios, friendly pro
 
 ![Terrazzo](img/style-terrazzo.jpg)
 
+## Torn-paper collage
+
+`torn-collage` · built · [style page](../styles/torn-collage/style.md)
+
+Everything is a piece of paper torn by hand: a ragged edge with the white core of the sheet showing along it, a soft shadow under it, printed papers (dots, stripes, squares, flecks), tape on the cards, and a title cut out with its margin.
+
+Good for: essays and opinion pieces, culture and fashion, school and community projects, a scrapbook recap.
+
+![Torn-paper collage](img/style-torn-collage.jpg)
+
 ## Toy bricks
 
 `toy-bricks` · built · [style page](../styles/toy-bricks/style.md)
@@ -654,7 +704,7 @@ Good for: how-to and safety films, onboarding steps, travel, instructions, a pro
 
 `woodblock` · built · [style page](../styles/woodblock/style.md)
 
-Flat muted colours inside a dark indigo key line, printed a little out of register on fibrous paper.
+A print pulled from carved boards: the grain of the wood shows in every colour, each colour is wiped deeper toward the top of its shape, a band of indigo fades down the sky, and a calm key line swells on the side away from the light.
 
 Good for: travel, seasons, nature, tea and food, calm narrated stories, a poem.
 

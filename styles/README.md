@@ -80,6 +80,11 @@ says palette, line, type, texture, motion and what to watch for.
 | [wayfinding](wayfinding/style.md) | built | how-to and safety films, onboarding steps |
 | [pastel-candy](pastel-candy/style.md) | built | sweets, self-care, family news, soft app promos |
 | [scandi-minimal](scandi-minimal/style.md) | built | interiors, sustainability, calm product films |
+| [linocut](linocut/style.md) | built | folk tales, food and markets, festivals, community films |
+| [torn-collage](torn-collage/style.md) | built | essays, culture and fashion, a scrapbook recap |
+| [isometric-blocks](isometric-blocks/style.md) | built | how a system works, architecture, infrastructure |
+| [airbrush-chrome](airbrush-chrome/style.md) | built | cars, arcade nostalgia, rock and synth music, a loud title |
+| [gouache-storybook](gouache-storybook/style.md) | built | children's stories, fables, gentle brand stories |
 | [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
 | [comic-panel](comic-panel/style.md) | recipe | music videos with a story, a chain of disasters, a reveal |
 

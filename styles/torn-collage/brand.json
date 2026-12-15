@@ -1,0 +1,14 @@
+{
+  "name": "Torn-paper collage",
+  "colors": {
+    "bg": "#E9E1D3", "ink": "#23202B", "paper": "#FBF8F1", "primary": "#E2573F", "secondary": "#2E6FA3",
+    "accent": "#F2B632", "soft": "#9CC5B4", "muted": "#A89F94",
+    "wall": "#DDD0BC", "floor": "#B99774", "wood": "#A2683F", "metal": "#AEB4B9", "screen": "#2B2836",
+    "night": "#2F3350", "sky": "#B8D8E6", "skin": "#EDB893", "alarm": "#D7263D", "ok": "#3F9B6E", "glow": "#F7D36B", "plant": "#5A9A58"
+  },
+  "fonts": {"display": "fonts/AbrilFatface-Regular.ttf", "text": "fonts/CourierPrime-Bold.ttf", "text-medium": "fonts/CourierPrime-Bold.ttf"},
+  "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 6, "grain": 0.012, "pattern": "grid",
+  "manner": "torn",
+  "manner_opts": {"rip": 3, "rim": 3.5, "lift": 5, "print": 0.5, "tape": 1},
+  "finish": [["fibres", {"amount": 0.6}], ["vignette", {"strength": 0.12}]]
+}

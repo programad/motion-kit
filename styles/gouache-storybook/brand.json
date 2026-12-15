@@ -1,0 +1,15 @@
+{
+  "name": "Gouache storybook",
+  "colors": {
+    "bg": "#2F5F66", "ink": "#25242C", "paper": "#F7ECD8", "primary": "#EB6A4B", "secondary": "#7FC4BB",
+    "accent": "#F0B840", "soft": "#F2B5A0", "muted": "#8FA39F",
+    "wall": "#BFD2C4", "floor": "#C98B5E", "wood": "#A8683F", "metal": "#9FB0B3", "screen": "#25303A",
+    "night": "#233A4A", "sky": "#A8D5D6", "skin": "#EDB48D", "alarm": "#D94A38", "ok": "#5E9E6E", "glow": "#F7D98A", "plant": "#4F8F5B"
+  },
+  "fonts": {"display": "fonts/DMSerifDisplay-Regular.ttf", "text": "fonts/DMSans-Bold.ttf", "text-medium": "fonts/DMSans-Medium.ttf"},
+  "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 14, "grain": 0.015, "pattern": "dots",
+  "manner": "gouache",
+  "manner_opts": {"streak": 0.5, "dry": 20, "tone": 0.5},
+  "hand": {"wobble": 0, "boil": 0, "misreg": [0, 0], "text": 0, "paper": 0.0},
+  "finish": [["bristle", {"amount": 0.5}], ["paper", {"amount": 0.06}]]
+}
