@@ -5814,7 +5814,7 @@ def action_selftest():
 
 # ------------------------------------------------------------------------------- a whole flight of stairs, up or down
 FLIGHT = dict(down_lean=3.0, up_lean=9.0, flat_lean=4.0, down_nod=14.0, up_nod=5.0, drop_weight=.75, rail=.8,
-              down_drop=.05)
+              down_drop=.035)
 
 
 def _sole(B, af, ay, pitch, n=7):
@@ -5973,7 +5973,7 @@ def flight(style, dist, n=6, down=False, tread=None, rise=None, yaw=0.0, rail=No
             rel0 = p0 - _shin_angle(B, hip_at(d0), (f0, y0))
             rel1 = p1 - _shin_angle(B, hip_at(d1), (f1, y1))
 
-            def path(w, extra=0.0):
+            def path(w, need=()):
                 """the swing foot at w (0 leaving .. 1 landing): ankle (f, y) from the body at that moment, pitch"""
                 if k_out == 'up':                        # up first, then forward: the toe leaves right under the next edge
                     wf, wy = smooth(clamp((w - .22) / .78)), smooth(clamp(w / .72))
@@ -5985,21 +5985,33 @@ def flight(style, dist, n=6, down=False, tread=None, rise=None, yaw=0.0, rail=No
                     wf = wy = smooth(w)
                     amp = .07 * L
                 bump = math.sin(math.pi * w) ** 1.3      # leaves and lands at rest: no jerk at either end
+                # what a step's edge asks for near this moment, on a smooth bump about where it asked
+                up_ = max([h_ * smooth(1 - abs(w - w_) / .22) for w_, h_ in need] + [0.0]) * smooth(clamp(min(w, 1 - w) / .12))
                 d_ = lerp(d0, d1, w)
                 f_ = lerp(a0[0], a1[0], wf) - d_
-                y_ = lerp(a0[1], a1[1], wy) - (amp + extra) * bump + lift_at(d_)
+                y_ = lerp(a0[1], a1[1], wy) - amp * bump - up_ + lift_at(d_)
                 rl = clamp(lerp(rel0, rel1, smooth(w)), LIMITS['ankle'][0] + 1, LIMITS['ankle'][1] - 1)
                 return f_, y_, _shin_angle(B, hip_at(d_), (f_, y_)) + rl, d_
-            # the sole never dips into a step: the whole arc is raised by what its lowest moment would miss, on
-            # one smooth bump (a correction frame by frame put a kink in the swing)
-            extra = 0.0
-            for i_ in range(1, 24):
-                w_ = i_ / 24
-                f_, y_, pt_, d_ = path(w_)
-                bump = math.sin(math.pi * w_) ** 1.3
-                low = max(_step_h(steps, x_ + d_) + .02 * bump - (lift_at(d_) - yy) for x_, yy in _sole(B, f_, y_, pt_))
-                extra = max(extra, low / bump)
-            af, ay, pitch, _ = path(w, extra)
+            # the sole never dips into a step: where an edge would cut into it, the swing is raised there on a
+            # smooth bump (a correction frame by frame put a kink in the swing; one bump over the whole arc lifted
+            # a short leg's foot to its hip)
+            need = []
+            for _ in range(3):                           # raised, the foot's pitch changes a little: measure again
+                more = []
+                for i_ in range(1, 32):
+                    w_ = i_ / 32
+                    f_, y_, pt_, d_ = path(w_, need)
+                    low = max(_step_h(steps, x_ + d_) + .02 * math.sin(math.pi * w_) - (lift_at(d_) - yy)
+                              for x_, yy in _sole(B, f_, y_, pt_, 11))
+                    if low > 1e-5:
+                        more.append((w_, low))
+                if not more:
+                    break
+                old = dict(need)
+                for w_, h_ in more:
+                    old[w_] = old.get(w_, 0.0) + h_ * 1.15
+                need = sorted(old.items())
+            af, ay, pitch, _ = path(w, need)
             p['foot' + nm] = (af, ay, pitch)
             p['_contact'][nm] = ('swing', None)
         sw = math.cos(2 * math.pi * (c - ST * .5))
@@ -6116,8 +6128,10 @@ def _flight_bg(st, n, down, rail=None):
         yaw = rad(p.get('yaw', 0.0)) if 'yaw' in p else 0.0
         fx = math.cos(yaw)
         ox, oy = x - p['_dist'] * k * fx, gy + p['_lift'] * k
-        if rail == 'L':
-            _rail(c, st, n, down, ox, oy, k, fx, steps, tread)
+        if rail == 'L':                                   # the far rail, beside the body where the hand holds it
+            B = st['build']
+            s_ = -(B['shW'] + .17 * (B['upper'] + B['fore']))
+            _rail(c, st, n, down, ox - s_ * math.sin(yaw) * k, oy, k, fx, steps, tread)
         c.set_source_rgba(*SHEET_STEP)
         c.move_to(ox - 40 * tread * k * fx, oy + 400)
         for x0, x1, h in steps:
@@ -6128,8 +6142,6 @@ def _flight_bg(st, n, down, rail=None):
         for x0, x1, h in steps:
             if abs(x0) < 1e2:
                 c.move_to(ox + x0 * k * fx, oy - h * k); c.line_to(ox + x1 * k * fx, oy - h * k); c.stroke()
-        for nm in 'RL':                                   # a red dot under a planted point
-            pass
     return before
 
 
