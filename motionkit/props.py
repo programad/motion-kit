@@ -137,7 +137,7 @@ def sofa(ctx, x, y, w, col='primary', seats=3, cushion='accent', shadow=True):
         C.soft_shadow(ctx, x, y, w * 0.56, w * 0.035, 0.25)
     for q in (-0.42, 0.42):
         C.rect(ctx, x + q * w - w * 0.012, y - w * 0.035, w * 0.024, w * 0.035, C.mixc(_tone('wood'), s.ink, 0.3))
-    back_ = lambda: C.rrect(ctx, x - w * 0.43, y - h, w * 0.86, h * 0.72, w * 0.04)
+    back_ = lambda: C.rrect(ctx, x - w * 0.43, y - h, w * 0.86, h * 0.8, w * 0.04)     # down behind the base: no wall between the cushions
     look.block(ctx, back_, C.mixc(c, s.ink, 0.12), shadow=False)
     _shade(ctx, back_, 0, y - h, 0, y - h * 0.3, 0.14)
     sy = y - h * 0.48
@@ -566,6 +566,9 @@ def bin(ctx, x, y, h, col=None, lid=0.0, shadow=True):
     body = [(x - w * 0.42, y - h * 0.86), (x + w * 0.42, y - h * 0.86), (x + w * 0.36, y), (x - w * 0.36, y)]
     look.block(ctx, lambda: _rpoly(ctx, body, w * 0.06), c, shadow=False)
     _shade(ctx, lambda: _rpoly(ctx, body, w * 0.06), x - w * 0.1, 0, x + w * 0.45, 0, 0.2)
+    if lid > 0.001:                                       # the hinge, hidden by the shut lid, joins it to the rim
+        C.group(ctx, lambda: C.rect(ctx, x - w * 0.47, y - h * 0.89, w * 0.14, h * 0.06, C.mixc(c, s.ink, 0.3), h * 0.02),
+                C.clamp(lid * 10))
     with C.at(ctx, x - w * 0.46, y - h * 0.86, rot=-0.9 * C.smooth(C.clamp(lid))):
         look.block(ctx, lambda: C.rrect(ctx, 0, -h * 0.1, w * 0.92, h * 0.1, h * 0.04), C.mixc(c, s.ink, 0.15), shadow=False)
     C.rect(ctx, x - w * 0.14, y - h * 0.03, w * 0.28, h * 0.03, C.mixc(s.ink, s.muted, 0.3), h * 0.01)
@@ -690,7 +693,7 @@ def desk(ctx, x, y, w, h, col=None, panel=True, shadow=True):
         C.soft_shadow(ctx, x, y, w * 0.54, w * 0.03, 0.22)
     dark = C.mixc(wood, s.ink, 0.22)
     if panel:
-        C.rect(ctx, x - w * 0.46, y - h * 0.9, w * 0.92, h * 0.55, C.mixc(wood, s.ink, 0.12))
+        C.rect(ctx, x - w * 0.46, y - h * 0.93, w * 0.92, h * 0.58, C.mixc(wood, s.ink, 0.12))   # up under the top: no gap
     for q in (-1, 1):
         C.rect(ctx, x + q * w * 0.47 - w * 0.015, y - h, w * 0.03, h, dark, w * 0.006)
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h * 0.07 + w * 0.008, w * 0.008), wood, shadow=False)
@@ -756,6 +759,7 @@ def office_chair(ctx, x, y, h, col='primary', turn=0.0, shadow=True):
     sy = y - h * 0.45
     bx = x + turn * h * 0.05
     back = (bx - h * 0.2 * (1 - 0.25 * abs(turn)), y - h, h * 0.4 * (1 - 0.25 * abs(turn)), h * 0.46)
+    C.rect(ctx, (x + bx) / 2 - h * 0.03, y - h * 0.6, h * 0.06, h * 0.13, dark, h * 0.01)    # the spine: back held on the seat
     look.block(ctx, lambda: C.rrect(ctx, *back, h * 0.06), c, shadow=False)
     _shade(ctx, lambda: C.rrect(ctx, *back, h * 0.06), 0, y - h, 0, y - h * 0.54, 0.14)
     look.block(ctx, lambda: C.rrect(ctx, x - h * 0.24, sy - h * 0.035, h * 0.48, h * 0.085, h * 0.035), C.mixc(c, s.ink, 0.12), shadow=False)
