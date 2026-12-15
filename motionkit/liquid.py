@@ -30,8 +30,9 @@ Rules it keeps (`python -m motionkit.liquid out/liquid/liquid.png` writes the sh
 self-test that proves the check catches a broken case): the level is found from the vessel's own profile, so a pour
 raises it by exactly what landed (a narrow neck rises faster); a tilted vessel keeps its liquid's area and a level
 surface; a drop keeps its area while it stretches and falls; a slosh dies away; nothing but the stream and the splash
-is drawn outside the vessel; what says it loops, loops. Everything is a pure function of t: the slosh, the pour and
-the spill are stepped from their start at a fixed step, the same in every process.
+is drawn outside the vessel; what says it loops, loops; a spill stops at the table's edges and only grows.
+Everything is a pure function of t: the slosh, the pour and the spill are stepped from their start at a fixed step,
+the same in every process.
 """
 import math, os, zlib
 from contextlib import contextmanager
@@ -1916,6 +1917,38 @@ def volume_problems(tol=0.015, broken=False):
     return out
 
 
+def spill_problems(cls=None):
+    """a knocked-over glass spills: the puddle never passes the table's edges (x1, the front y1) and only grows"""
+    cls = cls or Spill
+    g = Fill('glass', 180, vol=0.75, col='paint', pose=tip('glass', 180, 125, 425, 0.3, side=1))
+    p = Pour(g, None, t0=0.0, t1=3.0, floor=428)
+    x1, y1 = 480.0, 486.0
+    sp = cls(None, 438, p, col='paint', edges=(None, x1, y1), flat=0.36, spread=2.4, side=-0.25)
+    out, last = [], 0.0
+    for t in np.arange(0.5, 3.01, 0.25):
+        P, _ = sp.outline(float(t))
+        if P is None:
+            continue
+        if P[:, 0].max() > x1 + 0.5 or P[:, 1].max() > y1 + 0.5:
+            out.append(f'at {t:.2f} s the puddle reaches x {P[:, 0].max():.0f}, y {P[:, 1].max():.0f}: past the edge '
+                       f'({x1:.0f}, {y1:.0f})')
+        a = _area(P)
+        if a < last * 0.99:
+            out.append(f'at {t:.2f} s the puddle shrinks ({last:.0f} to {a:.0f} px2)')
+        last = max(last, a)
+    return out
+
+
+class _Unbounded(Spill):
+    def outline(self, t):
+        e = self.edges
+        self.edges = (None, None, None)
+        try:
+            return Spill.outline(self, t)
+        finally:
+            self.edges = e
+
+
 class _Turned(Fill):
     def angle(self, t):
         a = self.at(t)[2]
@@ -2088,6 +2121,7 @@ def check(verbose=True):
         ('SLOSH CHECK', slosh_problems(), bool(slosh_problems(damp=0.0)), 'a slosh that never dies away is no longer caught'),
         ('CONTAIN CHECK', contain_problems(), bool(contain_problems(_Unclipped)), 'liquid drawn without its vessel\'s clip is no longer caught'),
         ('LOOP CHECK', loop_problems(), bool(loop_problems(1.07)), 'a sea whose waves do not close their loop is no longer caught'),
+        ('SPILL CHECK', spill_problems(), bool(spill_problems(_Unbounded)), 'a puddle that ignores the table\'s edges is no longer caught'),
     ]
     bad = []
     for name, found, selftest, why in groups:
