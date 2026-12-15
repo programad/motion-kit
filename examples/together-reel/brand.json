@@ -1,0 +1,38 @@
+{
+  "name": "Together Reel",
+  "colors": {
+    "bg": "#F4EEE4",
+    "ink": "#1A2033",
+    "paper": "#FFFFFF",
+    "primary": "#E2574C",
+    "secondary": "#2F9C8F",
+    "accent": "#F6B531",
+    "soft": "#BFD8F2",
+    "muted": "#7D8699",
+    "wall": "#F6DCC8",
+    "tile": "#D8F0EE",
+    "wood": "#C98A55",
+    "metal": "#B4BECB",
+    "floor": "#E2CDAE",
+    "sky": "#8ED2F5",
+    "night": "#1B2747",
+    "panel": "#2B3A63",
+    "road": "#3A4258",
+    "lamp": "#FFD27A",
+    "sun": "#FFE6A6",
+    "alarm": "#F2594B",
+    "plant": "#6FAE5B",
+    "glow": "#FFE3A3",
+    "sand": "#EBD3A8"
+  },
+  "fonts": {},
+  "outline": 0,
+  "shadow": [
+    0,
+    0
+  ],
+  "shadow_color": "ink",
+  "radius": 28,
+  "grain": 0.0,
+  "pattern": "dots"
+}
