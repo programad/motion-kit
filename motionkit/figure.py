@@ -15,7 +15,7 @@ fixed bone lengths, reach clamped at 0.995 of the straight limb, elbows fold the
 forward only, the shoulder kept in a human range, a turn takes at least 0.3 s, the far side darkens smoothly.
 """
 import copy
-import bisect, math
+import bisect, functools, math
 import cairo
 
 # ---------------------------------------------------------------- joint limits (degrees), the same for every style
@@ -250,6 +250,45 @@ def lean_rot(p, pivot, lean):
     return (pivot[0] + df * math.cos(a) - dy * math.sin(a), p[1], pivot[2] + df * math.sin(a) + dy * math.cos(a))
 
 
+BEND = .62     # a side bend (pose 'side') curves the spine from the hip joints up this share of the torso; above it the
+               # chest, the shoulders, the neck and the head go on straight, tilted by the whole angle
+SIDE_MAX = 25.0  # how far a trunk bends sideways (degrees, each way)
+
+
+def side_bend(q, hipY, torso, deg):
+    """A point of the trunk (f, s, y) with the spine bent sideways by deg degrees (+ toward the body's right, s+): the
+    lower back curves on an arc from the hip joints up BEND of the torso, the chest above it is carried over whole.
+    The hips and the legs do not move. 0 returns the point itself."""
+    v = hipY - q[2]                                     # how high above the hip joints
+    if v <= 0 or not deg:
+        return q
+    b = rad(deg)
+    v1 = torso * BEND
+    if v < v1:                                          # on the arc: the angle grows evenly with the height
+        a = b * v / v1
+        Ss, Sv = v1 / b * (1 - math.cos(a)), v1 / b * math.sin(a)
+    else:
+        a = b
+        Ss = v1 / b * (1 - math.cos(b)) + (v - v1) * math.sin(b)
+        Sv = v1 / b * math.sin(b) + (v - v1) * math.cos(b)
+    s = q[1]
+    return (q[0], Ss + s * math.cos(a), hipY - (Sv - s * math.sin(a)))
+
+
+def trunk_pt(rig, q):
+    """a point of the trunk's own frame placed in the body of a solved rig (its side bend and lean)"""
+    if getattr(rig, 'side', 0):
+        return rig.body(q)
+    return lean_rot(q, rig.hipC, rig.lean)
+
+
+def trunk_tilt(rig, y, th):
+    """how much a side bend turns the trunk's cross-section at height y on the screen (radians; 0 unbent)"""
+    if not getattr(rig, 'side', 0):
+        return 0.0
+    return -rig.bend_at(y) * math.sin(th)
+
+
 def ik2(hip, target, l1, l2, fold, log=None, name=''):
     """Two-bone IK in the sagittal plane (f, y). fold = +1: the middle joint points forward (a knee);
     fold = -1: it points back (an elbow, so the forearm folds to the front). Returns (flex1, bend), degrees.
@@ -321,6 +360,13 @@ class Rig:
         self.hipC = (0.0, 0.0, hipY)
         lean = L.lim('lean', p['lean'])
         self.lean = lean
+        sd = p.get('side', 0.0)
+        if sd:                                          # a side bend (carrying on one side, a stretch, a slouch)
+            c = clamp(sd, -SIDE_MAX, SIDE_MAX)
+            if abs(c - sd) > 1e-6:
+                L.clamped.append(('side', round(sd, 1), round(c, 1)))
+            sd = c
+        self.side = sd
         J = {}
         for side, nm in ((1, 'R'), (-1, 'L')):
             leg = p['leg' + nm]
@@ -350,13 +396,13 @@ class Rig:
         # upper body, leaning about the hip centre
         shY = hipY - B['torso']
         neckB = (0.0, 0.0, shY - B['neckBase'])
-        J['neckB'] = lean_rot(neckB, self.hipC, lean)
+        J['neckB'] = self.body(neckB)
         headC0 = (B['headFwd'], 0.0, neckB[2] - B['neck'] - B['headRy'] * 0.85)
-        J['neckT'] = lean_rot((B['headFwd'] * .5, 0, neckB[2] - B['neck']), self.hipC, lean)
-        J['headC'] = lean_rot(headC0, self.hipC, lean)
+        J['neckT'] = self.body((B['headFwd'] * .5, 0, neckB[2] - B['neck']))
+        J['headC'] = self.body(headC0)
         for side, nm in ((1, 'R'), (-1, 'L')):
             arm = p['arm' + nm]
-            S = lean_rot((0.0, side * B['shW'], shY), self.hipC, lean)
+            S = self.body((0.0, side * B['shW'], shY))
             J['sh' + nm] = S
             reach = p['reach' + nm]
             if reach is not None:            # IK: a target in body coordinates (f, y)
@@ -389,6 +435,30 @@ class Rig:
             self.T[nm] = (hd, tuple(t3[i] * math.cos(pr) - side * hx[i] * math.sin(pr) for i in range(3)))
         self.J = J
 
+    def body(self, q):
+        """a point of the trunk in its own frame (f, s, y) placed in the body: bent sideways ('side'), then leaned"""
+        if self.side:
+            q = side_bend(q, self.hipC[2], self.st['build']['torso'], self.side)
+        return lean_rot(q, self.hipC, self.lean)
+
+    def unbody(self, q):
+        """a body point back into the trunk's own frame (the inverse of body())"""
+        q = lean_rot(q, self.hipC, -self.lean)
+        if self.side:
+            g = q
+            for _ in range(12):
+                f = side_bend(g, self.hipC[2], self.st['build']['torso'], self.side)
+                g = (g[0], g[1] + q[1] - f[1], g[2] + q[2] - f[2])
+            q = g
+        return q
+
+    def bend_at(self, y):
+        """the side bend's angle (radians) at height y of the trunk's own frame: 0 at the hips, all of it from BEND up"""
+        if not self.side:
+            return 0.0
+        v = self.hipC[2] - y
+        return rad(self.side) * clamp(v / (self.st['build']['torso'] * BEND))
+
     def clear_abd(self, S, flex, abd, side, lean):
         """The least abduction (from abd up, at most 40 degrees more) that keeps the elbow outside the torso's
         cross-section at the elbow's height, with the elbow's own half width as the gap. Unchanged when the
@@ -405,7 +475,7 @@ class Rig:
             dr = limb_dir(flex, a, side)
             for f_, gap in checks:
                 E = v_add(S, v_scale(dr, B['upper'] * f_))
-                x, y, z = lean_rot(E, self.hipC, -lean)         # back into the trunk's own frame
+                x, y, z = lean_rot(E, self.hipC, -lean) if not self.side else self.unbody(E)   # back into the trunk's own frame
                 u = (z - shY) / max(self.hipC[2] - shY, 1e-6)
                 if u < prof[0][0] or u > prof[-1][0]:
                     continue
@@ -655,7 +725,9 @@ def hem_line(rig):
     st = rig.st
     cut = st['waist'] + hem_drop(st)
     shY = rig.hipC[2] - st['build']['torso']
-    wl = rig.proj(lean_rot((0, 0, lerp(shY, rig.hipC[2], cut)), rig.hipC, rig.lean))
+    wl = rig.proj(trunk_pt(rig, (0, 0, lerp(shY, rig.hipC[2], cut))))
+    if getattr(rig, 'side', 0):
+        return wl, rad(rig.lean) * math.cos(rad(rig.p['yaw'])) + trunk_tilt(rig, lerp(shY, rig.hipC[2], cut), rad(rig.p['yaw']))
     return wl, rad(rig.lean) * math.cos(rad(rig.p['yaw']))
 
 
@@ -762,7 +834,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
 
     # pelvis (shorts/trousers top) and torso: one shape from a width/depth profile per style
     def torso_fn(cr):
-        hipC = rig.proj(lean_rot(rig.hipC, rig.hipC, rig.lean))
+        hipC = rig.proj(trunk_pt(rig, rig.hipC))
         prof = list(st['torso'])
         # a shirt has a shoulder line: from the collar it runs out level to the shoulder joint, so the top of the
         # sleeve sits flush with it. Without this row the arm's top stood above a sloping torso like a shoulder
@@ -797,10 +869,12 @@ def draw(cr, rig, face=None, debug=False, only=None):
         for (u, W, D, F) in prof:
             y = lerp(shY, rig.hipC[2], u)
             half = math.sqrt((W * math.sin(th)) ** 2 + (D * math.cos(th)) ** 2)
-            c = lean_rot((F, 0, y), rig.hipC, rig.lean)
+            c = trunk_pt(rig, (F, 0, y))
             cx, cy, _ = rig.proj(c)
             # the lean tilts the cross-section line with the spine
             a = rad(rig.lean) * math.cos(th)
+            if rig.side:                 # a side bend turns the cross-section with the spine, seen from the front
+                a += trunk_tilt(rig, y, th)
             ux, uy = math.cos(a), math.sin(a)
             left.append((cx - ux * half * k, cy - uy * half * k))
             right.append((cx + ux * half * k, cy + uy * half * k))
@@ -812,8 +886,10 @@ def draw(cr, rig, face=None, debug=False, only=None):
         # each region is painted once (shirt above the waist, trousers below), each clipped to the outline:
         # painting the shirt everywhere and the trousers over it left a shirt-coloured hairline on the seat edge
         wy = lerp(shY, rig.hipC[2], cut)
-        wl = rig.proj(lean_rot((0, 0, wy), rig.hipC, rig.lean))
+        wl = rig.proj(trunk_pt(rig, (0, 0, wy)))
         a = rad(rig.lean) * math.cos(th)
+        if rig.side:
+            a += trunk_tilt(rig, wy, th)
         for col, y0 in ((pal['shirt'], -1000), (pal['trousers'], 0)):
             cr.save()
             smooth_poly(cr, pts)
@@ -1158,7 +1234,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         faces the camera (> 0 seen)"""
         W, D, F = row(u)
         y = lerp(shY, rig.hipC[2], u)
-        q = lean_rot((F + D * math.cos(phi), W * math.sin(phi), y), rig.hipC, rig.lean)
+        q = trunk_pt(rig, (F + D * math.cos(phi), W * math.sin(phi), y))
         return rig.proj(q), math.cos(phi) / D * math.sin(th) + math.sin(phi) / W * math.cos(th)
 
     REF = row(.34)[0]       # the chest's half breadth: a front piece's angle times it is its width across, in hu
@@ -1194,12 +1270,12 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         D = D * FRONT_IN
         d = F + D * (1 - FRONT_FLAT * (1 - r))       # F + D: the front line's depth (set above), flatter to the sides
         y = lerp(shY, rig.hipC[2], u)
-        q = lean_rot((d, s, y), rig.hipC, rig.lean)
+        q = trunk_pt(rig, (d, s, y))
         return rig.proj(q), math.sin(th) + D * FRONT_FLAT * s / (W * W * r) * math.cos(th)
 
     rig.front_polys = []    # (name, screen polygon) of the named front pieces, for front_problems
     rig.front_ref = dict(neck=rig.proj(rig.J['neckB']), outline=outline,
-                         chest_y=rig.proj(lean_rot((0, 0, lerp(shY, rig.hipC[2], prof[3][0])), rig.hipC, rig.lean))[1])
+                         chest_y=rig.proj(trunk_pt(rig, (0, 0, lerp(shY, rig.hipC[2], prof[3][0]))))[1])
 
     def strip(u0, u1, phis, col, n=10, m=10, on=front, name=None):
         """paint the seen part of the strip between phis(t) = (a, b), t 0 at u0 and 1 at u1, on the clothes' front
@@ -1312,7 +1388,7 @@ def outfit_torso(cr, rig, o, prof, shY, cut, outline, wl, ang, shade_col):
         W0, D0, F0 = row(top)
         hw = B['wNeck'] * 1.5, B['wNeck'] * 1.05
         half = math.sqrt((hw[0] * math.sin(th)) ** 2 + (hw[1] * math.cos(th)) ** 2) * k
-        q = rig.proj(lean_rot((F0 - D0 * .35, 0, lerp(shY, rig.hipC[2], top)), rig.hipC, rig.lean))
+        q = rig.proj(trunk_pt(rig, (F0 - D0 * .35, 0, lerp(shY, rig.hipC[2], top))))
         x0, y0, hh = q[0], q[1] + .03 * k, .13 * k
         cr.set_source_rgba(*mix(SH, shade_col, .1))
         cr.move_to(x0 - half, y0 + hh * .5)
@@ -1477,16 +1553,16 @@ def shoulder_fill(cr, rig, o, pal, prof, shY):
         d = v_add(E3, v_scale(S3, -1))
         n = v_len(d) or 1e-9
         ra = B['wUpper'] * .5 * BULK.get(o, 1.0)
-        line = lean_rot((sf, side * sw, lerp(shY, hipZ, su)), rig.hipC, rig.lean)
-        pit = lean_rot((sf, side * sw * .92, shY + B['wUpper'] * .6), rig.hipC, rig.lean)
-        pit2 = lean_rot((sf, side * sw * .8, shY + B['wUpper'] * 1.0), rig.hipC, rig.lean)
+        line = trunk_pt(rig, (sf, side * sw, lerp(shY, hipZ, su)))
+        pit = trunk_pt(rig, (sf, side * sw * .92, shY + B['wUpper'] * .6))
+        pit2 = trunk_pt(rig, (sf, side * sw * .8, shY + B['wUpper'] * 1.0))
         ball = rig.proj(v_add(S3, v_scale(d, cap_drop(ra, d) / n)))
         pts = [rig.proj(line)[:2], rig.proj(pit)[:2], rig.proj(pit2)[:2]]
         # the torso's own side down to an arm's width under the shoulder, and the trapezius above it: a broad chest
         # (the strong build) stood out past the joint in corners, with gaps between them and a raised arm
         for (u, W, D, F) in prof[1:]:
             if (u - su) * B['torso'] <= B['wUpper'] * 1.2:
-                pts.append(rig.proj(lean_rot((F, side * W * .97, lerp(shY, hipZ, u)), rig.hipC, rig.lean))[:2])
+                pts.append(rig.proj(trunk_pt(rig, (F, side * W * .97, lerp(shY, hipZ, u))))[:2])
         pts += [(ball[0] + ra * .97 * k * math.cos(t), ball[1] + ra * .97 * k * math.sin(t))
                 for t in (2 * math.pi * i / 48 for i in range(48))]
         pts += ring(rig, v_add(S3, v_scale(d, min(.3 * n, ra * 2.2) / n)), d, ra * .95, 32)
@@ -5470,6 +5546,634 @@ def turn_sheet(path, names=None, exprs=('happy', 'wink', 'scared'), step=15):
         c.set_source_rgb(.1, .1, .12); c.move_to(lw + j * cw + 6, 17); c.show_text(f'yaw {y}')
     s.write_to_png(path)
     return fails
+
+
+# ================================================================ actions: a hand put on a point, the checks of a move
+# Round 2: stairs down and whole flights, moves with weight, everyday actions. Every move is a pose for u = 0..1
+# (or for a distance, like walk) that says where it touches things: '_planted' lists the points that rest on the
+# floor or on a fixed thing ((label, joint, height or None)), '_touch' the joints that must lie on a target
+# ({label: (joint, (f, s, y))}); action_report() checks both on every build.
+TOUCH_TOL = .025     # a hand counts as ON its target within this many hu (about 3 px on a person 600 px tall)
+
+
+def _arm_fk(r0, nm, a, wrist=0.0, hand_dir=None):
+    """where the elbow and hand of arm nm land for the angles a = (flex, abd, elbow, twist) on a solved rig r0, the
+    way Rig.solve places them (limits, the clearance from the torso, the hand's bend): (elbow, wrist, hand)"""
+    B = r0.st['build']
+    side = 1 if nm == 'R' else -1
+    S, lean = r0.J['sh' + nm], r0.lean
+    fw = clamp(a[0], *LIMITS['shoulder']) + lean
+    abd = clamp(a[1], *LIMITS['abduct'])
+    el, tw = clamp(a[2], *LIMITS['elbow']), clamp(a[3], *LIMITS['twist'])
+    abd = max(abd, r0.clear_abd(S, fw, abd, side, lean))
+    E = v_add(S, v_scale(limb_dir(fw, abd, side), B['upper']))
+    W = v_add(E, v_scale(forearm_dir(fw, abd, el, tw, side), B['fore']))
+    hd = forearm_dir(fw, abd, el + 8 + wrist, tw, side) if hand_dir is None else v_scale(hand_dir, 1 / max(v_len(hand_dir), 1e-9))
+    return E, W, v_add(W, v_scale(hd, B['hand'] * .55))
+
+
+def arm_to(style, p, nm, target, pole=(-.2, 1.0, .5), part='hand', wrist=None):
+    """Pose arm 'R' or 'L' of pose p so that its hand (part='hand': the middle of the palm; 'wrist') lies on a 3D
+    point of the body frame (f forward, s to the body's own right, y down, the ground 0; hu). The elbow points
+    toward `pole` (f, out, down: out is away from the body on that arm's side); the upper arm never crosses the
+    middle (a forearm does that by turning in: a hand on the face, arms across the chest), and every angle stays
+    inside its limit. Changes p in place and returns how far the hand misses (0 when it reaches). Keeps the arm's
+    'pron', 'wrist' and the hand's shape."""
+    arm = {**default_pose()['arm' + nm], **(p.get('arm' + nm) or {})}
+    if wrist is not None:
+        arm['wrist'] = wrist
+    p['arm' + nm] = arm
+    p['reach' + nm] = None
+    r0 = Rig(style, p, 1.0)
+    wr, hdir = arm.get('wrist', 0.0), arm.get('hand_dir')
+    k = 2 if part == 'hand' else 1
+    best = None
+    for pl in (pole, (-.6, .6, .6), (-.3, 1.0, .5), (0.0, 1.0, 0.0)):   # other elbows only if this one cannot reach
+        x, miss = _arm_solve(r0, nm, target, pl, k, wr, hdir)
+        if best is None or miss < best[1] - 1e-6:
+            best = (x, miss)
+        if best[1] < TOUCH_TOL * .4:
+            break
+    x = best[0]
+    arm.update(flex=x[0], abd=x[1], elbow=x[2], twist=x[3])
+    p['arm' + nm] = dict(arm)
+    r = Rig(style, p, 1.0)
+    return v_len(v_add(r.J[('hand' if part == 'hand' else 'wrist') + nm], v_scale(target, -1)))
+
+
+def _arm_solve(r0, nm, target, pole, k, wr, hdir):
+    """arm_to's solver for one elbow direction: the angles (flex, abd, elbow, twist) and how far the hand misses"""
+    B = r0.st['build']
+    side = 1 if nm == 'R' else -1
+    S, lean = r0.J['sh' + nm], r0.lean
+    l1, l2 = B['upper'], B['fore']
+    emax = LIMITS['elbow'][1] - .5
+    dmin = math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(rad(emax)))
+    out = (pole[0], side * pole[1], pole[2])
+    # a first guess in closed form: the wrist aimed short of the target by the hand, the elbow on the circle of
+    # solutions toward the pole
+    aim = v_add(target, v_scale(forearm_dir(4 + lean, 6, 20, 0, side), -B['hand'] * .55 if k == 2 else 0))
+    dv = v_add(aim, v_scale(S, -1))
+    d0 = v_len(dv)
+    d = clamp(d0, dmin + 1e-4, (l1 + l2) * REACH_K)
+    dh = v_scale(dv, 1 / max(d0, 1e-9))
+    al = math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
+    pp = v_add(out, v_scale(dh, -sum(out[i] * dh[i] for i in range(3))))
+    if v_len(pp) < 1e-6:
+        pp = v_add((0, 0, 1), v_scale(dh, -dh[2]))
+    pp = v_scale(pp, 1 / max(v_len(pp), 1e-9))
+    u = tuple(dh[i] * math.cos(al) + pp[i] * math.sin(al) for i in range(3))
+    want_e = v_add(S, v_scale(u, l1))                   # the elbow the pole asks for
+    if side * u[1] < 0:
+        u = v_scale((u[0], 0.0, u[2]), 1 / max(math.hypot(u[0], u[2]), 1e-9))
+    E = v_add(S, v_scale(u, l1))
+    fd = v_add(aim, v_scale(E, -1))
+    fd = v_scale(fd, 1 / max(v_len(fd), 1e-9))
+    b = math.degrees(math.asin(clamp(side * u[1], -1, 1)))
+    a = math.degrees(math.atan2(u[0], u[2]))
+    e = math.degrees(math.acos(clamp(sum(u[i] * fd[i] for i in range(3)), -1, 1)))
+    tw = 0.0
+    if math.sin(rad(e)) > 1e-4:
+        n = tuple((fd[i] - u[i] * math.cos(rad(e))) / math.sin(rad(e)) for i in range(3))
+        n0 = (math.cos(rad(a)), 0.0, -math.sin(rad(a)))
+        c = cross(u, n0)
+        tw = math.degrees(math.atan2(-side * sum(n[i] * c[i] for i in range(3)), sum(n[i] * n0[i] for i in range(3))))
+    x = [clamp(a - lean, *LIMITS['shoulder']), clamp(b, *LIMITS['abduct']), clamp(e, *LIMITS['elbow']), clamp(tw, *LIMITS['twist'])]
+
+    import numpy as np
+    lims = (LIMITS['shoulder'], LIMITS['abduct'], LIMITS['elbow'], LIMITS['twist'])
+    reg = .15                                           # how much the elbow's place counts against the hand's
+
+    def res(v):
+        q = _arm_fk(r0, nm, v, wr, hdir)
+        return np.array(list(v_add(target, v_scale(q[k], -1))) + [reg * c for c in v_add(want_e, v_scale(q[0], -1))])
+    x = np.array(x)
+    stage, it = 0, 0
+    while it < 45:                                       # damped least squares on the angles, inside the limits
+        it += 1
+        r_ = res(x)
+        if stage == 1 and math.sqrt(float(np.dot(r_[:3], r_[:3]))) < 2e-4:
+            break
+        Jm = np.zeros((6, 4))
+        for i in range(4):
+            y = x.copy()
+            y[i] += .05
+            Jm[:, i] = (res(y) - r_) / .05
+        dx = np.linalg.solve(Jm.T @ Jm + 1e-5 * np.eye(4), -Jm.T @ r_)
+        dx *= min(1.0, 15.0 / max(np.abs(dx).max(), 1e-12))
+        y = np.array([clamp(x[i] + dx[i], *lims[i]) for i in range(4)])
+        if np.dot(res(y), res(y)) < np.dot(r_, r_):
+            x = y
+        else:
+            x = np.array([clamp(x[i] + .3 * dx[i], *lims[i]) for i in range(4)])
+        if stage == 0 and (np.abs(dx).max() < .05 or it >= 25):
+            stage, reg = 1, .005                         # then the hand alone, from where the elbow has settled
+    x = [float(v) for v in x]
+    return x, v_len(v_add(_arm_fk(r0, nm, x, wr, hdir)[k], v_scale(target, -1)))
+
+
+def clear_arms(style, p, sides='RL'):
+    """Open the arms of pose p just enough to clear the body, by fractions of a degree: Rig.clear_abd steps an arm
+    that brushes the trunk out by whole degrees, which shows as a twitch of the hand in a move. Changes p in place."""
+    r0 = Rig(style, p, 1.0)
+    for nm in sides:
+        if p.get('reach' + nm) is not None:
+            continue
+        side = 1 if nm == 'R' else -1
+        arm = {**default_pose()['arm' + nm], **(p.get('arm' + nm) or {})}
+        fw = clamp(arm['flex'], *LIMITS['shoulder']) + r0.lean
+        S, a0 = r0.J['sh' + nm], clamp(arm['abd'], *LIMITS['abduct'])
+        if r0.clear_abd(S, fw, a0, side, r0.lean) == a0:
+            continue
+        lo, hi = a0, min(a0 + 100.0, LIMITS["abduct"][1])
+        for _ in range(24):
+            m = (lo + hi) / 2
+            if r0.clear_abd(S, fw, m, side, r0.lean) == m:
+                hi = m
+            else:
+                lo = m
+        arm['abd'] = hi
+        p['arm' + nm] = arm
+    return p
+
+
+def world_of(p, q):
+    """a body-frame point of a moving pose (f, s, y) in the world of the move: the travel ('_dist' or '_fwd' along
+    the facing) and the lift added (y down, the floor of the move's start 0)"""
+    return (q[0] + p.get('_fwd', 0.0) + p.get('_dist', 0.0), q[1], q[2] - p.get('_lift', 0.0))
+
+
+def _joints(r):
+    return {kk: v for kk, v in r.J.items() if kk[:5] not in ('angle', 'pitch')}
+
+
+def action_report(fn, names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=160, start=None, end=None,
+                  span=(0.0, 1.0), label=None, **kw):
+    """Problems of a move fn(style, u, **kw) as strings (empty when sound), over u in span on every build: a joint
+    past its limit or a limb past its reach; a planted point ('_planted') off its height or sliding while it is
+    planted; a touch ('_touch') off its target by more than TOUCH_TOL; a bone that changes length; a joint that
+    pops (one step in which it moves half as far again as in the steps on both sides of it); a start or end that is not the
+    pose it must join (start=, end=: a pose name or a function of the style), so nothing jumps where a film cuts
+    from the held pose into the move."""
+    bad = []
+    lab = label or getattr(fn, '__name__', 'move')
+    for n in names:
+        st = STYLES[n]
+        B = st['build']
+        held, prev, moves = {}, None, []
+        for i in range(steps + 1):
+            u = lerp(span[0], span[1], i / steps)
+            p = fn(st, u, **kw)
+            log = Log()
+            r = Rig(st, p, 1.0, log)
+            tag = f'{n} {lab} at u={u:.3f}'
+            if log.clamped or log.gaps:
+                bad.append(f'{tag}: {(log.clamped + log.gaps)[0]}')
+            for nm in 'RL':
+                for bone, a, b, ln in (('thigh', 'hip', 'knee', B['thigh']), ('shin', 'knee', 'ankle', B['shin']),
+                                       ('upper', 'sh', 'elbow', B['upper']), ('fore', 'elbow', 'wrist', B['fore'])):
+                    got = v_len(v_add(r.J[b + nm], v_scale(r.J[a + nm], -1)))
+                    if abs(got - ln) > 1e-6:
+                        bad.append(f'{tag}: the {bone} {nm} is {got:.4f} hu long, not {ln:.4f}')
+            now = {}
+            for lb, jn, h in p.get('_planted', ()):
+                q = world_of(p, r.J[jn])
+                if h is not None and abs(-q[2] - h) > 6e-3:
+                    bad.append(f'{tag}: {lb} is {(-q[2] - h):.4f} hu off what it rests on')
+                if lb in held and math.hypot(q[0] - held[lb][0], q[1] - held[lb][1]) > 2.5e-3:
+                    bad.append(f'{tag}: {lb} slides {math.hypot(q[0] - held[lb][0], q[1] - held[lb][1]):.4f} hu')
+                now[lb] = held.get(lb, q)
+            held = now
+            for lb, (jn, tgt) in p.get('_touch', {}).items():
+                m = v_len(v_add(r.J[jn], v_scale(tgt, -1)))
+                if m > TOUCH_TOL:
+                    bad.append(f'{tag}: {lb} misses by {m:.3f} hu')
+            J = {kk: world_of(p, v) for kk, v in _joints(r).items()}
+            if prev:
+                moves.append((tag, {kk: v_len(v_add(J[kk], v_scale(prev[kk], -1))) for kk in J}))
+            prev = J
+            for which, want in (('start', start), ('end', end)):
+                if want is None or i != (0 if which == 'start' else steps):
+                    continue
+                q = named(want, st) if isinstance(want, str) else want(st)
+                w = Rig(st, q, 1.0)
+                gap = max(v_len(v_add(world_of(p, r.J[kk]), v_scale(world_of(q, w.J[kk]), -1))) for kk in _joints(w))
+                if gap > 2e-3:
+                    bad.append(f'{n} {lab}: does not {which} at the pose it joins ({gap:.4f} hu away)')
+        # a pop: one step in which a joint moves far more than in the steps on either side of it (a joint that
+        # speeds up and stays fast is a move; one that leaps and is slow again is a jump in the drawing)
+        lim = .006 * stature(st) * 160 / steps
+        for (_, a_), (tag, b_), (_, c_) in zip(moves, moves[1:], moves[2:]):
+            for kk, dv in b_.items():
+                if dv > 1.5 * max(a_[kk], c_[kk]) + lim:
+                    bad.append(f'{tag}: the {kk} pops ({a_[kk]:.3f}, {dv:.3f}, {c_[kk]:.3f} hu in three steps)')
+                    break
+    return bad
+
+
+def action_selftest():
+    """True when action_report catches each broken copy of a sound move: a foot that slides, a hand off its
+    target, a pop in the trunk, a knee past its limit, a bone that is stretched (the slide, miss, pop, limit and
+    stretch the move checks exist for)"""
+    good = lambda st, u: pick_up(st, u)
+    if action_report(good, names=('pop',), steps=60, label='good'):
+        return False
+
+    def slide(st, u):
+        p = pick_up(st, u)
+        f = p['footR']
+        p['footR'] = (f[0] + .06 * u, f[1], f[2])
+        return p
+
+    def miss(st, u):
+        p = pick_up(st, u)
+        p['_touch'] = {kk: (j, (t[0] + .2, t[1], t[2])) for kk, (j, t) in p['_touch'].items()}
+        return p
+
+    def pop(st, u):
+        p = pick_up(st, u)
+        p['lean'] += 14 if u > .5 else 0
+        return p
+
+    def limit(st, u):
+        p = pick_up(st, u)
+        p['legL'] = {**p['legL'], 'knee': 160}
+        p['footL'] = None
+        return p
+
+    def stretch(st, u):
+        p = pick_up(st, u)
+        p['_planted'] = list(p['_planted']) + [('the hip', 'hipR', None)]
+        p['_fwd'] = p.get('_fwd', 0.0) + .05 * u
+        return p
+    for fn in (slide, miss, pop, limit, stretch):
+        if not action_report(fn, names=('pop',), steps=60, label=fn.__name__):
+            return False
+    return True
+
+
+# ------------------------------------------------------------------------------- a whole flight of stairs, up or down
+FLIGHT = dict(down_lean=3.0, up_lean=9.0, flat_lean=4.0, down_nod=14.0, up_nod=5.0, drop_weight=.75, rail=.8,
+              down_drop=.05)
+
+
+def _sole(B, af, ay, pitch, n=7):
+    """points along the sole (f, y) of a foot whose ankle is at (af, ay), pitched (the rig's own heel-to-toe line)"""
+    pa = rad(pitch)
+    fwd, down = (math.cos(pa), -math.sin(pa)), (math.sin(pa), math.cos(pa))
+    out = []
+    for i in range(n):
+        t = lerp(-B['heel'], B['foot'] - B['heel'], i / (n - 1))
+        out.append((af + fwd[0] * t + down[0] * B['ankle'], ay + fwd[1] * t + down[1] * B['ankle']))
+    return out
+
+
+def flight_steps(style, n=6, down=False, tread=None, rise=None):
+    """the steps of flight(): [(x0, x1, height)] in hu along the floor from the first riser, the floor before at 0 (going
+    up) or at n rises (going down), the top or bottom landing after them; and (tread, rise). Draw the stairs from
+    these numbers and the person's feet land on them."""
+    B = style['build']
+    tread = tread or B['foot'] * 1.12
+    rise = rise or min(tread * .6, .22 * (B['thigh'] + B['shin']))     # a short-legged build gets shallow stairs
+    out = [(-1e3, 0.0, n * rise if down else 0.0)]
+    for k in range(n):
+        h = (n - k - 1) * rise if down else (k + 1) * rise
+        out.append((k * tread, (k + 1) * tread, h))
+    out[-1] = (out[-1][0], 1e3, out[-1][2])
+    return tuple(out), (tread, rise)
+
+
+def _step_h(steps, x):
+    """the height of the step under x"""
+    for x0, x1, h in steps:
+        if x0 <= x < x1:
+            return h
+    return steps[-1][2] if x >= steps[-1][0] else steps[0][2]
+
+
+@functools.lru_cache(maxsize=8192)
+def _line_h(steps, tread, x):
+    """the body's floor line: through the middle of every tread, eased over one tread at each end of the flight"""
+    def lin(z):
+        j = math.floor(z / tread - .5)
+        z0 = (j + .5) * tread
+        h0, h1 = _step_h(steps, z0), _step_h(steps, z0 + tread)
+        return lerp(h0, h1, (z - z0) / tread)
+    return sum(lin(x + tread * (i / 8 - .5)) for i in range(9)) / 9
+
+
+def _flight_drop(style, steps, tread, rise, d):
+    """how far the hip sits below a straight leg at d: as on the stairs, and a little lower where the flight goes
+    down (the knees stay soft to take each drop)"""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    sl = (_line_h(steps, tread, d + .25 * tread) - _line_h(steps, tread, d - .25 * tread)) / (.5 * tread)
+    return rise * STAIR[1] + STAIR[2] * L + FLIGHT['down_drop'] * L * clamp(-sl / (rise / tread))
+
+
+def _flight_lift(steps, tread, rise, d, down):
+    """how high the body rides at d: on the floor line, and going down on a soft staircase whose drop comes as the
+    front foot takes the weight"""
+    lift = _line_h(steps, tread, d)
+    if down:
+        sl = (_line_h(steps, tread, d + .25 * tread) - _line_h(steps, tread, d - .25 * tread)) / (.5 * tread)
+        q = d / tread + (STAIR[0] - .5) - .04                    # 0 just after a front foot touches its tread
+        z = q - math.floor(q)
+        ease = FLIGHT['drop_weight'] * math.sin(2 * math.pi * z) / (2 * math.pi)   # a soft staircase less the line
+        lift += sl * tread * ease * clamp(abs(sl) / (rise / tread))
+    return lift
+
+
+def rail_h(style, x, n=6, down=False, tread=None, rise=None):
+    """the top of the hand rail of flight() at x along the floor (hu above the floor at the foot of the stairs): it
+    runs parallel to the nosings and turns level over the landings, FLIGHT['rail'] above them"""
+    steps, (tread, rise) = flight_steps(style, n, down, tread, rise)
+    B = style['build']
+    shoulder = B['ankle'] + B['thigh'] + B['shin'] - STAIR[2] * (B['thigh'] + B['shin']) + B['torso']
+    return _line_h(steps, tread, x) + shoulder - FLIGHT['rail'] * (B['upper'] + B['fore'])
+
+
+def flight(style, dist, n=6, down=False, tread=None, rise=None, yaw=0.0, rail=None):
+    """Walking onto a flight of n stairs, up it or down it, and off at the far end, driven by the distance covered
+    along the floor (dist in hu from the first riser, like walk; start at about -2 treads). Every foot lands on the
+    middle of a tread, one tread a step, and stays until it pushes off: going up it lands flat, going down it lands
+    on the ball of the foot and the heel comes down after, and the weight DROPS onto it (the body sinks fast while
+    the front foot takes it, slowly while it rolls over it). The floor before and after is walked at the same
+    rhythm, so the first step onto the stairs and the last one off them are steps like the others. The hip follows
+    the steps: person() lifts the body by the pose's '_lift' (hu above the floor at the foot of the stairs), so the
+    film keeps drawing the person on that floor moved by dist. rail='R' or 'L': that hand slides along the rail
+    (rail_h) beside the body. Draw the steps from flight_steps()."""
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    steps, (tread, rise) = flight_steps(style, n, down, tread, rise)
+    ST = STAIR[0]
+    c0 = dist / (2 * tread)
+    lift_at = lambda d: _flight_lift(steps, tread, rise, d, down)
+    hip_at = lambda d: -(B['ankle'] + L) + _flight_drop(style, steps, tread, rise, d)
+    lift, hipY, base = lift_at(dist), hip_at(dist), _flight_drop(style, steps, tread, rise, dist)
+    sl = (_line_h(steps, tread, dist + .25 * tread) - _line_h(steps, tread, dist - .25 * tread)) / (.5 * tread)
+    up_k, dn_k = clamp(sl / (rise / tread)), clamp(-sl / (rise / tread))
+    p = pose(drop=base, yaw=yaw)
+    p['lean'] = lerp(lerp(FLIGHT['flat_lean'], FLIGHT['up_lean'], up_k), FLIGHT['down_lean'], dn_k)
+    p['nod'] = FLIGHT['up_nod'] * up_k + FLIGHT['down_nod'] * dn_k
+    p['_lift'], p['_dist'] = lift, dist
+    p['_contact'], p['_planted'], p['_touch'] = {}, [], {}
+    p['_stride'], p['_stairs'], p['_flight'] = 2 * tread, (tread, rise), steps
+    mid = B['heel'] - B['foot'] * .5                     # the ankle of a foot centred on its tread
+    kind = lambda h0, h1: 'down' if h1 < h0 - 1e-9 else 'up' if h1 > h0 + 1e-9 else 'flat'
+    PUSH = {'down': -26.0, 'up': -STAIR[3], 'flat': -30.0}
+
+    def stance(j, d, c):
+        """a foot planted on tread j with the body at d, c = 0 (it lands) .. ST (it leaves): the ankle (f, y) in
+        the body frame, the pitch and what it rests on (heel, toe or flat)"""
+        xj = (j + .5) * tread
+        hj = _step_h(steps, xj)
+        k_in, k_out = kind(_step_h(steps, xj - 2 * tread), hj), kind(hj, _step_h(steps, xj + 2 * tread))
+        w_on = c / ST
+        land, roll = (.22, .62) if k_in == 'down' else (.12, .5)
+        if k_in == 'down' and w_on < land:               # on the ball of the foot: the heel comes down
+            pitch, piv = lerp(-24, 0, smooth(w_on / land)), 'toe'
+        elif k_in == 'flat' and w_on < land:             # a heel strike on the floor
+            pitch, piv = lerp(10, 0, smooth(w_on / land)), 'heel'
+        elif w_on > roll:                                # the push-off: the heel rises over the toe
+            pitch, piv = PUSH[k_out] * smooth((w_on - roll) / (1 - roll)), 'toe'
+        else:
+            pitch, piv = 0.0, 'flat'
+        fa, lf, hy = xj + mid - d, lift_at(d), hip_at(d)
+        af, ay = _ankle(B, fa, pitch, piv)
+        for _ in range(4):        # the heel rises sooner where the body has gone on and down past what an ankle folds
+            over = pitch - _shin_angle(B, hy, (af, ay - (hj - lf))) - (LIMITS['ankle'][1] - 2)
+            if over <= 0:
+                break
+            pitch, piv = pitch - over, 'toe'
+            af, ay = _ankle(B, fa, pitch, piv)
+        return af, ay - (hj - lf), pitch, piv
+
+    for nm, off in (('R', 0.0), ('L', .5)):
+        ct = c0 + off + (ST - .5) / 2
+        m = math.floor(ct)
+        c = ct - m
+        j = 2 * m - (0 if nm == 'R' else 1)              # the tread this foot stands on (or has just left)
+        xj = (j + .5) * tread
+        hj, hn = _step_h(steps, xj), _step_h(steps, xj + 2 * tread)
+        if c < ST:                                       # planted on tread j
+            af, ay, pitch, piv = stance(j, dist, c)
+            p['foot' + nm] = (af, ay, pitch)
+            p['_contact'][nm] = (piv, None)
+            for q_ in {'toe': ('toe',), 'heel': ('heel',), 'flat': ('heel', 'toe')}[piv]:
+                p['_planted'].append((f'foot {nm} {q_} on tread {j}', q_ + nm, hj))
+        else:                                            # in the air, from tread j to tread j + 2
+            w = (c - ST) / (1 - ST)
+            k_out = kind(hj, hn)
+            d0, d1 = xj + ST * tread, xj + (2 - ST) * tread   # where the body is as it leaves and as it lands
+            f0, y0, p0, _ = stance(j, d0, ST)
+            f1, y1, p1, _ = stance(j + 2, d1, 0.0)
+            a0, a1 = (f0 + d0, y0 - lift_at(d0)), (f1 + d1, y1 - lift_at(d1))      # in the world (y down)
+            # the ankle's own angle eases from the push-off's to the landing's, each measured where it happens
+            rel0 = p0 - _shin_angle(B, hip_at(d0), (f0, y0))
+            rel1 = p1 - _shin_angle(B, hip_at(d1), (f1, y1))
+
+            def path(w, extra=0.0):
+                """the swing foot at w (0 leaving .. 1 landing): ankle (f, y) from the body at that moment, pitch"""
+                if k_out == 'up':                        # up first, then forward: the toe leaves right under the next edge
+                    wf, wy = smooth(clamp((w - .22) / .78)), smooth(clamp(w / .72))
+                    amp = rise * .7 + .04 * L
+                elif k_out == 'down':                    # forward first, over the edge, then down onto the ball of the foot
+                    wf, wy = smooth(clamp(w / .7)), smooth(clamp((w - .25) / .75))
+                    amp = rise * .3 + .03 * L
+                else:
+                    wf = wy = smooth(w)
+                    amp = .07 * L
+                bump = math.sin(math.pi * w) ** 1.3      # leaves and lands at rest: no jerk at either end
+                d_ = lerp(d0, d1, w)
+                f_ = lerp(a0[0], a1[0], wf) - d_
+                y_ = lerp(a0[1], a1[1], wy) - (amp + extra) * bump + lift_at(d_)
+                rl = clamp(lerp(rel0, rel1, smooth(w)), LIMITS['ankle'][0] + 1, LIMITS['ankle'][1] - 1)
+                return f_, y_, _shin_angle(B, hip_at(d_), (f_, y_)) + rl, d_
+            # the sole never dips into a step: the whole arc is raised by what its lowest moment would miss, on
+            # one smooth bump (a correction frame by frame put a kink in the swing)
+            extra = 0.0
+            for i_ in range(1, 24):
+                w_ = i_ / 24
+                f_, y_, pt_, d_ = path(w_)
+                bump = math.sin(math.pi * w_) ** 1.3
+                low = max(_step_h(steps, x_ + d_) + .02 * bump - (lift_at(d_) - yy) for x_, yy in _sole(B, f_, y_, pt_))
+                extra = max(extra, low / bump)
+            af, ay, pitch, _ = path(w, extra)
+            p['foot' + nm] = (af, ay, pitch)
+            p['_contact'][nm] = ('swing', None)
+        sw = math.cos(2 * math.pi * (c - ST * .5))
+        p['arm' + ('L' if nm == 'R' else 'R')] = dict(flex=16 * sw, abd=7, elbow=24 + 14 * max(0, sw))
+    clear_arms(style, p, sides=''.join(nm for nm in 'RL' if nm != rail))
+    if rail in ('R', 'L'):
+        side = 1 if rail == 'R' else -1
+        ahead = .55 * B['upper'] * (1 + 1.0 * up_k + .4 * dn_k)     # reaching on up the rail, or down it
+        h = rail_h(style, dist + ahead, n, down, tread, rise)
+        tgt = (ahead, side * (B['shW'] + .17 * (B['upper'] + B['fore'])), -(h - lift))
+        p['hand' + rail] = 'grip'
+        p['arm' + rail] = dict(pron=0)
+        arm_to(style, p, rail, tgt, pole=(-.35, .45, 1.0))
+        p['_touch']['hand on the rail'] = ('hand' + rail, tgt)
+    return p
+
+
+def flight_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), n=6, down=False, rail=None, per_tread=24):
+    """Problems of flight() as strings (empty when sound): every action_report problem (a planted foot that slides
+    or is off its tread, a hand off the rail, a joint past its limit, a pop), a foot in the air that passes through
+    a step, and a hip that does not follow the steps: its height over the floor line under the body stays within a
+    sixth of a rise of the walk's (and the drop's own depth going down), and going down it sinks at least 1.6 times as
+    fast while the front foot takes the weight as on average, and at most half as fast while it rolls over it
+    (the drop)."""
+    bad = []
+    for nme in names:
+        st = STYLES[nme]
+        B = st['build']
+        L = B['thigh'] + B['shin']
+        steps_, (tread, rise) = flight_steps(st, n, down)
+        sp = (-3 * tread, (n + 3) * tread)
+        k = int((sp[1] - sp[0]) / tread * per_tread)
+        fn = lambda s_, d: flight(s_, d, n=n, down=down, rail=rail)
+        bad += action_report(fn, names=(nme,), steps=k, span=sp,
+                             label=f'flight {"down" if down else "up"}{" rail " + rail if rail else ""}')
+        hips = []
+        for i in range(k + 1):
+            d = lerp(sp[0], sp[1], i / k)
+            p = fn(st, d)
+            r = Rig(st, p, 1.0)
+            for nm in 'RL':
+                if p['_contact'][nm][0] != 'swing':
+                    continue
+                for x, y in _sole(B, *p['foot' + nm]):           # heel to toe: a step's edge can poke in between
+                    if p['_lift'] - y < _step_h(steps_, x + d) - 6e-3:
+                        bad.append(f'{nme} flight at d={d:.2f}: foot {nm} passes through a step ({p["_lift"] - y - _step_h(steps_, x + d):.3f} hu)')
+                        break
+            hips.append((d, -world_of(p, r.J['hipR'])[2] - _line_h(steps_, tread, d)))
+        worst = max(abs(h - (B['ankle'] + L - _flight_drop(st, steps_, tread, rise, d))) for d, h in hips)
+        if worst > rise / 6 + (rise * .3 if down else 0):
+            bad.append(f'{nme} flight: the hip strays {worst:.3f} hu from its height over the steps')
+        if down:
+            v = [hips[i + 1][1] - hips[i][1] + _line_h(steps_, tread, hips[i + 1][0]) - _line_h(steps_, tread, hips[i][0])
+                 for i in range(len(hips) - 1) if tread < hips[i][0] < (n - 1) * tread]
+            mean = sum(v) / max(len(v), 1)
+            if not v or not (min(v) < 1.6 * mean < 0 and max(v) > .5 * mean):
+                bad.append(f'{nme} flight down: the weight does not drop (fastest sink {min(v or [0]):.4f}, mean {mean:.4f} hu a step)')
+    return bad
+
+
+
+# ------------------------------------------------------------------------------- review strips for the actions
+SHEET_BG, SHEET_GROUND, SHEET_WOOD, SHEET_DARK = (.95, .94, .9), (.72, .7, .64), (.62, .5, .4, 1), (.2, .21, .28, 1)
+SHEET_STEP = (.78, .75, .69, 1)
+
+
+def _strips(path, rows, cols=12, cw=150, ch=290, lw=104, H=150):
+    """A review sheet of strips, one move a row: rows = [(title, sub, build, yaw, frames)], frames = [(pose, before,
+    after, note)]: before(c, x, gy, k, p) draws what stands behind the person, after(c, r, x, gy, k, p) what is in
+    front of it (a rail, a held thing) and the hands over it. Every cell is clipped, its note above the person."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, lw + cw * cols, 6 + ch * len(rows))
+    c = cairo.Context(s)
+    c.set_source_rgb(*SHEET_BG); c.paint()
+    c.select_font_face('sans-serif')
+    for i, (title, sub, n, yaw, frames) in enumerate(rows):
+        st = STYLES[n]
+        h = H * height_of(n) / height_of('pop')
+        k = h / stature(st)
+        y0 = 6 + i * ch
+        gy = y0 + ch - 30
+        c.set_source_rgb(.84, .82, .77); c.rectangle(0, y0 + ch - 1, lw + cw * cols, 1); c.fill()
+        for j, fr in enumerate(frames[:cols]):
+            p, before, after, note = (tuple(fr) + (None, None, None))[:4]
+            x = lw + j * cw + cw / 2
+            c.save(); c.rectangle(lw + j * cw, y0, cw, ch); c.clip()
+            if before:
+                before(c, x, gy, k, p)
+            else:
+                c.set_source_rgb(*SHEET_GROUND); c.set_line_width(2); c.move_to(lw + j * cw, gy + 1); c.line_to(lw + (j + 1) * cw, gy + 1); c.stroke()
+                c.save(); c.translate(x, gy + 2); c.scale(h * .2, h * .028)
+                c.set_source_rgba(0, 0, 0, .14); c.arc(0, 0, 1, 0, 2 * math.pi); c.fill(); c.restore()
+            yy = gy + p.get('_lift', 0.0) * k if p.get('_follow') else gy     # a camera that follows: the feet stay put
+            r = person(c, x, yy, h, n, p, yaw=yaw if '_yaw' not in p else p['_yaw'], expr=p.get('_expr', 'neutral'))
+            if after:
+                after(c, r, x, gy, k, p)
+            if note:
+                c.set_source_rgb(.35, .34, .32); c.set_font_size(11)
+                c.move_to(lw + j * cw + 5, y0 + 14); c.show_text(note)
+            c.restore()
+        c.set_source_rgb(.1, .1, .12); c.set_font_size(13)
+        c.move_to(6, y0 + ch / 2 - 8); c.show_text(title)
+        c.set_font_size(11); c.set_source_rgb(.35, .34, .32)
+        for q, line in enumerate(sub.split('\n')):
+            c.move_to(6, y0 + ch / 2 + 8 + 14 * q); c.show_text(line)
+    s.write_to_png(path)
+
+
+def _flight_bg(st, n, down, rail=None):
+    """what a flight row draws behind the person: the steps under the person's feet (the camera follows the person,
+    so the ground point stays put and the stairs move), and a far rail"""
+    steps, (tread, rise) = flight_steps(st, n, down)
+
+    def before(c, x, gy, k, p):
+        yaw = rad(p.get('yaw', 0.0)) if 'yaw' in p else 0.0
+        fx = math.cos(yaw)
+        ox, oy = x - p['_dist'] * k * fx, gy + p['_lift'] * k
+        if rail == 'L':
+            _rail(c, st, n, down, ox, oy, k, fx, steps, tread)
+        c.set_source_rgba(*SHEET_STEP)
+        c.move_to(ox - 40 * tread * k * fx, oy + 400)
+        for x0, x1, h in steps:
+            a, b = max(x0, -40 * tread), min(x1, 40 * tread)
+            c.line_to(ox + a * k * fx, oy - h * k); c.line_to(ox + b * k * fx, oy - h * k)
+        c.line_to(ox + 40 * tread * k * fx, oy + 400); c.close_path(); c.fill()
+        c.set_source_rgba(.6, .57, .51, 1); c.set_line_width(1.2)
+        for x0, x1, h in steps:
+            if abs(x0) < 1e2:
+                c.move_to(ox + x0 * k * fx, oy - h * k); c.line_to(ox + x1 * k * fx, oy - h * k); c.stroke()
+        for nm in 'RL':                                   # a red dot under a planted point
+            pass
+    return before
+
+
+def _rail(c, st, n, down, ox, oy, k, fx, steps, tread):
+    """the hand rail of a flight on the sheet: a round bar on posts, from rail_h"""
+    xs = [tread * (i / 4 - 3) for i in range(4 * (n + 6) + 1)]
+    c.set_source_rgba(*SHEET_DARK); c.set_line_width(max(2.0, .09 * k)); c.set_line_cap(cairo.LINE_CAP_ROUND)
+    for i, xx in enumerate(xs):
+        y = oy - rail_h(st, xx, n, down) * k
+        (c.move_to if i == 0 else c.line_to)(ox + xx * k * fx, y)
+    c.stroke()
+    c.set_line_width(max(1.5, .05 * k))
+    for q in range(-2, n + 3, 2):
+        xx = (q + .5) * tread
+        c.move_to(ox + xx * k * fx, oy - _step_h(steps, xx) * k)
+        c.line_to(ox + xx * k * fx, oy - rail_h(st, xx, n, down) * k); c.stroke()
+
+
+def flight_sheet(path, names=('pop-sam', 'pop-iris'), n=6):
+    """the stairs review sheet: onto a flight, up it and off at the top; onto it at the top, down it and off at the
+    bottom, with and without a hand on the rail, from the side and three-quarter, twelve moments a row around each
+    end of the flight (the camera follows the person). Prints the flight check's findings and returns their count."""
+    rows = []
+    for nme in names:
+        st = STYLES[nme]
+        tread = st['build']['foot'] * 1.12
+        for down, rail, yaw, where in ((False, None, 0, 'on'), (False, None, 0, 'off'), (True, None, 0, 'on'),
+                                       (True, 'L', 0, 'off'), (True, None, 35, 'on'), (False, 'L', 35, 'on')):
+            d0 = -2.2 * tread if where == 'on' else (n - 3.2) * tread
+            ds = [d0 + tread * 3.6 * j / 11 for j in range(12)]
+            frames = []
+            for d in ds:
+                p = flight(st, d, n=n, down=down, rail=rail)
+                p['yaw'], p['_follow'] = yaw, True
+                frames.append((p, _flight_bg(st, n, down, rail), None, f'd {d / tread:+.2f} tr'))
+            rows.append((nme[4:] or nme, f'{"down" if down else "up"}, {"first" if where == "on" else "last"} steps\nyaw {yaw}' + (f'\nhand on rail' if rail else ''), nme, yaw, frames))
+    _strips(path, rows)
+    bad = []
+    for down in (False, True):
+        for rail in (None, 'L'):
+            bad += flight_report(down=down, rail=rail)
+    for b in bad[:12]:
+        print('FLIGHT CHECK', b)
+    return len(bad)
 
 
 if __name__ == '__main__':
