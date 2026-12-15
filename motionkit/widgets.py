@@ -1329,14 +1329,14 @@ def search_results(ctx, x, y, w, query, results, typed=1.0, shown=None, pick=Non
                 look.block(ctx, lambda: C.rrect(ctx, x + u * 6, ry + u * 3, u * 11, u * 11, u * 2.6), tc, shadow=False)
                 C.circle(ctx, x + u * 11.5, ry + u * 8.5, u * 2.2, C.alpha(_on_col(tc), 0.8))
                 tsz = C.fit_size(title, w - u * 30, u * 3.4, 'text')
-                tx, ty = x + u * 21, ry + u * 3.5 + u * 4 + tsz / 2
+                tx, ty = x + u * 21, ry + u * 3.6 + tsz
                 at = title.lower().find(query.lower()) if query else -1
                 if at >= 0:                                 # the query marked in the title, like a highlighter
                     x0 = tx + C.text_w(title[:at], tsz, 'text')
                     mw = C.text_w(title[at:at + len(query)], tsz, 'text')
                     C.rect(ctx, x0 - tsz * 0.12, ty - tsz * 1.25, mw + tsz * 0.24, tsz * 1.55, C.alpha(_cn(mark, 'accent'), 0.45), tsz * 0.2)
                 C.text(ctx, title, tx, ty, tsz, s.ink, 'text', 'l')
-                C.text_box(ctx, line, tx - u * 0.6, ry + u * 9.5, w - u * 28, u * 6, u * 2.8, _cn('muted'), 'text-medium', align='l', pad=0.2)
+                C.text_box(ctx, line, tx - u * 0.6, ry + u * 10.4, w - u * 28, u * 5.6, u * 2.6, _cn('muted'), 'text-medium', align='l', pad=0.2)
             C.group(ctx, row_, min(1.0, a * 2))
     return out
 
@@ -1532,8 +1532,8 @@ def app_selftest():
         return {'box': (x, y, w, w * 0.3)}
     def on_top(c, x, y, w, k, t):
         with look.card(c, x, y, w, w * 0.5, 'paper', 20, 'card'):
-            C.text_box(c, 'Title', x + 20, y + 30, w * 0.6, 60, 30, S().ink, 'text', align='l')
-            C.text_box(c, 'Subtitle', x + 20, y + 45, w * 0.6, 60, 30, S().ink, 'text', align='l')
+            C.text_box(c, 'Title', x + 20, y + 30, w * 0.5, 60, 30, S().ink, 'text', align='l')
+            C.text_box(c, 'Subtitle', x + 50, y + 44, w * 0.5, 60, 30, S().ink, 'text', align='l')     # half over the title
         return {'box': (x, y, w, w * 0.5)}
     if not app_problems('out of card', 400, out_of_card, [(0, 0)]):
         missed.append('words out of their card')
@@ -1603,12 +1603,12 @@ def app_sheet(path, brand=None, scale=0.75):
             x = gap + j * (cw + gap)
             y = gap
             for nm, k in col:
-                C.text(ctx, nm, x + 4, y + 20, 18, C.alpha(s.ink, 0.55), 'mono', 'l')
+                C.text(ctx, nm, x + 4, y + 20, 18, C.alpha(_on_col(_cn('bg', 'paper')), 0.6), 'mono', 'l')
                 got = by_name[nm][2](ctx, x, y + lab, cw, k, 0.4)
                 y += lab + got['box'][3] + gap
         y = max(colh) + gap
         tw = (W_ - gap * 5) / 4
-        C.text(ctx, 'call tile', gap + 4, y + 20, 18, C.alpha(s.ink, 0.55), 'mono', 'l')
+        C.text(ctx, 'call tile', gap + 4, y + 20, 18, C.alpha(_on_col(_cn('bg', 'paper')), 0.6), 'mono', 'l')
         for i, (nm, sp, mu, cam, shirt) in enumerate((('Ana', 1.0, False, True, 'secondary'), ('Leo', 0.0, True, True, 'accent'),
                                                       ('Mia', 0.0, False, False, 'primary'), ('Rui', 0.0, False, True, 'soft'))):
             call_tile(ctx, gap + i * (tw + gap), y + lab, tw, th, nm, speaking=sp, muted=mu, t=0.3, cam=cam, shirt=shirt)
@@ -1646,11 +1646,11 @@ def app_strips(path, brand=None, scale=0.5, names=None):
         ctx.set_source_rgba(*_cn('bg', 'paper')); ctx.paint()
         y = gap
         for (name, w, draw, states, strip), hh in zip(rows, heights):
-            C.text(ctx, name, gap, y + 28, 22, C.alpha(s.ink, 0.6), 'mono', 'l')
+            C.text(ctx, name, gap, y + 28, 22, C.alpha(_on_col(_cn('bg', 'paper')), 0.65), 'mono', 'l')
             for i, (k, t) in enumerate(strip):
                 x = side + gap + i * (fw + gap)
                 draw(ctx, x, y, fw if name != 'toggle' else fw * 0.5, k, t)
-                C.text(ctx, f'k {k:.2f}', x, y + hh + 26, 16, C.alpha(s.ink, 0.45), 'mono', 'l')
+                C.text(ctx, f'k {k:.2f}', x, y + hh + 26, 16, C.alpha(_on_col(_cn('bg', 'paper')), 0.5), 'mono', 'l')
             y += hh + gap * 2
     finally:
         C.RS = old
