@@ -1828,5 +1828,19 @@ def _chrome_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_
         C.stroke(ctx, C.alpha(C.shade(fill, -0.82), 0.9), (opt('line', 1.6) if lw is None else min(lw, 2.5)) * u)
 
 
+def _soft3d_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """soft clay skin: lit from the top left and turning a little darker on the far side, with no glossy rim (a
+    face under a sheen reads as a mask)"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    rd = opt('round', 0.5)
+    ctx.new_path(); path_fn()
+    ctx.set_source(C.lgrad(x0, y0, x0 + (x1 - x0) * 0.7, y1, [(0, C.mixc(fill, _W, 0.2 * rd)), (0.5, fill),
+                                                             (1, C.shade(fill, -0.26 * rd))]))
+    ctx.fill()
+
+
 MANNERS['lino']['skin'] = _lino_skin
 MANNERS['chrome']['skin'] = _chrome_skin
+MANNERS['soft3d']['skin'] = _soft3d_skin

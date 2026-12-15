@@ -48,7 +48,7 @@ TREAT = {
     'cutout': dict(inks='toward', pull=0.6, base=None),
     'wash': dict(inks='toward', pull=0.5, base=None),
     'glass': dict(inks='toward', pull=0.6, base=None, solid=0.75),
-    'soft3d': dict(inks='toward', pull=0.4, base=None),
+    'soft3d': dict(inks='toward', pull=0.4, base=None, parts_shadow=False, soft_shadow=10.0),
     'neon': dict(inks='brand', base=None),
     'leaded': dict(inks='brand', base=None),
     'gradient': dict(inks='toward', pull=0.6, base=None),
@@ -756,14 +756,15 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         for m in fams[f]:                           # mixed toward: each tone toward its own ink, so a shade seen
             if choice[m] is None:                   # without its colour (the far sole) is the same as with it
                 choice[m] = choice[i] if mode == 'brand' else pick(m, f, edge)
+    looks = [skin[i] or is_skin(cols[head[family[i]]]) for i in range(k)]     # drawn as skin (an exact 'skin' too)
     if mode == 'brand':
-        return [(n, c, skin[i]) for i, (n, c) in enumerate(choice)]
+        return [(n, c, looks[i]) for i, (n, c) in enumerate(choice)]
     out = []
     sk = [oklab(np.array(choice[i][1][:3], np.float32)) for i in range(k) if skin[i]]
     near_skin = [any(np.linalg.norm(PL[j] - q) < 0.12 for q in sk) for j in range(len(pal))]   # never a shirt in skin
     for i, (n, c) in enumerate(choice):
         if exact[i] is not None:
-            out.append((n, c, False))
+            out.append((n, c, looks[i]))
             continue
         kk = pull * (0.6 if skin[i] else 1.0)
         mixed = tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)
@@ -948,6 +949,20 @@ def _shadow(ctx, path_fn):
     ctx.fill(); ctx.restore()
 
 
+def _soft_shadow(ctx, path_fn, lift, dark=0.28, n=5):
+    """one soft contact shadow under the whole silhouette (where the parts cast none on each other)"""
+    s = S()
+    k = look._k(ctx)
+    f = C.RS * k ** 0.5
+    u = abs(ctx.device_to_user_distance(1.0, 0.0)[0]) or 1.0
+    for i in range(n, 0, -1):
+        dx, dy = ctx.device_to_user_distance(lift * 0.5 * f, lift * f)
+        ctx.save(); ctx.translate(dx, dy); ctx.new_path(); path_fn()
+        C.src(ctx, C.alpha(s.shadow_color, dark / n * 1.2)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.set_line_width(14.0 * i / n * 2 * u * k ** 0.5); ctx.stroke_preserve(); ctx.fill()
+        ctx.restore()
+
+
 def character(ctx, draw, at=None, manner=None, seed=0, treat=None):
     """Draw a character (any draw(ctx) function: figure.person, animals.animal, mascots.mascot, robots.robot, a prop)
     in the brand's manner. at=(x, y) is a point that travels with it (its feet), in the current units: hatching, grain
@@ -1042,6 +1057,8 @@ def _paint(ctx, plan, tr, at):
     sil = _path_of(ctx, plan['sil'])
     if tr['manner'] is None:
         _shadow(ctx, sil)
+    if tr.get('soft_shadow'):
+        _soft_shadow(ctx, sil, tr['soft_shadow'])
     if tr.get('base'):
         ctx.new_path(); sil(); C.fill(ctx, S().col(tr['base']))
     lc = line_colour()
@@ -1061,7 +1078,8 @@ def _paint(ctx, plan, tr, at):
             if tr.get('solid'):                     # a see-through manner: the body is solid under its glass
                 ctx.new_path(); path(); C.fill(ctx, C.mixc(S().bg, col, tr['solid']))
             with _pinned(zlib.crc32(bytes(int(v * 255 + 0.5) for v in col[:3])) % 97):
-                (skin_fn if skin and skin_fn else look.block)(ctx, path, col, shadow=tr['manner'] is not None)
+                (skin_fn if skin and skin_fn else look.block)(ctx, path, col, shadow=tr['manner'] is not None and
+                                                              tr.get('parts_shadow', True))
             ctx.restore()
         else:
             lcol = lc if lc_seen else C.mixc(col, S().bg, 0.45)    # a line the page would swallow: the part's own, dim
