@@ -285,12 +285,15 @@ def _path_of(ctx, loops):
 
 # ---------------------------------------------------------------- the layer
 def capture(ctx, draw, pad=24):
-    """draw(ctx) on a layer of its own: (what draw returned, BGRA premultiplied float32 array, (x0, y0) in device px)
-    or (result, None, None) when nothing was drawn. The layer covers what was drawn, plus `pad` px at 1080p."""
+    """draw(ctx) on a layer of its own, plain (no manner, no hand-drawn line): (what draw returned, BGRA premultiplied
+    float32 array, (x0, y0) in device px) or (result, None, None) when nothing was drawn. The layer covers what was
+    drawn, plus `pad` px at 1080p."""
     rec = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
     rc = cairo.Context(rec)
     rc.set_matrix(ctx.get_matrix())
-    res = draw(rc)
+    # drawn plain and clean (a mascot or a prop that draws with look.* is not styled twice): the manner comes after
+    with C.hand(0, C.HAND['boil'], (0, 0), C.HAND['text']):
+        res = look.plain(draw, rc)
     x, y, w, h = rec.ink_extents()
     if w <= 0 or h <= 0:
         return res, None, None
@@ -602,6 +605,7 @@ CLASH = 0.12          # how much further an ink may be than the nearest, to keep
 TOUCH = 12            # px at 1080p of shared edge before two parts in one ink get a seam between them
 PUSH = 0.05           # a part this big a share of the character keeps other colours off its ink (smaller ones never
                       # do: a sole that shows in some frames of a walk must not repaint the trousers in those frames)
+SKINLIKE = 0.3        # how much further a garment's ink may be, to keep off an ink that reads as skin
 SEAM = 1.6            # px at 1080p: where two parts printed in one ink touch, a gap of the page this wide between them
 
 
@@ -715,11 +719,21 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
             choice[i] = names[exact[i]], pal[exact[i]][1]
         elif skin[i]:
             choice[i] = _skin_pick(float(L[head[family[i]], 0]), ramp)
+            feat = pal[darkest][1]
+            if mode == 'brand' and _style.contrast(choice[i][1], feat) < FEATURE_MIN:
+                # a face must read: its skin stands FEATURE_MIN from the ink of its eyes (the darkest ink)
+                ok = [(n, c) for n, c in ramp + pal if _style.contrast(c, feat) >= FEATURE_MIN]
+                if ok:
+                    choice[i] = min(ok, key=lambda nc: abs(float(oklab(np.array(nc[1][:3], np.float32))[0]) - float(L[i, 0])))
     tot = float(sum(areas)) or 1.0
     big = {f for f, ms in fams.items() if sum(areas[m] for m in ms) >= PUSH * tot}
 
+    skinlike = np.array([is_skin(c) for _, c in pal]) if any(skin) else np.zeros(len(pal), bool)
+
     def pick(i, f, edge):
-        di = d[i] + (sinks * 10 if edge else 0)
+        # a garment keeps off an ink that reads as skin, where the character has skin (a red shirt on a red wall
+        # must not turn the colour of an arm)
+        di = d[i] + (sinks * 10 if edge else 0) + (skinlike * SKINLIKE if not skin[i] else 0)
         ranked = np.argsort(di)
         j0 = ranked[0]
         got = names[j0], pal[j0][1]
@@ -745,6 +759,8 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     if mode == 'brand':
         return [(n, c, skin[i]) for i, (n, c) in enumerate(choice)]
     out = []
+    sk = [oklab(np.array(choice[i][1][:3], np.float32)) for i in range(k) if skin[i]]
+    near_skin = [any(np.linalg.norm(PL[j] - q) < 0.12 for q in sk) for j in range(len(pal))]   # never a shirt in skin
     for i, (n, c) in enumerate(choice):
         if exact[i] is not None:
             out.append((n, c, False))
@@ -753,10 +769,10 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         mixed = tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)
         if rim is not None and max(rim[m] for m in fams[family[i]]) > RIM and _style.contrast(mixed, s.bg) < SINK \
                 and not skin[i]:
-            nb = min((j for j in range(len(pal)) if not sinks[j]), key=lambda j: d[i, j], default=None)
+            nb = min((j for j in range(len(pal)) if not sinks[j] and not near_skin[j]), key=lambda j: d[i, j], default=None)
             if nb is not None:                      # it would vanish into the page: take a colour that stands out
                 mixed = tuple(float(cols[i][j] * 0.25 + pal[nb][1][j] * 0.75) for j in range(3)) + (1.0,)
-        out.append((None, mixed, skin[i]))
+        out.append((None, legible(mixed) if skin[i] else mixed, skin[i]))
     return out
 
 
@@ -767,6 +783,75 @@ def _head(members, areas, L, small=0.35):
     light = max(members, key=lambda i: L[i, 0])
     return light if areas[light] >= small * areas[big] else big
 
+
+def legible(col):
+    """a skin colour, lifted a little if the brand's finish would swallow the face drawn in it (a dark face through a
+    photocopy goes solid black): the least step toward the paper (at most LIFT[-1]) at which its eyes and mouth,
+    through the finish, stand from the skin as well as they do on the brand's light skin (or FEATURE_MIN, figure.py's
+    floor for a face, if that is less). A dark face stays darker than a light one. Probed once per brand and colour"""
+    s = S()
+    if not s.finish:
+        return col
+    brand = (repr(s.finish), tuple(sorted((n, tuple(c)) for n, c in s.colors.items())))
+    key = ('legible', brand, tuple(int(v * 255 + 0.5) for v in col[:3]))
+    if key not in CACHE:
+        from . import figure
+        rk = ('legible-ref', brand)
+        if rk not in CACHE:
+            CACHE[rk] = _face_contrast(s, [s.colors.get('skin', (0.93, 0.8, 0.7, 1.0))])[0]
+        target = min(figure.FEATURE_MIN, 0.85 * CACHE[rk])
+        steps = [C.mixc(col, s.paper, k) for k in LIFT]
+        got = _face_contrast(s, steps)
+        ok = [n for n, g in enumerate(got) if g >= target]
+        CACHE[key] = steps[ok[0]] if ok else steps[int(np.argmax(got))]
+    return CACHE[key]
+
+
+LIFT = (0.0, 0.08, 0.16, 0.24, 0.32, 0.4)
+
+
+def _face_contrast(s, skins):
+    """how far a face's eyes and mouth stand from each skin once the brand's finish is laid over (WCAG ratio)"""
+    from . import finish as fin
+    feat = min((c for _, c in palette()), key=lambda c: -_style.contrast(c, (1, 1, 1, 1)))      # the darkest ink
+    pw, h = 96, 140
+    w = pw * len(skins)
+    img, c = _surface(w, h)
+    c.set_source_rgba(*s.bg); c.paint()
+    mask, mc = _surface(w, h)
+    for n, sk in enumerate(skins):
+        x = n * pw + 12
+        c.rectangle(x, 20, 72, 100); C.fill(c, sk)
+        for cc, colr in ((c, feat), (mc, (1, 1, 1, 1))):
+            for ex in (x + 22, x + 50):
+                cc.arc(ex, 52, 5, 0, 2 * math.pi); C.fill(cc, colr)
+            cc.rectangle(x + 24, 84, 24, 4); C.fill(cc, colr)
+    rs, t = C.RS, C.T
+    try:
+        C.RS = 1.0
+        out = fin.apply(_arr(img), 0.5)
+    finally:
+        C.RS, C.T = rs, t
+    fm = _alpha(_arr(mask)) > 0.5
+    near = _dilate(fm, 4)
+    lumap = 0.2126 * _lin(out[..., 2] / 255) + 0.7152 * _lin(out[..., 1] / 255) + 0.0722 * _lin(out[..., 0] / 255)
+    lum = lambda a: float((0.2126 * _lin(a[:, 2] / 255) + 0.7152 * _lin(a[:, 1] / 255) + 0.0722 * _lin(a[:, 0] / 255)).mean())
+    got = []
+    for n in range(len(skins)):
+        x = n * pw + 12
+        box = np.zeros((h, w), bool); box[26:114, x + 6:x + 66] = True
+        lf = lum(out[box & fm][:, :3].astype(np.float32))
+        lk = lum(out[box & ~near][:, :3].astype(np.float32))
+        # a speckled finish (toner, grain) hides a feature in its noise: the feature must also clear the skin's
+        # spread, seen a little soft (as at viewing size)
+        soft = blur(lumap.astype(np.float32), 2)
+        spread = float(soft[box & ~near].std())
+        k = (max(lf, lk) + 0.05) / (min(lf, lk) + 0.05)
+        got.append(k if abs(float(soft[box & fm].mean()) - float(soft[box & ~near].mean())) >= 2.0 * spread else min(k, 1.0))
+    return got
+
+
+FEATURE_MIN = 1.9     # a face's eyes against its skin, as figure.FEATURE_MIN (a skin ink darker than this goes blank)
 
 SINK = 1.6            # a colour with less contrast than this against the page sinks into it (WCAG ratio)
 RIM = 0.06            # a material with more than this share of its edge on the silhouette is seen against the page
@@ -1112,6 +1197,62 @@ def _save(surface, path):
     return path
 
 
+KIND_STYLES = ('linocut', 'chalkboard', 'neon-sign', 'paper-cutout', 'stained-glass', 'watercolour')
+
+
+def kinds(t=0.5):
+    """one of each kind of thing look.character draws, along the floor of a 1920x1080 room: [(name, draw, at)]"""
+    from . import figure, animals, mascots, robots, props
+    y = C.H * 0.88
+    return [
+        ('person', lambda c: figure.person(c, 300, y, C.H * 0.5, 'pop-ana', 'wave', yaw=90, expr='happy', t=t, seed=1), (300, y)),
+        ('animal', lambda c: animals.animal(c, 610, y, C.H * 0.15, 'dog', t=t, expr='happy', seed=2), (610, y)),
+        ('mascot', lambda c: mascots.mascot(c, 1010, y, 1.2, 'blob', 'happy', 'wave', t=t, seed=3), (1010, y)),
+        ('robot', lambda c: robots.robot(c, 1340, y, C.H * 0.34, 'desk', 'happy', t=t, seed=4), (1340, y)),
+        ('prop', lambda c: props.guitar(c, 1640, y, C.H * 0.36, t=t), (1640, y)),
+    ]
+
+
+def kinds_frame(slug, t=0.5, styled_on=True, finish=True):
+    """a person, a dog, a mascot, a robot and a guitar in a style's room, styled (BGRA array, 1920x1080)"""
+    from . import finish as fin
+    load(slug)
+    C.T, C.RS = t, 1.0
+    s, ctx = _surface(C.W, C.H)
+    room(ctx, t, plant=False)
+    ms = CACHE.setdefault('kind_ms', {})
+    for name, draw, at in kinds(t):
+        if styled_on:
+            t0 = time.perf_counter()
+            character(ctx, draw, at=at)
+            ms[name] = max(ms.get(name, 0.0), (time.perf_counter() - t0) * 1000)
+        else:
+            draw(ctx)
+    fr = _arr(s)
+    return fin.apply(fr, t) if finish else fr
+
+
+def kinds_sheet(path, slugs=KIND_STYLES, cols=2, cw=940, crop=(60, 330, 1840, 1010)):
+    """look.character on every kind of thing (a person, an animal, a mascot, a robot, a prop) in a few styles"""
+    x0, y0, x1, y1 = crop
+    chh = int(cw * (y1 - y0) / (x1 - x0))
+    cap, pad = 24, 6
+    rows = -(-len(slugs) // cols)
+    out, ctx = _surface(cols * (cw + pad) + pad, rows * (chh + cap + pad) + pad)
+    ctx.set_source_rgb(0.1, 0.1, 0.12); ctx.paint()
+    for i, slug in enumerate(slugs):
+        fr = kinds_frame(slug)
+        cx, cy = pad + (i % cols) * (cw + pad), pad + (i // cols) * (chh + cap + pad)
+        ctx.save(); ctx.translate(cx, cy + cap); ctx.rectangle(0, 0, cw, chh); ctx.clip()
+        k = cw / (x1 - x0)
+        ctx.scale(k, k); ctx.translate(-x0, -y0)
+        ctx.set_source_surface(_to_surface(fr), 0, 0); ctx.get_source().set_filter(cairo.FILTER_GOOD); ctx.paint()
+        ctx.restore()
+        _caption(ctx, f'{slug}  ({treatment()["manner"] or "flat"})', cx + 4, cy + 17)
+    _style.use(_style.Style(_style.DEFAULTS))
+    return _save(out, path)
+
+
 # ---------------------------------------------------------------- checks
 FLOORS = dict(trace=0.96, edge=0.6, holes=0.03, stray=0.01, ride=0.97, still=0, flips=0)
 SEE_THROUGH = ('hud', 'deco', 'outline', 'neon', 'terminal')     # manners whose fills are a faint tint: holes allowed
@@ -1443,3 +1584,50 @@ def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300):
             ctx.restore()
     _style.use(_style.Style(_style.DEFAULTS))
     return _save(out, path)
+
+
+# ---------------------------------------------------------------- the command
+DOCS = ('docs/img/people-in-styles.jpg', 'docs/img/people-in-styles-2.jpg', 'docs/img/people-in-styles-motion.jpg')
+
+
+def main(argv=None):
+    """python -m motionkit.styled [out.png] [--docs] [--only a,b] [--check-only]: the self-test, the check of every
+    built style, and the review sheets (out-1.png.. a cell a style, out-motion.png a walk, out-kinds.png every kind
+    of thing). --docs also writes docs/img/people-in-styles*.jpg. Exit 1 when a check fails."""
+    import argparse
+    ap = argparse.ArgumentParser(prog='python -m motionkit.styled', description=main.__doc__)
+    ap.add_argument('out', nargs='?', default='out/styled-people/people.png')
+    ap.add_argument('--docs', action='store_true', help='also write the docs sheets (docs/img/people-in-styles*.jpg)')
+    ap.add_argument('--only', default=None, help='a comma list of style slugs (default: every built style)')
+    ap.add_argument('--check-only', action='store_true', help='the self-test and the check, no sheets')
+    a = ap.parse_args(argv)
+    missed = selftest()
+    print('self-test: ' + ('every fault caught' if not missed else 'MISSED: ' + '; '.join(missed)), flush=True)
+    slugs = a.only.split(',') if a.only else built()
+    bad, rows = check(slugs)
+    ms = sorted(r['ms'] for r in rows)
+    if ms:
+        slow = max(rows, key=lambda r: r['ms'])
+        print(f"{len(rows)} styles: {len(bad)} problems. A person at 1920x1080 takes {ms[len(ms) // 2]:.0f} ms "
+              f"(median; slowest {slow['ms']:.0f} ms in {slow['slug']})")
+    for b in bad:
+        print('  ' + b)
+    if not a.check_only:
+        base = a.out[:-4] if a.out.lower().endswith(('.png', '.jpg')) else a.out
+        n = 3 if len(slugs) > 24 else 1
+        for i in range(n):
+            print(sheet(f'{base}-{i + 1}.png', slugs, page=(i, n)), flush=True)
+        print(motion_sheet(f'{base}-motion.png'), flush=True)
+        print(kinds_sheet(f'{base}-kinds.png'), flush=True)
+        print('kinds, ms each (slowest of the styles): ' +
+              ', '.join(f'{k} {v:.0f}' for k, v in CACHE.get('kind_ms', {}).items()), flush=True)
+        if a.docs:
+            root = ROOT
+            print(sheet(os.path.join(root, DOCS[0]), slugs, cols=7, cw=266, page=(0, 2)), flush=True)
+            print(sheet(os.path.join(root, DOCS[1]), slugs, cols=7, cw=266, page=(1, 2)), flush=True)
+            print(motion_sheet(os.path.join(root, DOCS[2]), cw=170, ch=290), flush=True)
+    return 1 if (bad or missed) else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
