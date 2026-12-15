@@ -235,6 +235,7 @@ KINDS = {
 WALKERS = ('desk', 'android', 'chat')
 HEADS = ('box', 'visor', 'dome', 'hood', 'crest')              # robot(head_style=): the head around the screen; chat and drone carry the screen on the body
 TOOLS = ('claw', 'hand', 'welder', 'brush', 'screwdriver', 'tray', 'magnet')      # robot(tool=): what sits on a wrist
+GEAR = ('wrench', 'scanner', 'tablet', 'broom', 'can')    # hand tools: held in a jointed hand (holding()) or clamped in a claw (tool=)
 STANCE = 0.6        # the share of a step cycle a foot spends planted (above 0.5: both feet are down between steps)
 
 # pose: each arm is (shoulder, elbow) in degrees. Shoulder 0 = hanging straight down, 90 = straight out to its side,
@@ -554,10 +555,149 @@ def _hand(ctx, wd, hv, limb, joint, lat=1.0, grip=None):
     return gp, tips[0]
 
 
-def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0):
+def _drops(ctx, x, y, t, seed, k, n=5, col='secondary', fall=60.0, r=3.0):
+    """water falling from x, y in the caller's frame: drops that leave in turn, speed up and fade"""
+    for i in range(n):
+        u = (t * 1.6 + i / n + seed * 0.29) % 1.0
+        px, py = x + (i % 3 - 1) * r * 0.9 * u, y + fall * u * u
+        C.group(ctx, lambda: look.block(ctx, lambda: (ctx.move_to(px, py - r * 2.2), ctx.curve_to(px + r, py - r * 0.6, px + r, py + r, px, py + r),
+                                                       ctx.curve_to(px - r, py + r, px - r, py - r * 0.6, px, py - r * 2.2), ctx.close_path()), col, shadow=False), k * (1 - u * 0.7))
+
+
+def gear(ctx, name, x, y, ang, size, t=0.0, k=0.0, seed=0, lead=None, floor=None, floor_dev=None, info=None, plumb=True):
+    """a hand tool from GEAR held at its grip x, y: ang is the grip's line (the bar across a palm), the hand points
+    along ang - 90 degrees, size is the hand's width. At work (k 0..1) the wrench works to and fro, the scanner throws
+    a sweeping beam, the tablet's screen lights, the broom raises dust and the can tips and pours. Drawn in the robot's
+    own manner (capsules, rounded plates, a rivet, the accent colour). The can hangs plumb under the fist with its
+    spout towards `lead` (1 the right of the screen, -1 the left; None: the way the hand points) and its water falls
+    to `floor` (a y in the caller's frame, or floor_dev on the screen); with a floor the broom slides in the hand until
+    its bristles touch it. info (a dict) gets the measures check_gear reads. Returns its working point."""
+    if name not in GEAR:
+        raise ValueError('gear: one of %s' % (GEAR,))
+    S_ = look.S()
+    z = size
+    metal, dark, acc = C.shade(S_.col('muted'), 0.25), C.shade(S_.col('muted'), -0.35), S_.col('accent')
+    kk = C.smooth(C.clamp(k))
+    fy_dev = floor_dev if floor_dev is not None else (ctx.user_to_device(x, floor)[1] if floor is not None else None)
+    zd = math.hypot(*ctx.user_to_device_distance(z, 0.0))           # a hand width on the screen
+    with C.at(ctx, x, y, rot=ang):                          # x runs along the grip, -y the way the hand points
+        dx_, dy_ = ctx.user_to_device_distance(1.0, 0.0)
+        hx_, hy_ = ctx.user_to_device_distance(0.0, -1.0)
+        if name in ('broom', 'can'):                        # these hang: +x goes down the screen
+            up = 1.0 if dy_ > 0 else -1.0
+        else:                                               # these stand: +x goes up the screen
+            up = -1.0 if dy_ > 0 else 1.0
+        ctx.scale(up, 1.0)
+        if name == 'wrench':                                # a box end and an open jaw; at work it rocks on the jaw
+            ctx.rotate(0.3 * kk * math.sin(C.TAU * 1.4 * t + seed))
+            look.block(ctx, lambda: _cap(ctx, -1.7 * z, 0, 1.6 * z, 0, 0.62 * z), metal, shadow=False)
+            look.block(ctx, lambda: _cap(ctx, -0.55 * z, 0, 0.55 * z, 0, 0.7 * z), acc, shadow=False)
+            look.block(ctx, lambda: ctx.arc(-1.9 * z, 0, 0.6 * z, 0, C.TAU), metal, shadow=False)
+            C.circle(ctx, -1.9 * z, 0, 0.26 * z, dark)
+            look.block(ctx, lambda: _rpoly(ctx, [(1.4 * z, -0.5 * z), (2.5 * z, -0.75 * z), (2.6 * z, -0.28 * z), (2.05 * z, -0.2 * z),
+                                                 (2.05 * z, 0.2 * z), (2.6 * z, 0.28 * z), (2.5 * z, 0.75 * z), (1.4 * z, 0.5 * z)], 0.12 * z), metal, shadow=False)
+            wp = (2.3 * z, 0.0)
+        elif name == 'scanner':                             # a pistol grip under a barrel; the beam sweeps what it points at
+            if kk > 0:
+                sw = 0.5 + 0.5 * math.sin(C.TAU * 1.1 * t + seed)
+                C.group(ctx, lambda: look.block(ctx, lambda: (ctx.move_to(0.95 * z, -2.5 * z), ctx.line_to(-0.9 * z, -8.5 * z), ctx.line_to(2.8 * z, -8.5 * z), ctx.close_path()),
+                                                 acc, shadow=False, lw=0), 0.28 * kk)
+                yy = -2.5 * z - 6.0 * z * sw
+                hw_ = 0.45 * z + (1.85 * z - 0.45 * z) * sw
+                look.ink(ctx, lambda: (ctx.move_to(0.95 * z - hw_, yy), ctx.line_to(0.95 * z + hw_, yy)), lw=max(1.5, 0.22 * z), col=C.mixc(acc, S_.col('paper'), 0.4))
+            look.block(ctx, lambda: _cap(ctx, -1.0 * z, 0, 0.6 * z, 0, 0.66 * z), dark, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, 0.35 * z, -2.5 * z, 1.2 * z, 3.0 * z, 0.4 * z), metal, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, 0.5 * z, -2.65 * z, 0.9 * z, 0.4 * z, 0.15 * z), acc, shadow=False)
+            C.circle(ctx, 0.95 * z, -0.1 * z, 0.16 * z, dark)
+            wp = (0.95 * z, -2.6 * z)
+        elif name == 'tablet':                              # a plate gripped by its edge; at work its screen lights
+            look.block(ctx, lambda: C.rrect(ctx, -2.3 * z, -3.8 * z, 4.6 * z, 4.1 * z, 0.45 * z), dark, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, -2.0 * z, -3.5 * z, 4.0 * z, 3.3 * z, 0.25 * z), C.mixc(S_.col('ink'), acc, 0.15 * kk), shadow=False)
+            for i in range(3):
+                ln = (0.5 + 0.35 * ((i * 7 + seed) % 3)) * min(1.0, kk * 3 - i * 0.6) if kk > 0 else 0.0
+                if ln > 0:
+                    look.ink(ctx, lambda: (ctx.move_to(-1.6 * z, -3.0 * z + i * 0.7 * z), ctx.line_to(-1.6 * z + 2.6 * z * ln, -3.0 * z + i * 0.7 * z)),
+                             lw=max(1.5, 0.22 * z), col=(acc, S_.col('secondary'), S_.col('paper'))[i])
+            if kk > 0:
+                C.group(ctx, lambda: C.circle(ctx, 1.2 * z, -2.5 * z, 0.4 * z, acc), kk * (0.6 + 0.4 * math.sin(C.TAU * 1.5 * t + seed)))
+            wp = (0.0, -1.9 * z)
+        elif name == 'broom':                               # a long handle and a head of bristles; at work it sweeps and raises dust
+            ctx.rotate(0.12 * kk * math.sin(C.TAU * 1.2 * t + seed))
+            if fy_dev is not None:                          # the hand holds the handle higher or lower so the bristles touch the floor
+                y0_, y1_ = ctx.user_to_device(10.6 * z, 0.0)[1], ctx.user_to_device(11.6 * z, 0.0)[1]
+                if abs(y1_ - y0_) > 1e-6:
+                    ctx.translate(C.clamp((fy_dev - y0_) / (y1_ - y0_) * z, -7.5 * z, 1.5 * z), 0.0)
+            look.block(ctx, lambda: _cap(ctx, -1.6 * z, 0, 8.0 * z, 0, 0.42 * z), metal, shadow=False)
+            look.block(ctx, lambda: _cap(ctx, -1.7 * z, 0, -1.2 * z, 0, 0.55 * z), acc, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, 7.7 * z, -0.9 * z, 0.8 * z, 1.8 * z, 0.25 * z), dark, shadow=False)
+            look.block(ctx, lambda: _rpoly(ctx, [(8.4 * z, -1.1 * z), (10.6 * z, -1.9 * z), (10.6 * z, 1.9 * z), (8.4 * z, 1.1 * z)], 0.25 * z), acc, shadow=False)
+            for j in range(-2, 3):
+                look.ink(ctx, lambda: (ctx.move_to(9.0 * z, j * 0.4 * z), ctx.line_to(10.5 * z, j * 0.7 * z)), lw=max(1.0, 0.12 * z), col=C.shade(acc, -0.25))
+            wp = (10.6 * z, 0.0)
+        else:                                               # 'can': a watering can under the fist on its top handle; at work it tips and pours
+            ctx.scale(up, 1.0)                              # undo the flip, then hang it plumb: its -y straight down the screen
+            if lead is None:
+                lead = 1.0 if hx_ >= -1e-9 else -1.0         # the spout leads the way the hand points across the screen
+            (ax_, ay_), (bx_, by_) = ctx.user_to_device_distance(1.0, 0.0), ctx.user_to_device_distance(0.0, 1.0)
+            det = 1.0 if ax_ * by_ - ay_ * bx_ >= 0 else -1.0
+            if plumb:
+                ctx.rotate(det * _wrap(math.pi / 2 - math.atan2(-by_, -bx_)))
+            if info is not None:
+                vx_, vy_ = ctx.user_to_device_distance(0.0, -1.0)
+                info['plumb'] = abs(math.degrees(_wrap(math.atan2(vy_, vx_) - math.pi / 2)))
+            sx_ = 1.0 if ctx.user_to_device_distance(1.0, 0.0)[0] * lead >= 0 else -1.0
+            ctx.scale(sx_, 1.0)
+
+            def spout_y(r_):
+                m_ = ctx.get_matrix()
+                ctx.rotate(r_)
+                yy = ctx.user_to_device(3.9 * z, -3.6 * z)[1]
+                ctx.set_matrix(m_)
+                return yy
+            ctx.rotate(0.6 * kk if spout_y(0.6) > spout_y(-0.6) else -0.6 * kk)     # it tips the spout down
+            look.block(ctx, lambda: _rpoly(ctx, [(1.7 * z, -2.4 * z), (2.1 * z, -2.9 * z), (4.1 * z, -3.9 * z), (3.8 * z, -3.3 * z)], 0.12 * z), metal, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, 3.7 * z, -4.2 * z, 0.8 * z, 0.8 * z, 0.3 * z), acc, shadow=False)
+            for sgn in (-1, 1):
+                look.block(ctx, lambda: _cap(ctx, sgn * 1.1 * z, 0.0, sgn * 1.1 * z, -1.6 * z, 0.42 * z), dark, shadow=False)
+            look.block(ctx, lambda: _cap(ctx, -1.2 * z, 0, 1.2 * z, 0, 0.5 * z), dark, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, -2.0 * z, -5.6 * z, 4.0 * z, 4.2 * z, 0.7 * z), metal, shadow=False)
+            look.block(ctx, lambda: C.rrect(ctx, -2.0 * z, -4.0 * z, 4.0 * z, 0.5 * z, 0.2 * z), acc, shadow=False)
+            wp = (4.1 * z, -3.8 * z)
+        dev = ctx.user_to_device(*wp)
+        if info is not None:
+            hd_ = ctx.user_to_device_distance(0.0, -1.0)
+            gd_ = ctx.user_to_device(0.0, 0.0)
+            info.update(tip=dev, floor=fy_dev, ahead=((dev[0] - gd_[0]) * hd_[0] + (dev[1] - gd_[1]) * hd_[1]) / max(math.hypot(*hd_), 1e-9) / zd)
+    wp = ctx.device_to_user(*dev)
+    if kk > 0.05 and name in ('can', 'broom'):              # water falls and dust rises straight up and down the screen
+        ctx.save(); ctx.identity_matrix()
+        if name == 'can':
+            fall = max(0.0, fy_dev - dev[1] - 0.32 * zd) if fy_dev is not None else 6.0 * zd
+            if info is not None:
+                info['drop_bottom'] = dev[1] + fall + 0.32 * zd
+            _drops(ctx, dev[0], dev[1], t, seed, kk, fall=fall, r=0.32 * zd)
+        else:
+            smoke(ctx, dev[0], dev[1], 2.2 * zd, t, seed, kk * 0.8, 'muted', 3)
+        ctx.restore()
+    return wp
+
+
+def holding(name, t=0.0, k=0.0, seed=0, lead=None, floor=None):
+    """a held= callback for robot() that puts a tool from GEAR in a jointed hand (k: how hard it is at work)"""
+    return lambda c, x, y, ang, sz: gear(c, name, x, y, ang, sz, t, k, seed, lead, floor)
+
+
+def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0, floor_dev=None):
     """draw what sits on a wrist, in the wrist's own frame (x runs on along the forearm); returns its working point
     in that frame: the weld tip, the bristles, the tray's top, the magnet's face, the point between the fingers"""
     S_ = look.S()
+    if name in GEAR:                                        # a hand tool clamped between two shut claw fingers
+        for sgn in (-1, 1):
+            look.block(ctx, lambda: _cap(ctx, wd * 0.1, sgn * wd * 0.24, wd * 0.1 + wd * 0.95 * math.cos(sgn * 0.12), sgn * wd * 0.24 + wd * 0.95 * math.sin(sgn * 0.12), wd * 0.5), joint, shadow=False)
+        wp = gear(ctx, name, wd * 0.62, 0.0, math.pi / 2, wd * 0.95, t, k, seed, floor_dev=floor_dev)
+        for sgn in (-1, 1):                                 # the finger tips close over the handle
+            look.block(ctx, lambda: _cap(ctx, wd * 0.62, sgn * wd * 0.3, wd * 1.0, sgn * wd * 0.3, wd * 0.36), joint, shadow=False)
+        return wp
     if name not in ('hand', 'claw', None):                  # a tool is bigger than the wrist it sits on
         wd = wd * 1.4
     if name == 'hand':                                      # a palm and three short fingers that fan open
@@ -610,10 +750,10 @@ def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0):
     return wd * 0.9, 0.0
 
 
-def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0, level=0.0, hand=None, bend=0.0, lat=1.0, grip=None, info=None):
+def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0, level=0.0, hand=None, bend=0.0, lat=1.0, grip=None, info=None, floor_dev=None):
     """draw a segmented arm through shoulder, elbow, wrist, with its hand or tool; returns the tool's working point.
     hand: a HANDS vector for a 'hand' (the jointed hand), bend: radians the hand turns at the wrist, lat: the thumb's
-    side, grip(device x, y, angle, size): draws a held thing inside the hand; info gets the hand's device points"""
+    side, grip(device x, y, angle, size, hand angle): draws a held thing inside the hand; info gets the hand's device points"""
     (sx, sy), (ex, ey), (wx, wy) = pts
     look.block(ctx, lambda: _cap(ctx, sx, sy, ex, ey, wd), limb, shadow=False)
     look.block(ctx, lambda: _cap(ctx, ex, ey, wx, wy, wd * 0.86), limb, shadow=False)
@@ -622,14 +762,15 @@ def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0
         if tool == 'hand' and hand is not None:
             def cb(gx, gy, ga):
                 d = ctx.user_to_device_distance(math.cos(ga), math.sin(ga))
-                grip(ctx.user_to_device(gx, gy), math.atan2(d[1], d[0]), math.hypot(*ctx.user_to_device_distance(wd, 0)))
+                e = ctx.user_to_device_distance(1.0, 0.0)
+                grip(ctx.user_to_device(gx, gy), math.atan2(d[1], d[0]), math.hypot(*ctx.user_to_device_distance(wd, 0)), math.atan2(e[1], e[0]))
             gp, tp = _hand(ctx, wd, hand, limb, joint, lat, cb if grip else None)
             tip = ctx.user_to_device(*tp)
             if info is not None:
                 d = ctx.user_to_device_distance(1.0, 0.0)
                 info.update(grip=ctx.user_to_device(*gp), tip=tip, palm=ctx.user_to_device(wd * 0.75, 0.0), dir=math.atan2(d[1], d[0]))
         else:
-            tip = _tool(ctx, tool, wd, claw, limb, joint, t, seed, tool_k, level - a - bend)
+            tip = _tool(ctx, tool, wd, claw, limb, joint, t, seed, tool_k, level - a - bend, floor_dev)
             if tool != 'tray':
                 tip = ctx.user_to_device(*tip)
     tip = ctx.device_to_user(*tip)
@@ -869,7 +1010,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     A jointed hand (the android's, or tool='hand'): hand= a name in HANDS or {'l': ..., 'r': ...} (else the pose's
     own, blended with it), wrist={'r': degrees} bends it (within WRIST), aim={'r': (x, y)} points the arm and the
     index finger at a thing (eased by aim_k), held={'r': fn(ctx, x, y, angle, size)} draws a thing in that hand
-    with the fingers closed over it (x, y its grip, angle the bar across the palm). An android's elbow folds no
+    with the fingers closed over it (x, y its grip, angle the bar across the palm; the hand points along angle - 90
+    degrees; holding(name) gives one for a tool in GEAR). An android's elbow folds no
     more than ELBOW and, seen from the side, only forwards. Returns the
     anchors (hand_l, hand_r, tool_l, tool_r, head, face, top, feet; grip_, palm_, tip_ and the angle dir_ of a
     jointed hand) in the caller's coordinates."""
@@ -901,7 +1043,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         rest = max(rest, C.clamp(land))
     tools = tool if isinstance(tool, dict) else {'l': tool, 'r': tool}
     hstyle = head_style or K.get('style')
-    if tool is not None and any(v not in TOOLS + (None,) for v in tools.values()):
+    if tool is not None and any(v not in TOOLS + GEAR + (None,) for v in tools.values()):
         raise ValueError('tool: one of %s' % (TOOLS,))
     if hstyle is not None and hstyle not in HEADS:
         raise ValueError('head_style: one of %s' % (HEADS,))
@@ -1068,8 +1210,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 lat_ = 1.0
                 if tl == 'hand':
                     hv = hand.get(key) if isinstance(hand, dict) else hand
+                    own = hv is not None
                     hv = hand_of(hv) if hv is not None else P.get('h' + key) or tuple(C.mix(p, q, C.clamp(P['claw'])) for p, q in zip(HANDS['fist'], HANDS['open']))
-                    if (aim or {}).get(key) is not None:
+                    if (aim or {}).get(key) is not None and not own:              # pointing, unless the hand was given (a held scanner aims)
                         hv = tuple(C.mix(p, q, C.smooth(aim_k)) for p, q in zip(hv, HANDS['point']))
                     (ex_, ey_), (wx_, wy_) = arms[key][1], arms[key][2]
                     wb = (wrist.get(key, 0.0) if isinstance(wrist, dict) else (wrist or 0.0))
@@ -1085,14 +1228,18 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 cb = None
                 hf = (held or {}).get(key)
                 if hf is not None and hv is not None:
-                    def cb(dp, da, dsz):
+                    def cb(dp, da, dsz, dh):
                         ctx.save(); ctx.set_matrix(m0)
                         gx_, gy_ = inv0.transform_point(*dp)
                         vx_, vy_ = inv0.transform_distance(math.cos(da), math.sin(da))
-                        hf(ctx, gx_, gy_, math.atan2(vy_, vx_), abs(inv0.transform_distance(dsz, 0)[0]) or dsz)
+                        hx_, hy_ = inv0.transform_distance(math.cos(dh), math.sin(dh))
+                        ba = math.atan2(vy_, vx_)
+                        if math.cos(ba - math.atan2(hy_, hx_) - math.pi / 2) < 0:    # the bar's + end: the hand's way turned a quarter clockwise
+                            ba += math.pi
+                        hf(ctx, gx_, gy_, ba, abs(inv0.transform_distance(dsz, 0)[0]) or dsz)
                         ctx.restore()
                 tip = _arm(ctx, arms[key], K['limb'], limbc, jointc, P['claw'], tl, t, seed + (3 if key == 'l' else 0), tool_k, lvl,
-                           hand=hv, bend=bend or 0.0, lat=lat_, grip=cb, info=info)
+                           hand=hv, bend=bend or 0.0, lat=lat_, grip=cb, info=info, floor_dev=m0.transform_point(x, y)[1] if tl in GEAR else None)
                 mark('hand_' + key, *hands[key])
                 mark('tool_' + key, *tip)
                 mark('sho_' + key, *arms[key][0])
@@ -1520,6 +1667,58 @@ def _corner_speeds(tab, pts):
     return out
 
 
+def check_gear():
+    """tools in a hand: the can hangs plumb at every hand angle, a broom with a floor touches it, water never falls
+    through the floor, and the scanner's lens, the wrench's jaw and the tablet sit ahead of the fist or along it, as
+    drawn. Self-test: an unplumbed can, a broom that does not slide, and a hand turned the wrong way are caught."""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    plumb, touch, below, behind = 0.0, 0.0, 0.0, 0.0
+    bad_plumb, bad_touch, bad_ahead = 0.0, 0.0, 1e9
+    for ang in range(-180, 180, 15):
+        a = math.radians(ang)
+        for flip in (1, -1):
+            ctx.identity_matrix(); ctx.scale(flip, 1.0)
+            inf = {}
+            gear(ctx, 'can', 400 * flip, 300, a, 20, t=0.7, k=0.0, info=inf)
+            plumb = max(plumb, inf['plumb'])
+            inf = {}
+            gear(ctx, 'can', 400 * flip, 300, a, 20, t=0.7, k=1.0, floor=420, info=inf)
+            below = max(below, inf.get('drop_bottom', 0.0) - 420)
+            inf = {}
+            gear(ctx, 'can', 400 * flip, 300, a, 20, t=0.7, k=0.0, info=inf, plumb=False)
+            bad_plumb = max(bad_plumb, inf['plumb'])
+            if math.sin(a) > 0.5:                                    # a broom held with its head below the fist slides down to the floor
+                inf = {}
+                gear(ctx, 'broom', 400 * flip, 200, a, 20, t=0.0, k=0.0, floor=330, info=inf)
+                touch = max(touch, abs(inf['tip'][1] - 330))
+                inf = {}
+                gear(ctx, 'broom', 400 * flip, 200, a, 20, t=0.0, k=0.0, info=inf)
+                bad_touch = max(bad_touch, abs(inf['tip'][1] - 330))
+            for nm in ('scanner', 'tablet'):
+                inf = {}
+                gear(ctx, nm, 400 * flip, 300, a, 20, t=0.0, k=0.0, info=inf)
+                behind = min(behind, inf['ahead']) if behind else inf['ahead']
+    ctx.identity_matrix()
+    an = robot(ctx, 300, 500, 300, 'android', pose=blend_pose('idle', dict(POSES['idle'], r=(36, 12)), 1.0), hand={'r': 'grip'}, held={'r': lambda c, x, y, ang, sz: None})
+    got = []
+    robot(ctx, 300, 500, 300, 'android', pose=blend_pose('idle', dict(POSES['idle'], r=(36, 12)), 1.0), hand={'r': 'grip'}, held={'r': lambda c, x, y, ang, sz: got.append(ang)})
+    turn_ok = abs(math.degrees(_wrap(got[0] - math.pi / 2 - an['dir_r']))) < 0.01      # the hand points along the grip's angle - 90 degrees
+
+    def ahead(ang):
+        inf = {}
+        gear(ctx, 'scanner', 400, 300, ang, 20, info=inf)
+        return ((inf['tip'][0] - 400) * math.cos(an['dir_r']) + (inf['tip'][1] - 300) * math.sin(an['dir_r'])) / 20
+    good_ahead, bad_ahead = ahead(got[0]), ahead(got[0] + math.pi)                    # the lens ahead of the real hand; the bar the other way round: behind
+    turn_ok = turn_ok and good_ahead > 1.0
+    self_ok = bad_plumb > 5 and bad_touch > 5 and bad_ahead < 0
+    ok = plumb < 0.01 and touch < 0.01 and below <= 0.01 and behind > 1.0 and turn_ok and self_ok
+    return ok, ('gear: the can hangs plumb at 48 hand angles (%.4f deg off), a broom touches the floor (%.4f px), water stops at the floor '
+                '(%.2f px past it), the scanner lens and the tablet sit %.1f hand widths ahead of the fist at least, a held tool gets the '
+                'hand\'s angle %s; self-test: unplumbed %.0f deg, a broom that does not slide misses by %.0f px, a bar turned round puts '
+                'the lens %.1f widths behind, caught %s') % (plumb, touch, below, behind, 'yes (lens %.1f ahead)' % good_ahead if turn_ok else 'no', bad_plumb, bad_touch, -bad_ahead, self_ok)
+
+
 def check_route():
     """a route with corners: planted feet never slide (walkers), one foot is always down, no leg overstretches, the body
     turns no faster than a third of a second for a quarter turn, the legs never cross, it slows into the corners (the
@@ -1922,7 +2121,7 @@ def check_travel():
     return ok, 'travel: starts and stops at rest (first and last frame move %.2f and %.2f px), stride eased in and out' % (abs(a2['x'] - a['x']), abs(b['x'] - b2['x']))
 
 
-CHECKS += [check_belt, check_travel, check_walk_to, check_route]
+CHECKS += [check_belt, check_travel, check_walk_to, check_route, check_gear]
 
 
 # ---------- many small bots ----------
@@ -3125,6 +3324,61 @@ def sheet_route(ctx, W, H):
     _label(ctx, 'from 1 s before the stop to 2.5 s after', 1490, gy - 30, 13)
 
 
+def _bolt_panel(ctx, x, y, w=120, h=90):
+    """a sheet prop: a panel on the wall with a bolt in the middle; returns the bolt's centre"""
+    look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h / 2, w, h, 10), 'paper')
+    look.block(ctx, lambda: _rpoly(ctx, [(x + 11 * math.cos(a), y + 11 * math.sin(a)) for a in [i * C.TAU / 6 for i in range(6)]], 2), 'muted', shadow=False)
+    return x, y
+
+
+def _plant(ctx, x, y, s=1.0, grow=0.0):
+    """a sheet prop: a potted sprout standing on x, y that perks up with grow 0..1"""
+    S_ = look.S()
+    look.block(ctx, lambda: _rpoly(ctx, [(x - 34 * s, y - 56 * s), (x + 34 * s, y - 56 * s), (x + 26 * s, y), (x - 26 * s, y)], 6 * s), 'accent')
+    for sgn in (-1, 1):
+        a = -math.pi / 2 + sgn * (0.75 - 0.35 * grow)
+        lx, ly = x + 46 * s * math.cos(a), y - 56 * s + 46 * s * math.sin(a)
+        look.ink(ctx, lambda: (ctx.move_to(x, y - 56 * s), ctx.line_to(lx, ly)), lw=4 * s, col=S_.col('secondary'))
+        look.block(ctx, lambda: ctx.arc(lx, ly, 13 * s, 0, C.TAU), 'secondary', shadow=False)
+
+
+def sheet_gear(ctx, W, H):
+    """GEAR: the hand tools a robot works with, close up idle and at work, in an android's hand, and clamped in a claw"""
+    _label(ctx, 'robots.GEAR: hand tools in the robots\' own manner, idle and at work (k 0, 1)', 60, 56, 20, 'l')
+    for i, nm in enumerate(GEAR):
+        for j, k in enumerate((0.0, 1.0)):
+            x = 130 + i * 370 + j * 160
+            y = 250 if nm not in ('broom', 'can') else (150 if nm == 'broom' else 170)
+            gear(ctx, nm, x, y, -math.pi / 2 if nm in ('broom',) else (0.0 if nm == 'can' else math.pi / 2), 22, t=1.3, k=k, seed=i, lead=1, floor=400 if nm == 'can' else None)
+        _label(ctx, "'%s'" % nm, 210 + i * 370, 430, 16)
+    gy = 960
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, "at work in an android's hand: held={'r': holding(name, t, k)}", 60, gy - 450, 16, 'l')
+    bx, by = _bolt_panel(ctx, 300, gy - 300)
+    robot(ctx, 120, gy, 330, 'android', 'happy', 'idle', t=1.3, body='soft', reach={'r': (bx - 30, by + 32)}, hand={'r': 'grip'}, wrist={'r': 30},
+          held={'r': holding('wrench', 1.3, 1.0, 1)}, look_at=look_to((120, gy - 300), (bx, by)))
+    crate(ctx, 760, gy - 26, 72)
+    robot(ctx, 520, gy, 330, 'android', 'thinking', 'idle', t=1.3, body='soft', aim={'r': (760, gy - 30)}, hand={'r': 'grip'},
+          held={'r': holding('scanner', 1.3, 1.0, 2)}, look_at=look_to((520, gy - 300), (760, gy - 30)))
+    robot(ctx, 980, gy, 330, 'android', 'happy', blend_pose('idle', dict(POSES['idle'], r=(25, 100)), 1.0), t=1.3, body='soft', turn=0.3,
+          hand={'r': 'grip'}, wrist={'r': 70}, held={'r': holding('tablet', 1.3, 1.0, 3)}, look_at=(0.6, 0.1))
+    robot(ctx, 1270, gy, 330, 'android', 'happy', blend_pose('idle', dict(POSES['idle'], r=(20, 30)), 1.0), t=1.3, body='soft', turn=0.6,
+          hand={'r': 'grip'}, wrist={'r': 60}, held={'r': holding('broom', 1.3, 1.0, 4, floor=gy)}, look_at=(0.6, 0.6))
+    _plant(ctx, 1800, gy, 1.2, 0.5)
+    robot(ctx, 1600, gy, 330, 'android', 'joy', blend_pose('idle', dict(POSES['idle'], r=(36, 12)), 1.0), t=1.3, body='soft', turn=0.5,
+          hand={'r': 'grip'}, held={'r': holding('can', 1.3, 1.0, 5, floor=gy - 70)}, look_at=(0.7, 0.6))
+    for i, nm in enumerate(GEAR):
+        _label(ctx, nm, (120, 520, 980, 1270, 1600)[i], gy + 28, 14)
+    gy = 1440
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, "clamped in a claw: robot(..., tool={'r': name}, tool_k=1) on the other kinds", 60, gy - 400, 16, 'l')
+    for i, (kind, nm, sz) in enumerate((('desk', 'wrench', 280), ('rover', 'scanner', 280), ('chat', 'tablet', 220), ('wheel', 'broom', 300), ('desk', 'can', 280))):
+        x = 150 + i * 370
+        robot(ctx, x, gy, sz, kind, 'happy', blend_pose('idle', dict(POSES['idle'], r=(62, 28)), 1.0), t=1.3, seed=i, tool={'r': nm}, tool_k=1.0,
+              body=('primary', 'secondary', 'accent', 'soft', 'primary')[i])
+        _label(ctx, '%s, %s' % (kind, nm), x, gy + 28, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -3139,7 +3393,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('servo', sheet_servo, 1920, 2600),
           ('groove', sheet_groove, 1920, 1450),
           ('hands', sheet_hands, 1920, 1980),
-          ('route', sheet_route, 1920, 1450)]
+          ('route', sheet_route, 1920, 1450),
+          ('gear', sheet_gear, 1920, 1500)]
 
 
 def main(out, only=()):
