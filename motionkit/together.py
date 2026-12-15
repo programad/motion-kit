@@ -2660,6 +2660,122 @@ def point_at(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, 
     `hold` seconds the arm comes down and they turn to each other. See play()."""
     return play(ctx, 'point', x, y, height, t, t0, a, b, view, at=at, hold=hold)
 
+
+# ---------------------------------------------------------------------------------------------- a pat on the back
+BACK_SPOT = (.3, 132.0)    # where a pat lands: how far down the trunk (0 the shoulders, 1 the hips), degrees round from the front by b's right
+
+
+@_move('back_pat')
+def _back_pat(sc, tau, pats=3, spot=BACK_SPOT):
+    """both face +X, b ahead and a a step behind (its right shoulder in line with b's back): a's right hand comes up and pats b's
+    back by the right shoulder blade (the side the lens sees), the first pat at t0, `pats` pats, rests a beat and
+    comes home. b gives forward under each pat and looks back over the shoulder at a, smiling"""
+    A, B = sc.A, sc.B
+    L = A.hand_len()
+    per = .3
+    lands = [i * per for i in range(pats)]
+    t_up = -.22
+    start = t_up - .75
+    t_lift = lands[-1] + .45
+    t_off = t_lift + .2
+    home = t_off + .65
+    sc.start, sc.end = start - .05, home + .1
+    sc.hits = [(tl, 'pat') for tl in lands]
+    sc.snaps = [tl + dt for tl in lands for dt in (0.0, .04)]
+    _phase(sc, tau, [(start, 'side by side'), (t_up, 'reach'), (0.0, 'come down'), (lands[-1] + .05, 'pat'),
+                     (t_lift, 'rest on it'), (t_off, 'lift off'), (home, 'settle'), (0, 'side by side')])
+    h = .2 * A.reach() / 1.9
+
+    def lift(tt):
+        """how far off the back the hand is: 1 lifted, 0 on it"""
+        if tt <= t_up:
+            return 1.0
+        if tt < 0:
+            return 1 - ((tt - t_up) / -t_up) ** 1.5
+        if tt >= t_lift:
+            return F.smooth(C.clamp((tt - t_lift) / (t_off - t_lift)))
+        if tt < lands[-1]:
+            return .6 * math.sin(math.pi * C.clamp((tt % per - .04) / (per - .08))) ** 1.3
+        return 0.0
+
+    def press(tt):
+        return sum(_bump(tt, tl - .02, tl + .24) for tl in lands)
+    on = lambda tt: _ramp(tt, start, t_up) * (1 - _ramp(tt, t_off, home))
+
+    back_look = lambda tt: _ramp(tt, -.25, .45) * (1 - _ramp(tt, t_off + .1, home + .05))
+
+    def body_b(tt, look=(0.0, 0.0)):
+        pr = press(tt)
+        bl = back_look(tt)
+        return _stance(B, lean=2.0 * pr, nod=3.0 * pr + look[1] * bl, turn=look[0] * bl)
+
+    low = .7 * _stoop(A, B)
+
+    def body_a(tt, lean_in, look):
+        return _stance(A, lean=lean_in * on(tt), nod=look[1] * on(tt), turn=look[0] * on(tt), stoop=low * on(tt))
+
+    def place(tt):
+        """the wrist's place and the hand's frame at tt: the palm on b's back, the fingers up and across it"""
+        base = dict(body_b(tt))
+        base['armR'], base['armL'] = dict(REST_ARM), dict(REST_ARM)
+        rb_ = F.Rig(B.st, base, 1.0)
+        pt, m, tan, up = _on_trunk(B, rb_, spot[0], spot[1], 1)
+        f = _unit(pt - _joint_at(A, _stance(A), 'shR'))       # the forearm's way: the hand follows it, bent up on the back
+        f = _unit(f - np.dot(f, m) * m)
+        d_ = _unit(f + up * .6)
+        t_ = _thumb_side(d_, -m, 1)
+        return _wrist_for(pt + m * lift(tt) * h, d_, t_, 1, L, w=A.hand_w()), pt, m, d_, t_
+    wide = lambda P: max(max(r[1] for r in P.st['torso']), P.B['shW'])
+
+    def attempt(c):
+        back, apart, lean_in = c
+        B.x, B.z, B.heading = .0, 0.0, 0.0
+        A.x, A.z, A.heading = -back, apart, 0.0
+        look = _aim(A, _stance(A), _joint_at(B, _stance(B), 'headC'))
+        look = (C.clamp(look[0], -45.0, 45.0), .5 * look[1])
+        avoid, _ = _vols_of(B, body_b(0.0), ('torso', 'head'))
+        w0, _, _, d0, _ = place(0.0)
+        K, sw, gap, ok = _ik_key(A, body_a(0.0, lean_in, look), 'R', w0, prefer=40.0, avoid=avoid, clear=.03,
+                                 also=[place(t_up)[0], place(per / 2)[0]], hand=d0)
+        Ko, _, g2, ok2 = _ik_key(A, body_a(t_off, lean_in, look), 'R', place(t_off)[0], swivel=sw)
+        bad = (0 if ok else 1) + (0 if ok2 else .5) + gap + g2
+        return dict(back=back, apart=apart, lean=lean_in, look=look, sw=sw, ok=bad <= 0), bad
+    deep = lambda P: max(r[2] + abs(r[3]) for r in P.st['torso'])
+    cands = [(deep(A) + deep(B) + gp, z, ln) for gp in (.45, .3, .6, .75) for z in (-.45, -.3, -.6, -.15) for ln in (3.0, 8.0, 14.0)]
+    plan = _memo(sc, (pats, spot), lambda: _search(cands, attempt))
+    sc.planned = plan['ok']
+    B.x, B.z, B.heading = .0, 0.0, 0.0
+    A.x, A.z, A.heading = -plan['back'], plan['apart'], 0.0
+    sw = plan['sw']
+    to_a = (50.0, .5 * _aim(B, _stance(B), _joint_at(A, _stance(A), 'headC'))[1])   # round over the patted (right) shoulder
+    B.pose, A.pose = body_b(tau, to_a), body_a(tau, plan['lean'], plan['look'])
+    wr, pt, m, d_, t_ = place(tau)
+    sc.point = pt
+    pa = body_a(tau, plan['lean'], plan['look'])
+    if tau < t_up:
+        A.arms['R'] = {'ang': _side_path(A, pa, 'R', place(t_up)[0], F.smooth(C.clamp((tau - start) / (t_up - start))), sw, .55)}
+    elif tau <= t_off:
+        A.arms['R'] = {'at': wr, 'swivel': sw}
+    else:
+        A.arms['R'] = {'ang': _side_path(A, pa, 'R', place(t_off)[0], 1 - F.smooth(C.clamp((tau - t_off) / (home - t_off))), sw, .55)}
+    A.arms['L'] = {'ang': dict(REST_ARM)}
+    B.arms['R'], B.arms['L'] = {'ang': dict(REST_ARM)}, {'ang': dict(REST_ARM)}
+    w_hand = _ramp(tau, start + .05, t_up - .3) * (1 - _ramp(tau, t_off + .1, home - .2))   # turned up before it nears the back
+    A.hand3['R'] = _hand3(_fmix(SOFT, _fmix(FLAT, SOFT, .3 + .4 * lift(tau)), w_hand), d_, t_, w_hand)
+    A.face = _face('neutral', 'proud', .3 + .6 * on(tau))
+    B.face = _face(_face('neutral', 'happy', .3 + .6 * _ramp(tau, -.1, .5) * (1 - .3 * _ramp(tau, t_off, home))), 'laugh',
+                   .5 * sum(_bump(tau, tl, tl + .3) for tl in lands))
+    touching = 0.0 <= tau <= t_lift and lift(tau) < 1e-6
+    sc.contacts = [('hand on back', lambda: _palm(A.hands['R']), lambda: _on_trunk(B, B.rig, spot[0], spot[1], 1)[0], touching)]
+
+
+def back_pat(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, pats=3, spot=BACK_SPOT):
+    """Side by side, both facing the same way, a a step behind: a's right hand comes up and pats b's back between
+    the shoulder blades, the first pat at t0 (`pats` pats; put a sound at each of the result's 'hits'), rests a
+    beat and comes home; b gives a little under each pat. spot = (how far down the trunk, degrees round from the
+    front). See play()."""
+    return play(ctx, 'back_pat', x, y, height, t, t0, a, b, view, pats=pats, spot=spot)
+
 # ---------------------------------------------------------------------------------------------- faces that stay readable
 # A face is a patch of the head's front, from the brow to the chin, turned with the head's turn and nod. A point of
 # it is seen when it faces the lens and the ray from it toward the lens passes through no part of the other person,
@@ -2783,7 +2899,7 @@ VIEWS = (0.0, 35.0, -35.0)     # the first is measured at every frame; the other
 INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), ('fist bump', 'fist_bump', {}),
                 ('hand over', 'hand_over', {}), ('shoulder pat', 'shoulder', {'how': 'pat'}),
                 ('steady hand', 'shoulder', {'how': 'steady'}), ('hug', 'hug', {}), ('talk', 'talk', {}), ('stroll', 'stroll', {}),
-                ('toast', 'toast', {}), ('point', 'point', {}))
+                ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}))
 
 
 def _hand_points(P, nm):
@@ -3354,6 +3470,10 @@ STRIPS2 = (
         ('point', 'point', {}, 'pop-sam', 'pop-iris', 0.0, (-1.4, -1.0, -.6, -.3, 0.0, .5, 1.8, 2.5)),
         ('point', 'point', {}, 'pop-max', 'pop-rui', 35.0, (-1.4, -1.0, -.6, -.3, 0.0, .5, 1.8, 2.5)),
         ('point', 'point', {}, 'pop-nana', 'pop-bruno', -35.0, (-1.4, -1.0, -.6, -.3, 0.0, .5, 1.8, 2.5)))),
+    ('back-pat', 'TOGETHER: a pat on the back (from a step behind; the one patted looks round)', (
+        ('back pat', 'back_pat', {}, 'pop-sam', 'pop-iris', 0.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)),
+        ('back pat', 'back_pat', {}, 'pop-max', 'pop-rui', 35.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)),
+        ('back pat', 'back_pat', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)))),
 )
 CLOSE2_TITLE = 'TOGETHER, round 2: the new contacts close up'
 CLOSE2 = (
