@@ -921,6 +921,669 @@ def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kin
     return {'roof': (x + ch * (r0 + r1) / 2 * L, y + sh_ * (r0 + r1) / 2 * L), 'nose': (x + ch * L / 2, y + sh_ * L / 2), 'tail': (x - ch * L / 2, y - sh_ * L / 2)}
 
 
+# ---------- one body for every view: the side profile swept across the width ----------
+# A vehicle's numbers live in one place: its side profile (_SIDE, in units of its length) and its plan (_PLAN: the
+# width, how much the glasshouse leans in, the track, where the glass and the lights are). The side view, the front
+# and the rear, every angle in between and the view from above are all drawn from them, so one car keeps its length,
+# its height, its wheelbase and its width in every view (the check measures it).
+_PLAN = {
+    'hatch': dict(W=.45, top=.66, track=.84, tyre=.15, ws=(.237, .343), rear=(.248, .343), lamp=.172, tail=.186,
+                  pillar=.045),
+    'sedan': dict(W=.43, top=.64, track=.84, tyre=.15, ws=(.235, .33), rear=(.238, .33), lamp=.172, tail=.184,
+                  pillar=.045),
+    'suv': dict(W=.46, top=.74, track=.84, tyre=.17, ws=(.278, .405), rear=(.282, .392), lamp=.21, tail=.222,
+                pillar=.05),
+    'pickup': dict(W=.44, top=.72, track=.84, tyre=.17, ws=(.266, .385), rear=(.27, .38), lamp=.2, tail=.21,
+                   pillar=.05),
+    'van': dict(W=.43, top=.9, track=.86, tyre=.15, ws=(.302, .44), rear=(.3, .42), lamp=.2, tail=.21, pillar=.05),
+}
+
+
+def width(kind='hatch', L=1.0):
+    """the width of a car of length L: draw car_front and car_rear at this width to match car() at length L"""
+    return _PLAN[kind]['W'] * L
+
+
+def _bez(a, c1, c2, b, t):
+    """a point on a cubic curve"""
+    m = 1 - t
+    return (m * m * m * a[0] + 3 * m * m * t * c1[0] + 3 * m * t * t * c2[0] + t * t * t * b[0],
+            m * m * m * a[1] + 3 * m * m * t * c1[1] + 3 * m * t * t * c2[1] + t * t * t * b[1])
+
+
+def _ring(pts, r, steps=4):
+    """the outline _rpoly draws, as points: every corner rounded by r (less where an edge is short)"""
+    n, out = len(pts), []
+    for i in range(n):
+        p0, p1, p2 = pts[i - 1], pts[i], pts[(i + 1) % n]
+        d1 = math.hypot(p0[0] - p1[0], p0[1] - p1[1]) or 1e-6
+        d2 = math.hypot(p2[0] - p1[0], p2[1] - p1[1]) or 1e-6
+        rr = min(r, d1 * 0.45, d2 * 0.45)
+        a = (p1[0] + (p0[0] - p1[0]) * rr / d1, p1[1] + (p0[1] - p1[1]) * rr / d1)
+        b = (p1[0] + (p2[0] - p1[0]) * rr / d2, p1[1] + (p2[1] - p1[1]) * rr / d2)
+        c1 = (a[0] + (p1[0] - a[0]) * 0.6, a[1] + (p1[1] - a[1]) * 0.6)
+        c2 = (b[0] + (p1[0] - b[0]) * 0.6, b[1] + (p1[1] - b[1]) * 0.6)
+        out += [_bez(a, c1, c2, b, k / steps) for k in range(steps + 1)]
+    clean = [out[0]]
+    for p in out[1:]:                                           # drop the points that sit on the one before
+        if math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 1e-5:
+            clean.append(p)
+    if math.hypot(clean[0][0] - clean[-1][0], clean[0][1] - clean[-1][1]) < 1e-5:
+        clean.pop()
+    return clean
+
+
+def _area2(pts):
+    """twice the signed area of a 2D polygon (positive: counter-clockwise with y up)"""
+    return sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1] for i in range(len(pts)))
+
+
+def _newell(P):
+    """the (unnormalised) normal of a 3D polygon, from its points in order"""
+    nx = ny = nz = 0.0
+    for i in range(len(P)):
+        (x0, y0, z0), (x1, y1, z1) = P[i - 1], P[i]
+        nx += (y0 - y1) * (z0 + z1); ny += (z0 - z1) * (x0 + x1); nz += (x0 - x1) * (y0 + y1)
+    return nx, ny, nz
+
+
+def _hull(pts):
+    """the convex hull of 2D points, counter-clockwise on screen"""
+    pts = sorted(set(pts))
+    if len(pts) < 3:
+        return pts
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return lo[:-1] + hi[:-1]
+
+
+class Cam:
+    """an orthographic camera round a vehicle: yaw 0 sees its right side with the nose to screen right, pi/2 its
+    front, -pi/2 its back, pi its left side; elev (radians) looks down from above. x, y: the screen point of the
+    ground under the vehicle's middle; k: pixels a unit."""
+
+    def __init__(self, x, y, k, yaw=0.0, elev=0.0):
+        self.x, self.y, self.k = x, y, k
+        self.cy, self.sy, self.ce, self.se = math.cos(yaw), math.sin(yaw), math.cos(elev), math.sin(elev)
+        self.c = (self.sy * self.ce, self.cy * self.ce, self.se)
+
+    def p(self, P):
+        """screen point of the world point P = (X forward, Y to the right, Z up)"""
+        X, Y, Z = P
+        d = X * self.sy + Y * self.cy
+        return (self.x + self.k * (X * self.cy - Y * self.sy), self.y - self.k * (Z * self.ce - d * self.se))
+
+    def depth(self, P):
+        """how near the camera P is (bigger is nearer)"""
+        return P[0] * self.c[0] + P[1] * self.c[1] + P[2] * self.c[2]
+
+    def faces(self, n):
+        """does a surface with normal n face the camera?"""
+        return n[0] * self.c[0] + n[1] * self.c[1] + n[2] * self.c[2] > 1e-9
+
+    def ground(self):
+        """the cairo matrix that maps the ground plane (X, Y) onto the screen"""
+        import cairo
+        k = self.k
+        return cairo.Matrix(k * self.cy, k * self.se * self.sy, -k * self.sy, k * self.se * self.cy, self.x, self.y)
+
+
+class Shell:
+    """a body: a closed side profile (u, v) swept across the width, half-width hw(v) at each height, the glasshouse
+    split from the lower body at the belt, the edges bevelled by d. Builds once; draw() projects it any way."""
+
+    def __init__(self, prof, hw, belt, d=0.016, r=0.03, steps=4):
+        ring = _ring(prof, r, steps)
+        if _area2(ring) < 0:
+            ring.reverse()                                     # counter-clockwise, v up: the outward normal is (dv, -du)
+        cut = []                                               # add the two points where the outline crosses the belt
+        for i in range(len(ring)):
+            a, b = ring[i], ring[(i + 1) % len(ring)]
+            cut.append(a)
+            if (a[1] - belt) * (b[1] - belt) < 0:
+                k = (belt - a[1]) / (b[1] - a[1])
+                cut.append((a[0] + (b[0] - a[0]) * k, belt))
+        ring = cut
+        n = len(ring)
+        self.ring, self.hw, self.belt, self.d = ring, hw, belt, d
+        nor = []
+        for i in range(n):
+            (u0, v0), (u1, v1), (u2, v2) = ring[i - 1], ring[i], ring[(i + 1) % n]
+            e1 = (v1 - v0, -(u1 - u0)); e2 = (v2 - v1, -(u2 - u1))
+            l1 = math.hypot(*e1) or 1; l2 = math.hypot(*e2) or 1
+            nu, nv = e1[0] / l1 + e2[0] / l2, e1[1] / l1 + e2[1] / l2
+            ln = math.hypot(nu, nv) or 1
+            nor.append((nu / ln, nv / ln))
+        V = []
+        for (u, v), (nu, nv) in zip(ring, nor):
+            h = hw(v)
+            V += [(u - d * nu, h, v - d * nv), (u, h - d, v), (u, -(h - d), v), (u - d * nu, -h, v - d * nv)]
+        self.V = V
+        F = []                                                 # (vertex indices, tag, ring index)
+        for i in range(n):
+            j = (i + 1) % n
+            A0, B0, C0, D0 = 4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3
+            A1, B1, C1, D1 = 4 * j, 4 * j + 1, 4 * j + 2, 4 * j + 3
+            F += [([A0, A1, B1, B0], 'bevel+', i), ([B0, B1, C1, C0], 'skin', i), ([C0, C1, D1, D0], 'bevel-', i)]
+        hi = [i for i in range(n) if ring[i][1] >= belt - 1e-9]
+        lo = [i for i in range(n) if ring[i][1] <= belt + 1e-9]
+        for part, tag in ((lo, 'lo'), (hi, 'hi')):
+            # each part is one run round the ring: start it where the run begins
+            s = next((k for k in range(len(part)) if (part[k] - 1) % n not in part), 0)
+            run = part[s:] + part[:s]
+            F.append(([4 * i for i in run], 'side+' + tag, -1))
+            F.append(([4 * i + 3 for i in run], 'side-' + tag, -1))
+        # turn every face outward
+        out = []
+        for idx, tag, i in F:
+            P = [V[q] for q in idx]
+            nrm = _newell(P)
+            if tag.startswith('side'):
+                want = (0, 1 if tag[4] == '+' else -1, 0)
+            else:
+                (u0, v0), (u1, v1) = ring[i], ring[(i + 1) % n]
+                ln = math.hypot(u1 - u0, v1 - v0) or 1
+                want = ((v1 - v0) / ln, {'bevel+': 1, 'skin': 0, 'bevel-': -1}[tag], -(u1 - u0) / ln)
+            if nrm[0] * want[0] + nrm[1] * want[1] + nrm[2] * want[2] < 0:
+                idx = idx[::-1]
+            out.append((idx, tag, i))
+        self.F = out
+        self.twin = {}
+        for fi, (idx, _, _) in enumerate(out):
+            for q in range(len(idx)):
+                self.twin[(idx[q - 1], idx[q])] = fi
+
+    def at(self, v, side=1):
+        """(front u, back u) of the outline at height v: where the nose and the tail are at that height"""
+        us = []
+        R = self.ring
+        for i in range(len(R)):
+            (u0, v0), (u1, v1) = R[i], R[(i + 1) % len(R)]
+            if (v0 - v) * (v1 - v) <= 0 and v0 != v1:
+                us.append(u0 + (u1 - u0) * (v - v0) / (v1 - v0))
+        return (max(us), min(us)) if us else (0.0, 0.0)
+
+    def top(self, u):
+        """the height of the outline's top at u"""
+        vs = []
+        R = self.ring
+        for i in range(len(R)):
+            (u0, v0), (u1, v1) = R[i], R[(i + 1) % len(R)]
+            if (u0 - u) * (u1 - u) <= 0 and u0 != u1:
+                vs.append(v0 + (v1 - v0) * (u - u0) / (u1 - u0))
+        return max(vs) if vs else 0.0
+
+    def pose(self, lift=0.0, pitch=0.0, roll=0.0, pivot=0.15, at=(0.0, 0.0, 0.0)):
+        """a function moving body points on the springs: lift up, pitch nose down, roll toward the right side"""
+        cp, sp, cr, sr = math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
+        ox, oy, oz = at
+
+        def f(P):
+            X, Y, Z = P[0] - ox, P[1] - oy, P[2] - pivot
+            X, Z = X * cp + Z * sp, -X * sp + Z * cp
+            Y, Z = Y * cr + Z * sr, -Y * sr + Z * cr
+            return (X + ox, Y + oy, Z + pivot + lift)
+        return f
+
+    def draw(self, ctx, cam, col, move=None, tone=None):
+        """draw the shell: its silhouette as one block of the look, then every face that sees the camera, shaded.
+        Returns (the moved points, the faces that show, the screen points)."""
+        s = look.S()
+        V = [move(P) for P in self.V] if move else self.V
+        S2 = [cam.p(P) for P in V]
+        vis = []
+        for idx, tag, i in self.F:
+            vis.append(cam.faces(_newell([V[q] for q in idx])))
+        nxt = {}
+        for fi, (idx, tag, i) in enumerate(self.F):
+            if not vis[fi]:
+                continue
+            for q in range(len(idx)):
+                a, b = idx[q - 1], idx[q]
+                g = self.twin.get((b, a))
+                if g is None or not vis[g]:
+                    nxt.setdefault(a, []).append(b)
+        loops, seen = [], set()
+        for a0 in list(nxt):
+            for b0 in nxt[a0]:
+                if (a0, b0) in seen:
+                    continue
+                loop, a, b = [a0], a0, b0
+                while (a, b) not in seen:
+                    seen.add((a, b)); loop.append(b)
+                    a, b = b, next((c for c in nxt.get(b, []) if (b, c) not in seen), None)
+                    if b is None:
+                        break
+                if len(loop) > 3:
+                    loops.append([S2[q] for q in loop[:-1]])
+
+        def sil():
+            for lp in loops:
+                ctx.move_to(*lp[0])
+                for p in lp[1:]:
+                    ctx.line_to(*p)
+                ctx.close_path()
+        if loops:
+            look.block(ctx, sil, col, shadow=False)
+        order = sorted((fi for fi in range(len(self.F)) if vis[fi]),
+                       key=lambda fi: sum(cam.depth(V[q]) for q in self.F[fi][0]) / len(self.F[fi][0]))
+        with C.clip(ctx, sil):
+            for fi in order:
+                idx, tag, i = self.F[fi]
+                P = [V[q] for q in idx]
+                nx, ny, nz = _newell(P)
+                ln = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
+                c_ = (tone or _shade)(col, (nx / ln, ny / ln, nz / ln), tag, s)
+                if c_ is None:
+                    continue
+                ctx.new_path(); C.poly(ctx, [S2[q] for q in idx])
+                C.src(ctx, c_); ctx.fill_preserve(); ctx.set_line_width(0.8); ctx.stroke()
+        return V, vis, S2, sil
+
+
+def _shade(col, n, tag, s):
+    """the colour of a face of the body from where it faces: lit from above, the sides plain, darker underneath"""
+    nx, ny, nz = n
+    if tag.startswith('side'):
+        return C.mixc(col, s.paper, 0.06) if tag.endswith('hi') else col
+    k = C.mixc(col, s.paper, 0.2 * max(nz, 0.0) ** 1.5)
+    k = C.mixc(k, s.ink, 0.1 * max(0.0, 1 - nz) * (0.6 + 0.4 * abs(nx)))
+    if tag != 'skin':
+        k = C.mixc(k, s.paper, 0.1 * max(nz, 0.0) + 0.04)
+    return k
+
+
+_SHELLS = {}
+
+
+def _car_shell(kind):
+    """the car of this kind as a Shell (built once)"""
+    if kind not in _SHELLS:
+        k, p = _SIDE[kind], _PLAN[kind]
+        vs = [v for _, v in k['body']]
+        roof, sill, belt = max(vs), min(vs), k['belt']
+        W = p['W']
+
+        def hw(v, roof=roof, sill=sill, belt=belt, W=W, top=p['top']):
+            if v <= belt:
+                q = C.clamp((belt - v) / max(belt - sill, 1e-6))
+                return W / 2 * (1 - 0.05 * q * q)
+            q = C.clamp((v - belt) / max(roof - belt, 1e-6))
+            return W / 2 * (0.95 + (top - 0.95) * q ** 0.85)
+        _SHELLS[kind] = Shell(k['body'], hw, belt, d=0.016 if kind != 'van' else 0.02)
+    return _SHELLS[kind]
+
+
+def _poly3(ctx, cam, P, move=None):
+    """add the screen polygon of 3D points P (moved on the springs first) to the path"""
+    C.poly(ctx, [cam.p(move(q) if move else q) for q in P])
+
+
+def _faces3(cam, P, hint, move=None):
+    """does the 3D polygon P (on a surface whose outside points roughly along hint) face the camera?"""
+    M = [move(q) for q in P] if move else P
+    n = _newell(M)
+    if n[0] * hint[0] + n[1] * hint[1] + n[2] * hint[2] < 0:
+        n = (-n[0], -n[1], -n[2])
+    return cam.faces(n)
+
+
+def box3(ctx, cam, lo, hi, col, move=None, edge=None, faces=None):
+    """a box from corner lo to corner hi (X, Y, Z) seen by cam: the faces that see the camera, far ones first, lit
+    from above. faces: an optional dict tag -> colour for 'top', 'front', 'back', 'left', 'right'. Returns {tag:
+    screen polygon} of the faces drawn, for what goes on them."""
+    s = look.S()
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    F = {'top': ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, 1)),
+         'front': ([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 0, 0)),
+         'back': ([(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], (-1, 0, 0)),
+         'right': ([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], (0, 1, 0)),
+         'left': ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, -1, 0))}
+    out = []
+    for tag, (P, hint) in F.items():
+        if _faces3(cam, P, hint, move):
+            M = [move(q) for q in P] if move else P
+            out.append((sum(cam.depth(q) for q in M) / 4, tag, [cam.p(q) for q in M]))
+    drawn = {}
+    for _, tag, pts in sorted(out):
+        c_ = (faces or {}).get(tag) or (C.mixc(s.col(col), s.paper, 0.14) if tag == 'top' else
+                                        C.mixc(s.col(col), s.ink, 0.1) if tag in ('front', 'back') else s.col(col))
+        look.block(ctx, lambda pts=pts: C.poly(ctx, pts), c_, shadow=False)
+        if edge:
+            ctx.new_path(); C.poly(ctx, pts); C.stroke(ctx, edge, 1.0)
+        drawn[tag] = pts
+    return drawn
+
+
+def wheel3(ctx, cam, X, Y, r, tw, side, roll=0.0, steer=0.0, spokes=5, hub='metal', face=True):
+    """a wheel seen by cam: a tyre of radius r and width tw centred on (X, Y) on the ground, its outside toward
+    side (+1 the right); the rim and the spokes turn with roll (distance travelled, in the units of cam), steer turns
+    it about the upright. Returns the screen point where it touches the ground."""
+    s = look.S()
+    tyre = C.mixc(s.ink, s.muted, 0.18)
+    metal = s.col(hub) if hub in s.colors else _tone('metal')
+    cs, ss = math.cos(steer), math.sin(steer)
+    ax = (-ss * side, cs * side, 0.0)                         # the axle, pointing out of the car
+
+    def ring(rad, off, n=28, a0=0.0):
+        out = []
+        for q in range(n):
+            a = a0 + q * C.TAU / n
+            fx, fz = rad * math.cos(a), -rad * math.sin(a)
+            out.append((X + fx * cs + ax[0] * off, Y + fx * ss + ax[1] * off, r + fz))
+        return out
+    outer, inner = ring(r, tw / 2), ring(r, -tw / 2)
+    look.block(ctx, lambda: C.poly(ctx, _hull([cam.p(q) for q in outer + inner])), tyre, shadow=False)
+    shows = cam.faces(ax)
+    if face and shows:
+        a0 = roll / max(r * cam.k, 1e-6)
+        C.poly(ctx, [cam.p(q) for q in outer]); C.fill(ctx, C.mixc(tyre, s.paper, 0.04))
+        C.poly(ctx, [cam.p(q) for q in ring(r * 0.62, tw / 2 + 1e-4)]); C.fill(ctx, metal)
+        C.poly(ctx, [cam.p(q) for q in ring(r * 0.5, tw / 2 + 2e-4)]); C.fill(ctx, C.mixc(metal, s.ink, 0.45))
+        sq = abs(ax[0] * cam.c[0] + ax[1] * cam.c[1] + ax[2] * cam.c[2])
+        for q in range(spokes):
+            a = a0 + q * C.TAU / spokes
+            pa = [cam.p((X + rr * math.cos(a) * cs + ax[0] * (tw / 2 + 3e-4), Y + rr * math.cos(a) * ss + ax[1] * (tw / 2 + 3e-4),
+                         r - rr * math.sin(a))) for rr in (r * 0.12, r * 0.54)]
+            C.line(ctx, pa, metal, r * cam.k * 0.13 * max(0.35, sq ** 0.5))
+        C.poly(ctx, [cam.p(q) for q in ring(r * 0.16, tw / 2 + 4e-4, 16)]); C.fill(ctx, metal)
+    elif not shows:
+        C.poly(ctx, [cam.p(q) for q in ring(r * 0.55, -tw / 2 - 1e-4, 20)]); C.fill(ctx, C.mixc(tyre, metal, 0.25))
+    return cam.p((X, Y, 0.0))
+
+
+def _plan_pts(sh, vo, z, e, side, wrap, inner, grow=0.0):
+    """points round one corner of the body: the outline taken at height vo, set at height z, grown outward by grow:
+    from the side wall `wrap` back from the end, round the bevel, to `inner` (0..1 of the half width) across the
+    front (e=1) or the back (e=-1)"""
+    fu, ru = sh.at(vo)
+    u = (fu if e > 0 else ru) + e * grow
+    h, d = sh.hw(vo) + grow, sh.d
+    return [(u - e * (d + wrap), side * h, z), (u - e * d, side * h, z), (u - e * d * 0.3, side * (h - d * 0.3), z),
+            (u, side * (h - d), z), (u, side * inner * (h - d), z)]
+
+
+def _across(sh, v, end, a, b, n=6, vo=None, grow=0.0):
+    """points straight across the front (end=1) or the back (end=-1) at height v (the outline taken at height vo),
+    from a to b (-1..1 of the half width)"""
+    fu, ru = sh.at(v if vo is None else vo)
+    u = (fu if end > 0 else ru) + end * grow
+    h = sh.hw(v if vo is None else vo) - sh.d + grow
+    return [(u, h * (a + (b - a) * q / n), v) for q in range(n + 1)]
+
+
+def _wrap(ctx, cam, top, bot, e, col, move, r=0.0, h=None):
+    """fill the part of a band that faces the camera: top and bot are its edges as matching 3D points round the
+    body (side wall, bevel, end, bevel, side wall); e the end it wraps (1 front, -1 back). Returns its screen polygon."""
+    run = []
+    for q in range(len(top) - 1):
+        quad = [top[q], top[q + 1], bot[q + 1], bot[q]]
+        my = (top[q][1] + top[q + 1][1]) / 2
+        mu = (top[q][0] + top[q + 1][0]) / 2
+        hh = max(abs(t_[1]) for t_ in top)
+        sg = 1 if my >= 0 else -1
+        if abs(my) > hh - 1e-6:
+            hint = (0, sg, 0)
+        elif abs(abs(top[q][1]) - abs(top[q + 1][1])) > 1e-9 and abs(top[q][0] - top[q + 1][0]) > 1e-9:
+            hint = (e, sg, 0)
+        else:
+            hint = (e, 0, 0)
+        if _faces3(cam, quad, hint, move):
+            run.append(q)
+    if not run:
+        return None
+    q0, q1 = min(run), max(run) + 1
+    P = top[q0:q1 + 1] + bot[q0:q1 + 1][::-1]
+    pts = [cam.p(move(t_)) for t_ in P]
+    look.block(ctx, (lambda: _rpoly(ctx, pts, r)) if r else (lambda: C.poly(ctx, pts)), col, shadow=False)
+    return pts
+
+
+def _draw_band(ctx, cam, P, hint, col, move, r=0.0, out=None):
+    """fill a 3D band if it faces the camera (its rounded screen polygon)"""
+    if not _faces3(cam, P, hint, move):
+        return None
+    pts = [cam.p(move(q)) for q in P]
+    look.block(ctx, (lambda: _rpoly(ctx, pts, r)) if r else (lambda: C.poly(ctx, pts)), col, shadow=False)
+    if out is not None:
+        out.append(pts)
+    return pts
+
+
+def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, roll=0.0, driver=True, lights=0.0,
+              brake=0.0, lift=0.0, pitch=0.0, lean=0.0, steer=0.0, door=0.0, shadow=True):
+    """The same car from any angle, on the ground at (x, y), L its length: yaw (radians) 0 shows its right side
+    with the nose to screen right (as car()), pi/2 its front, -pi/2 its back, pi its left side; 0.75 is a front
+    three-quarter and -0.75 a rear three-quarter. elev looks down from above (0.22 is a person's eye). roll turns
+    the wheels (pixels travelled); lift (pixels), pitch (nose down) and lean (radians, toward the car's right, as in
+    a left turn) move the body on its springs; steer (radians, toward the right) turns the front wheels; door 0..1
+    opens the front door on the camera's side. driver as in car(). Returns anchors: roof, driver, head_r, wheels,
+    contacts (where the tyres touch the ground), nose, tail, plate, lamps, tails, door, wheel_r."""
+    k, p = _SIDE[kind], _PLAN[kind]
+    sh = _car_shell(kind)
+    s = look.S()
+    body = s.col(col)
+    cam = Cam(x, y, L, yaw, elev)
+    side = 1 if cam.c[1] >= 0 else -1                          # the side wall the camera sees (+1: the car's right)
+    end = 1 if cam.c[0] >= 0 else -1                           # the end it sees (+1: the nose)
+    W, rw, d = p['W'], k['rw'], sh.d
+    move = sh.pose(lift / L, pitch, lean)
+    belt = k['belt']
+    vs = [v for _, v in k['body']]
+    roof = max(vs)
+    if shadow:
+        ctx.save()
+        g = Cam(x, y, L, yaw, max(elev, 0.05)).ground()
+        ctx.transform(g)
+        C.soft_shadow(ctx, 0, 0, 0.6, W * 0.72, 0.3)
+        ctx.restore()
+    hx_, hy_ = cam.p(move((0.5, 0, p['lamp'])))
+    if lights > 0.01 and end > 0:
+        beam_dir = 1 if cam.cy >= 0 else -1
+        _beam(ctx, hx_, hy_, beam_dir, L * 0.9 * abs(cam.cy) + 1, L * 0.34, C.mixc(s.paper, s.accent, 0.35), lights * abs(cam.cy))
+    track, tw = p['track'] * W / 2, p['tyre'] * W
+    wheels = [(u, sg * track, sg, i == 1) for i, u in enumerate(k['wheels']) for sg in (-1, 1)]
+    wheels.sort(key=lambda w: cam.depth((w[0], w[1], rw)))
+    contacts = {}
+
+    def mirror(sg):
+        mu = k['glass'][-1][-1][0] - 0.006                     # just ahead of the front side window, on the door
+        y0 = sg * sh.hw(belt + 0.008)
+        box3(ctx, cam, (mu - 0.004, min(y0, y0 + sg * 0.02), belt + 0.01), (mu + 0.004, max(y0, y0 + sg * 0.02), belt + 0.016),
+             C.mixc(body, s.ink, 0.3), move)
+        box3(ctx, cam, (mu - 0.01, min(y0 + sg * 0.016, y0 + sg * 0.05), belt + 0.006), (mu + 0.012, max(y0 + sg * 0.016, y0 + sg * 0.05), belt + 0.032),
+             C.mixc(body, s.ink, 0.12), move)
+    # which side walls face the camera (the wheels on a side that does not are behind the body)
+    lo_n = _newell([move(sh.V[q]) for q in next(f_[0] for f_ in sh.F if f_[1] == 'side%slo' % ('+' if side > 0 else '-'))])
+    near_shows = cam.faces(lo_n)
+    # the far side first: its wheels, its mirror
+    for w in wheels:
+        if w[2] != side or not near_shows:
+            contacts[(w[0], w[2])] = wheel3(ctx, cam, w[0], w[1], rw, tw, w[2], roll, steer if w[3] else 0.0)
+    mirror(-side)
+    V, vis, S2, sil = sh.draw(ctx, cam, body, move)
+    tagvis = {}
+    for fi, (idx, tag, i) in enumerate(sh.F):
+        if tag.startswith('side'):
+            tagvis[tag] = (vis[fi], [S2[q] for q in idx])
+    lo_vis, lo_poly = tagvis['side%slo' % ('+' if side > 0 else '-')]
+    hi_vis, hi_poly = tagvis['side%shi' % ('+' if side > 0 else '-')]
+    if kind == 'pickup':                                       # the open bed: its rim, its walls in shade, its floor
+        bu0, bu1, bz = -0.488, -0.088, 0.248
+        hb = sh.hw(bz) - 0.022
+        rim = [(bu0, -hb, bz), (bu1, -hb, bz), (bu1, hb, bz), (bu0, hb, bz)]
+        if _faces3(cam, rim, (0, 0, 1), move):
+            rp = [cam.p(move(q)) for q in rim]
+            ctx.new_path(); C.poly(ctx, rp); C.fill(ctx, C.mixc(body, s.ink, 0.42))
+            with C.clip(ctx, lambda: C.poly(ctx, rp)):
+                fl = [cam.p(move((u_, y_, 0.12))) for u_, y_, _ in rim]
+                ctx.new_path(); C.poly(ctx, fl); C.fill(ctx, C.mixc(body, s.ink, 0.28))
+    dark = C.mixc(s.ink, body, 0.18)
+    if lo_vis:                                                 # the wheel arches, cut into the side the camera sees
+        with C.clip(ctx, lambda: C.poly(ctx, lo_poly)):
+            for u in k['wheels']:
+                ring_ = [cam.p(move((u + rw * 1.22 * math.cos(a), side * sh.hw(rw), rw - rw * 1.22 * math.sin(a))))
+                         for a in [q * C.TAU / 32 for q in range(32)]]
+                C.poly(ctx, ring_); C.fill(ctx, dark)
+            # a soft shade toward the sill, as on the side view
+            ya, yb = cam.p(move((0, side * sh.hw(belt), belt)))[1], cam.p(move((0, side * sh.hw(0.06), 0.06)))[1]
+            if abs(yb - ya) > 1:
+                ctx.set_source(C.lgrad(0, ya, 0, yb, [(0, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.2))]))
+                C.poly(ctx, lo_poly); ctx.fill()
+    for w in wheels:
+        if w[2] == side and near_shows:
+            contacts[(w[0], w[2])] = wheel3(ctx, cam, w[0], w[1], rw, tw, w[2], roll, steer if w[3] else 0.0)
+    # glass, and the people seen through it
+    glass = []
+    if hi_vis:
+        for g in k['glass']:
+            glass.append([(u, side * (sh.hw(v) + 0.001), v) for u, v in g])
+    du, dv = k['driver']
+    for which, (v0, v1) in (('ws', p['ws']), ('rear', p['rear'])):
+        e = 1 if which == 'ws' else -1
+        rows = [v0 + (v1 - v0) * q / 5 for q in range(6)]
+        half = [sh.hw(v) - d - p['pillar'] for v in rows]
+        uu = [sh.at(v)[0 if e > 0 else 1] + e * 0.001 for v in rows]
+        P = [(u_, -h_, v_) for u_, h_, v_ in zip(uu, half, rows)] + [(u_, h_, v_) for u_, h_, v_ in zip(uu, half, rows)][::-1]
+        if _faces3(cam, P, (e, 0, 0.6), move):
+            glass.append(P)
+    gl2 = [[cam.p(move(q)) for q in g] for g in glass]
+    inside = C.mixc(s.ink, body, 0.22)
+    head_r = 0.034
+    dy = -0.22 * W                                              # left-hand drive: the driver sits on the car's left
+    heads = []
+
+    def glass_path():
+        for g in gl2:
+            _rpoly(ctx, g, L * 0.01)
+    if gl2:
+        ctx.new_path(); glass_path(); C.fill(ctx, inside)
+        with C.clip(ctx, glass_path):
+            seat = C.mixc(inside, s.muted, 0.35)
+            things = []
+            rows_ = [(du - 0.055, 0)] + ([(du - 0.28, 1)] if kind in ('hatch', 'sedan', 'suv') else [])
+            for su, row in rows_:
+                for sy_ in (-0.22 * W, 0.22 * W):
+                    things.append(('seat', (su, sy_, dv - 0.03)))
+            things.append(('wheel', (du + 0.085, dy, dv - 0.07)))
+            if driver:
+                things.append(('head', (du, dy, dv)))
+            things.sort(key=lambda t_: cam.depth(move(t_[1])))
+            for what, P in things:
+                if what == 'seat':
+                    X, Y, Z = P
+                    q = [cam.p(move((X, Y + yy * 0.1 * W, Z + zz))) for yy, zz in ((-1, -0.05), (1, -0.05), (1, 0.035), (-1, 0.035))]
+                    look.block(ctx, lambda q=q: _rpoly(ctx, q, L * 0.012), seat, shadow=False, outline=False)
+                    hq = [cam.p(move((X - 0.008, Y + yy * 0.055 * W, Z + zz))) for yy, zz in ((-1, 0.04), (1, 0.04), (1, 0.075), (-1, 0.075))]
+                    look.block(ctx, lambda hq=hq: _rpoly(ctx, hq, L * 0.008), seat, shadow=False, outline=False)
+                elif what == 'wheel':
+                    X, Y, Z = P
+                    ring_ = [cam.p(move((X - 0.45 * 0.034 * math.sin(a), Y + 0.034 * math.cos(a), Z + 0.89 * 0.034 * math.sin(a))))
+                             for a in [q * C.TAU / 24 for q in range(24)]]
+                    ctx.new_path(); C.poly(ctx, ring_); C.stroke(ctx, C.mixc(s.ink, s.muted, 0.3), L * 0.009)
+                else:
+                    hx, hy = cam.p(move(P))
+                    heads.append((hx, hy))
+                    if driver is True:
+                        bust(ctx, hx, hy, head_r * L)
+                    elif callable(driver):
+                        driver(ctx, hx, hy, head_r * L)
+            ctx.new_path(); glass_path()
+            C.fill(ctx, C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.2))
+            for g in gl2:
+                xs = [q[0] for q in g]; ys = [q[1] for q in g]
+                x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+                C.poly(ctx, [(x0 + (x1 - x0) * 0.18, y1), (x0 + (x1 - x0) * 0.42, y0), (x0 + (x1 - x0) * 0.55, y0), (x0 + (x1 - x0) * 0.31, y1)])
+                C.fill(ctx, C.alpha(s.paper, 0.13))
+    # the side: door seams and the handle
+    if lo_vis or hi_vis:
+        seam = C.alpha(s.ink, 0.28)
+        for u, v in k['seams']:
+            a_, b_ = cam.p(move((u, side * (sh.hw(v) + 0.001), v))), cam.p(move((u, side * (sh.hw(0.095) + 0.001), 0.095)))
+            C.line(ctx, [a_, b_], seam, L * 0.004)
+        su = k['seams'][-2][0] if len(k['seams']) > 1 else k['seams'][0][0] - 0.2
+        hu, hv = su + 0.045, belt - 0.03
+        hp = [cam.p(move((hu + du_, side * (sh.hw(hv) + 0.002), hv + dv_))) for du_, dv_ in ((-0.016, -0.004), (0.016, -0.004), (0.016, 0.004), (-0.016, 0.004))]
+        look.block(ctx, lambda: _rpoly(ctx, hp, L * 0.004), C.alpha(s.ink, 0.4), shadow=False, outline=False)
+    # the ends: bumpers, lamps, grille, plates
+    metal = _tone('metal')
+    lamp_c = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+    red = C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake))
+    lamps, tails, plates = [], [], {}
+    sill = min(vs)
+    for e in (1, -1):
+        # the bumper: a band round the end and a little way down each side, standing proud of the body
+        vo = sill + 0.012
+
+        def bump(z, e=e):
+            left = _plan_pts(sh, vo, z, e, -1, 0.045, 1, 0.01)[:-1]
+            right = _plan_pts(sh, vo, z, e, 1, 0.045, 1, 0.01)[:-1][::-1]
+            return left + _across(sh, z, e, -1, 1, 6, vo, 0.01)[1:-1] + right
+        _wrap(ctx, cam, bump(0.078), bump(0.04), e, metal, move, L * 0.01)
+        if e == 1:
+            gv0, gv1 = p['lamp'] - 0.036, p['lamp'] + 0.0
+            gr = _across(sh, gv1, 1, -0.4, 0.4) + _across(sh, gv0, 1, -0.4, 0.4)[::-1]
+            gp = _draw_band(ctx, cam, gr, (1, 0, 0), C.mixc(s.ink, s.muted, 0.2), move, L * 0.01)
+            if gp:
+                for q in (0.3, 0.55, 0.8):
+                    vv = gv0 + (gv1 - gv0) * q
+                    C.line(ctx, [cam.p(move(t_)) for t_ in _across(sh, vv, 1, -0.36, 0.36, 2)], C.alpha(metal, 0.5), L * 0.004)
+            for sg in (-1, 1):
+                lv0, lv1 = p['lamp'] - 0.016, p['lamp'] + 0.016
+                top = _plan_pts(sh, lv1, lv1, 1, sg, 0.02, 0.58, 0.001)
+                bot = _plan_pts(sh, lv0, lv0, 1, sg, 0.02, 0.58, 0.001)
+                if _wrap(ctx, cam, top, bot, 1, lamp_c, move, L * 0.01):
+                    lamps.append(cam.p(move((sh.at(p['lamp'])[0], sg * 0.8 * (sh.hw(p['lamp']) - d), p['lamp']))))
+            P = _across(sh, 0.071, 1, -0.24, 0.24, 2, vo, 0.0115) + _across(sh, 0.047, 1, -0.24, 0.24, 2, vo, 0.0115)[::-1]
+            pp = _draw_band(ctx, cam, P, (1, 0, 0), s.paper, move, L * 0.004)
+            if pp:
+                plates['front'] = pp
+        else:
+            for sg in (-1, 1):
+                tv0, tv1 = p['tail'] - 0.02, p['tail'] + 0.02
+                top = _plan_pts(sh, tv1, tv1, -1, sg, 0.014, 0.62, 0.001)
+                bot = _plan_pts(sh, tv0, tv0, -1, sg, 0.014, 0.62, 0.001)
+                if _wrap(ctx, cam, top, bot, -1, red, move, L * 0.008):
+                    tails.append(cam.p(move((sh.at(p['tail'])[1], sg * 0.82 * (sh.hw(p['tail']) - d), p['tail']))))
+            pv0, pv1 = p['tail'] - 0.052, p['tail'] - 0.016
+            P = _across(sh, pv1, -1, -0.22, 0.22, 2, None, 0.001) + _across(sh, pv0, -1, -0.22, 0.22, 2, None, 0.001)[::-1]
+            pp = _draw_band(ctx, cam, P, (-1, 0, 0), s.paper, move, L * 0.004)
+            if pp:
+                plates['rear'] = pp
+    mirror(side)
+    if lights > 0.01:
+        for lx, ly in lamps:
+            _glow(ctx, lx, ly, L * 0.12, lamp_c, 0.55 * lights)
+    if brake > 0.01:
+        for lx, ly in tails:
+            _glow(ctx, lx, ly, L * 0.1, _tone('alarm'), 0.6 * brake)
+    roof_u = sum(u for u, v in k['body'] if v == roof) / max(1, sum(1 for u, v in k['body'] if v == roof))
+    return {'roof': cam.p(move((roof_u, 0, roof))), 'driver': heads[0] if heads else cam.p(move((du, dy, dv))),
+            'head_r': head_r * L, 'wheels': [cam.p((u, sg * track, rw)) for u in k['wheels'] for sg in (-1, 1)],
+            'contacts': contacts, 'wheel_r': rw * L, 'nose': cam.p(move((0.5, 0, p['lamp']))),
+            'tail': cam.p(move((-0.5, 0, p['tail']))), 'plate': plates, 'lamps': lamps, 'tails': tails, 'cam': cam}
+
+
+def car_three_quarter(ctx, x, y, L, kind='hatch', col='primary', view='front', facing=1, **kw):
+    """The car in a three-quarter view: view 'front' (the nose toward the camera) or 'rear' (driving away); facing
+    1 points the nose to screen right, -1 to screen left (then the camera sees the driver's side). Takes everything
+    car_angle() takes. Returns its anchors."""
+    yaw = 0.75 if view == 'front' else -0.75
+    if facing < 0:
+        yaw = math.pi - yaw
+    return car_angle(ctx, x, y, L, kind, col, yaw=yaw, **kw)
+
+
 # ---------- the review sheet ----------
 def _sheet_film(brand=None):
     import os, types
