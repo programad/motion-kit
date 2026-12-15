@@ -2833,7 +2833,7 @@ def _sheet_film(brand=None):
         studio(ctx)
         bus_angle(ctx, W * 0.29, gy - H * 0.1, W * 0.5, yaw=0.62, riders=True, door=0.8, roll=t * 300)
         bus_angle(ctx, W * 0.77, gy - H * 0.13, W * 0.42, 'primary', yaw=-2.35, brake=1.0, riders=True)
-    buses.__name__ = 'bus_angle: doors, brake lights'
+    buses.__name__ = 'bus_angle: doors, brakes'
 
     def trucks(ctx, t):
         studio(ctx)
@@ -2848,7 +2848,7 @@ def _sheet_film(brand=None):
                 C.rect(ctx, w_ * 0.38, h_ * 0.36, w_ * 0.5, h_ * 0.1, C.alpha(s.ink, 0.7), h_ * 0.03)
                 C.rect(ctx, w_ * 0.38, h_ * 0.54, w_ * 0.32, h_ * 0.08, C.alpha(s.ink, 0.4), h_ * 0.03)
                 ctx.restore()
-    trucks.__name__ = 'truck_angle: a sign on the box'
+    trucks.__name__ = 'truck_angle: box sign'
 
     def ride(ctx, t):
         ground(ctx)
@@ -2880,7 +2880,7 @@ def _sheet_film(brand=None):
         motorbike_top(ctx, W * 0.57, H * 0.73, W * 0.11, 'secondary', box=True, rider='primary', helmet='paper')
         bicycle_top(ctx, W * 0.76, H * 0.73, W * 0.1, 'soft', rider='secondary')
         bicycle_top(ctx, W * 0.9, H * 0.73, W * 0.1, 'accent')
-    tops.__name__ = 'from above: bus, truck, bikes'
+    tops.__name__ = 'above: bus, truck, bikes'
 
     def queue(ctx, t):
         s = look.S()
