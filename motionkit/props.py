@@ -22,6 +22,12 @@ def _warm():
     return C.mixc(s.accent, s.paper, 0.45)
 
 
+def _gust(t, i, amt):
+    """how far leaf i bends in a breeze from the left at t (radians per unit of wind): a lean and a flutter, each
+    leaf a little after the one before it"""
+    return amt * (0.75 + 0.25 * math.sin(t * 7.0 - i * 0.9) + 0.1 * math.sin(t * 13.0 - i * 1.7))
+
+
 def _shade(ctx, path_fn, x0, y0, x1, y1, a=0.16):
     """lay a soft dark gradient over a shape, from (x0, y0) clear to (x1, y1) dark: one colour, shaded"""
     s = look.S()
@@ -50,9 +56,10 @@ def parcel(ctx, x, y, w, h=None, col=None, rot=0.0, label=True, shadow=True):
     return {'label': lab, 'top': y - h}
 
 
-def plant(ctx, x, y, h, kind='leafy', col='secondary', pot='accent', t=0.0, seed=0, shadow=True):
+def plant(ctx, x, y, h, kind='leafy', col='secondary', pot='accent', t=0.0, seed=0, shadow=True, wind=0.0):
     """A potted plant on the floor at (x, y), h tall, its leaves swaying slowly. kind: 'leafy' (big drooping leaves),
-    'snake' (upright blades), 'cactus', 'barrel' (a round ribbed cactus with a flower), 'succulent' (a rosette)."""
+    'snake' (upright blades), 'cactus', 'barrel' (a round ribbed cactus with a flower), 'succulent' (a rosette).
+    wind 0..1 bends the leaves away from a breeze from the left, each leaf flutters a little after the next."""
     s = look.S()
     leaf = s.col(col)
     pc = s.col(pot)
@@ -70,7 +77,7 @@ def plant(ctx, x, y, h, kind='leafy', col='secondary', pot='accent', t=0.0, seed
             C.line(ctx, [(0, -h * 0.66), (0, -h * 0.1)], C.alpha(s.paper, 0.14), h * 0.012)
     elif kind == 'snake':
         for i in range(7):
-            a = (i - 3) * 0.13 + 0.02 * C.wob(t, 0.2, i + seed)
+            a = (i - 3) * 0.13 + 0.02 * C.wob(t, 0.2, i + seed) + wind * _gust(t, i, 0.16)
             ln = h * (0.74 - 0.07 * abs(i - 3)) * (0.9 + 0.1 * math.sin(i * 2.3))
             with C.at(ctx, x + (i - 3) * h * 0.022, top + h * 0.03, rot=a):
                 ctx.new_path(); ctx.move_to(-h * 0.035, 0); ctx.curve_to(-h * 0.05, -ln * 0.5, -h * 0.03, -ln * 0.8, 0, -ln)
@@ -96,7 +103,7 @@ def plant(ctx, x, y, h, kind='leafy', col='secondary', pot='accent', t=0.0, seed
     elif kind == 'succulent':
         for ring, (n, ln, spread, dk) in enumerate(((7, 0.3, 1.25, 0.16), (5, 0.26, 0.85, 0.06), (3, 0.2, 0.4, 0.0))):
             for i in range(n):                           # a rosette: fleshy pointed leaves, the outer ring lowest
-                a = (i - (n - 1) / 2) / max(1, (n - 1) / 2) * spread + 0.03 * C.wob(t, 0.15, i + ring * 3 + seed)
+                a = (i - (n - 1) / 2) / max(1, (n - 1) / 2) * spread + 0.03 * C.wob(t, 0.15, i + ring * 3 + seed) + wind * _gust(t, i + ring, 0.08)
                 with C.at(ctx, x, top + h * 0.02, rot=a):
                     L = h * ln
                     lf = lambda L=L: (ctx.move_to(0, 0), ctx.curve_to(-h * 0.07, -L * 0.3, -h * 0.05, -L * 0.8, 0, -L),
@@ -105,7 +112,7 @@ def plant(ctx, x, y, h, kind='leafy', col='secondary', pot='accent', t=0.0, seed
                     C.line(ctx, [(0, -L * 0.15), (0, -L * 0.8)], C.alpha(s.paper, 0.18), h * 0.008)
     else:
         for i in range(7):
-            a = (i - 3) * 0.42 + 0.04 * C.wob(t, 0.18, i + seed)
+            a = (i - 3) * 0.42 + 0.04 * C.wob(t, 0.18, i + seed) + wind * _gust(t, i, 0.3)
             ln = h * (0.62 - 0.05 * abs(i - 3))
             with C.at(ctx, x, top + h * 0.02, rot=a):
                 C.line(ctx, [(0, 0), (0, -ln * 0.5)], C.mixc(leaf, s.ink, 0.25), h * 0.014)
@@ -380,10 +387,14 @@ def counter(ctx, x0, x1, y, h, col='paper', top=None, doors=None):
     return {'top': y - h - h * 0.06}
 
 
-def fridge(ctx, x, y, h, col='paper', notes=0, seed=1, t=0.0, shadow=True):
+def fridge(ctx, x, y, h, col='paper', notes=0, seed=1, t=0.0, shadow=True, door=0.0):
     """A fridge on the floor at (x, y), h tall: a freezer door over a main door, long handles, and `notes` (0 to 12)
     paper notes stuck on the main door under round magnets, each a little crooked. Returns anchors: door (box),
-    notes [(x, y, w, h)] (blank boxes for the film's words), top (y)."""
+    notes [(x, y, w, h)] (blank boxes for the film's words), top (y). door 0..1 swings the main door open on its right
+    hinge to 110 degrees (ease it in the film): the light comes on inside over the shelves, and past 90 the door's own
+    shelves show."""
+    if door > 0:
+        return _fridge_open(ctx, x, y, h, col, notes, seed, t, shadow, door)
     s = look.S()
     c = s.col(col)
     w = h * 0.44
@@ -416,9 +427,10 @@ def fridge(ctx, x, y, h, col='paper', notes=0, seed=1, t=0.0, shadow=True):
     return {'door': door, 'notes': out, 'top': y - h}
 
 
-def coffee_machine(ctx, x, y, h, pot=1.0, t=0.0, on=1.0, col=None):
+def coffee_machine(ctx, x, y, h, pot=1.0, t=0.0, on=1.0, col=None, brew=0.0):
     """A filter coffee machine standing on a counter at (x, y), h tall: a body with a water tank, a glass pot on the
-    hot plate filled to pot (0 empty .. 1 full), a power light, and steam that rises while there is coffee. Returns
+    hot plate filled to pot (0 empty .. 1 full), a power light, and steam that rises while there is coffee. brew 0..1
+    runs it: coffee drips from the spout into the pot (raise pot with it in the film) and the tank gurgles. Returns
     anchors: pot (box), light, spout (where a drip falls from)."""
     s = look.S()
     c = C.mixc(s.ink, s.muted, 0.25) if col is None else s.col(col)
@@ -452,6 +464,18 @@ def coffee_machine(ctx, x, y, h, pot=1.0, t=0.0, on=1.0, col=None):
             p = (t * 0.3 + i / 3) % 1.0
             sx = px + pw * 0.2 * math.sin(p * 5 + i * 2.1) + (i - 1) * pw * 0.14
             C.circle(ctx, sx, py - ph - h * 0.06 - p * h * 0.4, h * (0.025 + 0.03 * p), C.alpha(s.paper, 0.45 * k * (1 - p) * C.clamp(p * 5)))
+    if brew > 0.01:
+        b = C.clamp(brew)
+        cof = C.mixc(_tone('wood'), s.ink, 0.55)
+        C.rect(ctx, spout[0] - w * 0.012, spout[1] + h * 0.03, w * 0.024, (py - ph - h * 0.02) - spout[1] - h * 0.03, C.alpha(cof, 0.85 * b))
+        with C.clip(ctx, lambda: _rpoly(ctx, jar, pw * 0.08)):
+            lvl = py - ph * 0.86 * k
+            for i in range(3):                           # drops falling inside the pot to the coffee
+                p = (t * 2.4 + i / 3) % 1.0
+                C.circle(ctx, px + pw * 0.0, py - ph + (lvl - py + ph) * p, w * 0.016, C.alpha(cof, 0.9 * b))
+        for i in range(3):                               # the tank gurgles: bubbles rising in the water
+            p = (t * 1.3 + i / 3) % 1.0
+            C.circle(ctx, x - w * 0.3 + (i - 1) * w * 0.05, y - h * 0.46 - p * h * 0.28, w * 0.018, C.alpha(s.paper, 0.6 * b * (1 - p)))
     return {'pot': pot_box, 'light': light, 'spout': spout}
 
 
@@ -511,9 +535,9 @@ def shelf_unit(ctx, x, y, w, h, rows=4, stock=1.0, seed=1, col='paper', tags=Tru
     return {'tags': tag_boxes, 'boards': boards, 'top': y - h}
 
 
-def wall_clock(ctx, x, y, r, hours=10.15, t=0.0, col='paper'):
+def wall_clock(ctx, x, y, r, hours=10.15, t=0.0, col='paper', tick=False):
     """A round wall clock centred on (x, y): twelve marks, an hour and a minute hand set by hours (15.5 = half past
-    three), and a second hand that sweeps with t."""
+    three), and a second hand that sweeps with t (tick=True: it jumps once a second and quivers as it stops)."""
     s = look.S()
     look.block(ctx, lambda: ctx.arc(x, y, r, 0, C.TAU), C.mixc(s.ink, s.muted, 0.2), shadow=False)
     C.circle(ctx, x, y, r * 0.86, s.col(col))
@@ -523,6 +547,9 @@ def wall_clock(ctx, x, y, r, hours=10.15, t=0.0, col='paper'):
     ha = (hours % 12) / 12 * C.TAU - math.pi / 2
     ma = (hours % 1) * C.TAU - math.pi / 2
     sa = (t % 60) / 60 * C.TAU - math.pi / 2
+    if tick:
+        fr = t % 1.0
+        sa = (math.floor(t % 60) - 1 + C.smooth(C.clamp(fr / 0.08)) + 0.25 * math.exp(-fr * 14) * math.sin(fr * 70) * (fr > 0.08)) / 60 * C.TAU - math.pi / 2
     C.line(ctx, [(x, y), (x + r * 0.42 * math.cos(ha), y + r * 0.42 * math.sin(ha))], s.ink, r * 0.08)
     C.line(ctx, [(x, y), (x + r * 0.64 * math.cos(ma), y + r * 0.64 * math.sin(ma))], s.ink, r * 0.055)
     C.line(ctx, [(x - r * 0.12 * math.cos(sa), y - r * 0.12 * math.sin(sa)), (x + r * 0.7 * math.cos(sa), y + r * 0.7 * math.sin(sa))], _tone('alarm'), r * 0.025)
@@ -609,10 +636,11 @@ def nightstand(ctx, x, y, h, col=None, shadow=True):
     return {'top': (x, y - h)}
 
 
-def phone(ctx, x, y, h, on=0.0, lying=False, col=None, buzz=0.0, t=0.0):
+def phone(ctx, x, y, h, on=0.0, lying=False, col=None, buzz=0.0, t=0.0, ring=0.0):
     """A phone standing on its lower edge at (x, y), h tall, or lying flat on a surface (lying=True, seen edge on
     with its glow above it). on 0..1 lights the screen and throws a glow; buzz 0..1 shakes it. Returns anchors:
-    screen (a blank box; the edge when lying), glow (the middle of the light)."""
+    screen (a blank box; the edge when lying), glow (the middle of the light). ring 0..1 adds the buzz marks that
+    pulse out from both sides (lying: from both ends) with t."""
     s = look.S()
     body = C.mixc(s.ink, s.muted, 0.15) if col is None else s.col(col)
     lit = C.mixc(_tone('screen'), _tone('glow'), 0.75 * C.clamp(on))
@@ -625,6 +653,8 @@ def phone(ctx, x, y, h, on=0.0, lying=False, col=None, buzz=0.0, t=0.0):
             C.poly(ctx, [(x - w * 0.45, y - h * 0.06), (x + w * 0.45, y - h * 0.06), (x + w * 0.95, y - h * 1.3), (x - w * 0.95, y - h * 1.3)]); ctx.fill()
         look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h * 0.08, w, h * 0.08, h * 0.03), body, shadow=False)
         C.rect(ctx, x - w * 0.45, y - h * 0.085, w * 0.9, h * 0.025, lit)
+        if ring > 0.01:
+            _ring_marks(ctx, x, y - h * 0.05, w * 0.55, h * 0.05, ring, t, h)
         return {'screen': (x - w * 0.45, y - h * 0.085, w * 0.9, h * 0.025), 'glow': (x, y - h * 0.5)}
     w = h * 0.5
     if on > 0.01:
@@ -632,7 +662,22 @@ def phone(ctx, x, y, h, on=0.0, lying=False, col=None, buzz=0.0, t=0.0):
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h, w * 0.16), body, shadow=False)
     scr = (x - w * 0.42, y - h * 0.93, w * 0.84, h * 0.86)
     ctx.new_path(); C.rrect(ctx, *scr, w * 0.1); C.fill(ctx, lit)
+    if ring > 0.01:
+        _ring_marks(ctx, x, y - h / 2, w * 0.62, h * 0.3, ring, t, h)
     return {'screen': scr, 'glow': (x, y - h / 2)}
+
+
+def _ring_marks(ctx, x, y, dx, span, ring, t, h):
+    """buzz marks: two short arcs either side of (x, y), dx out, pulsing outward with t"""
+    s = look.S()
+    for q in (-1, 1):
+        for j in range(2):
+            p = (t * 3.0 + j * 0.5) % 1.0
+            rr = span * (0.7 + 0.5 * j + 0.25 * p)
+            ctx.new_path()
+            a0 = 0.0 if q > 0 else math.pi
+            ctx.arc(x + q * (dx - span * 0.6), y, rr, a0 - 0.55, a0 + 0.55)
+            C.stroke(ctx, C.alpha(s.ink, 0.6 * C.clamp(ring) * (1 - 0.6 * p)), max(1.5, h * 0.025))
 
 
 def desk(ctx, x, y, w, h, col=None, panel=True, shadow=True):
@@ -1075,6 +1120,81 @@ def push_button(ctx, x, y, r, press=0.0, col='alarm', glow=0.0, plate=True):
 
 
 # ---------- everyday things (round 2) ----------
+# (helpers for older props that gained a state come first)
+def _fridge_open(ctx, x, y, h, col, notes, seed, t, shadow, door):
+    """fridge() with its main door swung open by door (0..1): the lit inside, its shelves and food, the door's inside"""
+    s = look.S()
+    c = s.col(col)
+    w = h * 0.44
+    if shadow:
+        C.soft_shadow(ctx, x, y, w * 0.6, w * 0.06, 0.22)
+    body = lambda: C.rrect(ctx, x - w / 2, y - h, w, h - h * 0.02, w * 0.06)
+    C.rect(ctx, x - w * 0.42, y - h * 0.03, w * 0.84, h * 0.03, C.mixc(s.ink, s.muted, 0.3))
+    look.block(ctx, body, c, shadow=False)
+    _shade(ctx, body, x - w * 0.1, 0, x + w * 0.5, 0, 0.14)
+    C.rect(ctx, x - w / 2, y - h * 0.7, w, h * 0.008, C.alpha(s.ink, 0.25))
+    metal = _tone('metal')
+    C.rect(ctx, x - w * 0.42, y - h * 0.9, w * 0.05, h * 0.14, metal, w * 0.025)
+    a = C.clamp(door) * math.radians(110)
+    lit = C.clamp(door * 5)
+    y0, H = y - h * 0.69, h * 0.66
+    cav = (x - w / 2 + w * 0.05, y0 + h * 0.01, w * 0.9, H - h * 0.03)
+    inside = C.mixc(C.mixc(s.paper, s.muted, 0.35), C.mixc(s.paper, _tone('sky'), 0.15), lit)
+    C.rect(ctx, *cav, inside, w * 0.03)
+    _shade(ctx, lambda: ctx.rectangle(*cav), cav[0], cav[1], cav[0], cav[1] + cav[3], 0.12)
+    r = C.rnd(seed * 29 + 4)
+    names = ('primary', 'secondary', 'accent', 'soft')
+    for i in range(3):                                   # glass shelves and what stands on them
+        sy = cav[1] + cav[3] * (0.27 + i * 0.25)
+        bx = cav[0] + cav[2] * 0.06
+        while bx < cav[0] + cav[2] * 0.85:
+            kind = r.choice(('jar', 'bottle', 'box', 'carton'))
+            cc = s.col(r.choice(names))
+            iw = cav[2] * {'jar': 0.16, 'bottle': 0.1, 'box': 0.22, 'carton': 0.14}[kind]
+            ih = cav[3] * {'jar': 0.1, 'bottle': 0.19, 'box': 0.08, 'carton': 0.17}[kind]
+            if bx + iw > cav[0] + cav[2] * 0.94:
+                break
+            if kind == 'bottle':
+                look.block(ctx, lambda bx=bx, iw=iw, ih=ih, cc=cc: _rpoly(ctx, [(bx, sy), (bx, sy - ih * 0.7), (bx + iw * 0.3, sy - ih), (bx + iw * 0.7, sy - ih), (bx + iw, sy - ih * 0.7), (bx + iw, sy)], iw * 0.15), cc, shadow=False)
+            else:
+                look.block(ctx, lambda bx=bx, iw=iw, ih=ih: C.rrect(ctx, bx, sy - ih, iw, ih, iw * (0.25 if kind == 'jar' else 0.06)), cc if kind != 'carton' else s.paper, shadow=False)
+                if kind == 'carton':
+                    C.rect(ctx, bx, sy - ih * 0.6, iw, ih * 0.3, cc)
+                if kind == 'jar':
+                    C.rect(ctx, bx + iw * 0.1, sy - ih * 1.12, iw * 0.8, ih * 0.2, C.mixc(s.ink, s.muted, 0.3), iw * 0.05)
+            bx += iw + cav[2] * r.uniform(0.03, 0.08)
+        C.rect(ctx, cav[0], sy, cav[2], h * 0.008, C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.9))
+    C.rect(ctx, cav[0] + cav[2] * 0.04, cav[1] + cav[3] * 0.8, cav[2] * 0.92, cav[3] * 0.17, C.alpha(C.mixc(_tone('sky'), s.paper, 0.5), 0.7), w * 0.02)
+    if lit > 0.01 and _air():
+        _glow(ctx, x, cav[1] + cav[3] * 0.2, w * 0.9, C.mixc(s.paper, _tone('sky'), 0.2), 0.35 * lit)
+    r2 = C.rnd(seed * 13 + 1)
+    def face(ctx_):
+        look.block(ctx_, lambda: C.rrect(ctx_, 0, 0, w, H, w * 0.05), c, shadow=False)
+        C.rect(ctx_, w * 0.88, h * 0.04, w * 0.05, h * 0.26, metal, w * 0.025)
+        cols_, rows_ = 3, 4
+        dw, dh = w * 0.74, h * 0.6
+        nw, nh = dw / cols_ * 0.8, dh / rows_ * 0.78
+        for i in range(min(int(notes), cols_ * rows_)):
+            nx = w * 0.04 + (i % cols_) * dw / cols_ + dw / cols_ * 0.1
+            ny = h * 0.03 + (i // cols_) * dh / rows_ + dh / rows_ * 0.12
+            rot = r2.uniform(-0.09, 0.09)
+            nm = names[i % 4] if names[i % 4] != 'soft' else 'soft'
+            with C.at(ctx_, nx + nw / 2, ny, rot=rot):
+                C.rect(ctx_, -nw / 2, 0, nw, nh, s.col(('accent', 'soft', 'paper', 'secondary')[i % 4]) if i % 4 != 2 else C.mixc(s.paper, s.accent, 0.12), nw * 0.04)
+                C.circle(ctx_, 0, nh * 0.1, nw * 0.09, s.col(('primary', 'ink', 'secondary')[i % 3]))
+    def back(ctx_):
+        look.block(ctx_, lambda: C.rrect(ctx_, 0, 0, w, H, w * 0.05), C.mixc(c, s.muted, 0.12), shadow=False)
+        C.rect(ctx_, w * 0.06, h * 0.02, w * 0.88, H - h * 0.04, C.mixc(c, s.muted, 0.22), w * 0.04)
+        for i in range(3):                               # the door's shelves with bottles
+            by = H * (0.3 + i * 0.27)
+            for j in range(4):
+                look.block(ctx_, lambda j=j, by=by: C.rrect(ctx_, w * (0.14 + j * 0.19), by - h * 0.1, w * 0.13, h * 0.1, w * 0.04), s.col(names[(i + j) % 4]), shadow=False)
+            C.rect(ctx_, w * 0.08, by - h * 0.035, w * 0.84, h * 0.04, C.alpha(C.mixc(_tone('sky'), s.paper, 0.5), 0.8), w * 0.01)
+    _swing(ctx, x + w / 2, y0, w, H, a, face, back, col=C.mixc(c, s.muted, 0.3), thick=w * 0.12, side=-1)
+    return {'door': (x - w * 0.3, y - h * 0.66, w * 0.74, h * 0.6), 'notes': [], 'top': y - h, 'inside': cav}
+
+
+
 # Each one takes the point under its middle on the surface it stands on (or the point it hangs from, or its centre for
 # a thing seen from above), draws in the look with the light from the upper left, writes no words, and returns
 # anchors with 'box' = (x, y, w, h): the room it takes in every state it can be in (`python -m motionkit.props
@@ -1433,10 +1553,10 @@ def sneakers(ctx, x, y, w, col='paper', trim='primary', sole=None, facing=1, pai
     if pair:
         one(-f * w * 0.34, 0.12)
         one(f * w * 0.14, 0.0)
-        return {'box': (x - w * 0.86, y - h, w * 1.5, h) if f > 0 else (x - w * 0.66, y - h, w * 1.5, h),
+        return {'box': (x - w * 0.86, y - h, w * 1.53, h) if f > 0 else (x - w * 0.67, y - h, w * 1.53, h),
                 'opening': (x + f * (w * 0.14 - w * 0.28), y - h * 0.8)}
     one(0, 0.0)
-    return {'box': (x - w * 0.52, y - h, w * 1.04, h), 'opening': (x - f * w * 0.28, y - h * 0.8)}
+    return {'box': (x - w * 0.52, y - h, w * 1.07, h), 'opening': (x - f * w * 0.28, y - h * 0.8)}
 
 
 def coat_rack(ctx, x, y, h, coat='primary', hat='accent', scarf='secondary', t=0.0, col=None, shadow=True):
@@ -1498,7 +1618,7 @@ def coat_rack(ctx, x, y, h, coat='primary', hat='accent', scarf='secondary', t=0
             C.line(ctx, [(x - h * 0.05 + i * h * 0.02, ky + h * 0.004), (x - h * 0.05 + i * h * 0.02, ky + h * 0.03)], C.alpha(s.ink, 0.15), h * 0.004)
         C.circle(ctx, x, ky - h * 0.068, h * 0.022, C.mixc(hc, s.paper, 0.4))
     top = y - h * 1.09 if hat else y - h
-    return {'box': (x - h * 0.24, top, h * 0.5, y - top), 'hooks': hooks}
+    return {'box': (x - h * 0.24, top, h * 0.535, y - top), 'hooks': hooks}
 
 
 def guitar(ctx, x, y, h, col=None, stand=True, strum=0.0, t=0.0, shadow=True):
@@ -1570,11 +1690,15 @@ def guitar(ctx, x, y, h, col=None, stand=True, strum=0.0, t=0.0, shadow=True):
     for i in range(6):                                   # strings, nut to bridge; a struck one blurs
         sx_ = x + (i - 2.5) * nw * 0.15
         bx_ = x + (i - 2.5) * h * 0.012
-        amp = h * 0.006 * k * (1.2 - i * 0.08) * (0.6 + 0.4 * abs(math.sin(t * (40 + i * 7))))
+        amp = h * 0.013 * k * (1.2 - i * 0.08) * (0.6 + 0.4 * abs(math.sin(t * (40 + i * 7))))
         if amp > 0.3:
             ctx.new_path(); ctx.move_to(sx_, nut); ctx.curve_to(sx_ + amp * 1.3, nut + (by_ - nut) * 0.4, bx_ + amp * 1.3, nut + (by_ - nut) * 0.7, bx_, by_)
             ctx.curve_to(bx_ - amp * 1.3, nut + (by_ - nut) * 0.7, sx_ - amp * 1.3, nut + (by_ - nut) * 0.4, sx_, nut); ctx.close_path()
-            C.fill(ctx, C.alpha(s.paper, 0.35))
+            C.fill(ctx, C.alpha(s.paper, 0.4))
+            for q in (-1, 1):                            # the string's two ghosts at the ends of its swing
+                ctx.new_path(); ctx.move_to(sx_, nut)
+                ctx.curve_to(sx_ + q * amp, nut + (by_ - nut) * 0.4, bx_ + q * amp, nut + (by_ - nut) * 0.7, bx_, by_)
+                C.stroke(ctx, C.alpha(C.mixc(s.paper, _tone('metal'), 0.4), 0.5), max(0.5, h * 0.002))
         C.line(ctx, [(sx_, nut), (bx_, by_)], C.alpha(C.mixc(s.paper, _tone('metal'), 0.4), 0.9), max(0.6, h * (0.0025 + 0.0007 * (5 - i))))
     if stand:                                            # the cradle the body sits in
         st = C.mixc(s.ink, s.muted, 0.25)
@@ -1678,7 +1802,7 @@ def carton(ctx, x, y, w, h=None, flaps=0.0, col=None, tape=True, shadow=True):
         if k <= 0:
             continue
         with C.at(ctx, x + q * w / 2, top, rot=-q * a):
-            look.block(ctx, lambda q=q: C.rrect(ctx, -q * fl if q > 0 else 0, -th_, fl, th_, th_ * 0.3), _dark(card, 0.08), shadow=False)
+            look.block(ctx, lambda q=q: C.rrect(ctx, -fl - th_ * 0.5 if q > 0 else -th_ * 0.5, -th_ * 0.75, fl + th_, th_ * 1.5, th_ * 0.3), _dark(card, 0.08), shadow=False)
     body = lambda: C.rrect(ctx, x - w / 2, top, w, h, w * 0.015)
     look.block(ctx, body, card, shadow=False)
     _shade(ctx, body, 0, top + h * 0.3, 0, y, 0.16)
@@ -1745,12 +1869,11 @@ def _swing(ctx, hx, y0, W, H, a, face, inner=None, col=None, thick=None, side=1)
     ca, sa = math.cos(a), math.sin(a)
     t_ = thick if thick is not None else W * 0.05
     edge = s.col(col) if isinstance(col, str) else (col or s.muted)
-    dark = lambda b: C.clamp((0.8 - b) * 0.45, 0.0, 0.5)
+    dark = lambda b: C.clamp((0.8 - b) * 0.25, 0.0, 0.35)
     ctx.save(); ctx.translate(hx, y0); ctx.scale(side, 1)
     if ca > 0.01:
         ctx.save(); ctx.scale(ca, 1); face(ctx); ctx.restore()
-        b = 0.6 * sa * side + 0.8 * ca if side > 0 else -0.6 * sa + 0.8 * ca
-        b = 0.6 * sa + 0.8 * ca if side > 0 else -0.6 * sa + 0.8 * ca
+        b = 0.6 * sa + 0.8 * ca if side > 0 else -0.6 * sa + 0.8 * ca     # light from the upper left, in front
         if dark(b) > 0.005:
             C.rect(ctx, 0, 0, W * ca, H, C.alpha(s.ink, dark(b)))
     elif ca < -0.01 and inner is not None:
@@ -1825,11 +1948,11 @@ def door(ctx, x, y, h, open_=0.0, col='primary', frame='paper', hinge='left', be
     return {'box': (bx, y - h - fw, w + 2 * fw + w * 0.2, h + fw), 'opening': opening, 'knob': knob}
 
 
-def microwave(ctx, x, y, w, door=0.0, on=0.0, t=0.0, col='paper', shadow=True):
+def microwave(ctx, x, y, w, door=0.0, on=0.0, t=0.0, col='paper', shadow=True, dish=True):
     """A microwave oven standing on a counter at (x, y), w wide, from the front: a door with a dark window and a
     grip, a panel with a blank display, buttons and a dial. on 0..1 lights it inside and turns the plate (with t);
-    door 0..1 swings the door open on its left hinge (the lamp comes on). Returns anchors: box, display (a blank box
-    for the film's digits), grip (where a hand opens it), inside (box of the cavity)."""
+    door 0..1 swings the door open on its left hinge (the lamp comes on); dish puts a bowl on the plate. Returns
+    anchors: box, display (a blank box for the film's digits), grip (where a hand opens it), inside (the cavity)."""
     s = look.S()
     c = s.col(col)
     h = w * 0.58
@@ -1855,21 +1978,25 @@ def microwave(ctx, x, y, w, door=0.0, on=0.0, t=0.0, col='paper', shadow=True):
         C.rect(ctx_, *g, glass, w * 0.015)
         if shut:
             with C.clip(ctx_, lambda: ctx_.rectangle(*g)):
-                if on > 0.01:                            # the plate turning inside, behind the glass
-                    px_ = g[0] + g[2] / 2 + math.sin(t * 2.2) * g[2] * 0.16
-                    C.rect(ctx_, g[0] + g[2] * 0.12, g[1] + g[3] * 0.8, g[2] * 0.76, g[3] * 0.04, C.alpha(s.paper, 0.35 * on))
-                    look.block(ctx_, lambda: C.rrect(ctx_, px_ - g[2] * 0.12, g[1] + g[3] * 0.6, g[2] * 0.24, g[3] * 0.2, g[3] * 0.06), C.mixc(s.secondary, s.ink, 0.3), shadow=False)
+                if (on > 0.01 or dish) and a <= 0.002:   # the plate (turning when on) and the bowl, behind the shut glass
+                    px_ = g[0] + g[2] / 2 + math.sin(t * 2.2) * g[2] * 0.16 * C.clamp(on)
+                    see = 0.3 + 0.7 * C.clamp(on)
+                    C.rect(ctx_, g[0] + g[2] * 0.12, g[1] + g[3] * 0.8, g[2] * 0.76, g[3] * 0.04, C.alpha(s.paper, 0.35 * see))
+                    if dish:
+                        look.block(ctx_, lambda: C.rrect(ctx_, px_ - g[2] * 0.12, g[1] + g[3] * 0.6, g[2] * 0.24, g[3] * 0.2, g[3] * 0.06), C.alpha(C.mixc(s.secondary, s.ink, 0.3), see), shadow=False)
                 C.poly(ctx_, [(g[0] + g[2] * 0.1, g[1] + g[3]), (g[0] + g[2] * 0.35, g[1]), (g[0] + g[2] * 0.47, g[1]), (g[0] + g[2] * 0.22, g[1] + g[3])])
                 C.fill(ctx_, C.alpha(s.paper, 0.08))
         look.block(ctx_, lambda: C.rrect(ctx_, dw * 0.88, h * 0.18, dw * 0.06, h * 0.56, dw * 0.03), C.mixc(s.ink, s.muted, 0.35), shadow=False)
     def inside(ctx_):
         C.rect(ctx_, 0, 0, dw, h * 0.92, C.mixc(c, s.muted, 0.2), w * 0.02)
         C.rect(ctx_, dw * 0.08, h * 0.12, dw * 0.74, h * 0.66, C.mixc(C.mixc(s.ink, s.muted, 0.3), s.paper, 0.15), w * 0.015)
-    if a > 0.002 and on > 0.01:
-        pass
-    if a > 0.002:                                         # the plate on its ring, seen inside
+    if a > 0.002:                                         # the plate on its ring, seen inside, the bowl on it
         px_ = cav[0] + cav[2] / 2
         C.rect(ctx, cav[0] + cav[2] * 0.1, cav[1] + cav[3] * 0.86, cav[2] * 0.8, cav[3] * 0.05, C.mixc(s.paper, s.muted, 0.3), w * 0.01)
+        if dish:
+            bw, bh = cav[2] * 0.3, cav[3] * 0.24
+            look.block(ctx, lambda: C.rrect(ctx, px_ - bw / 2, cav[1] + cav[3] * 0.86 - bh, bw, bh, bh * 0.3), s.secondary, shadow=False)
+            _shade(ctx, lambda: C.rrect(ctx, px_ - bw / 2, cav[1] + cav[3] * 0.86 - bh, bw, bh, bh * 0.3), px_ - bw / 2, cav[1] + cav[3] * 0.86 - bh, px_ + bw / 2, cav[1] + cav[3] * 0.86, 0.2)
     _swing(ctx, x0, top + h * 0.04, dw, h * 0.92, a, lambda c_: window_(c_, True), inside, col=_dark(c, 0.2), thick=w * 0.04, side=1)
     panel = (x0 + dw + w * 0.02, top + h * 0.06, w - dw - w * 0.08, h * 0.84)
     disp = (panel[0] + panel[2] * 0.08, panel[1] + panel[3] * 0.04, panel[2] * 0.84, panel[3] * 0.18)
@@ -1888,7 +2015,7 @@ def microwave(ctx, x, y, w, door=0.0, on=0.0, t=0.0, col='paper', shadow=True):
 
 def wallet(ctx, x, y, w, open_=0.0, col=None, cards=('primary', 'secondary', 'accent')):
     """A bifold wallet centred on (x, y), w wide when shut (on a table, seen from above, or held up): stitched
-    leather, a card peeking out. open_ 0..1 swings its front half over to the left on the fold, showing the card
+    leather. open_ 0..1 swings its front half over to the left on the fold, showing the card
     slots and the note pocket. Returns anchors: box (open), cards [(x, y, w, h)] (the cards' faces, blank)."""
     s = look.S()
     lc = C.mixc(_tone('wood'), s.ink, 0.35) if col is None else s.col(col)
@@ -1917,10 +2044,8 @@ def wallet(ctx, x, y, w, open_=0.0, col=None, cards=('primary', 'secondary', 'ac
         look.block(ctx_, lambda: C.rrect(ctx_, w * 0.06, h * 0.12, w * 0.88, h * 0.46, w * 0.03), C.mixc(s.paper, _tone('wood'), 0.15), shadow=False)
         look.block(ctx_, lambda: C.rrect(ctx_, w * 0.04, h * 0.36, w * 0.92, h * 0.58, w * 0.03), _dark(lc, 0.02), shadow=False)
         stitch(ctx_, w * 0.04, h * 0.05, w * 0.92, h * 0.9)
-    if a < 0.01:
-        look.block(ctx, lambda: C.rrect(ctx, x0 + w * 0.14, y0 - h * 0.08, w * 0.5, h * 0.3, w * 0.03), s.col(cards[0]), shadow=False)
     _swing(ctx, x0, y0, w, h, a, front, inner, col=_dark(lc, 0.3), thick=w * 0.04, side=1)
-    return {'box': (x0 - w, y0 - h * 0.08, w * 2, h * 1.08), 'cards': out}
+    return {'box': (x0 - w, y0, w * 2, h), 'cards': out}
 
 
 def notebook(ctx, x, y, w, open_=0.0, col='primary', pen='ink', band=True):
@@ -1990,7 +2115,7 @@ def desk_lamp(ctx, x, y, h, lit=0.0, col='accent', facing=1, t=0.0, shadow=True)
     k = C.clamp(lit)
     metal = C.mixc(s.ink, s.muted, 0.35)
     _ground(ctx, x, y, h * 0.2, h * 0.02, shadow)
-    p0 = (x - f * h * 0.04, y - h * 0.08)                # base pivot, elbow, head
+    p0 = (x - f * h * 0.04, y - h * 0.062)               # base pivot (on the base's crown), elbow, head
     p1 = (x - f * h * 0.16, y - h * 0.58)
     p2 = (x + f * h * 0.22, y - h * 0.82)
     sa = math.radians(62)                                # the shade's axis: down and forward
@@ -2019,7 +2144,7 @@ def desk_lamp(ctx, x, y, h, lit=0.0, col='accent', facing=1, t=0.0, shadow=True)
         pts = []                                         # a spring beside each arm
         for i in range(15):
             u = 0.2 + 0.5 * i / 14
-            off = h * (0.026 + (0.008 if i % 2 else -0.008))
+            off = h * (0.022 + (0.006 if i % 2 else -0.006)) * (1 if 0 < i < 14 else 0.0)
             pts.append((a_[0] + dx_ * u - uy * off * f, a_[1] + dy_ * u + ux * off * f))
         C.line(ctx, pts, C.alpha(metal, 0.8), h * 0.006)
     for p_ in (p0, p1):
@@ -2072,7 +2197,7 @@ def desk_fan(ctx, x, y, h, t=0.0, on=1.0, turn=0.0, spin=None, col='paper', blad
     look.block(ctx, lambda: C.rrect(ctx, mx - R * 0.32, hc[1] - R * 0.3, R * 0.64, R * 0.6, R * 0.28), _dark(c, 0.08), shadow=False)
     C.line(ctx, [(x, y - h * 0.47), (mx, hc[1] + R * 0.2)], _dark(c, 0.12), h * 0.04)
     ang = spin if spin is not None else t * 24 * k
-    blur = C.clamp((k - 0.25) / 0.5) if spin is None else 0.0
+    blur = C.clamp((k - 0.25) / 0.5)
     with C.at(ctx, hc[0], hc[1], sx=max(0.05, ca), sy=1):
         ctx.new_path(); ctx.arc(0, 0, R, 0, C.TAU); C.fill(ctx, C.alpha(s.ink, 0.06))
         bc = s.col(blade)
@@ -2091,7 +2216,7 @@ def desk_fan(ctx, x, y, h, t=0.0, on=1.0, turn=0.0, spin=None, col='paper', blad
             a_ = i * C.TAU / 16
             C.line(ctx, [(math.cos(a_) * R * 0.18, math.sin(a_) * R * 0.18), (math.cos(a_) * R * 0.98, math.sin(a_) * R * 0.98)], C.alpha(metal, 0.7), h * 0.005)
         ctx.new_path(); ctx.arc(0, 0, R * 0.98, 0, C.TAU); C.stroke(ctx, metal, h * 0.022)
-    return {'box': (x - R * 1.06 - R * 0.0, y - h, R * 2.12, h), 'button': btn, 'head': hc}
+    return {'box': (x - R * 1.08, y - h - R * 0.02, R * 2.16, h + R * 0.02), 'button': btn, 'head': hc}
 
 
 def toaster(ctx, x, y, h, pop=0.0, heat=0.0, brown=0.5, col='primary', toast=True, shadow=True):
@@ -2167,11 +2292,12 @@ def kettle(ctx, x, y, h, steam=0.0, on=0.0, boil=0.0, level=0.6, t=0.0, col='pap
     look.block(ctx, lambda: C.rrect(ctx, x - h * 0.4, y - h * 0.06, h * 0.8, h * 0.06, h * 0.025), dark, shadow=False)
     C.circle(ctx, x - h * 0.3, y - h * 0.03, h * 0.01, C.mixc(C.mixc(s.ink, s.muted, 0.5), _tone('ok'), C.clamp(on)))
     x += jx
-    by, ty = y - h * 0.07, y - h * 0.8
+    by, ty = y - h * 0.05, y - h * 0.8
     body = [(x - h * 0.34, by), (x - h * 0.25, ty), (x + h * 0.2, ty), (x + h * 0.32, by)]
-    spout = (x + h * 0.38, ty + h * 0.06)
-    look.block(ctx, lambda: (ctx.move_to(x + h * 0.18, ty + h * 0.03), ctx.line_to(spout[0], spout[1] - h * 0.01), ctx.line_to(spout[0] + h * 0.01, spout[1] + h * 0.03),
-                             ctx.line_to(x + h * 0.25, ty + h * 0.2), ctx.close_path()), _dark(c, 0.06), shadow=False)
+    spout = (x + h * 0.4, ty - h * 0.02)
+    look.block(ctx, lambda: (ctx.move_to(x + h * 0.16, ty + h * 0.05), ctx.curve_to(x + h * 0.28, ty + h * 0.04, x + h * 0.34, ty + h * 0.0, spout[0] - h * 0.01, spout[1] - h * 0.015),
+                             ctx.line_to(spout[0] + h * 0.015, spout[1] + h * 0.02),
+                             ctx.curve_to(x + h * 0.36, ty + h * 0.08, x + h * 0.3, ty + h * 0.16, x + h * 0.25, ty + h * 0.22), ctx.close_path()), _dark(c, 0.06), shadow=False)
     ctx.new_path(); ctx.move_to(x - h * 0.26, ty + h * 0.06)               # the handle: a thick loop at the back
     ctx.curve_to(x - h * 0.52, ty + h * 0.06, x - h * 0.52, by - h * 0.22, x - h * 0.33, by - h * 0.14)
     C.stroke(ctx, _dark(c, 0.15), h * 0.075)
@@ -2245,7 +2371,231 @@ def keys(ctx, x, y, size, t=0.0, swing=0.0, col='accent', hook=True):
                     look.block(ctx, lambda: C.rrect(ctx, -size * 0.025, size * 0.15, size * 0.05, size * 0.66, size * 0.02), C.mixc(metal, s.accent, 0.35), shadow=False)
                     for j in range(2):
                         C.rect(ctx, size * 0.02, size * (0.68 + j * 0.06), size * 0.05, size * 0.035, C.mixc(metal, s.accent, 0.35))
-    return {'box': (x - size * 0.6, y - size * 0.06, size * 1.2, size * 1.06), 'ring': (x, y + size * 0.04 + r), 'tag': tag_box}
+    return {'box': (x - size * 0.62, y - size * 0.06, size * 1.24, size * 1.08), 'ring': (x, y + size * 0.04 + r), 'tag': tag_box}
+
+
+def tap(ctx, x, y, h, run=0.0, t=0.0, basin=True, col=None, bowl='paper'):
+    """A tall tap over a bowl basin standing on a counter at (x, y), h tall: a swan-neck spout, a lever that lifts as
+    run goes up, and running water: run 0..1 sends the stream down (its head falls into the bowl first, then it
+    thickens to a full flow that wobbles with t, splashing at the bowl). basin=False: the tap alone over a sunk sink.
+    Returns anchors: box, spout (where the water leaves), lever (where a hand lifts it), bowl (box of the basin)."""
+    s = look.S()
+    metal = _tone('metal') if col is None else s.col(col)
+    k = C.clamp(run)
+    bw, bh = h * 0.95, h * 0.3
+    bowl_box = (x - bw / 2, y - bh, bw, bh)
+    tx = x + bw * 0.42                                   # the tap stands behind the bowl's right side
+    sp = (x + h * 0.02, y - h * 0.74)
+    water = C.mixc(_tone('sky'), s.primary, 0.25)
+    ctx.new_path(); ctx.move_to(tx, y - bh + h * 0.02)
+    ctx.line_to(tx, y - h * 0.82)
+    ctx.curve_to(tx, y - h * 1.02, sp[0], y - h * 1.02, sp[0], y - h * 0.82)
+    ctx.line_to(sp[0], sp[1])
+    C.stroke(ctx, C.mixc(metal, s.ink, 0.15), h * 0.06)
+    ctx.new_path(); ctx.move_to(tx - h * 0.012, y - bh); ctx.line_to(tx - h * 0.012, y - h * 0.82)
+    ctx.curve_to(tx - h * 0.012, y - h * 0.98, sp[0] + h * 0.03, y - h * 0.99, sp[0] + h * 0.015, y - h * 0.86)
+    C.stroke(ctx, C.alpha(s.paper, 0.4), h * 0.014)
+    C.rect(ctx, sp[0] - h * 0.035, sp[1] - h * 0.01, h * 0.07, h * 0.03, C.mixc(metal, s.ink, 0.3), h * 0.01)
+    la = -0.15 - 0.75 * k                                # the lever on the tap's side, lifting
+    lp = (tx + h * 0.03, y - h * 0.5)
+    with C.at(ctx, lp[0], lp[1], rot=la):
+        look.block(ctx, lambda: C.rrect(ctx, -h * 0.015, -h * 0.02, h * 0.2, h * 0.04, h * 0.02), metal, shadow=False)
+    C.circle(ctx, lp[0], lp[1], h * 0.03, C.mixc(metal, s.ink, 0.2))
+    look.block(ctx, lambda: C.rrect(ctx, tx - h * 0.06, y - bh - h * 0.02 if basin else y - h * 0.03, h * 0.12, h * 0.03, h * 0.012), C.mixc(metal, s.ink, 0.2), shadow=False)
+    if not basin:
+        look.block(ctx, lambda: C.rrect(ctx, tx - h * 0.06, y - h * 0.03, h * 0.12, h * 0.03, h * 0.012), C.mixc(metal, s.ink, 0.2), shadow=False)
+    floor_ = y - bh * 0.35 if basin else y
+    if k > 0.01:                                         # the stream: its head falls, then it thickens and wobbles
+        head = sp[1] + h * 0.02 + (floor_ - sp[1]) * C.clamp(k / 0.35)
+        sw = h * 0.035 * (0.35 + 0.65 * C.clamp((k - 0.2) / 0.8))
+        pts_l, pts_r = [], []
+        n = 14
+        for i in range(n + 1):
+            u = i / n
+            yy = sp[1] + h * 0.02 + (head - sp[1] - h * 0.02) * u
+            wob = h * 0.004 * C.noise1(t * 6 - u * 3, 5) * k
+            ww = sw * (1 - 0.25 * u) / 2
+            pts_l.append((sp[0] - ww + wob, yy)); pts_r.append((sp[0] + ww + wob, yy))
+        def stream():
+            ctx.move_to(*pts_l[0])
+            for p_ in pts_l[1:]:
+                ctx.line_to(*p_)
+            for p_ in pts_r[::-1]:
+                ctx.line_to(*p_)
+            ctx.close_path()
+        ctx.new_path(); stream(); C.fill(ctx, C.alpha(water, 0.75))
+        C.line(ctx, [(p_[0] + sw * 0.18, p_[1]) for p_ in pts_l[1:-1]], C.alpha(s.paper, 0.5), max(1.0, sw * 0.18))
+    if basin:
+        bp = lambda: (ctx.move_to(x - bw / 2, y - bh), ctx.line_to(x + bw / 2, y - bh),
+                      ctx.curve_to(x + bw / 2, y - bh * 0.2, x + bw * 0.3, y, x, y),
+                      ctx.curve_to(x - bw * 0.3, y, x - bw / 2, y - bh * 0.2, x - bw / 2, y - bh), ctx.close_path())
+        _solid(ctx, bp, s.col(bowl), x - bw * 0.2, y - bh, x + bw * 0.5, y, 0.18)
+        look.block(ctx, lambda: C.rrect(ctx, x - bw / 2 - h * 0.01, y - bh - h * 0.012, bw + h * 0.02, h * 0.025, h * 0.012), C.mixc(s.col(bowl), s.paper, 0.4), shadow=False)
+    if k > 0.35 and _air():                              # splashes where it lands
+        for i in range(6):
+            p = (t * 2.3 + i / 6) % 1.0
+            dx = (i - 2.5) * h * 0.025 * (0.5 + p)
+            yy = (y - bh if basin else y) - h * 0.012 - math.sin(p * math.pi) * h * 0.06 * (0.6 + 0.4 * (i % 2))
+            C.circle(ctx, sp[0] + dx, yy, h * 0.008 * (1 - 0.5 * p), C.alpha(water, 0.7 * (1 - p) * k))
+    return {'box': (x - bw / 2 - h * 0.01, y - h, bw + h * 0.2, h), 'spout': sp, 'lever': (lp[0] + h * 0.17 * math.cos(la), lp[1] + h * 0.17 * math.sin(la)),
+            'bowl': bowl_box if basin else None}
+
+
+def dresser(ctx, x, y, w, h, open_=0.0, rows=3, col=None, knobs='metal', clothes=True, shadow=True):
+    """A chest of drawers standing on the floor at (x, y), w wide and h tall, from the front: a top that overhangs, a
+    plinth, `rows` drawers with two knobs each. open_ (a number for the top drawer, or one number per drawer, 0..1)
+    pulls drawers out toward the camera: seen a little from above, a drawer's front comes down and its inside shows
+    over it, folded clothes in it (clothes=False: empty). Returns anchors: box, top (y of the surface), pulls
+    [(x, y)] (the middle of each drawer's front, where a hand pulls)."""
+    s = look.S()
+    wood = _tone('wood') if col is None else s.col(col)
+    _ground(ctx, x, y, w * 0.56, w * 0.04, shadow)
+    opens = list(open_) if isinstance(open_, (list, tuple)) else [open_] + [0.0] * (rows - 1)
+    opens = (opens + [0.0] * rows)[:rows]
+    x0 = x - w / 2
+    tt = h * 0.05
+    body = lambda: ctx.rectangle(x0, y - h + tt, w, h - tt - h * 0.05)
+    _solid(ctx, body, _dark(wood, 0.12), x0, 0, x0 + w * 1.2, 0, 0.1)
+    look.block(ctx, lambda: C.rrect(ctx, x0 - w * 0.02, y - h, w * 1.04, tt, tt * 0.3), wood, shadow=False)
+    C.rect(ctx, x0 + w * 0.03, y - h * 0.05, w * 0.94, h * 0.05, _dark(wood, 0.35))
+    top_ = y - h + tt + h * 0.02
+    rh = (y - h * 0.07 - top_) / rows
+    pulls = []
+    order = list(range(rows))
+    for i in order:                                       # drawers, top to bottom; an open one's front over the next
+        dy = top_ + i * rh
+        o = C.smooth(C.clamp(opens[i]))
+        drop = o * rh * 0.32                              # its front comes down as it comes out
+        fr = (x0 + w * 0.03, dy + h * 0.008 + drop, w * 0.94, rh - h * 0.016)
+        if o > 0.005:
+            C.rect(ctx, x0 + w * 0.03, dy + h * 0.008, w * 0.94, rh - h * 0.016, C.mixc(wood, s.ink, 0.6))
+            iy = dy + h * 0.008
+            inner = (fr[0] + w * 0.03, iy, fr[2] - w * 0.06, drop + h * 0.01)
+            C.rect(ctx, *inner, C.mixc(wood, s.paper, 0.2))
+            C.rect(ctx, inner[0], inner[1], inner[2], inner[3] * 0.35, C.alpha(s.ink, 0.18))
+            if clothes and drop > h * 0.01:
+                for j, cn in enumerate(('soft', 'primary', 'paper', 'secondary')):
+                    cx_ = inner[0] + inner[2] * (0.06 + j * 0.23)
+                    look.block(ctx, lambda cx_=cx_: C.rrect(ctx, cx_, inner[1] + inner[3] * 0.45, inner[2] * 0.2, inner[3] * 0.7 + h * 0.01, h * 0.01), C.mixc(s.col(cn), s.ink, 0.06), shadow=False)
+            for q in (0, 1):                              # the drawer box's sides, from the slot down to its front
+                sx_ = fr[0] + (fr[2] - w * 0.02) * q
+                C.rect(ctx, sx_, iy, w * 0.02, drop + h * 0.01, _dark(wood, 0.2))
+        look.block(ctx, lambda fr=fr: C.rrect(ctx, *fr, h * 0.01), wood, shadow=False)
+        _shade(ctx, lambda fr=fr: ctx.rectangle(*fr), fr[0], fr[1], fr[0] + fr[2] * 1.2, fr[1] + fr[3], 0.12)
+        C.rect(ctx, fr[0] + fr[2] * 0.04, fr[1] + fr[3] * 0.12, fr[2] * 0.92, fr[3] * 0.76, C.alpha(s.ink, 0.06), h * 0.008)
+        ky = fr[1] + fr[3] / 2
+        for q in (-0.25, 0.25):
+            C.circle(ctx, x + q * w, ky, h * 0.022, _tone(knobs) if knobs in ('metal',) else s.col(knobs))
+            C.circle(ctx, x + q * w - h * 0.006, ky - h * 0.006, h * 0.008, C.alpha(s.paper, 0.55))
+        pulls.append((x, ky))
+    return {'box': (x0 - w * 0.02, y - h, w * 1.04, h), 'top': y - h, 'pulls': pulls}
+
+
+def book(ctx, x, y, w, turn=0.0, col='primary', seed=1, ribbon='accent'):
+    """An open book centred on (x, y), w wide open (on a table seen from above, or held up to the camera): a cover
+    round two blocks of pages, a gutter, lines of blank text. turn counts pages turned (a fraction is a page in the
+    air: it lifts off the right, bends, and lies down on the left). Returns anchors: box, pages [left box, right box]
+    (where the film writes)."""
+    s = look.S()
+    c = s.col(col)
+    ph = w * 0.66
+    pw = w * 0.47
+    x0, y0 = x - w / 2, y - ph / 2
+    paper = C.mixc(s.paper, _tone('wood'), 0.05)
+    look.block(ctx, lambda: C.rrect(ctx, x0 - w * 0.025, y0 - w * 0.025, w * 1.05, ph + w * 0.05, w * 0.02), c, shadow=False)
+    if ribbon:
+        C.rect(ctx, x - w * 0.006, y0 + ph, w * 0.012, ph * 0.12, s.col(ribbon), w * 0.004)
+    n = math.floor(turn)
+    fr = turn - n
+    for side, sx in ((-1, x - pw), (1, x)):              # the two blocks of pages, edges stepped at the outside
+        for j in range(3):
+            ex = sx - w * 0.006 * j if side < 0 else sx + w * 0.006 * j
+            C.rect(ctx, ex, y0 + w * 0.004 * j, pw, ph - w * 0.008 * j, C.mixc(paper, s.muted, 0.1 + 0.06 * j))
+        C.rect(ctx, sx, y0, pw, ph, paper)
+        g = C.lgrad(x, 0, x + side * pw * 0.25, 0, [(0, C.alpha(s.ink, 0.16)), (1, C.alpha(s.ink, 0.0))])
+        ctx.set_source(g); ctx.rectangle(sx, y0, pw, ph); ctx.fill()
+    def text(ctx_, bx, page_no, sx_=1.0):
+        r = C.rnd(seed * 101 + page_no * 7)
+        for i in range(11):
+            ln = 0.55 + 0.4 * r.random() if i not in (4, 10) else 0.3 + 0.3 * r.random()
+            ly = y0 + ph * (0.1 + i * 0.075)
+            C.rect(ctx_, bx + pw * 0.12 * sx_, ly, pw * 0.76 * ln * sx_, ph * 0.022, C.alpha(s.ink, 0.22), ph * 0.01)
+    text(ctx, x - pw, 2 * n)
+    text(ctx, x, 2 * n + 1 + (2 if fr > 0 else 0))
+    if fr > 0:                                           # the page in the air: lifting, bending, laying down
+        th = math.pi * C.inout(fr)
+        ca = math.cos(th)
+        ex = x + pw * ca
+        lift = ph * 0.05 * math.sin(th)
+        bend = pw * 0.22 * math.sin(th)
+        def leaf():
+            ctx.move_to(x, y0)
+            ctx.curve_to(x + (ex - x) * 0.3, y0 - lift * 0.5, ex - (ex - x) * 0.1 - bend * 0.3, y0 - lift, ex, y0 - lift)
+            ctx.line_to(ex, y0 + ph + lift)
+            ctx.curve_to(ex - (ex - x) * 0.1 - bend * 0.3, y0 + ph + lift, x + (ex - x) * 0.3, y0 + ph + lift * 0.5, x, y0 + ph)
+            ctx.close_path()
+        look.block(ctx, leaf, paper, shadow=False)
+        g = C.lgrad(x, 0, ex if abs(ex - x) > 1 else x + 1, 0, [(0, C.alpha(s.ink, 0.04 + 0.2 * abs(math.sin(th)))), (1, C.alpha(s.ink, 0.02 + 0.1 * (1 - abs(ca))))])
+        with C.clip(ctx, leaf):
+            ctx.set_source(g); ctx.paint()
+            if abs(ca) > 0.15:
+                ctx.save(); ctx.translate(x, 0); ctx.scale(ca, 1); ctx.translate(-x, 0)
+                text(ctx, x, 2 * n + (1 if ca > 0 else 2))
+                ctx.restore()
+    C.line(ctx, [(x, y0), (x, y0 + ph)], C.alpha(s.ink, 0.25), w * 0.004)
+    return {'box': (x0 - w * 0.03, y0 - w * 0.03 - ph * 0.05, w * 1.06, ph + w * 0.06 + ph * 0.1 + ph * 0.12),
+            'pages': [(x - pw + pw * 0.1, y0 + ph * 0.08, pw * 0.8, ph * 0.84), (x + pw * 0.1, y0 + ph * 0.08, pw * 0.8, ph * 0.84)]}
+
+
+def curtains(ctx, x, y, w, h, drawn=0.0, breeze=0.0, t=0.0, col='soft', rod=True, folds=7):
+    """A pair of curtains on a rod, the rod centred at (x, y), w across, falling h: pleated panels with rings, the
+    folds shaded. drawn 0..1 pulls them together (0: gathered at the sides, 1: shut in the middle, the folds
+    spreading out); breeze 0..1 lifts and ripples their lower half, each fold a little after the one before, with t.
+    Returns anchors: box, gap (x0, x1: the open part between them)."""
+    s = look.S()
+    c = s.col(col)
+    d = C.clamp(drawn)
+    pw = w * C.mix(0.17, 0.5, d)                         # each panel's width
+    rodc = C.mixc(s.ink, s.muted, 0.4)
+    if rod:
+        C.rect(ctx, x - w * 0.53, y - h * 0.006, w * 1.06, h * 0.012 + 1.0, rodc, h * 0.006)
+        for q in (-1, 1):
+            C.circle(ctx, x + q * w * 0.54, y, h * 0.014, rodc)
+    for sg in (-1, 1):
+        outer = x + sg * w * 0.5
+        inner = outer - sg * pw
+        n = folds
+        xs = [outer + (inner - outer) * i / n for i in range(n + 1)]
+        def dx(i, v):                                     # sideways push of fold line i at depth v (0 top .. 1 hem)
+            gust = breeze * h * 0.05 * (v ** 2) * (1.0 + 0.35 * math.sin(t * 2.6 - i * 0.7 + sg))
+            return -sg * gust + (h * 0.012 * v * math.sin(i * 1.7 + sg) * (1 - d) if False else 0.0)
+        hem = lambda i: y + h - breeze * h * 0.06 * (0.5 + 0.5 * math.sin(t * 2.6 - i * 0.7 + sg)) * (i / n) ** 1.2 - h * 0.012 * (i % 2)
+        def panel():
+            ctx.move_to(xs[0], y)
+            for i in range(1, n + 1):
+                ctx.line_to(xs[i], y + h * 0.01 * (i % 2))
+            for j in range(1, 12):                       # down the inner edge, along the hem, up the outer edge
+                ctx.line_to(xs[n] + dx(n, j / 12), y + h * j / 12)
+            for i in range(n, -1, -1):
+                ctx.line_to(xs[i] + dx(i, 1.0), hem(i))
+            for j in range(11, 0, -1):
+                ctx.line_to(xs[0] + dx(0, j / 12), y + h * j / 12)
+            ctx.close_path()
+        look.block(ctx, panel, c, shadow=False)
+        with C.clip(ctx, panel):                          # the folds: light on their left faces, shade on their right
+            for i in range(n):
+                xa, xb = xs[i], xs[i + 1]
+                lo, hi = (xa, xb) if xa < xb else (xb, xa)
+                il, ih = (i, i + 1) if xa < xb else (i + 1, i)
+                vs = [j / 12 for j in range(13)]
+                p0 = [(lo + dx(il, v), y + h * v) for v in vs] + [(hi + dx(ih, v), y + h * v) for v in vs[::-1]]
+                p0[12] = (p0[12][0], y + h * 1.1); p0[13] = (p0[13][0], y + h * 1.1)
+                g = C.lgrad(lo + dx(il, 0.5), 0, hi + dx(ih, 0.5), 0,
+                            [(0, C.alpha(s.paper, 0.14)), (0.45, C.alpha(s.paper, 0.0)), (1, C.alpha(s.ink, 0.16))])
+                ctx.set_source(g); C.poly(ctx, p0); ctx.fill()
+        for i in range(0, n + 1, 1):                     # the rings on the rod
+            C.circle(ctx, xs[i], y, h * 0.01, C.mixc(rodc, s.paper, 0.2))
+    return {'box': (x - w * 0.55, y - h * 0.015, w * 1.1, h * 1.015), 'gap': (x - w * 0.5 + pw, x + w * 0.5 - pw)}
 
 
 # ---------- review sheets of the round-2 things (cells drawn one by one, captions under them) ----------
@@ -2310,12 +2660,318 @@ def _compose(cells, path, cols=6, cw=300, ch=250, scale=1.0, debug=False, brand=
     return path
 
 
+
+# ---------- the round-2 things: one table for the sheets, the strips and the stand check ----------
+def _eased(u, over=0.0):
+    """0..1 eased in and out, a little past 1 and back when over > 0 (a strip's eight frames of one move)"""
+    return C.smooth(u) + over * math.sin(math.pi * C.clamp((u - 0.6) / 0.4))
+
+
+_SEQ = [i / 7 for i in range(8)]
+
+
+def _strip(fn):
+    """eight (k, t) pairs from fn(u, i) for u = 0..1"""
+    return [fn(u, i) for i, u in enumerate(_SEQ)]
+
+
+# (name, rest, size, draw(ctx, x, y, S, k, t) -> anchors, states checked, strip [(k, t)] or None, which sheet)
+# rest: 'floor' stands on y; 'hang' hangs from the top of its box; 'flat' lies centred on (x, y) seen from above.
+# size: S as a share of the cell's height (of its width for 'flat').
+THINGS = [
+    ('backpack', 'floor', 0.62, lambda c, x, y, S, k, t: backpack(c, x, y, S), (0,), None, None),
+    ('umbrella', 'floor', 0.8, lambda c, x, y, S, k, t: umbrella(c, x, y, S, open_=k), (0, 0.3, 0.7, 0.85, 1), _strip(lambda u, i: (u, 0)), 2),
+    ('umbrella, tip down', 'floor', 0.8, lambda c, x, y, S, k, t: umbrella(c, x, y, S, open_=0, tip_down=True), (0,), None, None),
+    ('suitcase', 'floor', 0.5, lambda c, x, y, S, k, t: suitcase(c, x, y, S, handle=k), (0, 0.5, 1), _strip(lambda u, i: (min(1.0, _eased(u * 1.15, 0.0)) - 0.04 * math.sin(math.pi * C.clamp((u - 0.85) / 0.15)), 0)), 2),
+    ('helmet', 'floor', 0.5, lambda c, x, y, S, k, t: helmet(c, x, y, S * 1.1), (0,), None, None),
+    ('headphones', 'floor', 0.5, lambda c, x, y, S, k, t: headphones(c, x, y, S), (0,), None, None),
+    ('water bottle, flask', 'floor', 0.6, lambda c, x, y, S, k, t: water_bottle(c, x, y, S), (0,), None, None),
+    ('water bottle, clear', 'floor', 0.6, lambda c, x, y, S, k, t: water_bottle(c, x, y, S, 'primary', kind='clear', fill=0.6), (0,), None, None),
+    ('sneakers', 'floor', 0.5, lambda c, x, y, S, k, t: sneakers(c, x, y, S * 0.9, col='primary', trim='accent'), (0,), None, None),
+    ('cactus (barrel)', 'floor', 0.66, lambda c, x, y, S, k, t: (plant(c, x, y, S, 'barrel', pot='soft', t=t), {'box': (x - S * 0.21, y - S * 0.71, S * 0.42, S * 0.71)})[1], (0,), None, None),
+    ('succulent', 'floor', 0.66, lambda c, x, y, S, k, t: (plant(c, x, y, S, 'succulent', pot='primary', t=t), {'box': (x - S * 0.33, y - S * 0.6, S * 0.66, S * 0.6)})[1], (0,), None, None),
+    ('coat rack', 'floor', 0.8, lambda c, x, y, S, k, t: coat_rack(c, x, y, S * 0.92, t=t), (0,), None, None),
+    ('guitar', 'floor', 0.86, lambda c, x, y, S, k, t: guitar(c, x, y, S, strum=k, t=t), (0, 1), _strip(lambda u, i: (1.0, i * 0.09)), 2),
+    ('basket', 'floor', 0.9, lambda c, x, y, S, k, t: basket(c, x, y, S * 0.62, handles=k), (0, 0.5, 1), _strip(lambda u, i: (_eased(u, 0.05), 0)), 2),
+    ('carton', 'floor', 0.55, lambda c, x, y, S, k, t: carton(c, x, y, S * 0.95, flaps=k), (0, 0.3, 0.6, 1), _strip(lambda u, i: (u, 0)), 2),
+    ('wastebasket', 'floor', 0.5, lambda c, x, y, S, k, t: wastebasket(c, x, y, S), (0,), None, None),
+    ('door', 'floor', 0.78, lambda c, x, y, S, k, t: door(c, x, y, S, open_=k), (0, 0.4, 0.8, 1), _strip(lambda u, i: (_eased(u, 0.05), 0)), 1),
+    ('microwave', 'floor', 0.5, lambda c, x, y, S, k, t: microwave(c, x, y, S * 1.5, door=_eased(C.clamp((k - 0.3) / 0.7), 0.04),
+                                                                    on=1.0 if k < 0.3 else 0.0, t=t), (0, 0.65, 1), _strip(lambda u, i: (u, u * 1.5)), 2),
+    ('wallet', 'flat', 0.34, lambda c, x, y, S, k, t: wallet(c, x + S * 0.5, y, S, open_=k), (0, 0.5, 1), _strip(lambda u, i: (_eased(u), 0)), 2),
+    ('notebook', 'flat', 0.26, lambda c, x, y, S, k, t: notebook(c, x + S * 0.35, y, S, open_=k), (0, 0.5, 1), _strip(lambda u, i: (_eased(u), 0)), 2),
+    ('desk lamp', 'floor', 0.78, lambda c, x, y, S, k, t: desk_lamp(c, x - S * 0.12, y, S, lit=k), (0, 1), _strip(lambda u, i: (switch_on(i * 0.07, 0.07), 0)), 1),
+    ('desk fan', 'floor', 0.8, lambda c, x, y, S, k, t: desk_fan(c, x, y, S, on=k, turn=math.sin(t * 1.3), spin=t * t * 9), (0, 0.5, 1), _strip(lambda u, i: (u, i * 0.25)), 2),
+    ('toaster', 'floor', 0.36, lambda c, x, y, S, k, t: toaster(c, x, y, S, pop=k, heat=1.0 if k == 0 else 0.0), (0, 0.3, 0.6, 1), _strip(lambda u, i: (u, 0)), 2),
+    ('kettle', 'floor', 0.6, lambda c, x, y, S, k, t: kettle(c, x, y, S, steam=k, on=1.0, boil=k, t=t), (0, 1), _strip(lambda u, i: (u, i * 0.17)), 1),
+    ('keys', 'hang', 0.7, lambda c, x, y, S, k, t: keys(c, x, y, S, swing=k, t=t), (0, 1), _strip(lambda u, i: (1.0, i * 0.09)), 2),
+    ('tap and basin', 'floor', 0.62, lambda c, x, y, S, k, t: tap(c, x, y, S, run=k, t=t), (0, 0.2, 1), _strip(lambda u, i: (min(1.0, u * 1.3), i * 0.08)), 1),
+    ('dresser', 'floor', 0.66, lambda c, x, y, S, k, t: dresser(c, x, y, S * 1.25, S, open_=k), (0, 0.5, 1), _strip(lambda u, i: (_eased(u, 0.03), 0)), 1),
+    ('book', 'flat', 0.7, lambda c, x, y, S, k, t: book(c, x, y, S, turn=k), (0, 0.3, 0.5, 0.8), _strip(lambda u, i: (u * 0.98, 0)), 1),
+    ('curtains, drawn', 'hang', 0.8, lambda c, x, y, S, k, t: curtains(c, x, y, S * 1.3, S * 0.95, drawn=k), (0, 0.5, 1), _strip(lambda u, i: (_eased(u), 0)), 1),
+    ('curtains, breeze', 'hang', 0.8, lambda c, x, y, S, k, t: curtains(c, x, y, S * 1.3, S * 0.95, drawn=0.55, breeze=k, t=t), (1,), _strip(lambda u, i: (1.0, i * 0.18)), 1),
+]
+
+# older props that gained a state this round: strips only (they return no box)
+OLDER = [
+    ('laptop lid', 'floor', 0.5, lambda c, x, y, S, k, t: laptop(c, x, y, S, lid=k, on=k), _strip(lambda u, i: (_eased(u), 0))),
+    ('fridge door', 'floor', 0.88, lambda c, x, y, S, k, t: fridge(c, x - S * 0.1, y, S, notes=5, door=k), _strip(lambda u, i: (_eased(u, 0.03), 0))),
+    ('wall clock, tick', 'hang', 0.34, lambda c, x, y, S, k, t: wall_clock(c, x, y + S * 1.25, S, 10.17, t=t, tick=True), _strip(lambda u, i: (0, 3.92 + i * 0.03))),
+    ('plant in a gust', 'floor', 0.78, lambda c, x, y, S, k, t: plant(c, x, y, S, wind=k, t=t), _strip(lambda u, i: (math.sin(math.pi * u) ** 0.7, i * 0.14))),
+    ('phone, buzzing', 'floor', 0.5, lambda c, x, y, S, k, t: phone(c, x, y, S, on=1.0, buzz=1.0, ring=1.0, t=t), _strip(lambda u, i: (1.0, i * 0.045))),
+    ('coffee machine, brewing', 'floor', 0.62, lambda c, x, y, S, k, t: coffee_machine(c, x, y, S, pot=0.15 + 0.6 * k, brew=1.0, t=t), _strip(lambda u, i: (u, i * 0.13))),
+]
+
+
+def _parts(mask):
+    """the 8-connected parts of a boolean mask: [(x0, y0, x1, y1, area)] in pixels"""
+    import numpy as np
+    parent = []
+    boxes = []
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    prev = []
+    for r in range(mask.shape[0]):
+        row = mask[r]
+        if not row.any():
+            prev = []
+            continue
+        d = np.diff(np.concatenate(([0], row.astype(np.int8), [0])))
+        cur = []
+        for s0, e0 in zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0]):
+            lab = len(parent)
+            parent.append(lab)
+            boxes.append([int(s0), r, int(e0), r + 1, int(e0 - s0)])
+            for ps, pe, pl in prev:
+                if ps <= e0 and s0 <= pe:
+                    a, b = find(lab), find(pl)
+                    if a != b:
+                        parent[a] = b
+            cur.append((s0, e0, lab))
+        prev = cur
+    out = {}
+    for i, b in enumerate(boxes):
+        root = find(i)
+        o = out.setdefault(root, [b[0], b[1], b[2], b[3], 0])
+        o[0], o[1], o[2], o[3] = min(o[0], b[0]), min(o[1], b[1]), max(o[2], b[2]), max(o[3], b[3])
+        o[4] += b[4]
+    return [tuple(v) for v in out.values()]
+
+
+def _measure(draw, rest, size, k=0.0, t=0.0, canvas=1000):
+    """draw one thing alone (no shadow, glow or steam) and return its ground point, its anchors and its solid mask"""
+    import cairo
+    import numpy as np
+    W = H = canvas
+    x, y = W / 2, {'floor': H * 0.86, 'hang': H * 0.1, 'flat': H / 2}[rest]
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    ctx = cairo.Context(surf)
+    old = C.RS, C.LOG
+    C.RS, C.LOG = 1.0, None
+    _SOLID[0] = True
+    try:
+        got = draw(ctx, x, y, size, k, t)
+    finally:
+        _SOLID[0] = False
+        C.RS, C.LOG = old
+    surf.flush()
+    a = np.ndarray((H, W, 4), np.uint8, surf.get_data())[:, :, 3]
+    return x, y, got, a > 127
+
+
+TOL = 1.5       # px: how far a thing's lowest solid pixel may be from its line, and its solid from its box
+
+
+def stand_problems(name, rest, draw, states, size=320.0, nudge=0.0, shrink=0.0):
+    """What is wrong with one thing in each of its states: it floats over or sinks under its line, it does not reach
+    what it hangs from, a part of it floats free, or it leaves the box it returns. nudge (px down) and shrink (a share
+    off the box) are for the self-test."""
+    import numpy as np
+    out = []
+    for k in states:
+        dr = (lambda c, x, y, S, k_, t_: draw(c, x, y + nudge, S, k_, t_)) if nudge else draw
+        x, y, got, mask = _measure(dr, rest, size, k)
+        if not mask.any():
+            out.append(f'{name} k={k:g}: draws nothing solid')
+            continue
+        bx, by, bw, bh = got['box']
+        if shrink:
+            bx, by, bw, bh = bx + bw * shrink / 2, by + bh * shrink / 2, bw * (1 - shrink), bh * (1 - shrink)
+        rows = np.nonzero(mask.any(axis=1))[0]
+        cols = np.nonzero(mask.any(axis=0))[0]
+        x0, x1, y0, y1 = cols[0], cols[-1] + 1, rows[0], rows[-1] + 1
+        spill = max(bx - x0, x1 - (bx + bw), by - y0, y1 - (by + bh))
+        if spill > TOL:
+            out.append(f'{name} k={k:g}: leaves its box by {spill:.1f} px')
+        if rest == 'floor':
+            if abs(by + bh - y) > TOL:
+                out.append(f'{name} k={k:g}: its box ends {by + bh - y:+.1f} px off its line')
+            if y1 < y - TOL:
+                out.append(f'{name} k={k:g}: floats {y - y1:.1f} px over its line')
+            elif y1 > y + TOL:
+                out.append(f'{name} k={k:g}: sinks {y1 - y:.1f} px under its line')
+        if rest == 'hang' and (y0 > y + TOL or by > y + TOL):
+            out.append(f'{name} k={k:g}: does not reach what it hangs from ({y0 - y:+.1f} px under its line)')
+        if rest in ('floor', 'hang'):
+            for p in _parts(mask):
+                if p[4] < 40:
+                    continue
+                if rest == 'floor' and p[3] < y1 - 3:
+                    out.append(f'{name} k={k:g}: a part floats free ({p[4]} px, {y1 - p[3]} px over the ground)')
+                if rest == 'hang' and p[1] > y0 + 3:
+                    out.append(f'{name} k={k:g}: a part hangs free ({p[4]} px, {p[1] - y0} px under its hook)')
+    return out
+
+
+def stand_selftest():
+    """the stand check must catch a thing lifted off its line, one pushed into it, a box too small, a lid that floats
+    over its pot, and keys that hang under their hook: returns what it failed to catch"""
+    miss = []
+    bp = THINGS[0]
+    if not any('floats' in p for p in stand_problems(bp[0], bp[1], bp[3], (0,), nudge=-10)):
+        miss.append('a backpack lifted 10 px is not caught')
+    if not any('sinks' in p for p in stand_problems(bp[0], bp[1], bp[3], (0,), nudge=10)):
+        miss.append('a backpack pushed 10 px into the floor is not caught')
+    if not any('box' in p for p in stand_problems(bp[0], bp[1], bp[3], (0,), shrink=0.2)):
+        miss.append('a backpack bigger than its box is not caught')
+
+    def lidded(c, x, y, S, k, t):
+        C.rect(c, x - S * 0.3, y - S * 0.5, S * 0.6, S * 0.5, look.S().primary)
+        C.rect(c, x - S * 0.32, y - S * 0.6, S * 0.64, S * 0.06, look.S().primary)     # 12 px over the pot
+        return {'box': (x - S * 0.32, y - S * 0.6, S * 0.64, S * 0.6)}
+    if not any('part floats' in p for p in stand_problems('lidded pot', 'floor', lidded, (0,), size=300)):
+        miss.append('a lid floating over its pot is not caught')
+    kk = [e for e in THINGS if e[0] == 'keys'][0]
+    if not any('hangs from' in p for p in stand_problems(kk[0], kk[1], kk[3], (0,), nudge=30)):
+        miss.append('keys 30 px under their hook (their hook plate under the line) are not caught')
+    return miss
+
+
+def stand_report(verbose=True):
+    """run the stand check over every round-2 thing in every state it lists, and its self-test; returns the failures"""
+    bad = []
+    n = 0
+    for name, rest, sz, draw, states, strip, _ in THINGS:
+        p = stand_problems(name, rest, draw, states)
+        n += len(states)
+        bad += p
+        if verbose:
+            print(f'  {name:22s} {rest:5s} {len(states)} state(s)  ' + ('ok' if not p else f'{len(p)} problem(s)'))
+    for p in bad:
+        print('STAND', p)
+    miss = stand_selftest()
+    for m in miss:
+        print('STAND self-test:', m)
+    print(f'stand check: {len(THINGS)} things, {n} states, {len(bad)} problem(s); self-test ' + ('catches all 5 faults' if not miss else f'missed {len(miss)}'))
+    return bad + miss
+
+
+def _thing_cell(rest, sz, draw, k, t):
+    """a sheet cell drawing function for one thing in one state"""
+    def fn(ctx, w, h):
+        gy = h * 0.88 if rest == 'floor' else (h * 0.1 if rest == 'hang' else h / 2)
+        _cell_bg(ctx, w, h, gy, rest)
+        S = (w if rest == 'flat' else h) * sz
+        return draw(ctx, w / 2, gy, S, k, t)
+    return fn
+
+
+def new_sheet(path, brand=None, debug=False, scale=1.0):
+    """a contact sheet of every round-2 thing, open where it opens (debug=True outlines the boxes they return)"""
+    cells = []
+    for name, rest, sz, draw, states, strip, _ in THINGS:
+        k = {'toaster': 1.0, 'carton': 1.0, 'book': 0.6, 'kettle': 1.0, 'desk fan': 1.0, 'desk lamp': 1.0, 'tap and basin': 1.0,
+             'umbrella': 1.0, 'suitcase': 1.0, 'basket': 1.0, 'notebook': 1.0, 'wallet': 1.0, 'curtains, drawn': 0.5,
+             'curtains, breeze': 1.0, 'door': 0.5, 'dresser': 0.8, 'guitar': 1.0}.get(name, 0.0)
+        cells.append((name, _thing_cell(rest, sz, draw, k, 0.4)))
+    return _compose(cells, path, cols=6, cw=300, ch=250, scale=scale, debug=debug, brand=brand)
+
+
+def _wrap(s, max_w, size, fname='text'):
+    """greedy word wrap: the lines of s, each no wider than max_w at this size"""
+    out, cur = [], ''
+    for wd in s.split():
+        nxt = (cur + ' ' + wd).strip()
+        if cur and C.text_w(nxt, size, fname) > max_w:
+            out.append(cur); cur = wd
+        else:
+            cur = nxt
+    return out + ([cur] if cur else [])
+
+
+def strips_sheet(path, which=1, brand=None, scale=1.0, debug=False):
+    """the animated things, one row of eight frames across one move each: which=1 the furniture, doors, lamps, taps,
+    kettle, clock, plant, phone, curtains, book and coffee; which=2 the carried and handled things"""
+    import os
+    import cairo
+    from . import style
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    style.load(brand or os.path.join(root, 'examples', 'blank', 'brand.json'))
+    rows = [(n, r, sz, d, st) for n, r, sz, d, _, st, wh in THINGS if st and wh == which]
+    if which == 1:
+        rows = [(n, r, sz, d, st) for n, r, sz, d, st in OLDER] + rows
+    cw, ch, lab, pad, side = 200, 150, 16, 6, 150
+    W_ = int((side + 8 * (cw + pad) + pad) * scale)
+    H_ = int((len(rows) * (ch + lab + pad) + pad) * scale)
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_)
+    sc = cairo.Context(surf)
+    sc.set_source_rgb(0.12, 0.12, 0.14); sc.paint()
+    old = C.RS, C.LOG
+    try:
+        for r_, (name, rest, sz, draw, seq) in enumerate(rows):
+            y = pad + r_ * (ch + lab + pad)
+            C.RS = scale
+            sc.save(); sc.scale(scale, scale)
+            lines = _wrap(name.replace(',', ''), side - 14, 12, 'mono')
+            for j, wd in enumerate(lines):
+                C.text(sc, wd, 8, y + ch / 2 + 6 - 9 * (len(lines) - 1) + j * 18, 12, (0.92, 0.92, 0.92, 1), 'mono', 'l')
+            sc.restore()
+            for i, (k, t) in enumerate(seq):
+                cs = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(cw * scale), int(ch * scale))
+                cx = cairo.Context(cs)
+                cx.scale(scale, scale)
+                C.RS, C.LOG = scale, None
+                got = _thing_cell(rest, sz, draw, k, t)(cx, cw, ch)
+                if debug and isinstance(got, dict) and got.get('box'):
+                    cx.new_path(); cx.rectangle(*got['box']); C.stroke(cx, (1, 0, 0, 0.8), 1.0)
+                cs.flush()
+                x = side + pad + i * (cw + pad)
+                sc.save(); sc.translate(x * scale, y * scale); sc.set_source_surface(cs, 0, 0); sc.paint(); sc.restore()
+                C.RS = scale
+                sc.save(); sc.scale(scale, scale)
+                C.text(sc, f'k {k:.2f}  t {t:.2f}s', x + 2, y + ch + 13, 11, (0.7, 0.7, 0.7, 1), 'mono', 'l')
+                sc.restore()
+    finally:
+        C.RS, C.LOG = old
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    surf.write_to_png(path)
+    return path
+
+
 if __name__ == '__main__':
-    import argparse, sys
+    import argparse, os, sys
     ap = argparse.ArgumentParser(description='furniture and everyday things in the film\'s look')
-    ap.add_argument('--sheet', help='write a contact sheet of every prop')
+    ap.add_argument('--sheet', help='write a contact sheet of every prop (the older rooms)')
+    ap.add_argument('--new', help='write a contact sheet of the round-2 things, each with its box')
+    ap.add_argument('--strips', help='write the animated things, eight frames a move (two files: <name>-1, <name>-2)')
+    ap.add_argument('--check', action='store_true', help='every round-2 thing stands on its line and stays in its box')
+    ap.add_argument('--debug', action='store_true', help='outline the boxes on the sheets')
     ap.add_argument('--brand', help='brand.json to draw them in (default: examples/blank)')
     a = ap.parse_args()
     if a.sheet:
         print(sheet(a.sheet, a.brand))
+    if a.new:
+        print(new_sheet(a.new, a.brand, debug=a.debug))
+    if a.strips:
+        root_, ext = os.path.splitext(a.strips)
+        for wh in (1, 2):
+            print(strips_sheet(f'{root_}-{wh}{ext}', wh, a.brand, debug=a.debug))
+    if a.check:
+        sys.exit(1 if stand_report() else 0)
+    if not (a.sheet or a.new or a.strips or a.check):
+        ap.print_help()
     sys.exit(0)
