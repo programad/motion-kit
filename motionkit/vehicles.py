@@ -58,16 +58,6 @@ _SIDE = {
         light=.2),
 }
 
-# front and rear views, in units of the car's width: roof and belt heights, ground clearance, tyre width
-_FACE = {
-    'hatch': dict(roof=.74, belt=.44, clear=.1, tyre=.13, top=.6),
-    'sedan': dict(roof=.72, belt=.43, clear=.1, tyre=.13, top=.6),
-    'suv': dict(roof=.9, belt=.52, clear=.15, tyre=.16, top=.68),
-    'pickup': dict(roof=.88, belt=.52, clear=.15, tyre=.16, top=.64),
-    'van': dict(roof=1.1, belt=.56, clear=.11, tyre=.13, top=.78),
-}
-
-
 def _tone(name):
     from . import scenes
     return scenes.tone(name)
@@ -198,20 +188,28 @@ def car(ctx, x, y, L, kind='hatch', col='primary', roll=0.0, facing=1, driver=Tr
     door = P((su + k['seams'][-1][0]) / 2, k['belt'] * 0.62)
     hx_, hy_ = P(su + 0.045, k['belt'] - 0.03)
     C.rect(ctx, hx_ - L * 0.016, hy_ - L * 0.004, L * 0.032, L * 0.008, C.alpha(s.ink, 0.4), L * 0.004)
-    mx, my = P(k['glass'][-1][-1][0] - 0.005, k['belt'] + 0.012)
-    look.block(ctx, lambda: C.rrect(ctx, mx - L * 0.014, my - L * 0.014, L * 0.028, L * 0.024, L * 0.008), C.mixc(body_col, s.ink, 0.25), shadow=False)
+    mu = k['glass'][-1][-1][0] - 0.008                         # the mirror, as car_angle() draws it: ahead of the window
+    mir = [P(mu - 0.012, k['belt'] + 0.008), P(mu + 0.011, k['belt'] + 0.008), P(mu + 0.014, k['belt'] + 0.032), P(mu - 0.012, k['belt'] + 0.034)]
+    look.block(ctx, lambda: _rpoly(ctx, mir, L * 0.006), C.mixc(body_col, s.ink, 0.18), shadow=False)
     if kind == 'pickup':                                      # the bed's rail and tailgate line
         C.line(ctx, [P(-0.495, .236), P(-0.085, .236)], C.alpha(s.ink, 0.25), L * 0.006)
-    # bumpers and lights
+    # bumpers and lights: the same sizes and places as every other view of the car
     metal = _tone('metal')
-    for u0 in (-0.508, 0.468):
-        bx, by = P(u0 + 0.02, 0.058)
-        look.block(ctx, lambda bx=bx, by=by: C.rrect(ctx, bx - L * 0.024, by - L * 0.036, L * 0.048, L * 0.036, L * 0.012), metal, shadow=False)
+    sill = min(v for _, v in k['body'])
+    fu_, ru_ = _car_shell(kind).at(sill + 0.012)
+    for u0, u1 in ((ru_ - 0.012, ru_ + 0.061), (fu_ - 0.061, fu_ + 0.012)):
+        bump = [P(u0, sill - 0.022), P(u1, sill - 0.022), P(u1, sill + 0.016), P(u0, sill + 0.016)]
+        look.block(ctx, lambda bump=bump: _rpoly(ctx, bump, L * 0.01), metal, shadow=False)
     lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
-    look.block(ctx, lambda: C.rrect(ctx, hx - L * 0.02, hy - L * 0.016, L * 0.032 if f > 0 else L * 0.032, L * 0.032, L * 0.012), lamp, shadow=False)
-    tx, ty = P(-0.492, k['light'] + 0.012)
+    tv = _PLAN[kind]['tail']
+    tx, ty = P(-0.488, tv)
     red = C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake))
-    look.block(ctx, lambda: C.rrect(ctx, tx - L * 0.012, ty - L * 0.02, L * 0.026, L * 0.04, L * 0.008), red, shadow=False)
+    with C.clip(ctx, lambda: _rpoly(ctx, body, L * 0.03)):     # the lamps sit on the body, round its corners
+        hu = _car_shell(kind).at(k['light'])[0] - 0.036
+        hl = [P(hu, k['light'] - 0.016), P(0.52, k['light'] - 0.016), P(0.52, k['light'] + 0.016), P(hu, k['light'] + 0.016)]
+        look.block(ctx, lambda: _rpoly(ctx, hl, L * 0.01), lamp, shadow=False)
+        tl = [P(-0.52, tv - 0.02), P(-0.47, tv - 0.02), P(-0.47, tv + 0.02), P(-0.52, tv + 0.02)]
+        look.block(ctx, lambda: _rpoly(ctx, tl, L * 0.008), red, shadow=False)
     if lights > 0.01:
         _glow(ctx, hx, hy, L * 0.12, lamp, 0.55 * lights)
     if brake > 0.01:
@@ -240,131 +238,40 @@ def car(ctx, x, y, L, kind='hatch', col='primary', roll=0.0, facing=1, driver=Tr
     return A
 
 
-def _face_body(ctx, x, y, w, k, body_col):
-    """the shell shared by the front and the rear view: tyres, lower body, greenhouse. Returns its key heights."""
-    s = look.S()
-    cl, belt, roof = y - k['clear'] * w, y - k['belt'] * w, y - k['roof'] * w
-    tyre = C.mixc(s.ink, s.muted, 0.18)
-    for sx in (-1, 1):
-        look.block(ctx, lambda sx=sx: C.rrect(ctx, x + sx * w * 0.44 - w * k['tyre'] / 2, y - w * 0.22, w * k['tyre'], w * 0.22, w * 0.035), tyre, shadow=False)
-    C.rect(ctx, x - w * 0.4, cl - w * 0.03, w * 0.8, w * 0.07, C.mixc(s.ink, s.muted, 0.1))       # the underside
-    tw = w * k['top']
-    green = [(x - w * 0.43, belt + w * 0.02), (x - tw / 2, roof), (x + tw / 2, roof), (x + w * 0.43, belt + w * 0.02)]
-    look.block(ctx, lambda: _rpoly(ctx, green, w * 0.05), body_col, shadow=False)
-    lower = [(x - w * 0.5, cl), (x - w * 0.5, belt + w * 0.05), (x - w * 0.45, belt), (x + w * 0.45, belt), (x + w * 0.5, belt + w * 0.05), (x + w * 0.5, cl)]
-    look.block(ctx, lambda: _rpoly(ctx, lower, w * 0.045), body_col, shadow=False)
-    with C.clip(ctx, lambda: _rpoly(ctx, lower, w * 0.045)):
-        ctx.set_source(C.lgrad(0, belt, 0, cl, [(0, C.alpha(s.paper, 0.1)), (0.35, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.24))]))
-        ctx.rectangle(x - w, belt - 2, 2 * w, w); ctx.fill()
-    return cl, belt, roof, tw
+def car_front(ctx, x, y, w, kind='hatch', col='primary', driver=True, lights=0.0, drive='left', lift=0.0, shadow=True,
+              elev=0.08, lean=0.0, roll=0.0):
+    """The same car nose to the camera, on the ground at (x, y), w its width (width(kind, L) matches car() at
+    length L): the windshield with the driver behind the wheel (screen right for a left-hand-drive car), headlights,
+    grille, bumper, a blank plate, the hood seen a little from above (elev). lights 0..1; lean rolls the body as in
+    a turn. Returns anchors: driver, head_r, plate (box), roof, hood, lamps, wheels, contacts."""
+    L = w / _PLAN[kind]['W']
+    A = car_angle(ctx, x, y, L, kind, col, yaw=math.pi / 2, elev=elev, roll=roll, driver=driver, lights=lights, lift=lift,
+                  lean=lean, drive=drive, shadow=shadow)
+    return _face_anchors(A, 'front')
 
 
-def _cabin(ctx, x, w, belt, roof, tw, body_col, driver, wheel_side, from_back, inset=0.045):
-    """the glass of the front or rear view with what shows through it: headrests, the wheel on the driver's side, the
-    driver. wheel_side -1: screen left, 1: screen right. Returns the driver's head centre and radius."""
-    s = look.S()
-    gy0, gy1 = roof + w * inset, belt - w * 0.012
-    g = [(x - w * 0.39, gy1), (x - tw / 2 + w * 0.035, gy0), (x + tw / 2 - w * 0.035, gy0), (x + w * 0.39, gy1)]
-    inside = C.mixc(s.ink, body_col, 0.22)
-    head_r = w * 0.058
-    dx_, dy_ = x + wheel_side * w * 0.19, gy1 - w * 0.115
-    with C.clip(ctx, lambda: _rpoly(ctx, g, w * 0.03)):
-        ctx.new_path(); _rpoly(ctx, g, w * 0.03); C.fill(ctx, inside)
-        seat = C.mixc(inside, s.muted, 0.35)
-        for sx in (-1, 1):                                    # two seats with headrests
-            look.block(ctx, lambda sx=sx: C.rrect(ctx, x + sx * w * 0.19 - w * 0.1, gy1 - w * 0.13, w * 0.2, w * 0.2, w * 0.04), seat, shadow=False, outline=False)
-            look.block(ctx, lambda sx=sx: C.rrect(ctx, x + sx * w * 0.19 - w * 0.055, gy1 - w * 0.2, w * 0.11, w * 0.085, w * 0.03), seat, shadow=False, outline=False)
-
-        def rim():
-            ctx.new_path(); C.oval(ctx, dx_, gy1 - w * 0.02, w * 0.085, w * 0.06)
-            C.stroke(ctx, C.mixc(s.ink, s.muted, 0.25), w * 0.018)
-        if from_back:
-            rim()                                             # seen from behind: the wheel is beyond the driver
-        if driver is True:
-            bust(ctx, dx_, dy_, head_r)
-        elif callable(driver):
-            driver(ctx, dx_, dy_, head_r)
-        if not from_back:
-            rim()
-        ctx.new_path(); _rpoly(ctx, g, w * 0.03)
-        C.fill(ctx, C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.2))
-        C.poly(ctx, [(x - w * 0.3, gy1), (x - w * 0.16, gy0), (x - w * 0.06, gy0), (x - w * 0.2, gy1)])
-        C.fill(ctx, C.alpha(s.paper, 0.12))
-    return (dx_, dy_), head_r
+def car_rear(ctx, x, y, w, kind='hatch', col='primary', driver=True, brake=0.0, drive='left', lift=0.0, shadow=True,
+             elev=0.08, lean=0.0, roll=0.0):
+    """The same car driving away, on the ground at (x, y), w its width: the rear window with the headrests and the
+    driver on screen left (left-hand drive), a tail-light on each side, the bumper, a blank plate, the exhaust.
+    brake 0..1; lean rolls the body as in a turn. Returns anchors: driver, head_r, plate (box), roof, tails, wheels,
+    contacts."""
+    L = w / _PLAN[kind]['W']
+    A = car_angle(ctx, x, y, L, kind, col, yaw=-math.pi / 2, elev=elev, roll=roll, driver=driver, brake=brake, lift=lift,
+                  lean=lean, drive=drive, shadow=shadow)
+    return _face_anchors(A, 'rear')
 
 
-def car_front(ctx, x, y, w, kind='hatch', col='primary', driver=True, lights=0.0, drive='left', lift=0.0, shadow=True):
-    """The same car nose to the camera, on the ground at (x, y), w its width: windshield with the driver behind the
-    wheel (screen right for a left-hand-drive car), headlights, grille, bumper and a blank plate. lights 0..1.
-    Returns anchors: driver, head_r, plate (box), roof, hood, lamps."""
-    k = _FACE[kind]
-    s = look.S()
-    body_col = s.col(col)
-    if shadow:
-        C.soft_shadow(ctx, x, y, w * 0.62, w * 0.05, 0.3)
-    ctx.save(); ctx.translate(0, -lift)
-    cl, belt, roof, tw = _face_body(ctx, x, y, w, k, body_col)
-    side = 1 if drive == 'left' else -1
-    dxy, head_r = _cabin(ctx, x, w, belt, roof, tw, body_col, driver, side, False)
-    metal = _tone('metal')
-    for sx in (-1, 1):                                        # mirrors
-        look.block(ctx, lambda sx=sx: C.rrect(ctx, x + sx * w * 0.5 - w * 0.04, belt - w * 0.075, w * 0.08, w * 0.055, w * 0.02), C.mixc(body_col, s.ink, 0.25), shadow=False)
-    gy = (belt + cl) / 2 - w * 0.03
-    C.rect(ctx, x - w * 0.17, gy - w * 0.035, w * 0.34, w * 0.07, C.mixc(s.ink, s.muted, 0.2), w * 0.02)       # the grille
-    for i in range(1, 4):
-        C.line(ctx, [(x - w * 0.15, gy - w * 0.035 + w * 0.0175 * i), (x + w * 0.15, gy - w * 0.035 + w * 0.0175 * i)], C.alpha(metal, 0.5), w * 0.005)
-    lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
-    lamps = []
-    for sx in (-1, 1):
-        lx = x + sx * w * 0.34
-        look.block(ctx, lambda lx=lx: C.rrect(ctx, lx - w * 0.085, gy - w * 0.04, w * 0.17, w * 0.08, w * 0.035), lamp, shadow=False)
-        C.circle(ctx, lx, gy, w * 0.022, C.alpha(s.paper, 0.7))
-        lamps.append((lx, gy))
-    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.52, cl - w * 0.075, w * 1.04, w * 0.07, w * 0.03), metal, shadow=False)
-    plate = (x - w * 0.11, cl - w * 0.068, w * 0.22, w * 0.056)
-    C.rect(ctx, *plate, s.paper, w * 0.008)
-    if lights > 0.01:
-        for lx, ly in lamps:
-            _glow(ctx, lx, ly, w * 0.3, lamp, 0.6 * lights)
-    ctx.restore()
-    return {'driver': (dxy[0], dxy[1] - lift), 'head_r': head_r, 'plate': (plate[0], plate[1] - lift, plate[2], plate[3]),
-            'roof': (x, roof - lift), 'hood': (x, belt - lift), 'lamps': [(lx, ly - lift) for lx, ly in lamps]}
-
-
-def car_rear(ctx, x, y, w, kind='hatch', col='primary', driver=True, brake=0.0, drive='left', lift=0.0, shadow=True):
-    """The same car driving away, on the ground at (x, y), w its width: rear window with the headrests and the driver
-    on screen left (left-hand drive), a tail-light on each side, bumper, a blank plate, two exhausts. brake 0..1.
-    Returns anchors: driver, head_r, plate (box), roof, tails."""
-    k = _FACE[kind]
-    s = look.S()
-    body_col = s.col(col)
-    if shadow:
-        C.soft_shadow(ctx, x, y, w * 0.62, w * 0.05, 0.3)
-    ctx.save(); ctx.translate(0, -lift)
-    metal = _tone('metal')
-    for sx in (-1, 1):                                        # the exhausts hang under the bumper, behind it
-        C.rect(ctx, x + sx * w * 0.26 - w * 0.035, y - k['clear'] * w - w * 0.012, w * 0.07, w * 0.04, C.mixc(metal, s.ink, 0.4), w * 0.015)
-    cl, belt, roof, tw = _face_body(ctx, x, y, w, k, body_col)
-    side = -1 if drive == 'left' else 1
-    dxy, head_r = _cabin(ctx, x, w, belt, roof, tw, body_col, driver, side, True, inset=0.07)
-    gy = (belt + cl) / 2 - w * 0.04
-    red = C.mixc(_tone('alarm'), s.ink, 0.28 * (1 - brake))
-    tails = []
-    for sx in (-1, 1):
-        lx = x + sx * w * 0.36
-        look.block(ctx, lambda lx=lx: C.rrect(ctx, lx - w * 0.1, gy - w * 0.04, w * 0.2, w * 0.08, w * 0.03), red, shadow=False)
-        C.rect(ctx, lx - sx * w * 0.02 - w * 0.03, gy - w * 0.02, w * 0.06, w * 0.04, C.alpha(s.paper, 0.35), w * 0.012)
-        tails.append((lx, gy))
-    C.line(ctx, [(x - w * 0.25, gy + w * 0.075), (x + w * 0.25, gy + w * 0.075)], C.alpha(s.ink, 0.25), w * 0.006)   # the hatch's lower edge
-    plate = (x - w * 0.11, gy - w * 0.03, w * 0.22, w * 0.06)
-    C.rect(ctx, *plate, s.paper, w * 0.008)
-    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.52, cl - w * 0.075, w * 1.04, w * 0.07, w * 0.03), metal, shadow=False)
-    if brake > 0.01:
-        for lx, ly in tails:
-            _glow(ctx, lx, ly, w * 0.28, _tone('alarm'), 0.6 * brake)
-    ctx.restore()
-    return {'driver': (dxy[0], dxy[1] - lift), 'head_r': head_r, 'plate': (plate[0], plate[1] - lift, plate[2], plate[3]),
-            'roof': (x, roof - lift), 'tails': [(lx, ly - lift) for lx, ly in tails]}
+def _face_anchors(A, end):
+    """the anchors of a front or rear view from car_angle's: the plate as a box"""
+    out = dict(A)
+    pl = A['plate'].get(end)
+    if pl:
+        xs = [p[0] for p in pl]; ys = [p[1] for p in pl]
+        out['plate'] = (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+    else:
+        out['plate'] = None
+    return out
 
 
 def bus(ctx, x, y, L, col='secondary', roll=0.0, facing=1, lights=0.0, riders=None, door=0.0, shadow=True, side='kerb'):
@@ -880,45 +787,290 @@ def plane(ctx, x, y, L, col='paper', tail='primary', facing=1, tilt=0.0, gear=0.
             'ground': y + L * (0.052 + 0.045 + 0.017)}
 
 
+def _plan_path(ctx, x0, x1, hw, rf, rb):
+    """a plan outline from x0 (tail) to x1 (nose), half width hw, the nose corners rounded by rf, the tail ones by rb"""
+    ctx.new_sub_path()
+    ctx.arc(x1 - rf, -hw + rf, rf, -math.pi / 2, 0)
+    ctx.arc(x1 - rf, hw - rf, rf, 0, math.pi / 2)
+    ctx.arc(x0 + rb, hw - rb, rb, math.pi / 2, math.pi)
+    ctx.arc(x0 + rb, -hw + rb, rb, math.pi, 1.5 * math.pi)
+    ctx.close_path()
+
+
+def _top_shadow(ctx, L, hw, x0=None, x1=None, r=None):
+    """the soft shadow a vehicle seen from above casts down and to the right (draw inside its local frame)"""
+    s = look.S()
+    x0 = -L / 2 if x0 is None else x0
+    x1 = L / 2 if x1 is None else x1
+    ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+    ctx.new_path(); C.rrect(ctx, x0, -hw, x1 - x0, 2 * hw, r if r is not None else L * 0.08); C.fill(ctx, C.alpha(s.ink, 0.18))
+    ctx.restore()
+
+
 def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kind='hatch', shadow=True):
     """A car seen from straight above, its middle at (x, y), L its length, for maps and junctions seen from the sky.
-    heading in radians: 0 points right, positive turns clockwise on screen. kind: hatch, sedan, pickup, van (the roof
-    and the glass change). Returns anchors: roof (x, y), nose, tail."""
+    heading in radians: 0 points right, positive turns clockwise on screen. kind: hatch, sedan, suv, pickup, van: the
+    same car as car() and car_angle() (its width, wheelbase, glass and roof from the same numbers). Returns anchors:
+    roof (x, y), nose, tail, corners (its four plan corners on screen, for spacing and overlap checks)."""
+    kind = kind if kind in _SIDE else 'hatch'
+    k, p = _SIDE[kind], _PLAN[kind]
+    sh = _car_shell(kind)
     s = look.S()
     body_col = s.col(col)
-    w = L * (0.46 if kind != 'van' else 0.48)
+    hw = p['W'] / 2 * L
+    rf, rb = L * 0.075, L * 0.055
     ctx.save()
     ctx.translate(x, y); ctx.rotate(heading)
     if shadow:
-        ctx.save(); ctx.translate(L * 0.02, L * 0.03)
-        ctx.new_path(); C.rrect(ctx, -L / 2, -w / 2, L, w, L * 0.1); C.fill(ctx, C.alpha(s.ink, 0.18))
-        ctx.restore()
+        _top_shadow(ctx, L, hw, r=L * 0.07)
     if lights > 0.01:
         for sy_ in (-1, 1):
-            _beam(ctx, L * 0.48, sy_ * w * 0.3, 1, L * 0.7, L * 0.22, C.mixc(s.paper, s.accent, 0.35), lights)
+            _beam(ctx, L * 0.48, sy_ * hw * 0.6, 1, L * 0.7, L * 0.22, C.mixc(s.paper, s.accent, 0.35), lights)
     dark = C.mixc(s.ink, s.muted, 0.2)
-    for ux in (-0.3, 0.3):                                      # the tyres peek out past the sills
+    tr = p['track'] * hw
+    for u in k['wheels']:                                       # the tyres show just past the sills
         for sy_ in (-1, 1):
-            C.rect(ctx, ux * L - L * 0.075, sy_ * w * 0.5 - L * 0.02, L * 0.15, L * 0.04, dark, L * 0.015)
-    look.block(ctx, lambda: C.rrect(ctx, -L / 2, -w / 2, L, w, L * 0.1), body_col, shadow=False)
+            C.rect(ctx, u * L - k['rw'] * L * 0.9, sy_ * (hw + L * 0.008) - L * 0.022, k['rw'] * L * 1.8, L * 0.044, dark, L * 0.012)
+    look.block(ctx, lambda: _plan_path(ctx, -L / 2, L / 2, hw, rf, rb), body_col, shadow=False)
     glass = C.mixc(C.mixc(s.ink, body_col, 0.25), _tone('sky'), 0.25)
-    r0, r1 = {'hatch': (-0.33, 0.1), 'sedan': (-0.2, 0.08), 'pickup': (-0.05, 0.12), 'van': (-0.44, 0.2)}.get(kind, (-0.33, 0.1))
-    # windshield, rear glass, side glass, then the roof over them
-    C.poly(ctx, [(r1 * L, -w * 0.36), ((r1 + 0.13) * L, -w * 0.42), ((r1 + 0.13) * L, w * 0.42), (r1 * L, w * 0.36)]); C.fill(ctx, glass)
-    if kind != 'pickup':
-        C.poly(ctx, [(r0 * L, -w * 0.36), ((r0 - 0.07) * L, -w * 0.4), ((r0 - 0.07) * L, w * 0.4), (r0 * L, w * 0.36)]); C.fill(ctx, glass)
-    else:
-        C.rect(ctx, -L * 0.46, -w * 0.4, L * 0.37, w * 0.8, C.mixc(body_col, s.ink, 0.3), L * 0.02)
-    C.rect(ctx, r0 * L, -w * 0.43, (r1 - r0) * L, w * 0.86, glass, L * 0.02)
-    look.block(ctx, lambda: C.rrect(ctx, r0 * L, -w * 0.36, (r1 - r0) * L, w * 0.72, L * 0.035), C.mixc(body_col, s.paper, 0.08), shadow=False)
+    belt = k['belt']
+    vs = [v for _, v in k['body']]
+    roof = max(vs)
+    top_hw = p['top'] * hw - sh.d * L
+    pil = p['pillar'] * L
+
+    def half(v):
+        return (sh.hw(v) - sh.d) * L - pil
+
+    # the windshield and the rear glass, as they lie under the camera
+    w0, w1 = p['ws']
+    uw0, uw1 = sh.at(w0)[0] * L, sh.at(w1)[0] * L
+    C.poly(ctx, [(uw0, -half(w0)), (uw0, half(w0)), (uw1, half(w1)), (uw1, -half(w1))]); C.fill(ctx, glass)
+    r0_, r1_ = p['rear']
+    ur0, ur1 = sh.at(r0_)[1] * L, sh.at(r1_)[1] * L
+    if abs(ur1 - ur0) > L * 0.01:
+        C.poly(ctx, [(ur0, -half(r0_)), (ur0, half(r0_)), (ur1, half(r1_)), (ur1, -half(r1_))]); C.fill(ctx, glass)
+    # the side glass leaning in from the belt to the roof, between the pillars
+    for g in k['glass']:
+        us = [u for u, _ in g]
+        gv = [v for _, v in g]
+        a_, b_ = min(us) * L + L * 0.012, max(us) * L - L * 0.012
+        hi_, lo_ = sh.hw(max(gv)) * L, sh.hw(min(gv)) * L
+        for sy_ in (-1, 1):
+            C.poly(ctx, [(a_, sy_ * hi_), (b_, sy_ * hi_), (b_, sy_ * lo_), (a_, sy_ * lo_)])
+            C.fill(ctx, glass)
+    # the roof over them, lit from above
+    rs = [u for u, v in k['body'] if v >= roof - 0.012]
+    ru0, ru1 = min(min(rs) * L, ur1 if abs(ur1 - ur0) > L * 0.01 else min(rs) * L), uw1
+    look.block(ctx, lambda: C.rrect(ctx, ru0, -top_hw, ru1 - ru0, 2 * top_hw, L * 0.035), C.mixc(body_col, s.paper, 0.1), shadow=False)
+    if kind == 'pickup':                                        # the open bed behind the cab
+        bx0, bx1 = -0.488 * L, -0.088 * L
+        C.rect(ctx, bx0, -(sh.hw(0.248) * L - L * 0.022), bx1 - bx0, 2 * (sh.hw(0.248) * L - L * 0.022), C.mixc(body_col, s.ink, 0.3), L * 0.012)
+    mu = k['glass'][-1][-1][0] * L - L * 0.008
     for sy_ in (-1, 1):
-        C.rect(ctx, (r1 + 0.06) * L, sy_ * w * 0.5 - (L * 0.03 if sy_ < 0 else 0), L * 0.035, L * 0.03, body_col, L * 0.01)       # mirrors
+        C.rect(ctx, mu - L * 0.012, sy_ * hw - (L * 0.034 if sy_ < 0 else 0), L * 0.026, L * 0.034, C.mixc(body_col, s.ink, 0.12), L * 0.008)
         lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
-        C.rect(ctx, L * 0.465, sy_ * w * 0.3 - L * 0.035, L * 0.025, L * 0.07, lamp, L * 0.01)
-        C.rect(ctx, -L * 0.49, sy_ * w * 0.3 - L * 0.035, L * 0.02, L * 0.07, C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake)), L * 0.008)
+        C.rect(ctx, L * 0.466, sy_ * hw * 0.66 - L * 0.04, L * 0.026, L * 0.08, lamp, L * 0.01)
+        C.rect(ctx, -L * 0.492, sy_ * hw * 0.7 - L * 0.035, L * 0.02, L * 0.07, C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake)), L * 0.008)
     ctx.restore()
     ch, sh_ = math.cos(heading), math.sin(heading)
-    return {'roof': (x + ch * (r0 + r1) / 2 * L, y + sh_ * (r0 + r1) / 2 * L), 'nose': (x + ch * L / 2, y + sh_ * L / 2), 'tail': (x - ch * L / 2, y - sh_ * L / 2)}
+
+    def pt(u, v):
+        return (x + ch * u - sh_ * v, y + sh_ * u + ch * v)
+    rmid = (ru0 + ru1) / 2
+    return {'roof': pt(rmid, 0), 'nose': pt(L / 2, 0), 'tail': pt(-L / 2, 0),
+            'corners': [pt(-L / 2, -hw), pt(L / 2, -hw), pt(L / 2, hw), pt(-L / 2, hw)]}
+
+
+def _corners_of(x, y, heading, x0, x1, hw):
+    """the four plan corners on screen of a box from x0 (tail) to x1 (nose), half width hw, turned by heading"""
+    ch, sh_ = math.cos(heading), math.sin(heading)
+    return [(x + ch * u - sh_ * v, y + sh_ * u + ch * v) for u, v in ((x0, -hw), (x1, -hw), (x1, hw), (x0, hw))]
+
+
+BUS_W, TRUCK_W, MOTO_W, BIKE_W = 0.21, 0.31, 0.2, 0.18          # widths as parts of the length (seen from above)
+
+
+def bus_top(ctx, x, y, L, col='secondary', heading=0.0, lights=0.0, brake=0.0, shadow=True):
+    """The bus seen from straight above, its middle at (x, y), L its length (the same bus as bus(): its wheels where
+    the side view has them): the roof with its hatches and the cooling unit, the windshield's edge at the nose, the
+    mirrors on their arms. heading as car_top. Returns anchors: roof, nose, tail, corners."""
+    s = look.S()
+    body = s.col(col)
+    hw = BUS_W * L / 2
+    ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
+    if shadow:
+        _top_shadow(ctx, L, hw, r=L * 0.03)
+    if lights > 0.01:
+        for sy_ in (-1, 1):
+            _beam(ctx, L * 0.49, sy_ * hw * 0.6, 1, L * 0.45, L * 0.12, C.mixc(s.paper, s.accent, 0.35), lights)
+    dark = C.mixc(s.ink, s.muted, 0.2)
+    for u in (-0.3, 0.2):
+        for sy_ in (-1, 1):
+            C.rect(ctx, u * L - L * 0.047, sy_ * (hw + L * 0.004) - L * 0.009, L * 0.094, L * 0.018, dark, L * 0.006)
+    metal = _tone('metal')
+    for sy_ in (-1, 1):                                         # the mirrors reach forward on their arms
+        C.line(ctx, [(L * 0.47, sy_ * hw * 0.9), (L * 0.505, sy_ * (hw + L * 0.012))], C.mixc(metal, s.ink, 0.3), L * 0.005)
+        C.rect(ctx, L * 0.495, sy_ * (hw + L * 0.012) - L * 0.008, L * 0.014, L * 0.016, C.mixc(body, s.ink, 0.25), L * 0.004)
+    look.block(ctx, lambda: _plan_path(ctx, -L / 2, L / 2, hw, L * 0.035, L * 0.025), body, shadow=False)
+    glass = C.mixc(C.mixc(s.ink, body, 0.25), _tone('sky'), 0.25)
+    C.poly(ctx, [(L * 0.455, -hw * 0.86), (L * 0.49, -hw * 0.7), (L * 0.49, hw * 0.7), (L * 0.455, hw * 0.86)]); C.fill(ctx, glass)
+    look.block(ctx, lambda: C.rrect(ctx, -L * 0.48, -hw * 0.86, L * 0.925, hw * 1.72, L * 0.02), C.mixc(body, s.paper, 0.1), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, -L * 0.36, -hw * 0.55, L * 0.17, hw * 1.1, L * 0.012), C.mixc(metal, s.paper, 0.2), shadow=False)
+    for q in range(4):                                          # the cooling unit's grilles
+        C.line(ctx, [(-L * 0.345 + q * L * 0.045, -hw * 0.4), (-L * 0.345 + q * L * 0.045, hw * 0.4)], C.alpha(s.ink, 0.25), L * 0.004)
+    for u in (-0.08, 0.22):                                     # two roof hatches
+        C.rect(ctx, u * L, -hw * 0.32, L * 0.06, hw * 0.64, C.mixc(glass, s.paper, 0.15), L * 0.008)
+    lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+    for sy_ in (-1, 1):
+        C.rect(ctx, L * 0.488, sy_ * hw * 0.72 - L * 0.012, L * 0.012, L * 0.024, lamp, L * 0.004)
+        C.rect(ctx, -L * 0.498, sy_ * hw * 0.76 - L * 0.014, L * 0.01, L * 0.028, C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake)), L * 0.004)
+    ctx.restore()
+    cs = _corners_of(x, y, heading, -L / 2, L / 2, hw)
+    ch, sh_ = math.cos(heading), math.sin(heading)
+    return {'roof': (x, y), 'nose': (x + ch * L / 2, y + sh_ * L / 2), 'tail': (x - ch * L / 2, y - sh_ * L / 2), 'corners': cs}
+
+
+def truck_top(ctx, x, y, L, col='accent', box_col='paper', heading=0.0, lights=0.0, brake=0.0, shadow=True):
+    """The box truck seen from straight above, its middle at (x, y), L its length (the same truck as truck(): the
+    cargo box from the tail to 0.2 of the way, the cab ahead of it): the box's ribbed roof, the cab's roof, its
+    windshield and hood, the mirrors. heading as car_top. Returns anchors: roof (the box's middle, for a sign seen
+    from the sky), nose, tail, corners."""
+    s = look.S()
+    cab = s.col(col)
+    hw = TRUCK_W * L / 2
+    chw = hw * 0.92
+    ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
+    if shadow:
+        _top_shadow(ctx, L, hw, r=L * 0.02)
+    if lights > 0.01:
+        for sy_ in (-1, 1):
+            _beam(ctx, L * 0.49, sy_ * chw * 0.6, 1, L * 0.5, L * 0.14, C.mixc(s.paper, s.accent, 0.35), lights)
+    dark = C.mixc(s.ink, s.muted, 0.2)
+    for u in (-0.32, 0.36):
+        for sy_ in (-1, 1):
+            C.rect(ctx, u * L - L * 0.06, sy_ * (hw + L * 0.004) - L * 0.012, L * 0.12, L * 0.024, dark, L * 0.008)
+    for sy_ in (-1, 1):
+        C.line(ctx, [(L * 0.37, sy_ * chw * 0.95), (L * 0.39, sy_ * (hw + L * 0.03))], C.mixc(_tone('metal'), s.ink, 0.3), L * 0.005)
+        C.rect(ctx, L * 0.378, sy_ * (hw + L * 0.03) - L * 0.01, L * 0.024, L * 0.02, C.mixc(cab, s.ink, 0.25), L * 0.005)
+    look.block(ctx, lambda: _plan_path(ctx, L * 0.215, L / 2, chw, L * 0.05, L * 0.015), cab, shadow=False)
+    glass = C.mixc(C.mixc(s.ink, cab, 0.25), _tone('sky'), 0.25)
+    C.poly(ctx, [(L * 0.36, -chw * 0.86), (L * 0.448, -chw * 0.8), (L * 0.448, chw * 0.8), (L * 0.36, chw * 0.86)]); C.fill(ctx, glass)
+    look.block(ctx, lambda: C.rrect(ctx, L * 0.228, -chw * 0.86, L * 0.135, chw * 1.72, L * 0.02), C.mixc(cab, s.paper, 0.12), shadow=False)
+    lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+    for sy_ in (-1, 1):
+        C.rect(ctx, L * 0.486, sy_ * chw * 0.72 - L * 0.016, L * 0.012, L * 0.032, lamp, L * 0.004)
+    bc = s.col(box_col)
+    look.block(ctx, lambda: C.rrect(ctx, -L * 0.5, -hw, L * 0.7, 2 * hw, L * 0.012), bc, shadow=False)
+    for q in range(1, 9):                                       # the roof's ribs
+        u = -L * 0.5 + q * L * 0.7 / 9
+        C.line(ctx, [(u, -hw * 0.94), (u, hw * 0.94)], C.alpha(s.ink, 0.08), L * 0.005)
+    for sy_ in (-1, 1):
+        C.rect(ctx, -L * 0.498, sy_ * hw * 0.8 - L * 0.016, L * 0.01, L * 0.032, C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake)), L * 0.004)
+    ctx.restore()
+    ch, sh_ = math.cos(heading), math.sin(heading)
+    return {'roof': (x - ch * L * 0.15, y - sh_ * L * 0.15), 'nose': (x + ch * L / 2, y + sh_ * L / 2),
+            'tail': (x - ch * L / 2, y - sh_ * L / 2), 'corners': _corners_of(x, y, heading, -L / 2, L / 2, hw)}
+
+
+def _rider_top(ctx, L, seat_u, grip_u, grip_hw, col, helmet, lean=0.0):
+    """a rider seen from above in the vehicle's frame: shoulders over the seat, arms to the grips, the helmet"""
+    s = look.S()
+    body = s.col(col)
+    hc = s.col(helmet) if helmet != 'ink' else C.mixc(s.ink, s.muted, 0.15)
+    sx = seat_u * L + L * 0.06 + lean * L * 0.05
+    sw = L * 0.12
+    for sy_ in (-1, 1):
+        C.line(ctx, [(sx, sy_ * sw * 0.8), ((sx + grip_u * L) / 2 + L * 0.02, sy_ * (sw * 0.85 + grip_hw) / 2 + sy_ * L * 0.02),
+                     (grip_u * L, sy_ * grip_hw)], C.mixc(body, s.ink, 0.15), L * 0.05)
+        C.circle(ctx, grip_u * L, sy_ * grip_hw, L * 0.026, C.mixc(s.paper, s.accent, 0.2))
+    look.block(ctx, lambda: C.oval(ctx, sx - L * 0.02, 0, L * 0.075, sw), body, shadow=False)
+    look.block(ctx, lambda: ctx.arc(sx + L * 0.035, 0, L * 0.068, 0, C.TAU), hc, shadow=False)
+    C.circle(ctx, sx + L * 0.05, -L * 0.018, L * 0.022, C.alpha(s.paper, 0.25))
+
+
+def motorbike_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, box=False, rider=None, helmet='ink',
+                  shadow=True):
+    """The motorbike seen from straight above, its middle at (x, y), L its length (the same bike as motorbike():
+    its wheels, tank, seat and bars where the side view has them): tyres, tank, seat, handlebar with mirrors, the
+    exhaust on its right. box=True adds the delivery box; rider a colour name sits a rider on it (helmet colour
+    `helmet`). heading as car_top. Returns anchors: seat, grip, nose, tail, corners."""
+    s = look.S()
+    fc = s.col(col)
+    dark = C.mixc(s.ink, s.muted, 0.2)
+    metal = _tone('metal')
+    hw = MOTO_W * L / 2
+    ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
+    if shadow:
+        ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+        ctx.new_path(); C.rrect(ctx, -L * 0.47, -hw * 0.5, L * 0.94, hw, hw * 0.5); C.fill(ctx, C.alpha(s.ink, 0.16)); ctx.restore()
+    if lights > 0.01:
+        _beam(ctx, L * 0.42, 0, 1, L * 0.9, L * 0.3, C.mixc(s.paper, s.accent, 0.35), lights)
+    rw = L * 0.15
+    for u, wd in ((-0.32, 0.062), (0.33, 0.05)):                # the tyres, fatter behind
+        C.rect(ctx, u * L - rw, -L * wd / 2, rw * 2, L * wd, dark, L * wd / 2)
+    for u in (-0.32, 0.33):                                     # the mudguards over them
+        C.rect(ctx, u * L - rw * 0.75, -L * 0.03, rw * 1.5, L * 0.06, C.mixc(fc, s.ink, 0.12), L * 0.03)
+    C.line(ctx, [(L * 0.06, L * 0.05), (-L * 0.2, L * 0.07), (-L * 0.45, L * 0.07)], metal, L * 0.035)     # the exhaust (right side)
+    look.block(ctx, lambda: C.rrect(ctx, -L * 0.1, -L * 0.07, L * 0.25, L * 0.14, L * 0.04), C.mixc(metal, s.ink, 0.35), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, -L * 0.43, -L * 0.045, L * 0.39, L * 0.09, L * 0.04), dark, shadow=False)       # the seat
+    look.block(ctx, lambda: C.oval(ctx, L * 0.07, 0, L * 0.11, L * 0.065), fc, shadow=False)                             # the tank
+    C.line(ctx, [(L * 0.02, -L * 0.02), (L * 0.13, -L * 0.012)], C.alpha(s.paper, 0.35), L * 0.012)
+    if box:
+        look.block(ctx, lambda: C.rrect(ctx, -L * 0.5, -L * 0.115, L * 0.23, L * 0.23, L * 0.02), s.paper, shadow=False)
+        C.rect(ctx, -L * 0.48, -L * 0.095, L * 0.19, L * 0.19, C.alpha(s.ink, 0.06), L * 0.015)
+    gu, ghw = 0.185, hw * 0.95
+    C.line(ctx, [(gu * L, -ghw), (gu * L + L * 0.02, -ghw * 0.4), (gu * L + L * 0.02, ghw * 0.4), (gu * L, ghw)], metal, L * 0.018)
+    for sy_ in (-1, 1):
+        C.line(ctx, [(gu * L, sy_ * ghw * 0.82), (gu * L, sy_ * ghw)], dark, L * 0.03)
+        C.line(ctx, [(gu * L + L * 0.02, sy_ * ghw * 0.55), (gu * L + L * 0.06, sy_ * ghw * 0.75)], metal, L * 0.008)
+        C.circle(ctx, gu * L + L * 0.065, sy_ * ghw * 0.78, L * 0.016, C.mixc(fc, s.ink, 0.25))
+    lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+    look.block(ctx, lambda: C.rrect(ctx, L * 0.27, -L * 0.035, L * 0.03, L * 0.07, L * 0.012), lamp, shadow=False)
+    C.rect(ctx, -L * 0.455, -L * 0.022, L * 0.014, L * 0.044, C.mixc(_tone('alarm'), s.ink, 0.2 * (1 - brake)), L * 0.005)
+    if rider:
+        _rider_top(ctx, L, -0.24, gu, ghw * 0.85, rider, helmet)
+    ctx.restore()
+    ch, sh_ = math.cos(heading), math.sin(heading)
+
+    def pt(u):
+        return (x + ch * u * L, y + sh_ * u * L)
+    return {'seat': pt(-0.2), 'grip': pt(gu), 'nose': pt(0.5), 'tail': pt(-0.5),
+            'corners': _corners_of(x, y, heading, -L / 2, L / 2, max(hw, L * 0.115 if box else 0))}
+
+
+def bicycle_top(ctx, x, y, L, col='primary', heading=0.0, rider=None, helmet='ink', shadow=True):
+    """The bicycle seen from straight above, its middle at (x, y), L its length (its wheels where bicycle() has them):
+    two thin tyres, the frame's top tube, saddle, handlebar. rider a colour name sits a rider on it. heading as
+    car_top. Returns anchors: seat, grip, nose, tail, corners."""
+    s = look.S()
+    fc = s.col(col)
+    dark = C.mixc(s.ink, s.muted, 0.18)
+    metal = _tone('metal')
+    hw = BIKE_W * L / 2
+    r = L * 0.215
+    ctx.save(); ctx.translate(x, y); ctx.rotate(heading)
+    if shadow:
+        ctx.save(); ctx.translate(L * 0.02, L * 0.03)
+        ctx.new_path(); C.rrect(ctx, -L * 0.5, -L * 0.02, L, L * 0.04, L * 0.02); C.fill(ctx, C.alpha(s.ink, 0.16)); ctx.restore()
+    for u in (-0.28, 0.28):
+        C.rect(ctx, u * L - r, -L * 0.014, r * 2, L * 0.028, dark, L * 0.014)
+    C.line(ctx, [(-L * 0.28, 0), (L * 0.17, 0)], fc, L * 0.024)
+    C.line(ctx, [(-L * 0.04, -L * 0.035), (-L * 0.04, L * 0.035)], metal, L * 0.012)        # the cranks
+    gu = 0.19
+    C.line(ctx, [(gu * L - L * 0.02, -hw), (gu * L, -hw * 0.5), (gu * L, hw * 0.5), (gu * L - L * 0.02, hw)], metal, L * 0.016)
+    for sy_ in (-1, 1):
+        C.line(ctx, [(gu * L - L * 0.02, sy_ * hw * 0.78), (gu * L - L * 0.02, sy_ * hw)], dark, L * 0.026)
+    look.block(ctx, lambda: C.rrect(ctx, -L * 0.2, -L * 0.03, L * 0.13, L * 0.06, L * 0.025), dark, shadow=False)
+    if rider:
+        _rider_top(ctx, L, -0.2, gu - 0.02, hw * 0.85, rider, helmet, 0.6)
+    ctx.restore()
+    ch, sh_ = math.cos(heading), math.sin(heading)
+
+    def pt(u):
+        return (x + ch * u * L, y + sh_ * u * L)
+    return {'seat': pt(-0.14), 'grip': pt(gu), 'nose': pt(0.5), 'tail': pt(-0.5),
+            'corners': _corners_of(x, y, heading, -L / 2, L / 2, hw)}
 
 
 # ---------- one body for every view: the side profile swept across the width ----------
@@ -927,15 +1079,15 @@ def car_top(ctx, x, y, L, col='primary', heading=0.0, lights=0.0, brake=0.0, kin
 # and the rear, every angle in between and the view from above are all drawn from them, so one car keeps its length,
 # its height, its wheelbase and its width in every view (the check measures it).
 _PLAN = {
-    'hatch': dict(W=.45, top=.66, track=.84, tyre=.15, ws=(.237, .343), rear=(.248, .343), lamp=.172, tail=.186,
+    'hatch': dict(W=.45, top=.66, track=.84, tyre=.12, ws=(.237, .343), rear=(.248, .343), lamp=.172, tail=.186,
                   pillar=.045),
-    'sedan': dict(W=.43, top=.64, track=.84, tyre=.15, ws=(.235, .33), rear=(.238, .33), lamp=.172, tail=.184,
+    'sedan': dict(W=.43, top=.64, track=.84, tyre=.12, ws=(.235, .33), rear=(.238, .33), lamp=.172, tail=.184,
                   pillar=.045),
-    'suv': dict(W=.46, top=.74, track=.84, tyre=.17, ws=(.278, .405), rear=(.282, .392), lamp=.21, tail=.222,
+    'suv': dict(W=.46, top=.74, track=.84, tyre=.14, ws=(.278, .405), rear=(.282, .392), lamp=.21, tail=.222,
                 pillar=.05),
-    'pickup': dict(W=.44, top=.72, track=.84, tyre=.17, ws=(.266, .385), rear=(.27, .38), lamp=.2, tail=.21,
+    'pickup': dict(W=.44, top=.72, track=.84, tyre=.14, ws=(.266, .385), rear=(.27, .38), lamp=.2, tail=.21,
                    pillar=.05),
-    'van': dict(W=.43, top=.9, track=.86, tyre=.15, ws=(.302, .44), rear=(.3, .42), lamp=.2, tail=.21, pillar=.05),
+    'van': dict(W=.43, top=.9, track=.86, tyre=.12, ws=(.302, .44), rear=(.3, .42), lamp=.2, tail=.21, pillar=.05),
 }
 
 
@@ -1361,14 +1513,15 @@ def _draw_band(ctx, cam, P, hint, col, move, r=0.0, out=None):
 
 
 def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, roll=0.0, driver=True, lights=0.0,
-              brake=0.0, lift=0.0, pitch=0.0, lean=0.0, steer=0.0, door=0.0, shadow=True):
+              brake=0.0, lift=0.0, pitch=0.0, lean=0.0, steer=0.0, door=0.0, drive='left', shadow=True):
     """The same car from any angle, on the ground at (x, y), L its length: yaw (radians) 0 shows its right side
     with the nose to screen right (as car()), pi/2 its front, -pi/2 its back, pi its left side; 0.75 is a front
     three-quarter and -0.75 a rear three-quarter. elev looks down from above (0.22 is a person's eye). roll turns
     the wheels (pixels travelled); lift (pixels), pitch (nose down) and lean (radians, toward the car's right, as in
     a left turn) move the body on its springs; steer (radians, toward the right) turns the front wheels; door 0..1
-    opens the front door on the camera's side. driver as in car(). Returns anchors: roof, driver, head_r, wheels,
-    contacts (where the tyres touch the ground), nose, tail, plate, lamps, tails, door, wheel_r."""
+    opens the front door on the camera's side. driver as in car(); drive 'left' (the driver on the car's left) or
+    'right'. Returns anchors: roof, hood, driver, head_r, wheels, contacts (where the tyres touch the ground), nose,
+    tail, plate, lamps, tails, wheel_r, cam (the camera, to place more things on the car with cam.p)."""
     k, p = _SIDE[kind], _PLAN[kind]
     sh = _car_shell(kind)
     s = look.S()
@@ -1397,12 +1550,22 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
     contacts = {}
 
     def mirror(sg):
-        mu = k['glass'][-1][-1][0] - 0.006                     # just ahead of the front side window, on the door
-        y0 = sg * sh.hw(belt + 0.008)
-        box3(ctx, cam, (mu - 0.004, min(y0, y0 + sg * 0.02), belt + 0.01), (mu + 0.004, max(y0, y0 + sg * 0.02), belt + 0.016),
-             C.mixc(body, s.ink, 0.3), move)
-        box3(ctx, cam, (mu - 0.01, min(y0 + sg * 0.016, y0 + sg * 0.05), belt + 0.006), (mu + 0.012, max(y0 + sg * 0.016, y0 + sg * 0.05), belt + 0.032),
-             C.mixc(body, s.ink, 0.12), move)
+        """a door mirror on side sg: a stalk from the door, a rounded housing, its glass facing back"""
+        mu = k['glass'][-1][-1][0] - 0.008                     # just ahead of the front side window, on the door
+        h0 = sh.hw(belt + 0.008)
+        box3(ctx, cam, (mu - 0.004, min(sg * h0, sg * (h0 + 0.022)), belt + 0.009), (mu + 0.005, max(sg * h0, sg * (h0 + 0.022)), belt + 0.016),
+             C.mixc(body, s.ink, 0.35), move)
+        ms = _SHELLS.get('_mirror')
+        if ms is None:
+            ms = _SHELLS['_mirror'] = Shell([(-0.012, -0.012), (0.011, -0.012), (0.014, 0.012), (-0.012, 0.014)],
+                                            lambda v: 0.019, 0.0, d=0.004, r=0.006, steps=2)
+        yc = sg * (h0 + 0.038)
+        mm = lambda P: move((P[0] + mu, P[1] + yc, P[2] + belt + 0.02))
+        ms.draw(ctx, cam, C.mixc(body, s.ink, 0.08), mm)
+        gl_ = [(-0.0125, sg * 0.016, -0.009), (-0.0125, -sg * 0.016, -0.009), (-0.0125, -sg * 0.016, 0.011), (-0.0125, sg * 0.016, 0.011)]
+        if _faces3(cam, gl_, (-1, 0, 0), mm):
+            pts = [cam.p(mm(q)) for q in gl_]
+            look.block(ctx, lambda: _rpoly(ctx, pts, L * 0.004), C.mixc(C.mixc(s.ink, body, 0.2), _tone('sky'), 0.35), shadow=False, outline=False)
     # which side walls face the camera (the wheels on a side that does not are behind the body)
     lo_n = _newell([move(sh.V[q]) for q in next(f_[0] for f_ in sh.F if f_[1] == 'side%slo' % ('+' if side > 0 else '-'))])
     near_shows = cam.faces(lo_n)
@@ -1440,14 +1603,25 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
             if abs(yb - ya) > 1:
                 ctx.set_source(C.lgrad(0, ya, 0, yb, [(0, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.2))]))
                 C.poly(ctx, lo_poly); ctx.fill()
+    # the side: door seams and the handle
+    if lo_vis or hi_vis:
+        seam = C.alpha(s.ink, 0.28)
+        for u, v in k['seams']:
+            a_, b_ = cam.p(move((u, side * (sh.hw(v) + 0.001), v))), cam.p(move((u, side * (sh.hw(0.095) + 0.001), 0.095)))
+            C.line(ctx, [a_, b_], seam, L * 0.004)
+        su = k['seams'][-2][0] if len(k['seams']) > 1 else k['seams'][0][0] - 0.2
+        hu, hv = su + 0.045, belt - 0.03
+        hp = [cam.p(move((hu + du_, side * (sh.hw(hv) + 0.002), hv + dv_))) for du_, dv_ in ((-0.016, -0.004), (0.016, -0.004), (0.016, 0.004), (-0.016, 0.004))]
+        look.block(ctx, lambda: _rpoly(ctx, hp, L * 0.004), C.alpha(s.ink, 0.4), shadow=False, outline=False)
     for w in wheels:
         if w[2] == side and near_shows:
             contacts[(w[0], w[2])] = wheel3(ctx, cam, w[0], w[1], rw, tw, w[2], roll, steer if w[3] else 0.0)
     # glass, and the people seen through it
     glass = []
-    if hi_vis:
-        for g in k['glass']:
-            glass.append([(u, side * (sh.hw(v) + 0.001), v) for u, v in g])
+    for sg in (-1, 1):
+        if tagvis['side%shi' % ('+' if sg > 0 else '-')][0]:
+            for g in k['glass']:
+                glass.append([(u, sg * (sh.hw(v) + 0.001), v) for u, v in g])
     du, dv = k['driver']
     for which, (v0, v1) in (('ws', p['ws']), ('rear', p['rear'])):
         e = 1 if which == 'ws' else -1
@@ -1460,7 +1634,7 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
     gl2 = [[cam.p(move(q)) for q in g] for g in glass]
     inside = C.mixc(s.ink, body, 0.22)
     head_r = 0.034
-    dy = -0.22 * W                                              # left-hand drive: the driver sits on the car's left
+    dy = -0.22 * W * (1 if drive == 'left' else -1)            # left-hand drive: the driver sits on the car's left
     heads = []
 
     def glass_path():
@@ -1505,31 +1679,29 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
                 x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
                 C.poly(ctx, [(x0 + (x1 - x0) * 0.18, y1), (x0 + (x1 - x0) * 0.42, y0), (x0 + (x1 - x0) * 0.55, y0), (x0 + (x1 - x0) * 0.31, y1)])
                 C.fill(ctx, C.alpha(s.paper, 0.13))
-    # the side: door seams and the handle
-    if lo_vis or hi_vis:
-        seam = C.alpha(s.ink, 0.28)
-        for u, v in k['seams']:
-            a_, b_ = cam.p(move((u, side * (sh.hw(v) + 0.001), v))), cam.p(move((u, side * (sh.hw(0.095) + 0.001), 0.095)))
-            C.line(ctx, [a_, b_], seam, L * 0.004)
-        su = k['seams'][-2][0] if len(k['seams']) > 1 else k['seams'][0][0] - 0.2
-        hu, hv = su + 0.045, belt - 0.03
-        hp = [cam.p(move((hu + du_, side * (sh.hw(hv) + 0.002), hv + dv_))) for du_, dv_ in ((-0.016, -0.004), (0.016, -0.004), (0.016, 0.004), (-0.016, 0.004))]
-        look.block(ctx, lambda: _rpoly(ctx, hp, L * 0.004), C.alpha(s.ink, 0.4), shadow=False, outline=False)
     # the ends: bumpers, lamps, grille, plates
     metal = _tone('metal')
     lamp_c = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
     red = C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake))
     lamps, tails, plates = [], [], {}
     sill = min(vs)
+    if end < 0:                                                 # the exhaust under the back, on the driver's side
+        ex = sh.at(sill + 0.01)[1] - 0.004
+        ey = 0.24 * W * (-1 if drive == 'left' else 1)
+        ring_ = [(ex, ey + 0.013 * math.cos(a), sill - 0.024 + 0.011 * math.sin(a)) for a in [q * C.TAU / 16 for q in range(16)]]
+        if _faces3(cam, ring_, (-1, 0, 0), move):
+            ctx.new_path(); C.poly(ctx, [cam.p(move(q)) for q in ring_]); C.fill(ctx, C.mixc(metal_ := _tone('metal'), s.ink, 0.35))
+            inner = [(ex - 0.001, ey + 0.008 * math.cos(a), sill - 0.024 + 0.007 * math.sin(a)) for a in [q * C.TAU / 16 for q in range(16)]]
+            ctx.new_path(); C.poly(ctx, [cam.p(move(q)) for q in inner]); C.fill(ctx, C.mixc(s.ink, s.muted, 0.15))
     for e in (1, -1):
         # the bumper: a band round the end and a little way down each side, standing proud of the body
         vo = sill + 0.012
 
         def bump(z, e=e):
-            left = _plan_pts(sh, vo, z, e, -1, 0.045, 1, 0.01)[:-1]
-            right = _plan_pts(sh, vo, z, e, 1, 0.045, 1, 0.01)[:-1][::-1]
-            return left + _across(sh, z, e, -1, 1, 6, vo, 0.01)[1:-1] + right
-        _wrap(ctx, cam, bump(0.078), bump(0.04), e, metal, move, L * 0.01)
+            left = _plan_pts(sh, vo, z, e, -1, 0.045, 1, 0.012)[:-1]
+            right = _plan_pts(sh, vo, z, e, 1, 0.045, 1, 0.012)[:-1][::-1]
+            return left + _across(sh, z, e, -1, 1, 6, vo, 0.012)[1:-1] + right
+        _wrap(ctx, cam, bump(sill + 0.016), bump(sill - 0.022), e, metal, move, L * 0.01)
         if e == 1:
             gv0, gv1 = p['lamp'] - 0.036, p['lamp'] + 0.0
             gr = _across(sh, gv1, 1, -0.4, 0.4) + _across(sh, gv0, 1, -0.4, 0.4)[::-1]
@@ -1544,7 +1716,7 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
                 bot = _plan_pts(sh, lv0, lv0, 1, sg, 0.02, 0.58, 0.001)
                 if _wrap(ctx, cam, top, bot, 1, lamp_c, move, L * 0.01):
                     lamps.append(cam.p(move((sh.at(p['lamp'])[0], sg * 0.8 * (sh.hw(p['lamp']) - d), p['lamp']))))
-            P = _across(sh, 0.071, 1, -0.24, 0.24, 2, vo, 0.0115) + _across(sh, 0.047, 1, -0.24, 0.24, 2, vo, 0.0115)[::-1]
+            P = _across(sh, sill + 0.01, 1, -0.24, 0.24, 2, vo, 0.0135) + _across(sh, sill - 0.015, 1, -0.24, 0.24, 2, vo, 0.0135)[::-1]
             pp = _draw_band(ctx, cam, P, (1, 0, 0), s.paper, move, L * 0.004)
             if pp:
                 plates['front'] = pp
@@ -1568,7 +1740,8 @@ def car_angle(ctx, x, y, L, kind='hatch', col='primary', yaw=0.75, elev=0.22, ro
         for lx, ly in tails:
             _glow(ctx, lx, ly, L * 0.1, _tone('alarm'), 0.6 * brake)
     roof_u = sum(u for u, v in k['body'] if v == roof) / max(1, sum(1 for u, v in k['body'] if v == roof))
-    return {'roof': cam.p(move((roof_u, 0, roof))), 'driver': heads[0] if heads else cam.p(move((du, dy, dv))),
+    cowl = p['ws'][0]
+    return {'roof': cam.p(move((roof_u, 0, roof))), 'hood': cam.p(move((sh.at(cowl)[0], 0, cowl))), 'driver': heads[0] if heads else cam.p(move((du, dy, dv))),
             'head_r': head_r * L, 'wheels': [cam.p((u, sg * track, rw)) for u in k['wheels'] for sg in (-1, 1)],
             'contacts': contacts, 'wheel_r': rw * L, 'nose': cam.p(move((0.5, 0, p['lamp']))),
             'tail': cam.p(move((-0.5, 0, p['tail']))), 'plate': plates, 'lamps': lamps, 'tails': tails, 'cam': cam}
