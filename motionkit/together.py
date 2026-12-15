@@ -2234,12 +2234,49 @@ def _gait(P, dist, step, lean=4.0):
     return p
 
 
+def _walk_on(tau, v, T, steps, start, stop):
+    """how far a walker has come at tau (the first right heel strikes at 0, a step every T): from standing, the
+    first step speeds up from rest over .75 T (start); after the last footfall the next half step slows to rest
+    (stop). Returns (distance, gait weight 0..1: 0 standing, 1 walking)"""
+    Ts = .75 * T
+    end = steps * T
+    if start and tau < 0.0:
+        u = C.clamp((tau + Ts) / Ts)
+        return v * Ts * (u * u - u ** 3 / 3) - v * Ts * 2 / 3, F.smooth(u)
+    if stop and tau > end:
+        u = C.clamp((tau - end) / Ts)
+        return v * end + v * Ts * (u - u ** 3 / 3), 1 - F.smooth(u)
+    return v * tau, 1.0
+
+
+def _blend_stand(P, g, w, swing):
+    """a gait pose g weighted by w toward standing: the planted foot keeps its place in the world (it is the gait's),
+    the swinging foot comes down beside it, the arms come to rest and the hips up to standing"""
+    if w >= 1.0:
+        return g
+    planted = dict(P.planted)                  # the gait's (_stance sets its own)
+    st = _stance(P)
+    p = dict(g)
+    for kk in ('lean', 'drop'):
+        p[kk] = _mix(st[kk], g[kk], w)
+    for nm in 'RL':
+        p['arm' + nm] = _ang_mix(REST_ARM, g['arm' + nm], w)
+    f0, f1 = st['foot' + swing], g['foot' + swing]
+    p['foot' + swing] = tuple(_mix(a_, b_, w) for a_, b_ in zip(f0, f1))
+    if w <= 0.0:
+        planted[swing] = 'flat'
+    P.planted = planted
+    return p
+
+
 @_move('stroll')
-def _stroll(sc, tau, steps=6, gap=None, look=True, follow=False):
+def _stroll(sc, tau, steps=6, gap=None, look=True, follow=False, start=False, stop=False):
     """the two walk side by side along +X, in step: one shared step length (between the two builds' own), the same
     foot down at the same moment; a pair with very different legs walks two short steps to one long. The first
     right heels strike at t0, a step every 1 / CADENCE seconds; they glance at each other now and then (look).
-    follow=True keeps the pair where it is on the screen (a camera that travels with them: the ground moves)."""
+    start=True: they stand until .75 of a step before t0, and the first step speeds up from rest; stop=True: after
+    the last footfall the trailing foot comes beside the other, and the trunk settles. follow=True keeps the pair
+    where it is on the screen (a camera that travels with them: the ground moves)."""
     A, B = sc.A, sc.B
     legs = {P.key: P.B['thigh'] + P.B['shin'] for P in (A, B)}
     lo, hi = min(legs.values()), max(legs.values())
@@ -2249,36 +2286,47 @@ def _stroll(sc, tau, steps=6, gap=None, look=True, follow=False):
     v = step / T
     wide = lambda P: max(max(r[1] for r in P.st['torso']), P.B['shW']) + P.B['wUpper']   # the arm swings beside the body
     g = gap if gap is not None else wide(A) + wide(B) + .16
-    sc.start, sc.end = 0.0, steps * T
-    sc.hits = [(i * T, 'step') for i in range(steps + 1)]
-    sc.phase = ('right' if int(math.floor(tau / T)) % 2 == 0 else 'left') + ' foot down'
-    sc.moved = v * tau
+    sc.start, sc.end = (-.75 * T if start else 0.0), steps * T + (.75 * T + .4 if stop else 0.0)
+    sc.hits = [(i * T, 'step') for i in range(steps + 1)] + ([(steps * T + .75 * T, 'stop')] if stop else [])
+    dist, w = _walk_on(tau, v, T, steps, start, stop)
+    moving = (not start or tau > -.75 * T) and (not stop or tau < steps * T + .75 * T)
+    sc.phase = (('right' if int(math.floor(tau / T)) % 2 == 0 else 'left') + ' foot down') if w >= 1.0 else (
+        'stand' if not moving else 'first step' if tau < 0 else 'stop')
+    sc.moved = dist
     sc.follow = follow
+    settle = 2.5 * _bump(tau, steps * T + .3 * T, steps * T + .75 * T + .4) if stop else 0.0
     for P, Q, z in ((A, B, g / 2), (B, A, -g / 2)):
-        P.x, P.z, P.heading = v * tau, z, 0.0
+        P.x, P.z, P.heading = dist, z, 0.0
         mine = step / 2 if double and legs[P.key] == lo else step
-        P.pose = _gait(P, v * tau + mine / 2, mine)
+        P.pose = _gait(P, dist, mine)
+        if w < 1.0:
+            # standing at either end: the foot that swings there is the one whose stride is half done
+            c = (dist / (2 * mine)) % 1.0
+            swing = 'R' if c >= .5 else 'L'
+            P.pose = _blend_stand(P, P.pose, w, swing)
+        P.pose['lean'] = P.pose['lean'] + settle
         P.arms['R'] = {'ang': P.pose['armR']}
         P.arms['L'] = {'ang': P.pose['armL']}
-        sgn = 1.0 if P is A else -1.0
+        sgn = -1.0 if P is A else 1.0          # a is nearer the lens: b is on a's left
         glance = 0.0
         if look:
             t_g = (1.2 if P is A else 2.3)
-            glance = _bump(tau % 3.4, t_g - .5, t_g + .9)
-        P.pose['turn'] = sgn * 26 * glance
+            glance = _bump(tau % 3.4, t_g - .5, t_g + .9) * (w if stop or start else 1.0)
+        P.pose['turn'] = sgn * (8 if P is A else 26) * glance   # the near one glances with the eyes (its face stays to the lens)
         P.pose['nod'] = _look_at(P, Q, .35) * glance
         P.face = _face(_face('neutral', 'happy', .35 + .4 * glance), None, 0.0, lookX=sgn * .4 * glance)
-    sc.point = np.array((v * tau, 0.0, 0.0))
+    sc.point = np.array((dist, 0.0, 0.0))
     sc.contacts = []
 
 
-def stroll(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=40.0, steps=6, gap=None, look=True, follow=False):
+def stroll(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=40.0, steps=6, gap=None, look=True, follow=False,
+           start=False, stop=False):
     """Two people walk side by side in step along the pair's +X (a nearer the lens at view 0; view 40 to 70 shows
     both): one shared step length, the same foot down together, a step every 1 / CADENCE seconds from t0, feet
     planted. (x, y) is where the pair is at t0: they walk on from there, the result's 'moved' says how far (px along
     the screen); follow=True keeps them at (x, y) instead (move the ground by 'moved'). 'hits' are the footfalls.
     See play()."""
-    return play(ctx, 'stroll', x, y, height, t, t0, a, b, view, steps=steps, gap=gap, look=look, follow=follow)
+    return play(ctx, 'stroll', x, y, height, t, t0, a, b, view, steps=steps, gap=gap, look=look, follow=follow, start=start, stop=stop)
 
 
 # ---------------------------------------------------------------------------------------------- a toast
@@ -2899,7 +2947,8 @@ VIEWS = (0.0, 35.0, -35.0)     # the first is measured at every frame; the other
 INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), ('fist bump', 'fist_bump', {}),
                 ('hand over', 'hand_over', {}), ('shoulder pat', 'shoulder', {'how': 'pat'}),
                 ('steady hand', 'shoulder', {'how': 'steady'}), ('hug', 'hug', {}), ('talk', 'talk', {}), ('stroll', 'stroll', {}),
-                ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}))
+                ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}),
+                ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}))
 
 
 def _hand_points(P, nm):
@@ -3474,6 +3523,11 @@ STRIPS2 = (
         ('back pat', 'back_pat', {}, 'pop-sam', 'pop-iris', 0.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)),
         ('back pat', 'back_pat', {}, 'pop-max', 'pop-rui', 35.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)),
         ('back pat', 'back_pat', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.0, -.5, -.2, 0.0, .15, .6, 1.2, 1.8)))),
+    ('stroll-start-stop', 'TOGETHER: a walk that starts from standing (the first right heel down at 0) and stops (the trailing foot beside)', (
+        ('stroll, start', 'stroll', {'follow': True, 'start': True, 'stop': True, 'steps': 3}, 'pop-sam', 'pop-iris', 55.0,
+         (-.5, -.3, -.15, 0.0, .27, 1.62, 1.85, 2.3)),
+        ('stroll, start', 'stroll', {'follow': True, 'start': True, 'stop': True, 'steps': 3}, 'pop-max', 'pop-rui', 0.0,
+         (-.5, -.3, -.15, 0.0, .27, 1.62, 1.85, 2.3)))),
 )
 CLOSE2_TITLE = 'TOGETHER, round 2: the new contacts close up'
 CLOSE2 = (
