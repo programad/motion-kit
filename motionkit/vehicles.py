@@ -2189,6 +2189,186 @@ def bus_angle(ctx, x, y, L, col='secondary', yaw=0.75, elev=0.22, roll=0.0, ligh
             'tails': tails, 'cam': cam, 'ahead': (cam.cy, cam.se * cam.sy)}
 
 
+def _flat_tone(col, n, tag, s):
+    """_shade with both halves of each side one colour (a box with no belt line)"""
+    return col if tag.startswith('side') else _shade(col, n, tag, s)
+
+
+def truck_angle(ctx, x, y, L, col='accent', box_col='paper', yaw=0.75, elev=0.22, roll=0.0, lights=0.0, brake=0.0,
+                driver=True, lift=0.0, pitch=0.0, lean=0.0, shadow=True):
+    """The box truck from any angle, on the ground at (x, y), L its length: the same truck as truck() (its cab and
+    driver, its tall cargo box) and truck_top() (its widths, its mirrors), seen as car_angle() sees a car (yaw 0 its
+    right side, pi/2 its front). A sign goes on the box's near side: under ctx.transform(anchors['sign']) the
+    rectangle (0, 0, w, h) of anchors['sign_size'] is the panel, reading the right way from either side. Returns
+    anchors: sign, sign_size, driver, head_r, back (the rear doors' middle), roof, contacts, wheel_r, nose, tail, tails,
+    cam, ahead (as bus_angle)."""
+    s = look.S()
+    cab_col, bc = s.col(col), s.col(box_col)
+    cam = Cam(x, y, L, yaw, elev)
+    hw = TRUCK_W / 2
+    chw = hw * 0.92
+    cab = _SHELLS.get('_truck_cab')
+    if cab is None:
+        cab = _SHELLS['_truck_cab'] = Shell([(0.215, .09), (0.215, .4), (0.36, .4), (0.455, .27), (0.5, .25), (0.5, .09)],
+                                            lambda v: chw, 0.27, d=0.008, r=0.02)
+        _SHELLS['_truck_box'] = Shell([(-0.5, .115), (-0.5, .5), (0.2, .5), (0.2, .115)], lambda v: hw, 0.3, d=0.006, r=0.012)
+    box = _SHELLS['_truck_box']
+    move = cab.pose(lift / L, pitch, lean)
+    side = 1 if cam.c[1] >= 0 else -1
+    end = 1 if cam.c[0] >= 0 else -1
+    us, rk = _AXLES['truck']
+    tw, track = 0.034, hw - 0.02
+    metal = _tone('metal')
+    dark = C.mixc(s.ink, s.muted, 0.15)
+    if shadow:
+        ctx.save(); ctx.transform(Cam(x, y, L, yaw, max(elev, 0.05)).ground())
+        C.soft_shadow(ctx, 0, 0, 0.54, TRUCK_W * 0.8, 0.3)
+        ctx.restore()
+    lamp = C.mixc(s.paper, s.accent, 0.35 + 0.3 * lights)
+    if lights > 0.01 and end > 0:
+        hx_, hy_ = cam.p(move((0.5, 0, 0.15)))
+        _beam(ctx, hx_, hy_, 1 if cam.cy >= 0 else -1, L * 0.7 * abs(cam.cy) + 1, L * 0.26, C.mixc(s.paper, s.accent, 0.35), lights * abs(cam.cy))
+    near_shows = cam.faces(_newell([move(box.V[q]) for q in next(f_[0] for f_ in box.F if f_[1] == 'side%slo' % ('+' if side > 0 else '-'))]))
+    wheels = sorted([(u, sg * track, sg) for u in us for sg in (-1, 1)], key=lambda w: cam.depth((w[0], w[1], rk)))
+    contacts = {}
+    for w in wheels:
+        if w[2] != side or not near_shows:
+            contacts[(w[0], w[2])] = wheel3(ctx, cam, w[0], w[1], rk, tw, w[2], roll, spokes=6)
+    box3(ctx, cam, (-0.47, -hw * 0.75, 0.075), (0.3, hw * 0.75, 0.125), dark, move)        # the chassis
+
+    def side_clip(sh):
+        P = {tag: [cam.p(move(sh.V[q])) for q in idx] for idx, tag, i in sh.F if tag.startswith('side')}
+        sg_ = '+' if side > 0 else '-'
+        return lambda: (C.poly(ctx, P['side%slo' % sg_]), C.poly(ctx, P['side%shi' % sg_]))
+
+    def mirror(sg):
+        y0 = sg * chw * 0.95
+        y1 = sg * (hw + 0.03)
+        for z_ in (0.27, 0.315):                                        # two arms from the door
+            C.line(ctx, [cam.p(move((0.37, y0, z_))), cam.p(move((0.39, y1, z_)))], C.mixc(metal, s.ink, 0.3), L * 0.005)
+        box3(ctx, cam, (0.378, min(y1, y1 + sg * 0.012) - 0.01, 0.255), (0.402, max(y1, y1 + sg * 0.012) - 0.002, 0.33),
+             C.mixc(cab_col, s.ink, 0.25), move)
+
+    def draw_box():
+        V, vis, S2, sil = box.draw(ctx, cam, bc, move, tone=_flat_tone)
+        if near_shows:
+            with C.clip(ctx, side_clip(box)):
+                ctx.save(); ctx.transform(mat_box)
+                ctx.set_source(C.lgrad(0, -0.5 * L, 0, -0.115 * L, [(0, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.14))]))
+                ctx.rectangle(-0.5 * L, -0.5 * L, 0.7 * L, 0.385 * L); ctx.fill()
+                C.rect(ctx, -0.5 * L, -0.5 * L, L * 0.012, 0.385 * L, C.alpha(s.ink, 0.25))      # the rear door frame
+                ctx.restore()
+
+    inside = C.mixc(s.ink, cab_col, 0.22)
+    glass = C.alpha(C.mixc(_tone('sky'), s.paper, 0.4), 0.2)
+    head_r = L * 0.03
+    dxy = cam.p(move((0.315, -0.5 * chw, 0.318)))
+
+    def seat(c):
+        if driver is True:
+            bust(c, dxy[0], dxy[1], head_r)
+        elif callable(driver):
+            driver(c, dxy[0], dxy[1], head_r)
+
+    def draw_cab():
+        cab.draw(ctx, cam, cab_col, move)
+        if near_shows:
+            with C.clip(ctx, side_clip(cab)):
+                ctx.save(); ctx.transform(mat_cab)
+                ctx.set_source(C.lgrad(0, -0.26 * L, 0, -0.09 * L, [(0, C.alpha(s.ink, 0.0)), (1, C.alpha(s.ink, 0.22))]))
+                ctx.rectangle(0.2 * L, -0.42 * L, 0.32 * L, 0.34 * L); ctx.fill()
+                C.circle(ctx, us[1] * L, -rk * L, rk * L * 1.22, C.mixc(s.ink, cab_col, 0.18))
+                C.line(ctx, [(0.238 * L, -0.385 * L), (0.238 * L, -0.11 * L)], C.alpha(s.ink, 0.28), L * 0.004)    # the door's seam
+                look.block(ctx, lambda: C.rrect(ctx, 0.474 * L, -0.164 * L, L * 0.04, L * 0.028, L * 0.008), lamp, shadow=False)  # round the corner
+                ctx.restore()
+                g = [mat_cab.transform_point(u * L, -v * L) for u, v in ((0.25, .272), (0.25, .37), (0.352, .37), (0.425, .272))]
+                with C.clip(ctx, lambda: _rpoly(ctx, g, L * 0.01)):
+                    ctx.new_path(); _rpoly(ctx, g, L * 0.01); C.fill(ctx, inside)
+                    seat(ctx)
+                    C.line(ctx, [cam.p(move((0.4, -0.5 * chw, .262))), cam.p(move((0.378, -0.5 * chw, .31)))], C.mixc(s.ink, s.muted, 0.3), L * 0.01)
+                    ctx.new_path(); _rpoly(ctx, g, L * 0.01); C.fill(ctx, glass)
+        ws = [(0.36 + 0.095 * t_, k_ * chw * 0.86, 0.4 - 0.13 * t_) for t_, k_ in ((0.1, -1), (0.1, 1), (0.9, 1), (0.9, -1))]
+        if _faces3(cam, ws, (0.13, 0.0, 0.095), move):                 # the windshield
+            n_ = (0.13 * 0.004, 0.0, 0.095 * 0.004)
+            wsq = [cam.p(move((p_[0] + n_[0], p_[1], p_[2] + n_[2]))) for p_ in ws]
+            with C.clip(ctx, lambda: _rpoly(ctx, wsq, L * 0.008)):
+                ctx.new_path(); _rpoly(ctx, wsq, L * 0.008); C.fill(ctx, inside)
+                seat(ctx)
+                ctx.new_path(); _rpoly(ctx, wsq, L * 0.008); C.fill(ctx, glass)
+                x0_, x1_ = min(q[0] for q in wsq), max(q[0] for q in wsq)
+                y0_, y1_ = min(q[1] for q in wsq), max(q[1] for q in wsq)
+                C.poly(ctx, [(x0_ + (x1_ - x0_) * 0.25, y1_), (x0_ + (x1_ - x0_) * 0.45, y0_), (x0_ + (x1_ - x0_) * 0.55, y0_), (x0_ + (x1_ - x0_) * 0.35, y1_)])
+                C.fill(ctx, C.alpha(s.paper, 0.12))
+
+    sy_ = 1 if side > 0 else -1
+    mat_cab = _plane(cam, move, (0.0, sy_ * chw, 0.0), (1 / L, 0.0, 0.0), (0.0, 0.0, -1 / L))
+    mat_box = _plane(cam, move, (0.0, sy_ * hw, 0.0), (1 / L, 0.0, 0.0), (0.0, 0.0, -1 / L))
+    red = C.mixc(_tone('alarm'), s.ink, 0.25 * (1 - brake))
+
+    def bumper():
+        box3(ctx, cam, (0.468, -chw - 0.004, 0.08), (0.51, chw + 0.004, 0.12), metal, move)
+
+    def rear_bar():
+        box3(ctx, cam, (-0.5, -hw * 0.94, 0.075), (-0.47, hw * 0.94, 0.112), dark, move)
+        if near_shows:                                                  # the tail lamp seen from the side
+            _poly3(ctx, cam, [(-0.4995, side * (hw * 0.94 + 0.001), z_) for z_ in (0.08, 0.108)] +
+                   [(-0.486, side * (hw * 0.94 + 0.001), z_) for z_ in (0.108, 0.08)], move)
+            C.fill(ctx, red)
+    (rear_bar if end > 0 else bumper)()                                  # the far end's bar is behind the body
+    if end > 0:
+        draw_box(); mirror(-side); draw_cab(); mirror(side)
+    else:
+        mirror(-side); draw_cab(); mirror(side); draw_box()
+    for w in wheels:
+        if w[2] == side and near_shows:
+            contacts[(w[0], w[2])] = wheel3(ctx, cam, w[0], w[1], rk, tw, w[2], roll, spokes=6)
+    tails = []
+    (bumper if end > 0 else rear_bar)()
+    if end > 0:
+        if _faces3(cam, [(0.5, -chw, 0.12), (0.5, chw, 0.12), (0.5, chw, 0.25), (0.5, -chw, 0.25)], (1, 0, 0), move):
+            fm = _plane(cam, move, (0.5 + 0.001, 0.0, 0.0), (0.0, -1 / L, 0.0), (0.0, 0.0, -1 / L))
+            ctx.save(); ctx.transform(fm)
+            look.block(ctx, lambda: C.rrect(ctx, -0.48 * chw * L, -0.225 * L, 0.96 * chw * L, 0.085 * L, L * 0.01), C.mixc(cab_col, s.ink, 0.35), shadow=False)
+            for q in range(1, 5):                                       # the grille's bars
+                C.rect(ctx, -0.44 * chw * L, (-0.225 + q * 0.017) * L, 0.88 * chw * L, L * 0.004, C.alpha(s.ink, 0.25))
+            for k_ in (-1, 1):
+                lx = k_ * 0.75 * chw * L
+                look.block(ctx, lambda lx=lx: C.rrect(ctx, lx - L * 0.014, -0.164 * L, L * 0.028, L * 0.028, L * 0.008), lamp, shadow=False)
+            ctx.restore()
+            if lights > 0.01:
+                for k_ in (-1, 1):
+                    _glow(ctx, *cam.p(move((0.5, k_ * 0.75 * chw, 0.15))), L * 0.09, lamp, 0.55 * lights)
+    else:
+        if _faces3(cam, [(-0.5, -hw, 0.12), (-0.5, hw, 0.12), (-0.5, hw, 0.5), (-0.5, -hw, 0.5)], (-1, 0, 0), move):
+            rm = _plane(cam, move, (-0.5 - 0.001, 0.0, 0.0), (0.0, 1 / L, 0.0), (0.0, 0.0, -1 / L))
+            ctx.save(); ctx.transform(rm)
+            for k_ in (-1, 1):                                          # the two rear doors, their hinges and the latch
+                C.rect(ctx, k_ * 0.003 * L - (0.0 if k_ > 0 else 0.0), -0.49 * L, L * 0.002, 0.37 * L, C.alpha(s.ink, 0.3))
+                for v_ in (0.18, 0.31, 0.44):
+                    C.rect(ctx, k_ * (hw - 0.012) * L - L * 0.006, -v_ * L, L * 0.012, L * 0.01, C.alpha(s.ink, 0.25))
+            C.rect(ctx, -0.012 * L, -0.3 * L, L * 0.024, L * 0.008, C.mixc(metal, s.ink, 0.3))
+            ctx.restore()
+        rb = _plane(cam, move, (-0.5 - 0.001, 0.0, 0.0), (0.0, 1 / L, 0.0), (0.0, 0.0, -1 / L))
+        if _faces3(cam, [(-0.5, -hw, 0.075), (-0.5, hw, 0.075), (-0.5, hw, 0.112), (-0.5, -hw, 0.112)], (-1, 0, 0), move):
+            ctx.save(); ctx.transform(rb)
+            for k_ in (-1, 1):
+                tx_ = k_ * 0.8 * hw * L
+                look.block(ctx, lambda tx_=tx_: C.rrect(ctx, tx_ - L * 0.016, -0.108 * L, L * 0.032, L * 0.028, L * 0.006), red, shadow=False)
+                tails.append(rb.transform_point(tx_, -0.094 * L))
+            ctx.restore()
+            if brake > 0.01:
+                for tx_, ty_ in tails:
+                    _glow(ctx, tx_, ty_, L * 0.07, _tone('alarm'), 0.6 * brake)
+    if side > 0:
+        sign = _plane(cam, move, (-0.47, hw, 0.47), (1 / L, 0.0, 0.0), (0.0, 0.0, -1 / L))
+    else:
+        sign = _plane(cam, move, (0.17, -hw, 0.47), (-1 / L, 0.0, 0.0), (0.0, 0.0, -1 / L))
+    return {'sign': sign if near_shows else None, 'sign_size': (0.64 * L, 0.325 * L), 'driver': dxy, 'head_r': head_r,
+            'back': cam.p(move((-0.5, 0, 0.3))), 'roof': cam.p(move((-0.15, 0, 0.5))), 'contacts': contacts, 'wheel_r': rk * L,
+            'nose': cam.p(move((0.5, 0, 0.15))), 'tail': cam.p(move((-0.5, 0, 0.15))), 'tails': tails, 'cam': cam,
+            'ahead': (cam.cy, cam.se * cam.sy)}
+
+
 # ---------- traffic: lanes that queue at a light ----------
 def light_cycle(t, cycle=7.0, road=0, green=0.72, amber=0.14):
     """The state of road `road` (0 or 1) at a two-road junction at second t: 'green', 'amber' or 'red'. The roads take
@@ -2655,6 +2835,21 @@ def _sheet_film(brand=None):
         bus_angle(ctx, W * 0.77, gy - H * 0.13, W * 0.42, 'primary', yaw=-2.35, brake=1.0, riders=True)
     buses.__name__ = 'bus_angle: doors, brake lights'
 
+    def trucks(ctx, t):
+        studio(ctx)
+        s = look.S()
+        for x_, y_, L_, c_, kw in ((W * 0.28, gy - H * 0.12, W * 0.46, 'accent', dict(yaw=0.62, lights=1.0, roll=t * 300)),
+                                   (W * 0.76, gy - H * 0.14, W * 0.4, 'primary', dict(yaw=-2.4, brake=1.0))):
+            a = truck_angle(ctx, x_, y_, L_, c_, **kw)
+            if a['sign'] is not None:                           # a mark and a bar on the box: they read left to right
+                w_, h_ = a['sign_size']
+                ctx.save(); ctx.transform(a['sign'])
+                C.circle(ctx, w_ * 0.2, h_ * 0.5, h_ * 0.26, s.col(c_))
+                C.rect(ctx, w_ * 0.38, h_ * 0.36, w_ * 0.5, h_ * 0.1, C.alpha(s.ink, 0.7), h_ * 0.03)
+                C.rect(ctx, w_ * 0.38, h_ * 0.54, w_ * 0.32, h_ * 0.08, C.alpha(s.ink, 0.4), h_ * 0.03)
+                ctx.restore()
+    trucks.__name__ = 'truck_angle: a sign on the box'
+
     def ride(ctx, t):
         ground(ctx)
         L_ = W * 0.27
@@ -2720,7 +2915,7 @@ def _sheet_film(brand=None):
         C.circle(ctx, lx, ly, L_ * 0.09, lamp)
         _glow(ctx, lx, ly, L_ * 0.4, lamp, 0.6)
     queue.__name__ = 'Lane: a queue pulls away'
-    shots += [facing, night, turn, q34, doors, buses, ride, big, tr, two, service, riders_, rail, air, above, tops, queue]
+    shots += [facing, night, turn, q34, doors, buses, trucks, ride, big, tr, two, service, riders_, rail, air, above, tops, queue]
     return types.SimpleNamespace(DUR=float(len(shots)), SHOTS=[(float(i), float(i + 1), fn) for i, fn in enumerate(shots)], _dir=root)
 
 
@@ -2782,6 +2977,7 @@ def contact_problems(lift=0.0):
               ('train', lambda ctx: train(ctx, X, G - lift, L * 1.5, cars=2, roll=50, shadow=False))]
     for yaw in (0.0, 0.75, 2.2, -0.75, -2.4, math.pi):
         cases.append((f'bus_angle yaw {yaw:.2f}', lambda ctx, yaw=yaw: bus_angle(ctx, X, G - lift, L * 1.2, yaw=yaw, elev=0.0, roll=33, lift=6, pitch=0.02, door=1.0, shadow=False)))
+        cases.append((f'truck_angle yaw {yaw:.2f}', lambda ctx, yaw=yaw: truck_angle(ctx, X, G - lift, L * 1.1, yaw=yaw, elev=0.0, roll=33, lift=6, pitch=0.02, shadow=False)))
     out = []
     for name, fn in cases:
         log = _listen(fn)[0]
@@ -2809,7 +3005,8 @@ def _side_runs(draw, n=6, step=9.0):
 
 def skid_problems(roll_k=1.0, angle_step=None):
     """wheels that skate: over six frames of travel the rim must turn exactly as far as the wheel moves (side views
-    of every vehicle both ways, car_angle() moved by its 'ahead' step at four angles and bus_angle() at two). roll_k scales the roll a
+    of every vehicle both ways, car_angle() moved by its 'ahead' step at four angles, bus_angle() and truck_angle() at
+    two). roll_k scales the roll a
     film passes (1 is right; 0 skates, 2 spins) and angle_step replaces car_angle's step (both for the self-test).
     Returns [(what, worst slip as a part of the travel)]."""
     import cairo
@@ -2828,6 +3025,8 @@ def skid_problems(roll_k=1.0, angle_step=None):
               for yaw in (0.75, -0.75, 2.4, 1.2)]
     angled += [('bus_angle', yaw, L * 1.5, lambda ctx, x, y, Lv, yaw, d: bus_angle(ctx, x, y, Lv, yaw=yaw, elev=0.22, roll=roll_k * d, shadow=False))
                for yaw in (0.75, -2.4)]
+    angled += [('truck_angle', yaw, L * 1.3, lambda ctx, x, y, Lv, yaw, d: truck_angle(ctx, x, y, Lv, yaw=yaw, elev=0.22, roll=roll_k * d, shadow=False))
+               for yaw in (2.3, -0.7)]
     for name, yaw, Lv, draw in angled:
         elev = 0.22
         cam0 = Cam(X, G, Lv, yaw, elev)
@@ -2856,9 +3055,9 @@ def view_problems(top_L=1.0, top_kind=None, top_of=None, angle_L=1.0):
     """one vehicle, one size in every view: for each car the side view against car_angle() seen level from the same
     side (the silhouettes overlap), the front view's roof as high as the side's, the view from above as long as the
     side, as wide as the front and with its wheels where the side has them; the bus, the truck and the two-wheelers
-    from above against their side views, and the bus's side view against bus_angle() seen level from both sides.
-    top_L scales the views from above, top_kind swaps the car seen from above, top_of swaps the bus's view from above
-    and angle_L scales car_angle() and bus_angle() (each a self-test). Returns [(what, measure, limit)]."""
+    from above against their side views, and the bus's and the truck's side views against bus_angle() and
+    truck_angle() seen level from both sides. top_L scales the views from above, top_kind swaps the car seen from
+    above, top_of swaps the bus's view from above and angle_L scales the views at an angle (each a self-test). Returns [(what, measure, limit)]."""
     import numpy as np
     X, G, L = _X0, _GY, _LEN
     out = []
@@ -2910,11 +3109,15 @@ def view_problems(top_L=1.0, top_kind=None, top_of=None, angle_L=1.0):
             out.append((f'{name}: length, side against top (part of L)', abs((bs[2] - bs[0]) - (bt[2] - bt[0])) / Lv, 0.012))
     Lb = L * 1.3
     for f, yaw, side in ((1, 0.0, 'kerb'), (-1, math.pi, 'street')):
-        _, ms, bs = _bounds(lambda ctx: bus(ctx, X, G, Lb, facing=f, side=side, shadow=False))
-        _, ma, ba = _bounds(lambda ctx: bus_angle(ctx, X, G, Lb * angle_L, yaw=yaw, elev=0.0, shadow=False))
-        iou = (ms & ma).sum() / max(1, (ms | ma).sum())
-        out.append((f'bus facing {f}: side against bus_angle, 1 - overlap', 1 - iou, 0.03))
-        out.append((f'bus facing {f}: side against bus_angle, box edges (px)', max(abs(p - q) for p, q in zip(bs, ba)), 3.0))
+        for name, side_fn, angle_fn in (('bus', lambda ctx: bus(ctx, X, G, Lb, facing=f, side=side, shadow=False),
+                                         lambda ctx: bus_angle(ctx, X, G, Lb * angle_L, yaw=yaw, elev=0.0, shadow=False)),
+                                        ('truck', lambda ctx: truck(ctx, X, G, Lb, facing=f, shadow=False),
+                                         lambda ctx: truck_angle(ctx, X, G, Lb * angle_L, yaw=yaw, elev=0.0, shadow=False))):
+            _, ms, bs = _bounds(side_fn)
+            _, ma, ba = _bounds(angle_fn)
+            iou = (ms & ma).sum() / max(1, (ms | ma).sum())
+            out.append((f'{name} facing {f}: side against {name}_angle, 1 - overlap', 1 - iou, 0.03))
+            out.append((f'{name} facing {f}: side against {name}_angle, box edges (px)', max(abs(p - q) for p, q in zip(bs, ba)), 3.0))
     return out
 
 
@@ -3039,8 +3242,8 @@ def check(verbose=True):
          'wheels that skate (no roll), spin (twice the roll), turn backwards, or a car_angle step that forgets the camera\'s tilt, are no longer caught'),
         ('VIEWS', judge(view_problems()),
          bool(judge(view_problems(top_L=1.05))) and bool(judge(view_problems(top_kind='sedan'))) and bool(judge(view_problems(top_of=truck_top))) and
-         {'car_angle', 'bus_angle'} <= {w for r in judge(view_problems(angle_L=1.04)) for w in ('car_angle', 'bus_angle') if w in r},
-         'a view from above 5% too long, a sedan seen from above over a hatch, the truck\'s roof on the bus, or a car or bus seen at an angle 4% too big, is no longer caught'),
+         {'car_angle', 'bus_angle', 'truck_angle'} <= {w for r in judge(view_problems(angle_L=1.04)) for w in ('car_angle', 'bus_angle', 'truck_angle') if w in r},
+         'a view from above 5% too long, a sedan seen from above over a hatch, the truck\'s roof on the bus, or a car, bus or truck seen at an angle 4% too big, is no longer caught'),
         ('DOORS', judge(door_problems()), bool(judge(door_problems(swing=-1.0))), 'a door that swings into the body is no longer caught'),
         ('SPRINGS', judge(spring_problems()), bool(judge(spring_problems(k=-0.028))), 'springs that lift the nose on a stop are no longer caught'),
         ('QUEUE', queue_problems(),
