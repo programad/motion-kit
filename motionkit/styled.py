@@ -16,8 +16,12 @@ hard shadow.
 
     python -m motionkit.styled out/styled-people/people.png      # the review sheets and the checks
 
-Everything is seeded from the character's place in its own frame (`at`), never from the clock, so a character that
-stands still is the same picture every frame; a hand-drawn manner boils at its brand's declared rate.
+Everything is seeded from the character's place in its own frame (`at`) and from each material's own colour, never
+from the clock, so a character that stands still is the same picture every frame (a hand-drawn manner boils at its
+brand's declared rate) and a walking one keeps every colour in the same ink from frame to frame: an ink is chosen
+from the colour alone, never from what touches it in one frame (where two parts in one ink touch, a thin seam of the
+page keeps them apart). A face stays readable: a skin keeps FEATURE_MIN against its eyes in the brand's inks, and a
+finish that would swallow a dark face (a photocopy, a halftone) lifts that skin a little, never past the light one.
 """
 import contextlib
 import math
@@ -722,7 +726,8 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
             feat = pal[darkest][1]
             if mode == 'brand' and _style.contrast(choice[i][1], feat) < FEATURE_MIN:
                 # a face must read: its skin stands FEATURE_MIN from the ink of its eyes (the darkest ink)
-                ok = [(n, c) for n, c in ramp + pal if _style.contrast(c, feat) >= FEATURE_MIN]
+                ok = [(n, c) for n, c in ramp + [nc for nc in pal if is_skin(nc[1])]    # a skin, never a blue face
+                      if _style.contrast(c, feat) >= FEATURE_MIN]
                 if ok:
                     choice[i] = min(ok, key=lambda nc: abs(float(oklab(np.array(nc[1][:3], np.float32))[0]) - float(L[i, 0])))
     tot = float(sum(areas)) or 1.0
@@ -770,8 +775,15 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         mixed = tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)
         if rim is not None and max(rim[m] for m in fams[family[i]]) > RIM and _style.contrast(mixed, s.bg) < SINK \
                 and not skin[i]:
+            # it would vanish into the page: the same colour, lighter or darker until it stands out (white shoes on
+            # a cream page go a light grey, not green); failing that, toward an ink that stands out
+            ends = (pal[int(np.argmin(PL[:, 0]))][1], pal[int(np.argmax(PL[:, 0]))][1])    # the brand's darkest, lightest
+            shift = [(k2, C.mixc(mixed, end, k2)) for k2 in (0.1, 0.2, 0.3, 0.4, 0.5) for end in ends]
+            ok = [m2 for k2, m2 in shift if _style.contrast(m2, s.bg) >= SINK]
             nb = min((j for j in range(len(pal)) if not sinks[j] and not near_skin[j]), key=lambda j: d[i, j], default=None)
-            if nb is not None:                      # it would vanish into the page: take a colour that stands out
+            if ok:
+                mixed = ok[0]
+            elif nb is not None:
                 mixed = tuple(float(cols[i][j] * 0.25 + pal[nb][1][j] * 0.75) for j in range(3)) + (1.0,)
         out.append((None, legible(mixed) if skin[i] else mixed, skin[i]))
     return out
@@ -1172,7 +1184,7 @@ def _caption(ctx, s, x, y, size=15, col=(0.92, 0.92, 0.9)):
     ctx.show_text(s)
 
 
-def sheet(path, slugs=None, cols=6, cw=316, crop=(390, 100, 1730, 1010), page=None):
+def sheet(path, slugs=None, cols=6, cw=316, crop=(390, 100, 1730, 1010), page=None, q=3):
     """the people in every built style, one cell each in the style's own room and finish, named. page=(i, n) draws
     the i-th of n pages. Returns the path."""
     slugs = built() if slugs is None else slugs
@@ -1199,16 +1211,16 @@ def sheet(path, slugs=None, cols=6, cw=316, crop=(390, 100, 1730, 1010), page=No
         _caption(ctx, f'{slug}', cx + 4, cy + 17)
         _caption(ctx, f'{m or "flat"}', cx + cw - 8 - 7.5 * len(m or 'flat'), cy + 17, 12, (0.6, 0.6, 0.62))
     _style.use(_style.Style(_style.DEFAULTS))
-    return _save(out, path)
+    return _save(out, path, q)
 
 
-def _save(surface, path):
+def _save(surface, path, q=3):
     os.makedirs(os.path.dirname(os.path.abspath(path)) or '.', exist_ok=True)
     if path.lower().endswith(('.jpg', '.jpeg')):
         import subprocess, tempfile
         fd, tmp = tempfile.mkstemp(suffix='.png'); os.close(fd)
         surface.write_to_png(tmp)
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-q:v', '3', path], check=True)
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-q:v', str(q), path], check=True)
         os.remove(tmp)
     else:
         surface.write_to_png(path)
@@ -1578,7 +1590,7 @@ def steady(slug=None, frames=8, step=3, who='pop-sam'):
     return sum(1 for v in seen.values() if len(v) > 1)
 
 
-def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300):
+def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300, q=3):
     """a walk in a few very different styles: `frames` frames `step` frames apart, one row a style, each cell
     following the walker, so the treatment can be seen holding from frame to frame"""
     lw = 150
@@ -1601,7 +1613,7 @@ def motion_sheet(path, slugs=MOTION, frames=10, step=2, cw=176, ch=300):
             ctx.set_source_surface(_to_surface(fr), 0, 0); ctx.get_source().set_filter(cairo.FILTER_GOOD); ctx.paint()
             ctx.restore()
     _style.use(_style.Style(_style.DEFAULTS))
-    return _save(out, path)
+    return _save(out, path, q)
 
 
 # ---------------------------------------------------------------- the command
@@ -1641,9 +1653,9 @@ def main(argv=None):
               ', '.join(f'{k} {v:.0f}' for k, v in CACHE.get('kind_ms', {}).items()), flush=True)
         if a.docs:
             root = ROOT
-            print(sheet(os.path.join(root, DOCS[0]), slugs, cols=7, cw=266, page=(0, 2)), flush=True)
-            print(sheet(os.path.join(root, DOCS[1]), slugs, cols=7, cw=266, page=(1, 2)), flush=True)
-            print(motion_sheet(os.path.join(root, DOCS[2]), cw=170, ch=290), flush=True)
+            print(sheet(os.path.join(root, DOCS[0]), slugs, cols=7, cw=266, page=(0, 2), q=5), flush=True)
+            print(sheet(os.path.join(root, DOCS[1]), slugs, cols=7, cw=266, page=(1, 2), q=5), flush=True)
+            print(motion_sheet(os.path.join(root, DOCS[2]), cw=170, ch=290, q=6), flush=True)
     return 1 if (bad or missed) else 0
 
 
