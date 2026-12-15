@@ -957,8 +957,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             fw, fh = K['foot']
             g = gait(kind, dist / u) if dist is not None else [(0, 0), (0, 0)]
             w_ = walk if dist is not None else 0.0
-            if steps is not None:                                           # planned footfalls (walk_to): screen x and lift of each foot
-                g = [(0.0, lf / u) for _, lf in steps]
+            if steps is not None:                                           # planned footfalls (walk_to, route): screen x, lift (and y) of each foot
+                g = [(0.0, st_[1] / u) for st_ in steps]
             order = (0, 1) if (g[0][1] <= g[1][1]) else (1, 0)             # the lifted foot is drawn in front
             fpos = {}
             for i in (0, 1):
@@ -966,6 +966,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 fpos[i] = (C.mix(side * hx * tc, side * hx * 0.3 * tc + g[i][0], w_), -g[i][1] * w_)
                 if steps is not None:
                     fpos[i] = ((steps[i][0] - x) / u, -steps[i][1] / u)
+                    if len(steps[i]) > 2:                                   # route(): a foot nearer us or further off on the floor
+                        fpos[i] = (fpos[i][0], (steps[i][2] - y - steps[i][1]) / u)
             for i in order:
                 side = (-1, 1)[i]
                 fx, fy = fpos[i]
@@ -1308,6 +1310,255 @@ def check_walk_to():
             end = walk_to(kind, s, dur, 0.0, dur, x0, x1)
             worst = max(worst, abs(end['steps'][0][0] - (x1 - K['hip'][0] * u)), abs(end['steps'][1][0] - (x1 + K['hip'][0] * u)), end['walk'])
     return worst < 0.01 and air == 0 and far <= 1.0, 'walk_to: planted feet move %.4f px, both feet in the air on %d frames, longest leg %.2f of its length, ends standing' % (worst, air, far)
+
+
+ROUTE = dict(depth=0.3, corner=0.32, ramp=0.55, spin=1.7, step=0.3)    # floor squash on screen, corner radius (of s), seconds to full speed, fastest heading change (rad/s), a standing step (s)
+ROUTE_SPEED = dict(desk=0.85, android=0.95, chat=0.8, rover=1.1, wheel=1.25, drone=1.3)       # cruising speed in heights a second
+_ROUTES = {}
+
+
+def _route_table(kind, s, pts, speed, depth, corner, spin):
+    """a route on the floor sampled every 2 px of floor: arc length, floor point, heading, speed, time"""
+    key = (kind, s, tuple(pts), speed, depth, corner, spin)
+    if key in _ROUTES:
+        return _ROUTES[key]
+    P = [(float(px), float(py) / depth) for px, py in pts]          # floor: x across, z towards us (screen y = z * depth)
+    P = [p for i, p in enumerate(P) if i == 0 or math.dist(p, P[i - 1]) > 1e-6]
+    if len(P) < 2:
+        P = P + [(P[0][0] + 1e-3, P[0][1])]
+    r = corner * s
+    dense = [P[0]]
+    for i in range(1, len(P) - 1):                                  # each corner is rounded: a quadratic curve that cuts it
+        a, b, c = P[i - 1], P[i], P[i + 1]
+        la, lc = math.dist(a, b), math.dist(b, c)
+        cut = min(r, 0.45 * la, 0.45 * lc)
+        q0 = (b[0] + (a[0] - b[0]) * cut / la, b[1] + (a[1] - b[1]) * cut / la)
+        q2 = (b[0] + (c[0] - b[0]) * cut / lc, b[1] + (c[1] - b[1]) * cut / lc)
+        for j in range(17):
+            v = j / 16
+            dense.append(((1 - v) ** 2 * q0[0] + 2 * v * (1 - v) * b[0] + v * v * q2[0], (1 - v) ** 2 * q0[1] + 2 * v * (1 - v) * b[1] + v * v * q2[1]))
+    dense.append(P[-1])
+    cum = [0.0]
+    for i in range(1, len(dense)):
+        cum.append(cum[-1] + math.dist(dense[i], dense[i - 1]))
+    L = cum[-1]
+    n = max(2, int(math.ceil(L / 2.0)))
+    ds = L / n
+    pt, j = [], 0
+    for i in range(n + 1):                                          # the same path, evenly spaced
+        a_ = i * ds
+        while j < len(cum) - 2 and cum[j + 1] < a_:
+            j += 1
+        k = 0.0 if cum[j + 1] - cum[j] < 1e-9 else C.clamp((a_ - cum[j]) / (cum[j + 1] - cum[j]))
+        pt.append((C.mix(dense[j][0], dense[j + 1][0], k), C.mix(dense[j][1], dense[j + 1][1], k)))
+    hd = []
+    w = max(1, int(round(0.015 * s / ds)))
+    for i in range(n + 1):                                          # the heading over a few samples, so the curve's facets do not show
+        a, b = pt[max(0, i - w)], pt[min(n, i + w)]
+        hd.append(math.atan2(b[1] - a[1], b[0] - a[0]))
+    vmax = speed * s
+    acc = vmax / ROUTE['ramp']
+    v = []
+    for i in range(n + 1):                                          # into a bend no faster than the heading may turn
+        i0, i1 = max(0, i - 4 * w), min(n, i + 4 * w)
+        k = abs(_wrap(hd[i1] - hd[i0])) / max((i1 - i0) * ds, 1e-9)
+        v.append(min(vmax, spin / k) if k > 1e-9 else vmax)
+    v[0] = v[-1] = 0.0
+    for i in range(1, n + 1):
+        v[i] = min(v[i], math.sqrt(v[i - 1] ** 2 + 2 * acc * ds))
+    for i in range(n - 1, -1, -1):
+        v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2 * acc * ds))
+    T = [0.0]
+    for i in range(n):
+        T.append(T[-1] + 2 * ds / max(v[i] + v[i + 1], 1e-6))
+    fc, last = [], 1 if math.cos(hd[0]) >= 0 else -1                # facing: by the way it goes across, kept while it goes straight at us
+    for h in hd:
+        if abs(math.cos(h)) > 0.02:
+            last = 1 if math.cos(h) > 0 else -1
+        fc.append(last)
+    tab = dict(pt=pt, hd=hd, v=v, T=T, ds=ds, L=L, n=n, vmax=vmax, fc=fc)
+    if len(_ROUTES) > 64:
+        _ROUTES.clear()
+    _ROUTES[key] = tab
+    return tab
+
+
+def _route_at(tab, a):
+    """floor point, heading, speed and facing at arc length a along a route table"""
+    n, ds = tab['n'], tab['ds']
+    f = C.clamp(a / ds, 0, n)
+    i = min(int(f), n - 1)
+    k = f - i
+    p, q = tab['pt'][i], tab['pt'][i + 1]
+    h = tab['hd'][i] + _wrap(tab['hd'][i + 1] - tab['hd'][i]) * k
+    return (C.mix(p[0], q[0], k), C.mix(p[1], q[1], k)), h, C.mix(tab['v'][i], tab['v'][i + 1], k), tab['fc'][i if k < 0.5 else i + 1]
+
+
+def _route_s(tab, t):
+    """arc length along a route table t seconds after it set off"""
+    T = tab['T']
+    if t <= 0:
+        return 0.0
+    if t >= T[-1]:
+        return tab['L']
+    lo, hi = 0, len(T) - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if T[mid] <= t:
+            lo = mid
+        else:
+            hi = mid
+    k = (t - T[lo]) / max(T[hi] - T[lo], 1e-12)
+    return (lo + k) * tab['ds']
+
+
+def route(kind, s, t, t0, pts, speed=None, depth=None, corner=None, spin=None, settle=True):
+    """a robot going along a path of floor points [(x, y), ...] (screen positions of the ground under it): it sets off
+    from standing, slows into each corner (the corners are rounded and its heading turns no faster than `spin`), and
+    stops with a settle (it tips on past the stop and rocks back). Returns {'x', 'y', 'dist', 'walk', 'facing',
+    'turn', 'lean', 'crouch', 'steps', 'speed', 'heading', 'end'}: draw robot(ctx, m['x'], m['y'], s, kind, dist=m['dist'],
+    walk=m['walk'], facing=m['facing'], turn=m['turn'], lean=m['lean'], crouch=m['crouch'], steps=m['steps']).
+    Walkers put each foot down on the floor beside the path and it stays there until it is lifted again; going
+    across it is seen from the side, coming at us from the front (and going away, from the side: there is no back
+    view). Rollers and drones lean into their speed. depth: how much a step towards us moves down the screen."""
+    K, u = KINDS[kind], s / 200.0
+    depth = ROUTE['depth'] if depth is None else depth
+    tab = _route_table(kind, s, pts, ROUTE_SPEED[kind] if speed is None else speed, depth, ROUTE['corner'] if corner is None else corner,
+                       ROUTE['spin'] if spin is None else spin)
+    walker = kind in WALKERS
+    tc = ROUTE['step'] if walker else 0.0
+    tb0 = t0 + 0.7 * tc                                              # a walker takes its first step standing, then sets off
+    tb1 = tb0 + tab['T'][-1]
+    sfn = lambda tt: _route_s(tab, tt - tb0)
+    a = sfn(t)
+    (fx, fz), h, v, fcg = _route_at(tab, a)
+    across, towards = math.cos(h), math.sin(h)
+    turn = C.clamp(abs(math.atan2(across, towards)) / (math.pi / 2)) if towards > 0 else 1.0
+    out = dict(x=fx, y=fz * depth, dist=a, facing=fcg, turn=turn, speed=v, end=tb1 + tc, lean=0.0, crouch=0.0, heading=h)
+    if settle:
+        d = lag(sfn, t, freq=1.5, damp=0.25, settle=3.0, step=1 / 90.0) - a      # the top runs on past a stop, then rocks back
+        g = math.tanh(d / (0.035 * s))
+        out['lean'] = 0.1 * g * fcg * turn                         # seen from the side it tips; from the front a walker dips
+        out['crouch'] = 5.0 * abs(g) * (1 - turn) if walker else 0.0
+    if not walker:
+        out['walk'] = v / tab['vmax']
+        out['steps'] = None
+        return out
+    out['walk'] = C.smooth(C.lin(t, t0, t0 + tc)) * (1 - C.smooth(C.lin(t, tb1, tb1 + tc)))
+    hw, L = K['hip'][0] * u, tab['L']
+    M = max(1, int(round(L / (K['stride'] * u / 2))))
+    lead = 1 if math.cos(tab['hd'][0]) >= 0 else 0
+    lift_h = max(9.0, K['stride'] * 0.14) * u
+
+    def foot_at(a_, side, wide):
+        (px, pz), hh, _, _ = _route_at(tab, a_)
+        nx, nz = math.sin(hh), -math.cos(hh)                         # the floor's normal to the way it goes (+: its right when coming at us)
+        o = side * hw * (1.0 if wide else K.get('track', 1.0))
+        return (px + nx * o, (pz + nz * o) * depth)
+
+    steps = []
+    for i in (0, 1):
+        side = (-1, 1)[i]
+        pos, lift = foot_at(0.0, side, True), 0.0
+        mine = [j for j in range(-1, M + 1) if (j % 2 == 1) == (i == lead)]
+        for j in mine:
+            to = foot_at(L * C.clamp((j + 1.5) / M), side, j == mine[-1] or M < 3)
+            w = C.lin(t, t0, t0 + tc) if j < 0 else C.lin(t, tb1, tb1 + tc) if j == M else C.lin(a, L * (j + 0.1) / M, L * (j + 0.9) / M)
+            if w >= 1:
+                pos = to
+                continue
+            if w > 0:
+                k = C.smooth(w)
+                pos, lift = (C.mix(pos[0], to[0], k), C.mix(pos[1], to[1], k)), lift_h * math.sin(math.pi * w) ** 2
+                nx, nz = math.sin(h), -math.cos(h)                   # a swing that would cut across the other leg goes round it
+                lat = ((pos[0] - fx) * nx + (pos[1] / depth - fz) * nz) * side
+                push = max(0.0, 0.3 * hw - lat) * math.sin(math.pi * w)
+                pos = (pos[0] + nx * side * push, pos[1] + nz * side * push * depth)
+            break
+        steps.append((pos[0], lift, pos[1]))
+    out['steps'] = steps
+    return out
+
+
+def _route_measure(fn, t0, t1, s, kind, fps=240):
+    """measures of a route over time: (planted-foot slide px, frames with both feet up, longest leg share, fastest
+    turn change per 1/30 s, frames with a foot on the wrong side of the way)"""
+    K, u = KINDS[kind], s / 200.0
+    slide, air, far, dturn, cross = 0.0, 0, 0.0, 0.0, 0
+    prev, down = None, [None, None]
+    n = int((t1 - t0) * fps)
+    for f in range(n + 1):
+        m = fn(t0 + f / fps)
+        st = m['steps']
+        if st:
+            air += st[0][1] > 0 and st[1][1] > 0
+            for p_, sd in zip(st, (-1, 1)):
+                off = math.hypot(p_[0] - m['x'], (p_[2] - m['y']) / ROUTE['depth'])
+                lat = ((p_[0] - m['x']) * math.sin(m['heading']) - (p_[2] - m['y']) / ROUTE['depth'] * math.cos(m['heading'])) * sd
+                cross += lat < -0.25 * K['hip'][0] * u and m['turn'] < 0.75   # a foot on the wrong side of the way, seen: the legs cross
+                far = max(far, math.hypot(max(0.0, off - K['hip'][0] * u), (-K['hip'][1] - K['foot'][1] + 2) * u - p_[1]) / ((K['leg'][0] + K['leg'][1]) * u))
+        if st:                                                       # how far each foot has gone since it was put down
+            for i, p_ in enumerate(st):
+                down[i] = (down[i] or p_) if p_[1] == 0 else None
+                if down[i]:
+                    slide = max(slide, math.hypot(p_[0] - down[i][0], p_[2] - down[i][2]))
+        if prev:
+            if f % (fps // 30) == 0:
+                dturn = max(dturn, abs(m['turn'] - prev30['turn']))
+        if f % (fps // 30) == 0:
+            prev30 = m
+        prev = m
+    return slide, air, far, dturn, cross
+
+
+def _corner_speeds(tab, pts):
+    """the slowest speed (share of cruising) near each corner of a route table"""
+    out = []
+    for cx, cy in pts[1:-1]:
+        i = min(range(tab['n'] + 1), key=lambda i: math.dist(tab['pt'][i], (cx, cy / ROUTE['depth'])))
+        out.append(min(tab['v'][max(0, i - 40):i + 41]) / tab['vmax'])
+    return out
+
+
+def check_route():
+    """a route with corners: planted feet never slide (walkers), one foot is always down, no leg overstretches, the body
+    turns no faster than a third of a second for a quarter turn, the legs never cross, it slows into the corners (the
+    sharper the slower) and cruises on the straights, and it stops with a settle that dies away. Self-test: feet
+    carried along with the body, swapped feet, a heading that snaps at the corners and no turn limit are caught."""
+    path = [(200, 700), (900, 700), (900, 1000), (400, 1060), (400, 760)]
+    worst = dict(slide=0.0, air=0, far=0.0, dturn=0.0, cross=0, corner=0.0, order=0, top=0.0, rest=0.0, rock=0.0, moved=0.0)
+    for kind in ('android', 'desk', 'chat', 'rover', 'wheel', 'drone'):
+        s = 200.0
+        end = route(kind, s, 0.0, 0.0, path)['end']
+        sl, air, far, dturn, cr = _route_measure(lambda tt: route(kind, s, tt, 0.0, path), 0.0, end, s, kind)
+        worst['slide'], worst['air'], worst['far'], worst['cross'] = max(worst['slide'], sl), worst['air'] + air, max(worst['far'], far), worst['cross'] + cr
+        worst['dturn'] = max(worst['dturn'], dturn)
+        tab = _route_table(kind, s, path, ROUTE_SPEED[kind], ROUTE['depth'], ROUTE['corner'], ROUTE['spin'])
+        vc = _corner_speeds(tab, path)
+        worst['corner'] = max(worst['corner'], max(vc))
+        worst['order'] += not (vc[2] < vc[0] < vc[1])                # the sharper the corner, the slower: 158, 90, then 68 degrees
+        worst['top'] = max(worst['top'], max(tab['v']) / tab['vmax'])
+        ms = [route(kind, s, end + f / 30, 0.0, path) for f in range(0, 75)]
+        worst['rock'] = max(worst['rock'], max(abs(m['lean']) for m in ms[:30]))
+        worst['rest'] = max(worst['rest'], abs(ms[-1]['lean']))
+        worst['moved'] = max(worst['moved'], max(math.hypot(m['x'] - ms[0]['x'], m['y'] - ms[0]['y']) for m in ms))
+    # self-test 1: feet carried with the body slide
+    glued = lambda tt: dict(route('android', 200.0, tt, 0.0, path), steps=[(route('android', 200.0, tt, 0.0, path)['x'] + d, 0.0, route('android', 200.0, tt, 0.0, path)['y']) for d in (-15, 15)])
+    sl_bad = _route_measure(glued, 1.0, 1.5, 200.0, 'android')[0]
+    # self-test 2: no rounding and no turn limit: the heading snaps at a corner
+    snap = _route_measure(lambda tt: route('rover', 200.0, tt, 0.0, path, corner=0.0, spin=1e9), 0.0, 6.0, 200.0, 'rover')[3]
+    at_us = [(200, 700), (200, 1000)]                                # coming at us: the legs are seen apart
+    swapped = _route_measure(lambda tt: dict(route('android', 200.0, tt, 0.0, at_us), steps=route('android', 200.0, tt, 0.0, at_us)['steps'][::-1]), 0.0, 3.0, 200.0, 'android')[4]
+    flat = max(_corner_speeds(_route_table('rover', 200.0, path, ROUTE_SPEED['rover'], ROUTE['depth'], ROUTE['corner'], 1e9), path))
+    self_ok = sl_bad > 0.5 and snap > 0.11 and flat > 0.9 and swapped > 0
+    ok = (worst['slide'] < 1e-6 and worst['air'] == 0 and worst['far'] <= 1.0 and worst['cross'] == 0 and worst['dturn'] <= 0.11 and worst['corner'] <= 0.9 and worst['order'] == 0
+          and worst['top'] >= 0.97 and worst['rock'] >= 0.01 and worst['rest'] < 0.002 and worst['moved'] < 1e-9 and self_ok)
+    return ok, ('route: planted feet slide %.4f px, both feet up on %d frames, longest leg %.2f of its length (limit 1), legs crossed on %d frames, the turn moves at most '
+                '%.3f per frame at 30 fps (limit 0.11), corners taken at %.2f of cruising speed at most (limit 0.9), a sharper corner slower '
+                '(%d kinds out of order), cruising reached (%.2f), it rocks %.3f rad past the stop and is still within 2.5 s (%.4f), not a pixel '
+                'of drift (%.1e); self-test: feet carried along slide %.1f px, a snapped corner turns %.2f a frame, no turn limit takes corners '
+                'at %.2f, swapped feet cross on %d frames, caught %s') % (worst['slide'], worst['air'], worst['far'], worst['cross'], worst['dturn'], worst['corner'], worst['order'], worst['top'],
+                                         worst['rock'], worst['rest'], worst['moved'], sl_bad, snap, flat, swapped, self_ok)
 
 
 def look_to(frm, target, reach=400.0):
@@ -1671,7 +1922,7 @@ def check_travel():
     return ok, 'travel: starts and stops at rest (first and last frame move %.2f and %.2f px), stride eased in and out' % (abs(a2['x'] - a['x']), abs(b['x'] - b2['x']))
 
 
-CHECKS += [check_belt, check_travel, check_walk_to]
+CHECKS += [check_belt, check_travel, check_walk_to, check_route]
 
 
 # ---------- many small bots ----------
@@ -2803,6 +3054,77 @@ def sheet_hands(ctx, W, H):
         _label(ctx, '%s, turn %.1f' % (pz, turn), x, gy + 28, 13)
 
 
+def _path_marks(ctx, pts, col='muted'):
+    """a sheet mark: a route's path as a dotted line on the floor, a ring on each corner"""
+    S_ = look.S()
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        n = max(1, int(math.hypot(bx - ax, by - ay) / 14))
+        for j in range(n + 1):
+            C.circle(ctx, C.mix(ax, bx, j / n), C.mix(ay, by, j / n), 2.6, S_.col(col))
+    for px, py in pts[1:-1]:
+        look.ink(ctx, lambda: ctx.arc(px, py, 9, 0, C.TAU), lw=2.5, col=S_.col('accent'))
+
+
+def sheet_route(ctx, W, H):
+    """route(): along a path with corners, walking, rolling and hovering; slowing into the corners; a settle at the stop"""
+    S_ = look.S()
+    _label(ctx, 'robots.route(): along a path of floor points; it turns to the way it goes', 60, 56, 20, 'l')
+    path0 = [(50, 300), (370, 300), (370, 420), (90, 470)]
+    for c, (kind, sz, col) in enumerate((('android', 150, 'soft'), ('rover', 120, 'secondary'), ('drone', 110, 'primary'))):
+        ox = 40 + c * 630
+        pts = [(ox + px, 60 + py) for px, py in path0]
+        _path_marks(ctx, pts)
+        end = route(kind, sz, 0.0, 0.0, pts)['end']
+        tab = _route_table(kind, sz, pts, ROUTE_SPEED[kind], ROUTE['depth'], ROUTE['corner'], ROUTE['spin'])
+        t_go = 0.7 * ROUTE['step'] if kind in WALKERS else 0.0
+        times = [t_go + tab['T'][int(tab['n'] * k)] for k in (0.0, 0.2, 0.4, 0.6, 0.8)] + [end]          # evenly along the way
+        for j, tt in enumerate(times):
+            m = route(kind, sz, tt, 0.0, pts)
+            if m['steps']:
+                for fx_, lf, fy_ in m['steps']:
+                    if lf == 0:
+                        C.circle(ctx, fx_, fy_ + 2, 4, S_.col('accent'))
+            al = 0.45 if j < len(times) - 1 else 1.0
+            C.group(ctx, lambda: robot(ctx, m['x'], m['y'], sz, kind, 'happy', t=tt, seed=c, dist=m['dist'], walk=m['walk'], facing=m['facing'],
+                                       turn=m['turn'], lean=m['lean'], crouch=m['crouch'], steps=m['steps'], body=col, alt=40 if kind == 'drone' else 0.0), al)
+        _label(ctx, '%s: %.1f s, six moments evenly along the way' % (kind, end), ox + 230, 580, 15)
+    gy = 960
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'from 0.8 s before a corner to 0.6 s after it, every 0.2 s (feet that are down marked on the floor: they never move); the stop', 60, gy - 300, 16, 'l')
+    pts = [(0, 0), (700, 0), (700, 300)]
+    kind, sz = 'android', 220
+    tab = _route_table(kind, sz, pts, ROUTE_SPEED[kind], ROUTE['depth'], ROUTE['corner'], ROUTE['spin'])
+    i_c = min(range(tab['n'] + 1), key=lambda i: math.dist(tab['pt'][i], (700, 0)))
+    tcn = 0.7 * ROUTE['step'] + tab['T'][i_c]
+    end = route(kind, sz, 0.0, 0.0, pts)['end']
+    shots = [tcn + d for d in (-0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6)] + [end - 0.15, end + 0.1, end + 0.35, end + 0.7]
+    for j, tt in enumerate(shots):
+        m = route(kind, sz, tt, 0.0, pts)
+        cx = 110 + j * 152
+        ox, oy = cx - m['x'], gy - 40 - m['y']
+        if m['steps']:
+            for fx_, lf, fy_ in m['steps']:
+                if lf == 0:
+                    look.block(ctx, lambda: C.rrect(ctx, fx_ + ox - 12, fy_ + oy, 24, 6, 3), 'accent', shadow=False)
+        robot(ctx, m['x'] + ox, m['y'] + oy, sz, kind, 'happy', t=tt, dist=m['dist'], walk=m['walk'], facing=m['facing'], turn=m['turn'],
+              lean=m['lean'], crouch=m['crouch'], steps=[(a + ox, b, c + oy) for a, b, c in m['steps']], body='soft')
+        _label(ctx, ('%+.1f s' % (tt - tcn)) if j < 8 else ('stop %+.2f' % (tt - end)), cx, gy + 26, 13)
+    gy = 1430
+    _label(ctx, 'speed (share of cruising) on a route with three corners: it eases off for each and runs out to a stop; the lean at a stop', 60, gy - 380, 16, 'l')
+    pts = [(0, 0), (900, 0), (900, 300), (200, 360), (200, 60)]
+    fns, labs = [], []
+    for kind in ('android', 'rover', 'drone'):
+        tab = _route_table(kind, 200, pts, ROUTE_SPEED[kind], ROUTE['depth'], ROUTE['corner'], ROUTE['spin'])
+        T = tab['T'][-1]
+        fns.append(lambda k, tab=tab, T=T: _route_at(tab, _route_s(tab, k * T))[2] / tab['vmax'])
+        labs.append('%s (%.1f s)' % (kind, T))
+    _plot(ctx, 80, gy - 320, 1000, 260, fns, labs)
+    end = route('wheel', 200, 0.0, 0.0, [(0, 0), (900, 0)])['end']
+    lean_ = lambda k: 0.5 + route('wheel', 200, end - 1.0 + 3.5 * k, 0.0, [(0, 0), (900, 0)])['lean'] * 5
+    _plot(ctx, 1290, gy - 320, 400, 260, [lean_], ['lean (wheel)'])
+    _label(ctx, 'from 1 s before the stop to 2.5 s after', 1490, gy - 30, 13)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -2816,7 +3138,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('silhouettes', sheet_silhouettes, 1920, 1250),
           ('servo', sheet_servo, 1920, 2600),
           ('groove', sheet_groove, 1920, 1450),
-          ('hands', sheet_hands, 1920, 1980)]
+          ('hands', sheet_hands, 1920, 1980),
+          ('route', sheet_route, 1920, 1450)]
 
 
 def main(out, only=()):
