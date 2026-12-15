@@ -1,0 +1,814 @@
+"""Styled characters: a person, an animal, a mascot, a robot or a prop drawn in the film's own manner.
+
+The kit's characters are drawn flat (figure.py draws with its own colours and never calls look.*), so in a linocut,
+chalkboard or stained-glass film they looked pasted on. This module puts any draw function into the brand's look:
+
+    look.character(ctx, lambda c: figure.person(c, x, y, h, 'pop-ana', 'wave'), at=(x, y))
+
+It draws the character once on a layer of its own, reads the layer back as flat areas of colour (its materials:
+skin, hair, shirt, trousers, shoes...), maps each material to an ink of the brand where the manner prints with few
+inks, traces every material back into a shape, and hands each shape to the manner's own `block`: the knife-cut key
+line and combs of the linocut, the marker's hatching, the neon tube, the lead line of a pane. So the person is drawn
+by the same functions that drew the room. Details too small to carve (pupils, brows, a mouth) keep their drawing in
+the mapped ink. A brand with no block manner (flat, sticker, comic, the finish-only looks) keeps the character's own
+drawing, its colours pulled toward the brand's, with the brand's outline round the silhouette and the parts, and its
+hard shadow.
+
+    python -m motionkit.styled out/styled-people/people.png      # the review sheets and the checks
+
+Everything is seeded from the character's place in its own frame (`at`), never from the clock, so a character that
+stands still is the same picture every frame; a hand-drawn manner boils at its brand's declared rate.
+"""
+import math
+import os
+import sys
+import time
+import cairo
+import numpy as np
+from . import core as C
+from . import look
+from . import style as _style
+
+# ---------------------------------------------------------------- how each manner treats a character
+# inks   'brand' every material takes the nearest ink of the brand (a print, a sign, a drawing in few colours);
+#        'toward' its own colour pulled `pull` of the way to the nearest brand colour (a painting, paper, a 3D toy)
+# base   a colour name laid under the whole silhouette first (the paper a print is pulled on), or None
+# detail px (at 1080p) under which a part keeps its drawing instead of being carved: pupils, brows, a mouth
+TREAT = {
+    None: dict(inks='toward', pull=0.35),
+    'marker': dict(inks='brand', base=None),
+    'crayon': dict(inks='brand', base=None),
+    'notebook': dict(inks='brand', base=None),
+    'hud': dict(inks='brand', base=None),
+    'deco': dict(inks='brand', base=None),
+    'blueprint': dict(inks='brand', base=None),
+    'terminal': dict(inks='brand', base=None),
+    'cutout': dict(inks='toward', pull=0.6, base=None),
+    'wash': dict(inks='toward', pull=0.5, base=None),
+    'glass': dict(inks='toward', pull=0.6, base=None),
+    'soft3d': dict(inks='toward', pull=0.4, base=None),
+    'neon': dict(inks='brand', base=None),
+    'leaded': dict(inks='brand', base=None),
+    'gradient': dict(inks='toward', pull=0.6, base=None),
+    'shadow': dict(inks='brand', base=None),
+    'outline': dict(inks='brand', base=None),
+    'lino': dict(inks='brand', base='paper'),
+    'torn': dict(inks='toward', pull=0.6, base=None),
+    'blocks': dict(inks='toward', pull=0.6, base=None),
+    'chrome': dict(inks='toward', pull=0.5, base=None),
+    'gouache': dict(inks='toward', pull=0.45, base=None),
+    'woodcut': dict(inks='brand', base='paper'),
+}
+DETAIL = 7.0          # px at 1080p: a part thinner than this keeps its own drawing (in the mapped ink)
+CACHE = {}
+
+
+def S():
+    """the current brand"""
+    return _style.CURRENT
+
+
+def treatment(manner=None):
+    """the treatment of a character in a manner (TREAT), with the defaults filled in"""
+    m = S().manner if manner is None else manner
+    from . import manners
+    if m not in TREAT and m in manners.MANNERS and 'block' not in manners.MANNERS[m]:
+        m = None                                   # a manner that only changes the backdrop draws people flat
+    t = dict(inks='toward', pull=0.35, base=None, detail=DETAIL)
+    t.update(TREAT.get(m, TREAT[None] if m is None or 'block' not in manners.MANNERS.get(m, {}) else dict(inks='brand')))
+    t['manner'] = m
+    return t
+
+
+# ---------------------------------------------------------------- colour
+def oklab(rgb):
+    """(..., 3) linear-ish sRGB 0..1 -> OKLab (L 0..1, a, b): distances in it follow what the eye sees"""
+    c = np.asarray(rgb, np.float32)
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    l = 0.4122214708 * c[..., 0] + 0.5363325363 * c[..., 1] + 0.0514459929 * c[..., 2]
+    m = 0.2119034982 * c[..., 0] + 0.6806995451 * c[..., 1] + 0.1073969566 * c[..., 2]
+    s = 0.0883024619 * c[..., 0] + 0.2817188376 * c[..., 1] + 0.6299787005 * c[..., 2]
+    l, m, s = np.cbrt(l), np.cbrt(m), np.cbrt(s)
+    return np.stack([0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                     1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                     0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s], -1)
+
+
+def palette(exclude_bg=True):
+    """the brand's inks for a character: [(name, rgba)], without the page itself and colours that sink into it"""
+    s = S()
+    key = ('palette', exclude_bg, tuple(sorted((n, tuple(c)) for n, c in s.colors.items())))
+    if key in CACHE:
+        return CACHE[key]
+    CACHE[key] = out = _palette(s, exclude_bg)
+    return out
+
+
+def _palette(s, exclude_bg):
+    bg = oklab(np.array(s.bg[:3]))
+    out = []
+    for n, c in s.colors.items():
+        if n == 'bg' and exclude_bg:
+            continue
+        if n not in ('ink', 'paper') and exclude_bg and np.linalg.norm(oklab(np.array(c[:3])) - bg) < 0.05:
+            continue
+        if any(np.linalg.norm(oklab(np.array(c[:3])) - oklab(np.array(o[:3]))) < 0.02 for _, o in out):
+            continue                                   # a twin (alarm = primary) adds nothing
+        out.append((n, c))
+    return out
+
+
+# ---------------------------------------------------------------- image helpers (numpy only)
+def _box(a, r, axis):
+    """running mean of half width r along an axis (edges held)"""
+    if r <= 0:
+        return a
+    n = a.shape[axis]
+    pad = [(0, 0)] * a.ndim
+    pad[axis] = (r + 1, r)
+    c = np.cumsum(np.pad(a, pad, mode='edge'), axis=axis, dtype=np.float32)
+    hi = np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=axis)
+    lo = np.take(c, np.arange(0, n), axis=axis)
+    return (hi - lo) / (2 * r + 1)
+
+
+def blur(a, r, passes=2):
+    """a soft blur (a box blur run `passes` times both ways); r in px"""
+    r = int(round(r))
+    for _ in range(passes):
+        a = _box(_box(a, r, 0), r, 1)
+    return a
+
+
+def _smooth121(a):
+    """a [1 2 1] blur both ways: a tiny smoothing that keeps a contour where it is"""
+    p = np.pad(a, 1, mode='edge')
+    a = (p[:-2, 1:-1] + 2 * p[1:-1, 1:-1] + p[2:, 1:-1]) * 0.25
+    p = np.pad(a, ((0, 0), (1, 1)), mode='edge')
+    return (p[:, :-2] + 2 * p[:, 1:-1] + p[:, 2:]) * 0.25
+
+
+# ---------------------------------------------------------------- tracing (marching squares)
+_T, _R, _B, _L = 0, 1, 2, 3
+_PAIRS = {1: [(_L, _T)], 2: [(_T, _R)], 3: [(_L, _R)], 4: [(_R, _B)], 6: [(_T, _B)], 7: [(_L, _B)], 8: [(_B, _L)],
+          9: [(_T, _B)], 11: [(_R, _B)], 12: [(_L, _R)], 13: [(_T, _R)], 14: [(_L, _T)]}
+_SADDLE = {5: ([(_T, _R), (_B, _L)], [(_L, _T), (_R, _B)]), 10: ([(_L, _T), (_R, _B)], [(_T, _R), (_B, _L)])}
+_CORNERS = ((0, 0), (1, 0), (1, 1), (0, 1))          # tl, tr, br, bl as (x, y) in the cell
+_MID = {_T: (0.5, 0), _R: (1, 0.5), _B: (0.5, 1), _L: (0, 0.5)}
+
+
+def _orient(cfg, e1, e2):
+    """(e1, e2) ordered so that the inside of the shape is on the same side of every segment"""
+    (px, py), (qx, qy) = _MID[e1], _MID[e2]
+    ins = [i for i in range(4) if cfg >> i & 1]
+    outs = [i for i in range(4) if not cfg >> i & 1]
+    side = lambda i: (qx - px) * (_CORNERS[i][1] - py) - (qy - py) * (_CORNERS[i][0] - px)
+    si = sum(np.sign(side(i)) for i in ins) - sum(np.sign(side(i)) for i in outs)
+    return (e1, e2) if si > 0 else (e2, e1)
+
+
+def _table():
+    tab = {}
+    for cfg, prs in _PAIRS.items():
+        tab[(cfg, 0)] = [_orient(cfg, *p) for p in prs]
+    for cfg, (cin, cout) in _SADDLE.items():
+        # a saddle's two segments: oriented by the corner each one cuts off
+        tab[(cfg, 1)] = [_orient(cfg, *p) for p in cin]
+        tab[(cfg, 0)] = [_orient(cfg, *p) for p in cout]
+    return tab
+
+
+_TAB = _table()
+
+
+def trace(f, iso=0.5):
+    """closed contours of a field at a level: [array (n, 2) of x, y], inside on one side (holes wind the other way).
+    The field is padded with zeros, so every contour closes."""
+    f = np.pad(np.asarray(f, np.float32), 1)
+    h, w = f.shape
+    b = f >= iso
+    cfg = (b[:-1, :-1] * 1 + b[:-1, 1:] * 2 + b[1:, 1:] * 4 + b[1:, :-1] * 8).astype(np.int8)
+    idx = np.flatnonzero((cfg > 0) & (cfg < 15))
+    if not len(idx):
+        return []
+    cv = cfg.ravel()[idx]
+    ci_all, cj_all = idx // (w - 1), idx % (w - 1)
+    S, E, X, Y = [], [], [], []
+    for (c, sad), segs in _TAB.items():
+        m = cv == c
+        if not m.any():
+            continue
+        ci, cj = ci_all[m], cj_all[m]
+        if c in (5, 10):
+            cen = (f[ci, cj] + f[ci, cj + 1] + f[ci + 1, cj + 1] + f[ci + 1, cj]) * 0.25 >= iso
+            keep = cen == bool(sad)
+            ci, cj = ci[keep], cj[keep]
+            if not len(ci):
+                continue
+        for e1, e2 in segs:
+            S.append(_eid(e1, ci, cj, w)); E.append(_eid(e2, ci, cj, w))
+            x, y = _cross(f, e2, ci, cj, iso)
+            X.append(x); Y.append(y)
+    S, E, X, Y = (np.concatenate(v) for v in (S, E, X, Y))
+    order = np.argsort(S)
+    pos = np.searchsorted(S[order], E)
+    nxt = order[np.minimum(pos, len(S) - 1)].tolist()          # segment that starts where this one ends
+    seen = bytearray(len(S))
+    loops = []
+    for s0 in range(len(S)):
+        if seen[s0]:
+            continue
+        loop = []
+        e = s0
+        while not seen[e]:
+            seen[e] = 1
+            loop.append(e)
+            e = nxt[e]
+        if len(loop) >= 3:
+            ix = np.array(loop)
+            loops.append(np.stack([X[ix] - 1, Y[ix] - 1], 1))
+    return loops
+
+
+def _eid(e, ci, cj, w):
+    """the id of a cell's edge: horizontal edges 2*(i*w+j), vertical ones 2*(i*w+j)+1"""
+    if e == _T:
+        return 2 * (ci * w + cj)
+    if e == _B:
+        return 2 * ((ci + 1) * w + cj)
+    if e == _L:
+        return 2 * (ci * w + cj) + 1
+    return 2 * (ci * w + cj + 1) + 1
+
+
+def _cross(f, e, ci, cj, iso):
+    """where the level crosses a cell's edge"""
+    if e in (_T, _B):
+        i = ci if e == _T else ci + 1
+        a0, a1 = f[i, cj], f[i, cj + 1]
+        t = (iso - a0) / np.where(a1 == a0, 1e-6, a1 - a0)
+        return cj + t, i.astype(np.float32)
+    j = cj if e == _L else cj + 1
+    a0, a1 = f[ci, j], f[ci + 1, j]
+    t = (iso - a0) / np.where(a1 == a0, 1e-6, a1 - a0)
+    return j.astype(np.float32), ci + t
+
+
+def simplify(pts, eps=0.5, every=3):
+    """fewer points on a closed contour: every `every`-th point, and every point where the line turns sharply"""
+    n = len(pts)
+    if n < 4 * every:
+        return pts
+    d1 = pts - np.roll(pts, 1, 0)
+    d2 = np.roll(pts, -1, 0) - pts
+    cr = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])
+    dot = (d1 * d2).sum(1)
+    turn = np.arctan2(cr, dot)
+    keep = (np.arange(n) % every == 0) | (turn > 0.45)
+    return pts[keep]
+
+
+def _path_of(ctx, loops):
+    """a path_fn that adds closed loops (in user units) to the current path"""
+    def path():
+        for lp in loops:
+            ctx.move_to(float(lp[0][0]), float(lp[0][1]))
+            for x, y in lp[1:].tolist():
+                ctx.line_to(x, y)
+            ctx.close_path()
+    return path
+
+
+# ---------------------------------------------------------------- the layer
+def capture(ctx, draw, pad=24):
+    """draw(ctx) on a layer of its own: (what draw returned, BGRA premultiplied float32 array, (x0, y0) in device px)
+    or (result, None, None) when nothing was drawn. The layer covers what was drawn, plus `pad` px at 1080p."""
+    rec = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+    rc = cairo.Context(rec)
+    rc.set_matrix(ctx.get_matrix())
+    res = draw(rc)
+    x, y, w, h = rec.ink_extents()
+    if w <= 0 or h <= 0:
+        return res, None, None
+    p = pad * max(C.RS, 0.05)
+    ctx.save(); ctx.identity_matrix()
+    cx0, cy0, cx1, cy1 = ctx.clip_extents()
+    ctx.restore()
+    x0, y0 = int(math.floor(max(x - p, cx0 - p))), int(math.floor(max(y - p, cy0 - p)))
+    x1, y1 = int(math.ceil(min(x + w + p, cx1 + p))), int(math.ceil(min(y + h + p, cy1 + p)))
+    if x1 <= x0 or y1 <= y0:
+        return res, None, None
+    img = cairo.ImageSurface(cairo.FORMAT_ARGB32, x1 - x0, y1 - y0)
+    ic = cairo.Context(img)
+    ic.set_source_surface(rec, -x0, -y0)
+    ic.paint()
+    img.flush()
+    a = np.ndarray((y1 - y0, x1 - x0, 4), np.uint8, img.get_data(), strides=(img.get_stride(), 4, 1)).astype(np.float32) / 255
+    return res, a, (x0, y0)
+
+
+# ---------------------------------------------------------------- materials
+_Q = 32               # levels per channel when colours are counted
+
+
+def _blend(c, a, b, eps=0.03):
+    """does colour c lie on the way from colour a to colour b (an antialiased edge between the two)?"""
+    d = b - a
+    L = float(np.dot(d, d))
+    if L < 1e-6:
+        return False
+    t = float(np.dot(c - a, d)) / L
+    return 0.08 < t < 0.92 and np.linalg.norm(a + t * d - c) < eps
+
+
+def materials(lay, merge=0.045, tone=0.05):
+    """the flat areas of colour a character is made of: (labels (h, w) int, -1 outside; colours (k, 3) rgb;
+    areas (k,)). Antialiased fringes go to a neighbour; a shade of a colour (the far side of a sleeve, a hair's
+    sheen) joins its colour."""
+    a = lay[..., 3]
+    on = a >= 0.5
+    lab = np.full(a.shape, -1, np.int32)
+    ys, xs = np.nonzero(on)
+    if not len(ys):
+        return lab, np.zeros((0, 3), np.float32), np.zeros(0), []
+    px = (lay[ys, xs, 2::-1] / a[ys, xs, None]).clip(0, 1)
+    q = (px * (_Q - 0.001)).astype(np.int32)
+    key = (q[:, 0] * _Q + q[:, 1]) * _Q + q[:, 2]
+    cnt = np.bincount(key, minlength=_Q ** 3)
+    present = np.nonzero(cnt)[0]
+    sums = np.stack([np.bincount(key, weights=px[:, i], minlength=_Q ** 3)[present] for i in range(3)], 1)
+    mean = sums / cnt[present][:, None]
+    plab = oklab(mean)
+    n = cnt[present]
+    N = len(ys)
+    centres = _gather([], mean, plab, n, max(8, 0.0006 * N), merge)
+    # what the first colours leave unexplained (a shade spread thin over a gradient): counted again in coarser steps
+    d = np.sqrt(((plab[:, None, :] - np.array([c[1] for c in centres], np.float32)[None]) ** 2).sum(-1)).min(1)
+    far = d > 0.06
+    if n[far].sum() > max(60, 0.004 * N):
+        ck = (mean[far] * 7.999).astype(np.int32)
+        k2 = (ck[:, 0] * 8 + ck[:, 1]) * 8 + ck[:, 2]
+        n2 = np.bincount(k2, weights=n[far], minlength=512)
+        pr = np.nonzero(n2)[0]
+        m2 = np.stack([np.bincount(k2, weights=mean[far][:, i] * n[far], minlength=512)[pr] for i in range(3)], 1) / n2[pr][:, None]
+        centres = _gather(centres, m2, oklab(m2), n2[pr], max(30, 0.002 * N), merge)
+    cl = np.array([c[1] for c in centres], np.float32)
+    binlab = ((plab[:, None, :] - cl[None]) ** 2).sum(-1).argmin(1).astype(np.int32)
+    lut = np.zeros(_Q ** 3, np.int32)
+    lut[present] = binlab
+    lab[ys, xs] = lut[key]
+    # a colour that is only the antialiased edge between two others (a thin fringe, nearly all border) goes
+    edge = _border(lab)
+    k = len(centres)
+    nb = np.bincount(lab[edge & (lab >= 0)], minlength=k)
+    na = np.bincount(lab[lab >= 0], minlength=k)
+    drop = [j for j in range(k) if na[j] and nb[j] / na[j] > 0.6 and
+            any(_blend(centres[j][1], centres[p][1], centres[q][1]) for p in range(k) for q in range(p + 1, k)
+                if p != j and q != j and na[p] > na[j] and na[q] > na[j])]
+    if drop:
+        keep = [j for j in range(k) if j not in drop]
+        centres = [centres[j] for j in keep]
+        cl = cl[keep]
+        binlab = ((plab[:, None, :] - cl[None]) ** 2).sum(-1).argmin(1).astype(np.int32)
+        lut[present] = binlab
+        lab[ys, xs] = lut[key]
+    k = len(centres)
+    lab = _mode(lab)
+    # tones of one colour: a shade and its colour (the far side of a sleeve, a hair's sheen). Where two tones meet in a
+    # soft gradient they become one material; where they meet at a sharp edge (an arm in front of its own sleeve's
+    # torso) they stay two, of one family, so the edge can still be drawn
+    fam = list(range(k))
+    def root(p, i):
+        while p[i] != i:
+            p[i] = p[p[i]]; i = p[i]
+        return i
+    def join(p, i, j):
+        ri, rj = root(p, i), root(p, j)
+        if ri != rj:
+            if centres[ri][2] < centres[rj][2]:
+                ri, rj = rj, ri
+            p[rj] = ri
+    big = sorted(range(k), key=lambda i: -centres[i][2])
+    roots_f = []
+    for i in big:                                   # a colour joins the biggest colour it is a tone of (no chains)
+        for r in roots_f:
+            if tones(cl[r], cl[i], centres[r][0], centres[i][0]):
+                fam[i] = r
+                break
+        else:
+            roots_f.append(i)
+    rgb = np.zeros(a.shape + (3,), np.float32)
+    rgb[ys, xs] = px
+    soft = _soft_borders(lab, rgb, [c[0] for c in centres])
+    parent = list(range(k))
+    for i, j in soft:
+        if root(fam, i) == root(fam, j):
+            join(parent, i, j)
+    roots = []
+    for i in range(k):
+        if root(parent, i) not in roots:
+            roots.append(root(parent, i))
+    new = {r: m for m, r in enumerate(roots)}
+    remap = np.array([new[root(parent, i)] for i in range(k)] + [-1], np.int32)
+    lab = remap[lab]                               # -1 indexes the last entry: outside stays outside
+    cols = np.array([centres[r][0] for r in roots], np.float32)     # a material's colour is its biggest tone's
+    family = [min(m2 for m2, r2 in enumerate(roots) if root(fam, r2) == root(fam, r)) for r in roots]
+    return lab, cols, np.bincount(lab[lab >= 0], minlength=len(roots)), family
+
+
+def tones(a, b, ra=None, rb=None):
+    """are two colours tones of one colour: the same colour in shade (scaled down, the way figure.shadow_of darkens),
+    in light (mixed toward white), or the same hue and strength lighter or darker? a, b in OKLab; ra, rb in rgb"""
+    if ra is not None and rb is not None:
+        ra, rb = np.asarray(ra[:3], np.float64), np.asarray(rb[:3], np.float64)
+        lt, dk = (ra, rb) if ra.sum() >= rb.sum() else (rb, ra)
+        s = float(np.dot(lt, dk) / max(np.dot(lt, lt), 1e-9))
+        if 0.55 < s < 0.995 and np.abs(dk - s * lt).max() < 0.04 and lt.max() > 0.12:
+            return True
+        up = 1 - dk
+        t = float(np.dot(lt - dk, up) / max(np.dot(up, up), 1e-9))
+        if 0.02 < t < 0.6 and np.abs(lt - (dk + t * up)).max() < 0.035:
+            return True
+    ca, cb = math.hypot(float(a[1]), float(a[2])), math.hypot(float(b[1]), float(b[2]))
+    if abs(float(a[0]) - float(b[0])) > 0.22:
+        return False
+    if ca < 0.025 and cb < 0.025:
+        return abs(float(a[0]) - float(b[0])) < 0.16
+    if ca < 0.025 or cb < 0.025:
+        return False
+    dh = abs((_hue(a) - _hue(b) + 180) % 360 - 180)
+    return dh < 16 and 0.6 < ca / cb < 1.65
+
+
+def _soft_borders(lab, rgb, cols):
+    """pairs of labels whose border is a soft gradient: across it, the colour steps only a little of the way"""
+    acc = {}
+    for A, B, CA, CB in ((lab[:, :-1], lab[:, 1:], rgb[:, :-1], rgb[:, 1:]), (lab[:-1, :], lab[1:, :], rgb[:-1, :], rgb[1:, :])):
+        m = (A != B) & (A >= 0) & (B >= 0)
+        if not m.any():
+            continue
+        i, j = A[m], B[m]
+        d = np.abs(CA[m] - CB[m]).sum(1)
+        lo, hi = np.minimum(i, j), np.maximum(i, j)
+        key = lo * 4096 + hi
+        u, inv = np.unique(key, return_inverse=True)
+        sd = np.bincount(inv, weights=d)
+        n = np.bincount(inv)
+        for kk, s_, n_ in zip(u.tolist(), sd.tolist(), n.tolist()):
+            t = acc.setdefault(kk, [0.0, 0])
+            t[0] += s_; t[1] += n_
+    out = []
+    for kk, (s_, n_) in acc.items():
+        i, j = kk // 4096, kk % 4096
+        full = float(np.abs(np.asarray(cols[i]) - np.asarray(cols[j])).sum()) or 1e-6
+        if s_ / n_ < 0.5 * full:
+            out.append((i, j))
+    return out
+
+
+def _gather(centres, mean, plab, n, least, merge):
+    """add the colours counted at least `least` times to the centres, most common first; a colour within `merge` of a
+    centre joins it"""
+    order = np.argsort(-n)
+    for i in order.tolist():
+        if n[i] < least:
+            break
+        for c in centres:
+            if np.linalg.norm(plab[i] - c[1]) < merge:
+                w0 = c[2]
+                c[0] = (c[0] * w0 + mean[i] * n[i]) / (w0 + n[i]); c[1] = (c[1] * w0 + plab[i] * n[i]) / (w0 + n[i]); c[2] = w0 + n[i]
+                break
+        else:
+            centres.append([np.array(mean[i], np.float64), np.array(plab[i], np.float64), float(n[i])])
+    return centres
+
+
+def _border(lab):
+    """pixels with a 4-neighbour of another label"""
+    h, w = lab.shape
+    P = np.pad(lab, 1, constant_values=-1)
+    edge = np.zeros((h, w), bool)
+    for dy, dx in ((0, 1), (1, 0), (2, 1), (1, 2)):
+        edge |= P[dy:dy + h, dx:dx + w] != lab
+    return edge
+
+
+def _mode(lab):
+    """at the borders between labels, each pixel takes the label most common in its 3x3 neighbourhood: the 1 px
+    fringes of a blend go, and big areas are left alone"""
+    P = np.pad(lab, 1, constant_values=-1)
+    ys, xs = np.nonzero(_border(lab) & (lab >= 0))
+    if not len(ys):
+        return lab
+    nb = np.stack([P[ys + dy, xs + dx] for dy in range(3) for dx in range(3)], 1)       # (n, 9)
+    votes = (nb[:, :, None] == nb[:, None, :]).sum(1)                                      # (n, 9)
+    votes[nb < 0] = -1
+    best = nb[np.arange(len(ys)), votes.argmax(1)]
+    out = lab.copy()
+    out[ys, xs] = best
+    return out
+
+
+def adjacency(lab, k):
+    """{(i, j): px of border} between labels that touch (i < j)"""
+    out = {}
+    for a, b in ((lab[:, :-1], lab[:, 1:]), (lab[:-1, :], lab[1:, :])):
+        m = (a != b) & (a >= 0) & (b >= 0)
+        if not m.any():
+            continue
+        lo, hi = np.minimum(a[m], b[m]), np.maximum(a[m], b[m])
+        pairs, n = np.unique(lo * k + hi, return_counts=True)
+        for p, c in zip(pairs.tolist(), n.tolist()):
+            out[(p // k, p % k)] = out.get((p // k, p % k), 0) + c
+    return out
+
+
+# ---------------------------------------------------------------- inks
+SKIN = dict(hue=(38.0, 75.0), chroma=(0.03, 0.115), L=(0.3, 0.93))   # what reads as skin (OKLab), and the range
+SKIN_L = (0.38, 0.89)                                                   # of the cast's skins, darkest to lightest
+EXACT = 0.03          # a material this close to a brand colour is that colour (a mascot in 'accent' stays 'accent')
+CLASH = 0.12          # how much further an ink may be than the nearest, to keep two touching materials apart
+
+
+def _hue(L):
+    return math.degrees(math.atan2(float(L[2]), float(L[1]))) % 360
+
+
+def is_skin(rgb):
+    """does a colour read as skin (any of the cast's skins, light to dark)?"""
+    L = oklab(np.asarray(rgb[:3], np.float32))
+    ch = math.hypot(float(L[1]), float(L[2]))
+    return SKIN['L'][0] <= L[0] <= SKIN['L'][1] and SKIN['chroma'][0] <= ch <= SKIN['chroma'][1] \
+        and SKIN['hue'][0] <= _hue(L) <= SKIN['hue'][1]
+
+
+def skin_ramp():
+    """the brand's skins from dark to light: [(name, rgba)]. Its own 'skin' is the light end; the dark end is the
+    brand's warm colour nearest a skin (often 'wood'), or else the skin printed over a little of the ink; the middle
+    step is the two printed over each other. A name 'a+b' is an overprint of two brand colours."""
+    s = S()
+    key = ('skin', tuple(sorted((n, tuple(c)) for n, c in s.colors.items())))
+    if key not in CACHE:
+        CACHE[key] = _skin_ramp(s)
+    return CACHE[key]
+
+
+def _skin_ramp(s):
+    pal = palette()
+    light = ('skin', s.colors['skin']) if 'skin' in s.colors else None
+    warm = []
+    for n, c in pal:
+        L = oklab(np.array(c[:3]))
+        ch = math.hypot(float(L[1]), float(L[2]))
+        score = abs(_hue(L) - 55) / 40 + abs(ch - 0.08) / 0.08
+        if ch >= 0.03 and score < 1.6 and L[0] > 0.3:
+            warm.append((score, float(L[0]), n, c))
+    if light is None:
+        if not warm:
+            return [min(pal, key=lambda nc: abs(float(oklab(np.array(nc[1][:3]))[0]) - 0.7))]
+        warm.sort()
+        light = (warm[0][2], warm[0][3])
+    Ll = float(oklab(np.array(light[1][:3]))[0])
+    dark = [w for w in warm if w[1] < Ll - 0.12 and w[2] != light[0]]
+    if dark:
+        dark.sort()
+        d = (dark[0][2], dark[0][3])
+    else:
+        d = (f"{light[0]}+ink", C.mixc(light[1], s.ink, 0.45))
+    mid = (f"{light[0]}+{d[0]}", C.mixc(light[1], d[1], 0.5))
+    return [d, mid, light]
+
+
+def _skin_pick(L, ramp):
+    t = C.clamp((L - SKIN_L[0]) / (SKIN_L[1] - SKIN_L[0]))
+    return ramp[int(round(t * (len(ramp) - 1)))]
+
+
+def inks(cols, areas, adj, mode='brand', pull=0.35, family=None):
+    """the colour each material is drawn in: [(name, rgba)]. 'brand': the nearest ink of the brand, where near black
+    is kept for the darkest things and the paper for the lightest, a skin takes the brand's skin of its depth, the
+    tones of one colour (family) share one ink, and two materials of different families that touch never print in
+    the same ink; 'toward': its own colour pulled `pull` of the way to that ink (name None)."""
+    k = len(cols)
+    family = list(range(k)) if family is None else family
+    pal = palette()
+    names = [n for n, _ in pal]
+    P = np.array([c[:3] for _, c in pal], np.float32)
+    PL = oklab(P)
+    L = oklab(cols)
+    ramp = skin_ramp()
+    darkest = int(np.argmin(PL[:, 0]))
+    lightest = int(np.argmax(PL[:, 0]))
+    w = np.array([1.0, 1.6, 1.6], np.float32)
+    d = (((L[:, None, :] - PL[None]) * w) ** 2).sum(-1)
+    exact = [int(np.argmin(d[i])) if np.sqrt(d[i].min()) < EXACT else None for i in range(k)]
+    skin = [is_skin(c) and exact[i] is None for i, c in enumerate(cols)]
+    d[L[:, 0] > 0.36, darkest] += 10                # the darkest ink only for what is near black
+    d[L[:, 0] < 0.78, lightest] += 10               # the lightest only for what is near white
+    fams = {}
+    for i in range(k):
+        fams.setdefault(family[i], []).append(i)
+    head = {f: max(m, key=lambda i: areas[i]) for f, m in fams.items()}     # a family's ink is its biggest tone's
+    choice = [None] * k
+    for i in range(k):                              # exact colours and skins first: the rest keep clear of them
+        if exact[i] is not None:
+            choice[i] = names[exact[i]], pal[exact[i]][1]
+        elif skin[head[family[i]]]:
+            choice[i] = _skin_pick(float(L[head[family[i]], 0]), ramp)
+    touch = lambda i, o: any(adj.get((min(a, b), max(a, b)), 0) > 0 for a in fams[family[i]] for b in fams[family[o]])
+    for f in sorted(fams, key=lambda f: -sum(areas[i] for i in fams[f])):
+        i = head[f]
+        if choice[i] is None:
+            ranked = np.argsort(d[i])
+            choice[i] = names[ranked[0]], pal[ranked[0]][1]
+            for j in ranked:
+                if d[i, j] > d[i, ranked[0]] + CLASH:
+                    break
+                clash = any(choice[o] is not None and choice[o][0] == names[j] and family[o] != f and touch(i, o)
+                            and np.linalg.norm(L[i] - L[o]) > 0.08 for o in range(k))
+                if not clash:
+                    choice[i] = names[j], pal[j][1]
+                    break
+        for m in fams[f]:
+            if choice[m] is None:
+                choice[m] = choice[i]
+    if mode == 'brand':
+        return choice
+    out = []
+    for i, (n, c) in enumerate(choice):
+        if exact[i] is not None:
+            out.append((n, c))
+            continue
+        kk = pull * (0.6 if skin[head[family[i]]] else 1.0)
+        out.append((None, tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)))
+    return out
+
+
+def allowed():
+    """every colour a limited-ink manner may print a character in: the brand's inks and its skin overprints"""
+    return [c for _, c in palette()] + [c for _, c in skin_ramp()]
+
+
+# ---------------------------------------------------------------- pieces
+def _area(lp):
+    x, y = lp[:, 0], lp[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+
+def _inside(pt, lp):
+    """is a point inside a closed loop (even-odd ray test)"""
+    x, y = pt
+    xs, ys = lp[:, 0], lp[:, 1]
+    xn, yn = np.roll(xs, -1), np.roll(ys, -1)
+    m = (ys > y) != (yn > y)
+    xc = xs[m] + (y - ys[m]) * (xn[m] - xs[m]) / (yn[m] - ys[m])
+    return int((xc > x).sum()) % 2 == 1
+
+
+def pieces(mask, eps=0.45):
+    """the connected pieces of a mask, traced: [(outer loop, [holes], area px, thickness px)] in the mask's pixels"""
+    f = _smooth121(mask.astype(np.float32))
+    loops = [simplify(lp, eps) for lp in trace(f, 0.5)]
+    loops = [lp for lp in loops if len(lp) >= 3]
+    if not loops:
+        return []
+    ar = [_area(lp) for lp in loops]
+    sign = 1 if max(ar, key=abs) > 0 else -1          # the largest loop is an outside one
+    outs = [(lp, a * sign) for lp, a in zip(loops, ar) if a * sign > 0]
+    holes = [lp for lp, a in zip(loops, ar) if a * sign <= 0]
+    res = [[o, [], a] for o, a in sorted(outs, key=lambda oa: -oa[1])]
+    for h in holes:
+        pt = h[0]
+        for r in sorted(res, key=lambda r: r[2]):     # the smallest outside loop that holds it
+            if _inside(pt, r[0]):
+                r[1].append(h)
+                break
+    out = []
+    for o, hs, a in res:
+        a_net = a - sum(abs(_area(h)) for h in hs)
+        per = sum(float(np.hypot(*np.diff(np.vstack([lp, lp[:1]]), axis=0).T).sum()) for lp in [o] + hs)
+        out.append((o, hs, a_net, 2 * a_net / max(per, 1e-6)))
+    return out
+
+
+# ---------------------------------------------------------------- the entry point
+LINE = 4.0            # px at 1080p: a darker part thinner than this is a drawn line (a seam, a crease, a brow)
+
+
+def line_colour():
+    """the colour the manner draws a detail line in (what look.ink strokes with), found by drawing one"""
+    s = S()
+    key = ('line', s.manner, tuple(sorted((n, tuple(c)) for n, c in s.colors.items())))
+    if key not in CACHE:
+        img = cairo.ImageSurface(cairo.FORMAT_ARGB32, 96, 48)
+        c = cairo.Context(img)
+        rs, C.RS = C.RS, 1.0
+        try:
+            look.ink(c, lambda: (c.move_to(10, 24), c.line_to(86, 24)), lw=8)
+        finally:
+            C.RS = rs
+        img.flush()
+        a = np.ndarray((48, 96, 4), np.uint8, img.get_data(), strides=(img.get_stride(), 4, 1)).astype(np.float32)
+        i = np.unravel_index(np.argmax(a[..., 3]), a.shape[:2])
+        px = a[i]
+        CACHE[key] = (px[2] / max(px[3], 1), px[1] / max(px[3], 1), px[0] / max(px[3], 1), 1.0) if px[3] > 0 else s.ink
+    return CACHE[key]
+
+
+def _measuring(ctx):
+    return C.LOG is not None or not isinstance(ctx.get_target(), cairo.ImageSurface)
+
+
+def _shadow(ctx, path_fn):
+    """the brand's hard shadow under a whole silhouette, as look.block casts it under one shape"""
+    s = S()
+    if not (s.shadow[0] or s.shadow[1]):
+        return
+    k = look._k(ctx)
+    f = C.RS * k ** 0.5
+    dx, dy = ctx.device_to_user_distance(s.shadow[0] * f, s.shadow[1] * f)
+    ctx.save(); ctx.translate(dx, dy); ctx.new_path(); path_fn()
+    C.src(ctx, s.shadow_color)
+    if s.outline:
+        ctx.set_line_width(2 * look.line_w(ctx)); ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.stroke_preserve()
+    ctx.fill(); ctx.restore()
+
+
+def character(ctx, draw, at=None, manner=None, seed=0, treat=None):
+    """Draw a character (any draw(ctx) function: figure.person, animals.animal, mascots.mascot, robots.robot, a prop)
+    in the brand's manner. at=(x, y) is a point that travels with it (its feet), in the current units: hatching, grain
+    and rough edges are laid from there, so they ride along when it walks. Returns what draw returned."""
+    if _measuring(ctx):
+        return draw(ctx)
+    tr = treatment(manner) if treat is None else treat
+    res, lay, org = capture(ctx, draw)
+    if lay is None:
+        return res
+    t0 = time.perf_counter()
+    plan = _plan(ctx, lay, org, tr, at)
+    _paint(ctx, plan, tr, at)
+    CACHE['last_ms'] = (time.perf_counter() - t0) * 1000
+    return res
+
+
+def _plan(ctx, lay, org, tr, at):
+    """what to draw: the silhouette, and every piece with its ink and its role (block, line or detail)"""
+    lab, cols, areas, family = materials(lay)
+    k = len(cols)
+    plan = dict(sil=[], pieces=[])
+    if k == 0:
+        return plan
+    adj = adjacency(lab, k)
+    ink = inks(cols, areas, adj, tr['inks'], tr.get('pull', 0.35), family)
+    m = ctx.get_matrix()
+    inv = cairo.Matrix(*m); inv.invert()
+    ax, ay = (0.0, 0.0) if at is None else at
+    ox, oy = org
+
+    def user(lp):                                       # layer px -> the anchor's frame
+        X, Y = lp[:, 0] + ox + 0.5, lp[:, 1] + oy + 0.5
+        return np.stack([inv.xx * X + inv.xy * Y + inv.x0 - ax, inv.yx * X + inv.yy * Y + inv.y0 - ay], 1)
+    sc = math.sqrt(abs(m.xx * m.yy - m.xy * m.yx)) / max(C.RS, 1e-6)       # how much the frame enlarges, at 1080p
+    detail = tr.get('detail', DETAIL) * C.RS * sc ** 0.5
+    line = LINE * C.RS * sc ** 0.5
+    L = oklab(cols)[:, 0]
+    host = {}
+    for (i, j), n in adj.items():
+        for a, b in ((i, j), (j, i)):
+            if n > host.get(a, (None, 0))[1] and areas[b] > areas[a]:
+                host[a] = (b, n)
+    for i in range(k):
+        mask = lab == i
+        ys, xs = np.nonzero(mask)
+        if not len(ys):
+            continue
+        y0, y1, x0, x1 = max(0, ys.min() - 2), ys.max() + 3, max(0, xs.min() - 2), xs.max() + 3
+        h = host.get(i, (None, 0))[0]
+        darker = h is not None and L[i] < L[h] - 0.06
+        for o, hs, a, th in pieces(mask[y0:y1, x0:x1]):
+            loops = [user(lp + (x0, y0)) for lp in [o] + hs]
+            role = 'block' if th >= detail else ('line' if th < line and darker else 'detail')
+            plan['pieces'].append((role, a, i, ink[i], loops))
+    plan['sil'] = [user(lp) for o, hs, a, th in pieces(lay[..., 3] >= 0.5) for lp in [o] + hs]
+    return plan
+
+
+def _paint(ctx, plan, tr, at):
+    """draw a planned character in the manner"""
+    ax, ay = (0.0, 0.0) if at is None else at
+    ctx.save()
+    ctx.translate(ax, ay)
+    sil = _path_of(ctx, plan['sil'])
+    if tr['manner'] is None:
+        _shadow(ctx, sil)
+    if tr.get('base'):
+        ctx.new_path(); sil(); C.fill(ctx, S().col(tr['base']))
+    lc = line_colour()
+    order = {'block': 0, 'detail': 1, 'line': 2}
+    for role, a, i, (name, col), loops in sorted(plan['pieces'], key=lambda p: (order[p[0]], -p[1])):
+        path = _path_of(ctx, loops)
+        if role == 'block':
+            look.block(ctx, path, col, shadow=tr['manner'] is not None)
+        else:
+            ctx.new_path(); path(); C.fill(ctx, lc if role == 'line' else col)
+    ctx.restore()
