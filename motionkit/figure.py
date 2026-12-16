@@ -3370,6 +3370,9 @@ def named(name, style, yaw=90.0, **kw):
     p = pose(**d)
     if p['drop'] is None:
         p['drop'] = 0.0
+    if name in DAILY_FIT:                  # an everyday pose that touches something is fitted to the build (once)
+        p = copy.deepcopy(_memo(('daily', name, _bkey(style), repr(POSES[name]), DAILY_FIT[name].__name__),
+                                lambda: DAILY_FIT[name](p, style, yaw)))
     for key, val in kw.items():
         p[key] = val
     return p
@@ -7092,6 +7095,452 @@ def weight_sheet(path, name='pop-sam'):
     bad = weight_report(names=(name,), quick=True)
     for b in bad[:12]:
         print('WEIGHT CHECK', b)
+    return len(bad)
+
+
+# ================================================================ everyday poses and actions
+# Named poses ('pockets', 'facepalm', 'watch', 'lap-type', 'wall-lean', 'cross-wait', 'tie-shoe') are in POSES like
+# the others; what must touch something (a hand in a pocket, on the forehead, on the keys, on a shoe; a back on a wall)
+# is fitted to the build by named() through DAILY_FIT, so it touches on every build. The moves (head_yes, head_no,
+# beckon, stretch, check_watch, phone_walk) start and end at 'stand' or are laid over any pose.
+DAILY = ('pockets', 'facepalm', 'watch', 'lap-type', 'wall-lean', 'cross-wait', 'tie-shoe')
+POSES.update({
+    'pockets':    dict(lean=-2, tilt=3, armR=dict(flex=-8, abd=14, elbow=40, pron=30), armL=dict(flex=-8, abd=14, elbow=40, pron=30),
+                       handR='held', handL='held', legR=dict(flex=4, abd=4, knee=4, ankle=-1), legL=dict(flex=-3, abd=6, knee=1, ankle=2)),
+    'facepalm':   dict(lean=6, nod=16, armR=dict(flex=60, abd=10, elbow=120, pron=-20), armL=dict(flex=20, abd=4, elbow=100, twist=94, pron=60),
+                       handR='flat', handL='fist'),
+    'watch':      dict(nod=24, turn=-10, armL=dict(flex=40, abd=10, elbow=100, pron=90), handL='fist'),
+    'lap-type':   dict(lean=8, nod=22, drop=None, armR=dict(flex=20, abd=10, elbow=70, pron=90), armL=dict(flex=20, abd=10, elbow=70, pron=90),
+                       handR='type', handL='type'),
+    'wall-lean':  dict(lean=-7, nod=-4, drop=None, armR=dict(flex=30, abd=4, elbow=98, twist=94, pron=60),
+                       armL=dict(flex=20, abd=4, elbow=102, twist=94, pron=60), handR='fist', handL='fist'),
+    'cross-wait': dict(lean=-2, tilt=-5, armR=dict(flex=30, abd=4, elbow=98, twist=94, pron=60),
+                       armL=dict(flex=20, abd=4, elbow=102, twist=94, pron=60), handR='fist', handL='fist',
+                       legR=dict(flex=8, knee=12, ankle=4), legL=dict(flex=-4, abd=6, knee=0, ankle=4)),
+    'tie-shoe':   dict(lean=40, nod=14, drop=None, handR='grip', handL='grip'),
+})
+HANDS_UP = HANDS_UP + ('facepalm',)
+SEATED = SEATED + ('lap-type',)
+
+
+def _head_front(style, p, r=None, up=0.0):
+    """the front of the face of pose p (body frame), `up` head heights above the eyes' line; a nod slides the
+    features down the head as draw_head does"""
+    B = style['build']
+    r = r or Rig(style, p, 1.0)
+    hc = r.J['headC']
+    a = rad(p.get('turn', 0.0))
+    fy = p.get('nod', 0.0) / 90 * .45
+    return (hc[0] + B['headRx'] * math.cos(a), B['headRx'] * math.sin(a), hc[2] + (fy - .05 - up) * B['headRy'])
+
+
+def _pocket(style, r, sd):
+    """where a wrist goes into a front pocket (body frame) on rig r: the front of the hips at the hip joints, or as
+    high as a short arm reaches (a stubby build's hands go in at the belly)"""
+    B = style['build']
+    arm = B['upper'] + B['fore']
+    S = r.J['shR']
+    y = min(r.hipC[2] - .06 * B['torso'], S[2] + .84 * arm)
+    u = clamp((y - (r.hipC[2] - B['torso'])) / B['torso'])
+    rows = style['torso']
+    us = [q[0] for q in rows]
+    i = max(0, min(bisect.bisect_right(us, u) - 1, len(rows) - 2))
+    wide = lerp(rows[i][1], rows[i + 1][1], clamp((u - us[i]) / max(us[i + 1] - us[i], 1e-9))) * BULK.get(outfit_of(style), 1.0)
+    side = r.p.get('_pocket', 0.0)               # 0 a front pocket .. 1 a side pocket (a round body's)
+    return (_belly(style, u) * lerp(.8, .1, side), sd * wide * lerp(.9, 1.06, side), y)
+
+
+def _fit_pockets(p, style, yaw):
+    for side in (0.0, .25, .5, .75, 1.0):            # the wrist at the pocket's mouth, the hand inside it: the front
+        p['_pocket'] = side                          # pocket, or as far round to the side as the arms reach
+        r = Rig(style, p, 1.0)
+        m = max(arm_to(style, p, nm, _pocket(style, r, sd), pole=(-.8, .6, .2), part='wrist') for nm, sd in (('R', 1), ('L', -1)))
+        if m < TOUCH_TOL * .5:
+            break
+    return p
+
+
+def _fit_facepalm(p, style, yaw):
+    B = style['build']
+    for up in (.12, 0.0, -.12, -.24, -.36):          # the forehead, or as low on the face as keeps the elbow down in front
+        q = copy.deepcopy(p)
+        q['_palm'] = up
+        tg = _head_front(style, q, up=up)
+        m = arm_to(style, q, 'R', (tg[0] + .05 * B['hand'], tg[1], tg[2]), pole=(.4, .25, 1.0))
+        r = Rig(style, q, 1.0)
+        if m < TOUCH_TOL * .5 and r.J['elbowR'][2] > r.J['shR'][2] + .2 * B['upper']:
+            break
+    return q
+
+
+def _fit_watch(p, style, yaw):
+    B = style['build']
+    r = Rig(style, p, 1.0)
+    S = r.J['shL']
+    arm = B['upper'] + B['fore']
+    tg = (S[0] + .52 * arm, -.12 * B['shW'], S[2] + .38 * arm)      # the wrist up in front of the chest, a little left
+    arm_to(style, p, 'L', tg, pole=(-.3, .9, .4), part='wrist')
+    return p
+
+
+def _fit_lap(p, style, yaw):
+    B = style['build']
+    r = Rig(style, p, 1.0)
+    for nm, sd in (('R', 1), ('L', -1)):              # the palms on the keys of a laptop lying on the thighs
+        H_, K_ = r.J['hip' + nm], r.J['knee' + nm]
+        top = lerp(H_[2], K_[2], .62) - B['wThigh'] * .5
+        tg = (lerp(H_[0], K_[0], .62), sd * B['shW'] * .42, top - .1 - .12 * B['hand'])
+        arm_to(style, p, nm, tg, pole=(-.4, .8, .5))
+    return p
+
+
+def wall_at(style, pose_='wall-lean'):
+    """how far behind the ground point the wall is for 'wall-lean' (hu, body frame f, negative): draw the wall's face
+    there and the shoulders rest on it"""
+    B = style['build']
+    p = named(pose_, style) if isinstance(pose_, str) else pose_
+    r = Rig(style, p, 1.0)
+    bk = BULK.get(outfit_of(style), 1.0)
+    shY = r.hipC[2] - B['torso']
+    back = min(r.body((row[3] - row[2] * bk, 0.0, shY + row[0] * B['torso']))[0] for row in style['torso'] if row[0] <= .5)
+    return back
+
+
+def _fit_wall(p, style, yaw):
+    B = style['build']
+    L = B['thigh'] + B['shin']
+    p['drop'] = .05 * L
+    p['footR'] = (.15 * L, -B['ankle'], 0.0)              # the feet a step out from the wall, flat
+    p['footL'] = (.23 * L, -B['ankle'], 0.0)
+    return p
+
+
+def _laces(style, r, p):
+    """where the hands hold the laces of the front shoe (body frame) on rig r: (right, left)"""
+    B = style['build']
+    A = r.J['ankleR']
+    dl = p.get('_laces', -.35)
+    return ((A[0] + .3 * B['foot'], A[1] + .12, A[2] - .17), (A[0] + .3 * B['foot'], A[1] + dl, A[2] - .17))
+
+
+def _fit_tie(p, style, yaw):
+    k = named('kneel', style)
+    for kk in ('drop', 'footR', 'legL', 'legR'):
+        p[kk] = copy.deepcopy(k[kk])
+    p['legR'] = {**p['legR'], 'abd': 0.0}               # the front foot under the hip, where both hands reach it
+    p['reachR'] = None
+    best = None
+    for lean in (48.0, 54.0, 60.0, 66.0, 72.0):        # leaning over just far enough for both hands to reach the laces
+        for dl in (-.3, -.4, -.5, -.6, -.7):
+            q = copy.deepcopy(p)
+            q['lean'], q['_laces'] = lean, dl
+            r = Rig(style, q, 1.0)
+            m = max(arm_to(style, q, nm, t, pole=(-.3, .9, .5)) for nm, t in zip('RL', _laces(style, r, q)))
+            if best is None or m < best[0] - 1e-4:
+                best = (m, q)
+        if best[0] < TOUCH_TOL * .5:
+            break
+    return best[1]
+
+
+def _fit_ground(p, style, yaw):
+    """a pose on fixed leg angles set down so its lowest sole is on the floor"""
+    r = Rig(style, p, 1.0)
+    p['drop'] = p['drop'] - max(r.J[q + nm][2] for q in ('heel', 'toe') for nm in 'RL')
+    return p
+
+
+DAILY_FIT = {'cross-wait': _fit_ground, 'pockets': _fit_pockets, 'facepalm': _fit_facepalm, 'watch': _fit_watch, 'lap-type': _fit_lap,
+             'wall-lean': _fit_wall, 'tie-shoe': _fit_tie}
+
+
+def daily_touch(style, name, p=None):
+    """what pose `name` must touch, as '_touch' entries {label: (joint, target)} in the body frame (empty for a pose
+    that touches nothing): the hands in the pockets, the palm on the forehead, the palms on the keys, the hands at
+    the laces"""
+    B = style['build']
+    p = p or named(name, style)
+    r = Rig(style, p, 1.0)
+    out = {}
+    if name == 'facepalm':
+        tg = _head_front(style, p, r, up=p.get('_palm', .12))
+        out['palm on the forehead'] = ('handR', (tg[0] + .05 * B['hand'], tg[1], tg[2]))
+    if name == 'pockets':
+        for nm, sd in (('R', 1), ('L', -1)):
+            out[f'wrist {nm} at the pocket'] = ('wrist' + nm, _pocket(style, r, sd))
+    if name == 'tie-shoe':
+        for nm, t in zip('RL', _laces(style, r, p)):
+            out[f'hand {nm} at the laces'] = ('hand' + nm, t)
+    if name == 'lap-type':
+        for nm, sd in (('R', 1), ('L', -1)):
+            H_, K_ = r.J['hip' + nm], r.J['knee' + nm]
+            top = lerp(H_[2], K_[2], .62) - B['wThigh'] * .5
+            out[f'hand {nm} on the keys'] = ('hand' + nm, (lerp(H_[0], K_[0], .62), sd * B['shW'] * .42, top - .1 - .12 * B['hand']))
+    return out
+
+
+def daily_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute', 'pop-sam'), yaws=(0, 45, 90, -90), poses=DAILY):
+    """Problems of the everyday poses as strings (empty when sound), each on every build in front, three-quarter,
+    side and back view: a joint past its limit or a limb past its reach, a foot off the floor (not the kneeling
+    one), a hand off what it must touch (daily_touch), a bone whose length differs between the views (the same pose
+    must not grow or shrink a limb as it turns), and for 'wall-lean' a back that is off the wall (wall_at) by more
+    than TOUCH_TOL."""
+    bad = []
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8)
+    for n in names:
+        st = STYLES[n]
+        B = st['build']
+        for name in poses:
+            lens = None
+            for y in yaws:
+                log = Log()
+                r = person(cairo.Context(s), 0, 0, 600, n, name, yaw=y, log=log)
+                tag = f'{n} {name} at yaw {y}'
+                if log.clamped or log.gaps:
+                    bad.append(f'{tag}: {(log.clamped + log.gaps)[0]}')
+                for nm in 'RL':
+                    low = max(r.J['heel' + nm][2], r.J['toe' + nm][2])
+                    if (name != 'tie-shoe' or nm == 'R') and abs(low) > .02:
+                        bad.append(f'{tag}: foot {nm} is {low:.3f} hu off the floor')
+                now = {b: v_len(v_add(r.J[b2 + nm], v_scale(r.J[b1 + nm], -1))) for nm in 'RL'
+                       for b, b1, b2 in (('upper' + nm, 'sh', 'elbow'), ('fore' + nm, 'elbow', 'wrist'),
+                                         ('thigh' + nm, 'hip', 'knee'), ('shin' + nm, 'knee', 'ankle'))}
+                if lens and max(abs(now[b] - lens[b]) for b in now) > 1e-6:
+                    bad.append(f'{tag}: a limb is a different length than in the first view')
+                lens = lens or now
+                for lb, (jn, tg) in daily_touch(st, name, r.p).items():
+                    m = v_len(v_add(r.J[jn], v_scale(tg, -1)))
+                    if m > TOUCH_TOL:
+                        bad.append(f'{tag}: {lb} misses by {m:.3f} hu')
+                if name == 'wall-lean':
+                    gap = wall_at(st) - wall_at(st, r.p)
+                    if abs(gap) > TOUCH_TOL:
+                        bad.append(f'{tag}: the back is {gap:.3f} hu off the wall')
+    return bad
+
+
+def daily_selftest():
+    """True when daily_report passes the sound poses on one build and catches a broken copy of each kind: a palm off
+    the forehead, a knee past its limit, a foot in the air"""
+    if daily_report(names=('pop',), yaws=(0, 90), poses=('facepalm', 'pockets')):
+        return False
+    keep = copy.deepcopy(POSES['facepalm']), copy.deepcopy(POSES['pockets'])
+    try:
+        POSES['facepalm']['nod'] = 0                          # fitted for one nod, drawn at another: the palm slides off
+        DAILY_FIT['facepalm'], fit = (lambda p, s, y: p), DAILY_FIT['facepalm']
+        a = daily_report(names=('pop',), yaws=(0,), poses=('facepalm',))
+        DAILY_FIT['facepalm'] = fit
+        POSES['pockets']['legR'] = dict(flex=40, knee=170, ankle=0)
+        b = daily_report(names=('pop',), yaws=(0,), poses=('pockets',))
+    finally:
+        POSES['facepalm'], POSES['pockets'] = keep
+        DAILY_FIT['facepalm'] = _fit_facepalm
+    return bool(a) and any('knee' in x for x in b) and any('off the floor' in x for x in b)
+
+
+def head_yes(p, u, times=2, deg=12.0):
+    """a nod (yes) laid over any pose p, u = 0..1 (about .5 s a nod): the head dips and comes back `times` times, from
+    rest to rest; returns a new pose"""
+    q = dict(p)
+    u = clamp(u)
+    q['nod'] = p.get('nod', 0.0) + deg * .5 * (1 - math.cos(2 * math.pi * times * u)) * math.sin(math.pi * u) ** .5
+    return q
+
+
+def head_no(p, u, times=3, deg=20.0):
+    """a head shake (no) laid over any pose p, u = 0..1 (about .3 s a shake): the head turns side to side `times`
+    times, growing and dying away, from rest to rest; returns a new pose"""
+    q = dict(p)
+    u = clamp(u)
+    q['turn'] = p.get('turn', 0.0) + deg * math.sin(2 * math.pi * times * u) * math.sin(math.pi * u) ** .5
+    return q
+
+
+def beckon(style, u, times=3, nm='R'):
+    """Waving someone over (come here), u = 0 ('stand') .. 1 ('stand'), about .6 s a wave: the arm comes up
+    forward, palm up, and the forearm and hand curl in toward the body `times` times, then the arm goes down."""
+    st = named('stand', style)
+    a0 = _arms_of(style, st)
+    up = dict(flex=34.0, abd=34.0, elbow=22.0, twist=-25.0)       # forward and out, the palm up, below the face
+    w = _pchip(u, [0.0, .2, .82, 1.0], [0.0, 1.0, 1.0, 0.0])
+    c = clamp((u - .2) / .62)
+    curl = .5 * (1 - math.cos(2 * math.pi * times * c))
+    arm = {kk: lerp(a0[nm][kk], up[kk], w) for kk in a0[nm]}
+    arm['elbow'] += 48 * curl * w
+    arm['wrist'] = 34 * curl * w
+    arm['pron'] = -90 * w
+    p = pose(**{k_: v for k_, v in st.items() if k_ in ('lean', 'nod', 'drop', 'tilt', 'turn')})
+    p['lean'] = 3 * w
+    p['tilt'] = 4 * w
+    p['arm' + nm] = arm
+    p['hand' + nm] = hand_shape((None, 'open', w)) if w > 0 else None
+    return p
+
+
+def stretch(style, u, yawn=True):
+    """A stretch after sitting, u = 0 ('stand') .. 1 ('stand'), about 2.5 s: the arms go up over the head, the back
+    arches and the head tips back (with a yawn: '_expr' is the face, EFFORT['yawn'] at the top), a moment held,
+    then the arms come down out to the sides."""
+    st = named('stand', style)
+    a0 = _arms_of(style, st)
+    top = {nm: dict(flex=168.0, abd=14.0, elbow=16.0, twist=0.0) for nm in 'RL'}
+    side = {nm: dict(flex=20.0, abd=95.0, elbow=10.0, twist=0.0) for nm in 'RL'}
+    keys = [(0.0, dict(_flat(a0), lean=0.0, nod=0.0)), (.35, dict(_flat(top), lean=-8.0, nod=-14.0)),
+            (.62, dict(_flat(top), lean=-10.0, nod=-16.0)), (.82, dict(_flat(side), lean=-2.0, nod=-4.0)),
+            (1.0, dict(_flat(a0), lean=0.0, nod=0.0))]
+    v = _track(u, keys)
+    p = pose(lean=v.pop('lean'), nod=v.pop('nod'))
+    _set_arms(p, _unflat(v))
+    w = _pchip(u, [0.0, .3, .45, .62, .78], [0.0, 0.0, 1.0, 1.0, 0.0]) if yawn else 0.0
+    p['_expr'] = face_mix('neutral', 'yawn', w)
+    for nm in 'RL':
+        q = _pchip(u, [0.0, .3, .7, 1.0], [0.0, 1.0, 1.0, 0.0])
+        p['hand' + nm] = hand_shape((None, 'fist', q)) if q > 0 else None
+    return p
+
+
+def check_watch(style, u):
+    """Looking at a wristwatch, u = 0 ('stand') .. 1 ('stand'), about 1.5 s: the left wrist comes up in front of the
+    chest, the head goes down to it a beat later and turns to it, a look, and both go back."""
+    st = named('stand', style)
+    wt = named('watch', style)
+    a0, aw = _arms_of(style, st), _arms_of(style, wt)
+    arm = _pchip(u, [0.0, .3, .75, 1.0], [0.0, 1.0, 1.0, 0.0])
+    head = _pchip(u, [0.0, .12, .38, .7, .92, 1.0], [0.0, 0.0, 1.0, 1.0, 0.0, 0.0])
+    p = pose(nod=wt['nod'] * head, turn=wt['turn'] * head)
+    _set_arms(p, {nm: {kk: lerp(a0[nm][kk], aw[nm][kk], arm) for kk in a0[nm]} for nm in 'RL'})
+    p['armL']['pron'] = 90 * arm
+    p['handL'] = hand_shape((None, 'fist', arm)) if arm > 0 else None
+    return p
+
+
+def phone_walk(style, dist, yaw=0.0):
+    """Walking while reading a phone, driven by the distance like walk: shorter, slower steps, the head down to the
+    screen held in the right hand in front of the chest ('phone-look'), the free arm hardly swinging."""
+    p = with_arms(walk(style, dist, yaw=yaw, energy=-.25), 'phone-look', style, sides='R')
+    p['nod'] = 22.0
+    p['lean'] = 5.0
+    a = p['armL']
+    p['armL'] = dict(a, flex=a['flex'] * .5)
+    clear_arms(style, p, sides='L')
+    p['_dist'] = dist
+    p['_planted'] = _walk_planted(p, dist)
+    return p
+
+
+def daily_moves_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute')):
+    """Problems of the everyday moves as strings (empty when sound): action_report on beckon, stretch, check_watch,
+    a nod and a head shake over 'stand' (each from 'stand' back to 'stand') and phone_walk (its arms; the legs are
+    walk's)"""
+    bad = []
+    for fn in (beckon, stretch, check_watch):
+        bad += action_report(fn, names=names, steps=120, start='stand', end='stand')
+    for fn in (head_yes, head_no):
+        bad += action_report(lambda st, u, f_=fn: f_(named('stand', st), u), names=names, steps=120, start='stand',
+                             end='stand', label=fn.__name__)
+    bad += action_report(phone_walk, names=names, steps=480, span=(0, 8), legs=False)
+    return bad
+
+
+def daily_sheet(path, names=('pop-sam', 'pop-iris'), yaws=(0, 45, 90, -90)):
+    """the everyday review sheet: each new pose a row (hands in pockets, a facepalm, a look at the watch, typing on a
+    laptop on the lap, leaning on a wall, arms crossed waiting, tying a shoe), on two builds from the side,
+    three-quarter, front and back, with the wall, the seat and the laptop placed from the pose's own numbers; then
+    the moves (waving someone over, a stretch with a yawn, a look at the watch, a nod, a head shake, walking on the
+    phone), twelve moments a row. Returns daily_report's and daily_moves_report's problem count for these builds."""
+    rows = []
+
+    def wall(st):
+        def before(c, x, gy, k, p):
+            wf = wall_at(st)
+            cs = math.cos(rad(p['yaw']))
+            X = x + wf * cs * k
+            c.set_source_rgba(*SHEET_STEP)
+            if abs(cs) < .3:                          # face on, it is the whole background
+                c.rectangle(x - 75, gy - 9 * k, 150, 9 * k + 2)
+            else:
+                c.rectangle(X - 60 if cs > 0 else X, gy - 9 * k, 60, 9 * k + 2)
+            c.fill()
+            c.set_source_rgba(*SHEET_GROUND); c.set_line_width(2); c.move_to(x - 70, gy + 1); c.line_to(x + 70, gy + 1); c.stroke()
+        return before
+
+    def seat(st):
+        def before(c, x, gy, k, p):
+            H = stature(st) * k
+            sy = seat_y(st, gy, H, 'lap-type')
+            _prop(c, x - .7 * st['build']['thigh'] * k, sy, x + .25 * st['build']['thigh'] * k, sy + .25 * k, SHEET_WOOD, 2)
+            _prop(c, x - .1 * k, sy, x + .05 * k, gy, SHEET_WOOD, 1)
+            c.set_source_rgba(*SHEET_GROUND); c.set_line_width(2); c.move_to(x - 70, gy + 1); c.line_to(x + 70, gy + 1); c.stroke()
+        return before
+
+    def laptop(st):
+        def after(c, r, x, gy, k, p):
+            B = st['build']
+            th = rad(p['yaw'])
+            mid = tuple((r.J['handR'][i] + r.J['handL'][i]) / 2 for i in range(3))
+            base = (mid[0] - .1, 0.0, mid[2] + .12 * B['hand'] + .06)
+            pts = []
+            for df, ds in ((-.45, -.55), (.35, -.55), (.35, .55), (-.45, .55)):
+                q = (base[0] + df * B['thigh'] * .7, ds * B['shW'] * 1.3, base[2])
+                pts.append(r.proj(q)[:2])
+            c.set_source_rgba(*SHEET_DARK)
+            c.move_to(*pts[0]); [c.line_to(*q) for q in pts[1:]]; c.close_path(); c.fill()
+            a, b = r.proj((base[0] + .35 * B['thigh'] * .7, 0, base[2]))[:2], r.proj((base[0] + .55 * B['thigh'] * .7, 0, base[2] - .75 * B['thigh']))[:2]
+            c.set_line_width(max(2, .09 * k)); c.move_to(*a); c.line_to(*b); c.stroke()
+            arms_over(c, lambda: person(c, x, gy, r.k * stature(st), st, p, yaw=p['yaw']), r)
+        return after
+
+    def watch_face(c, r, x, gy, k, p):
+        X, Y = r.screen('wristL')
+        c.set_source_rgba(*SHEET_DARK); c.arc(X, Y, max(1.5, .06 * k), 0, 2 * math.pi); c.fill()
+
+    for name in DAILY:
+        for n in names[:1]:
+            pass
+        frames = []
+        for n in names:
+            st = STYLES[n]
+            for y in yaws:
+                p = named(name, st, yaw=y)
+                p['yaw'] = y
+                before = wall(st) if name == 'wall-lean' else seat(st) if name == 'lap-type' else None
+                after = laptop(st) if name == 'lap-type' else watch_face if name == 'watch' else None
+                frames.append((p, before, after, f'{n[4:] or n} yaw {y}'))
+        rows.append((name, ' / '.join(nm[4:] or nm for nm in names) + '\nside, 3/4,\nfront, back', names[0], 0, frames))
+    _strips(path, [(t, s_, names[0], 0, [(dict(fr[0], **{'_yaw': fr[0]['yaw']}),) + tuple(fr[1:]) for fr in frs]) for t, s_, _, _, frs in rows],
+            cols=len(names) * len(yaws))
+    # the moves: a second sheet beside it
+    mrows = []
+    n = names[0]
+    st = STYLES[n]
+    us = [i / 11 for i in range(12)]
+
+    def mv(fn, yaw, **kw):
+        out = []
+        for u in us:
+            p = fn(st, u, **kw)
+            p['yaw'] = yaw
+            out.append((p, None, watch_face if fn is check_watch else None, f'u {u:.2f}'))
+        return out
+    mrows.append(('beckon', 'come here\nyaw 60', n, 60, mv(beckon, 60)))
+    mrows.append(('stretch', 'with a yawn\nyaw 90', n, 90, mv(stretch, 90)))
+    mrows.append(('stretch', 'yaw 0', n, 0, mv(stretch, 0)))
+    mrows.append(('check watch', 'yaw 45', n, 45, mv(check_watch, 45)))
+    mrows.append(('head_yes', 'over stand\nyaw 60', n, 60, mv(lambda s_, u: head_yes(named('stand', s_), u), 60)))
+    mrows.append(('head_no', 'over stand\nyaw 90', n, 90, mv(lambda s_, u: head_no(named('stand', s_), u), 90)))
+    tr = walk(st, 0.0, energy=-.25)['_stride']
+
+    def phone(c, r, x, gy, k, p):
+        X, Y = r.screen('handR')
+        c.set_source_rgba(*SHEET_DARK); c.rectangle(X - .12 * k, Y - .28 * k, .24 * k, .42 * k); c.fill()
+    mrows.append(('phone walk', 'reading, walking\nyaw 0', n, 0,
+                  [(dict(phone_walk(st, tr * i / 11), yaw=0), None, phone, f'd {tr * i / 11:.2f}') for i in range(12)]))
+    mrows.append(('phone walk', 'yaw 60', n, 60,
+                  [(dict(phone_walk(st, tr * i / 11), yaw=60), None, phone, f'd {tr * i / 11:.2f}') for i in range(12)]))
+    _strips(path[:-4] + '-moves.png', mrows)
+    bad = daily_report(names=tuple(names)) + daily_moves_report(names=tuple(names))
+    for b in bad[:12]:
+        print('DAILY CHECK', b)
     return len(bad)
 
 def arms_over(cr, draw, rig, sides='RL', reach=1.0):
