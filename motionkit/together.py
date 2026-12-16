@@ -3565,6 +3565,267 @@ def carry(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, ste
     play()."""
     return play(ctx, 'carry', x, y, height, t, t0, a, b, view, steps=steps, size=size, thing=thing, follow=follow)
 
+# ---------------------------------------------------------------------------------------------- across a table
+TABLE_SLAB = .1            # a table top's thickness (head units)
+TABLE_LEG = .13            # a table or chair leg's square side
+PASS_LEAN = 20.0           # how far a seated one leans in (degrees past the seated pose) to reach the middle
+PASS_BOW = .1              # how far a slide across the table bows out to the slider's right, a share of its length
+PASS_HANG = 16.0           # the free arm hangs by the chair, this far out from the side (degrees)
+
+
+def _seated(P):
+    """P's seated pose (figure's 'sit-chair'), its rig's joints (P's frame) and its own numbers: (pose, rig, dict of
+    seat height, seat's back and front, the knees' top and front, the trunk's back, the hips' half width)"""
+    key = ('seated', P.uid)
+    if key not in _CACHE:
+        p = F.named('sit-chair', P.st)
+        r = F.Rig(P.st, p, 1.0)
+        B = P.B
+        J = lambda n: r.J[n]
+        hip = -J('hipR')[2]
+        knee = J('kneeR')
+        back = max(rw[2] - rw[3] for rw in P.st['torso'])
+        _CACHE[key] = (p, dict(seat=hip - .5 * B['wThigh'], seat_back=-back - .02, seat_front=.62 * B['thigh'],
+                               knee_top=-knee[2] + .5 * B['wKnee'], knee_x=knee[0], back=back,
+                               half=max(abs(J('hipR')[1]), abs(J('hipL')[1])) + .5 * B['wThigh'],
+                               elbow=-J('elbowR')[2]))
+    p, nums = _CACHE[key]
+    return dict(p), nums
+
+
+def _furniture(sc, parts):
+    """furniture as things of the scene, one box each (so a leg in front of a shin and one behind it are each painted
+    in their own place): parts = [(name, (x0, x1, y0, y1, z0, z1) in the world, colour name)]"""
+    out = []
+    for name, (x0, x1, y0, y1, z0, z1), col in parts:
+        def draw(ctx, cam, bx=(x0, x1, y0, y1, z0, z1), col=col):
+            WD.box(ctx, cam, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], WD._tone(col))
+        out.append(dict(draw=draw, vols=[O.Box((x0, y0, z0), (x1 - x0, 0, 0), (0, y1 - y0, 0), (0, 0, z1 - z0))],
+                        shapes=[HD.Box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)),
+                                       ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2), .005)], name=name))
+    return out
+
+
+@_move('pass_across')
+def _pass_across(sc, tau, size=(.95, .7, .16), thing=None, _plan=None):
+    """a and b sit at a small table, face to face, each on a chair (figure's 'sit-chair'; the table's height, the
+    chairs and where they stand all come from the two builds), each with the left arm hanging by the chair and the
+    right hand on the table. a's right hand rests on a flat thing (a book, a note; size = length, width, height in head units)
+    before them and slides it across, leaning in; b's right hand comes over and down on its other half at t0; a
+    beat where both have it; a's hand lifts off and goes back to rest on the table, b slides it home and sits back,
+    the hand still on it. thing(ctx, info) draws it (default a parcel, see hand_over)."""
+    A, B = sc.A, sc.B
+    pa0, na = _seated(A)
+    pb0, nb = _seated(B)
+    bl, bwd, bth = size
+    t_go, t_b0 = -.8, -.95
+    t_off, t_up, t_ahome = .4, .62, 1.5
+    t_back, t_bhome = 1.3, 2.0
+    start = -1.45
+    sc.start, sc.end = start, t_bhome + .2
+    sc.hits = [(0.0, 'take'), (t_off, 'let go')]
+    _phase(sc, tau, [(t_b0, 'sit'), (t_go, 'reach'), (0.0, 'slide'), (t_off, 'both have it'), (t_up, 'let go'),
+                     (t_back, 'pull it in'), (t_bhome, 'sit back'), (0, 'sit')])
+    H = max(max(na['knee_top'], nb['knee_top']) + .22 + TABLE_SLAB, min(na['elbow'], nb['elbow']) + .1)
+    ra, rb = A.reach(), B.reach()
+
+    def lean(P, tt):
+        """the trunk: in to reach the middle, back to sit"""
+        if P is A:
+            return _num([(t_go, 0.0, None), (0.0, PASS_LEAN, F.smooth), (t_up + .1, PASS_LEAN * .7, F.smooth),
+                         (t_ahome, 0.0, F.smooth)], tt)
+        return _num([(t_b0, 0.0, None), (0.0, PASS_LEAN, F.smooth), (t_off, PASS_LEAN, None), (t_back, .2 * PASS_LEAN, F.smooth),
+                     (t_bhome, 0.0, F.smooth)], tt)
+
+    def body(P, tt, plan, u=None):
+        p = dict(pa0 if P is A else pb0)
+        p['lean'] = p['lean'] + (lean(P, tt) if u is None else u * PASS_LEAN)
+        sgn = 1.0 if P is A else -1.0
+        P.x, P.z, P.heading = -sgn * plan['d'] / 2, -sgn * plan['off'], (0.0 if P is A else 180.0)
+        P.planted = {'R': 'flat', 'L': 'flat'}
+        return p
+
+    def frame(P):
+        """the right hand flat on the table or the thing: along the person's facing, the palm down"""
+        d = P.fwd()
+        return d, _thumb_side(d, DOWN, 1)
+
+    def spot(plan, tt):
+        """the thing's middle (world) at tt: before a, slid to the meeting place, then before b; each slide eased and
+        a little round (PASS_BOW out to the slider's right: the hand swings about the shoulder)"""
+        (x0, y0), (xm, ym), (x1, y1) = plan['xs']
+        u = F.smooth(_ramp(tt, t_go, 0.0))
+        v = F.smooth(_ramp(tt, t_off + .05, t_back))
+        bow = (PASS_BOW * math.hypot(xm - x0, ym - y0) * math.sin(math.pi * u)
+               - PASS_BOW * math.hypot(x1 - xm, y1 - ym) * math.sin(math.pi * v))
+        return np.array((_mix(_mix(x0, xm, u), x1, v), _mix(_mix(y0, ym, u), y1, v) + bow, -H - bth / 2))
+
+    def palm_at(P, plan, c):
+        """where P's palm lies on the thing whose middle is c: on its own half, toward its own right"""
+        sgn = 1.0 if P is A else -1.0
+        return c + np.array((-sgn * .22 * bl, 0.0, 0.0)) + P.right() * .22 * bwd + UP * bth / 2
+
+    def wrist(P, plan, c, lift=0.0, down=0.0):
+        d, t = frame(P)
+        return _wrist_for(palm_at(P, plan, c) + UP * (lift - down), d, t, 1, P.hand_len())
+
+    def arc(p0, p1, h, u):
+        """a wrist from p0 to p1 over a low arc h high (u from 0 to 1, eased)"""
+        s_ = F.smooth(C.clamp(u))
+        return _mix(np.asarray(p0, float), np.asarray(p1, float), s_) + UP * h * math.sin(math.pi * s_)
+
+    def hand_R(P, plan, tt):
+        """P's right wrist at tt. a: on the thing from the start, slides it, lifts off, back over the table to rest
+        flat where the thing lay. b: flat on the table where the thing will come to rest, over to the thing at t0,
+        on it as it comes home"""
+        if P is A:
+            if tt <= t_off:
+                return wrist(A, plan, spot(plan, tt))
+            return arc(wrist(A, plan, spot(plan, t_off)), wrist(A, plan, spot(plan, start), down=bth), .3, _ramp(tt, t_off, t_ahome))
+        if tt >= 0.0:
+            return wrist(B, plan, spot(plan, tt))
+        return arc(wrist(B, plan, spot(plan, t_back), down=bth), wrist(B, plan, spot(plan, 0.0)), .3, _ramp(tt, t_b0, 0.0))
+
+    def slab(plan):
+        """the table top as a volume the arms keep out of"""
+        xa_e, xb_e = plan['edges']
+        tw = plan['tw']
+        return O.Box((xa_e, -tw / 2, -H), (xb_e - xa_e, 0, 0), (0, tw, 0), (0, 0, TABLE_SLAB))
+
+    def clear_of_top(P, pose, ang, vol, nm='R', d=None):
+        """True when the forearm and the hand (along d, world; by default along the forearm) of P's arm nm at these
+        angles stay out of the table top"""
+        arms = {'armR': dict(REST_ARM), 'armL': dict(REST_ARM)}
+        arms['arm' + nm] = ang
+        rig = F.Rig(P.st, dict(pose, **arms), 1.0)
+        E, W = np.array(P.world(rig.J['elbow' + nm])), np.array(P.world(rig.J['wrist' + nm]))
+        tip = W + _unit(W - E if d is None else d) * P.hand_len()
+        return all(vol.inside(tuple(E + (tip - E) * k / 8)) <= -.04 for k in range(9))
+
+    def swivel_at(P, plan, tt):
+        """the right elbow's swivel at tt: a smooth curve through the planned keys"""
+        return _curve(plan['sw'][P.key], tt)
+
+    def make_plan():
+        best = None
+        for Lt in (2.8, 2.5, 2.2, 1.9, 1.6):
+            for off in (0.0, .15, -.15):
+                ea, eb = na['knee_x'] - .3, nb['knee_x'] - .3
+                d = ea + eb + Lt
+                xa_edge, xb_edge = -d / 2 + ea, d / 2 - eb
+                xm = xa_edge + Lt * ra / (ra + rb)
+                ya, yb = -off + A.B['shW'], off - B.B['shW']          # before each one's right shoulder
+                plan = dict(d=d, off=off, Lt=Lt, edges=(xa_edge, xb_edge), tw=2.0 * max(na['half'], nb['half']) + 1.2,
+                            xs=((xa_edge + .2 + bl / 2, ya), (xm, (ya + yb) / 2), (xb_edge - .2 - bl / 2, yb)), sw={})
+                vol = slab(plan)
+                bad = 0.0
+                for P in (A, B):                   # the right elbow's swivel, eased from key to key, clear of the table
+                    sw, ks = 30.0, []
+                    for k in range(19):
+                        tt = _mix(start, sc.end, k / 18)
+                        K, sw, g, ok = _ik_key(P, body(P, tt, plan), 'R', hand_R(P, plan, tt), prefer=sw, hand=frame(P)[0],
+                                               avoid=[vol], clear=.08)
+                        ks.append((tt, sw))
+                        if not ok or g > 1e-4:
+                            bad += 1 + g
+                    plan['sw'][P.key] = ks
+                if bad <= 0:                       # and every frame between the keys
+                    for P in (A, B):
+                        for k in range(1, 72):
+                            tt = _mix(start, sc.end, k / 72)
+                            bad += 0 if _ik_key(P, body(P, tt, plan), 'R', hand_R(P, plan, tt), swivel=swivel_at(P, plan, tt),
+                                                avoid=[vol], clear=.05, hand=frame(P)[0])[3] else .5
+                plan['ok'] = bad <= 0
+                if best is None or bad < best[0]:
+                    best = (bad, plan)
+                if bad <= 0:
+                    return plan
+        return best[1]
+    plan = _plan or _memo(sc, ('pass', tuple(size)), make_plan)
+    sc.planned = plan['ok']
+    c = spot(plan, tau)
+    on_a = tau <= t_off
+    on_b = tau >= 0.0
+    rest = {P.key: {nm: {kk: (pa0 if P is A else pb0)['arm' + nm].get(kk, 0.0) for kk in ('flex', 'abd', 'elbow', 'twist')}
+                    for nm in 'RL'} for P in (A, B)}
+    for P in (A, B):
+        P.pose = body(P, tau, plan)
+        P.arms['R'] = {'at': hand_R(P, plan, tau), 'swivel': swivel_at(P, plan, tau)}
+        P.pose = body(P, tau, plan)
+        # the left arm hangs by the chair, out of the lap (a hand on the far thigh would sit between the legs), and
+        # lags a little as the trunk leans in
+        P.arms['L'] = {'ang': dict(flex=4.0 - P.pose['lean'] - .4 * lean(P, tau), abd=PASS_HANG, elbow=14.0, twist=0.0)}
+        # the hands: the right flat on the table or the thing, a little curled in the air; the left relaxed in the lap
+        d = P.fwd()
+        air = _bump(tau, t_off, t_ahome) if P is A else _bump(tau, t_b0, 0.0)
+        P.hand3['R'] = _hand3(_fmix(FLAT, SOFT, air), d, _thumb_side(d, DOWN, 1), 1.0)
+        P.hand3['L'] = _hand3(SOFT)
+    # heads: on each other, down to the thing while it moves
+    for P, Q in ((A, B), (B, A)):
+        tn, nd = _aim(P, P.pose, _joint_at(Q, Q.pose, 'headC'))
+        tn2, nd2 = _aim(P, P.pose, c)
+        down = _bump(tau, t_go - .2, .3) if P is A else _bump(tau, -.4, t_back)
+        P.pose['nod'] = _mix(nd, nd2, .7 * down)
+        P.pose['turn'] = 0.0
+    A.face = _face('neutral', 'happy', .4 + .4 * _ramp(tau, -.3, .3))
+    B.face = _face('neutral', 'happy', .3 + .6 * _ramp(tau, 0.0, .6))
+    # the table and the two chairs, from the plan and the builds
+    xa_e, xb_e = plan['edges']
+    tw = plan['tw']
+    parts = [('table', (xa_e, xb_e, -tw / 2, tw / 2, -H, -H + TABLE_SLAB), 'wood')]
+    ins = .06
+    for i, (xx, yy) in enumerate(((xa_e + ins, -tw / 2 + ins), (xa_e + ins, tw / 2 - ins - TABLE_LEG),
+                                  (xb_e - ins - TABLE_LEG, -tw / 2 + ins), (xb_e - ins - TABLE_LEG, tw / 2 - ins - TABLE_LEG))):
+        parts.append(('table leg %d' % i, (xx, xx + TABLE_LEG, yy, yy + TABLE_LEG, -H + TABLE_SLAB, 0.0), 'wood'))
+    for P, n in ((A, na), (B, nb)):
+        sgn = 1.0 if P is A else -1.0
+        X = lambda u: P.x + sgn * u
+        f0, f1 = sorted((X(n['seat_back']), X(n['seat_front'])))
+        hw = n['half'] + .06
+        st, th = n['seat'], .1
+        y0, y1 = P.z - hw, P.z + hw
+        parts.append(('%s seat' % P.key, (f0, f1, y0, y1, -st, -st + th), 'metal'))
+        for j, (xx, yy) in enumerate(((f0 + .02, y0 + .02), (f0 + .02, y1 - .02 - TABLE_LEG * .8),
+                                      (f1 - .02 - TABLE_LEG * .8, y0 + .02), (f1 - .02 - TABLE_LEG * .8, y1 - .02 - TABLE_LEG * .8))):
+            parts.append(('%s chair leg %d' % (P.key, j), (xx, xx + TABLE_LEG * .8, yy, yy + TABLE_LEG * .8, -st + th, 0.0), 'metal'))
+        b0, b1 = sorted((X(n['seat_back']), X(n['seat_back'] - .1)))
+        parts.append(('%s chair back' % P.key, (b0, b1, y0 + .05, y1 - .05, -st - .95 * P.B['torso'], -st - .35 * P.B['torso']), 'metal'))
+        parts.append(('%s chair post' % P.key, (b0, b1, P.z - .06, P.z + .06, -st - .35 * P.B['torso'], -st), 'metal'))
+    furn = _furniture(sc, parts)
+    draw = thing or _parcel
+    hx, hz, hy = bl / 2, bwd / 2, bth / 2
+    info = dict(size=(bl, bwd, bth))
+
+    def late():
+        held = 'both' if on_a and on_b else 'a' if on_a else 'b' if on_b else None
+        info.update(c=c, held_by=held, box=(c[0] - hx, c[0] + hx, c[1] - hz, c[1] + hz, c[2] - hy, c[2] + hy))
+        sc.thing = info
+        o = (c[0] - hx, c[1] - hz, c[2] - hy)
+        holders = (['a.handR'] if tau <= t_up + .4 else []) + (['b.handR'] if tau >= -.4 else [])
+        book = dict(draw=lambda ctx, cam: draw(ctx, dict(info, cam=cam, k=sc.k, screen=sc.screen)),
+                    vols=[O.Box(o, (2 * hx, 0, 0), (0, 2 * hz, 0), (0, 0, 2 * hy))],
+                    shapes=[HD.Box(c, ((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)), (hx, hz, hy), .01)], after=holders)
+        top = dict(furn[0], after=['thing1', 'a.handR', 'b.handR'])         # the right hands lie on it or above it
+        sc.things = [top, book] + furn[1:]
+    sc.late = [late]
+    sc.point = c + UP * hy
+    sc.contacts = [('a palm on it', lambda: _palm(A.hands['R']), lambda: palm_at(A, plan, c), on_a),
+                   ('b palm on it', lambda: _palm(B.hands['R']), lambda: palm_at(B, plan, c), on_b),
+                   ('it lies on the table', lambda: c + DOWN * hy, lambda: np.array((c[0], c[1], -H)), True),
+                   ('a hand at rest on the table', lambda: _palm(A.hands['R']), lambda: palm_at(A, plan, spot(plan, start)) + DOWN * bth,
+                    tau >= t_ahome),
+                   ('b hand at rest on the table', lambda: _palm(B.hands['R']), lambda: palm_at(B, plan, spot(plan, t_back)) + DOWN * bth,
+                    tau <= t_b0)]
+
+
+def pass_across(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, size=(.95, .7, .16), thing=None):
+    """a and b sit face to face at a small table (the table and both chairs drawn from their builds), the left arms
+    hanging by the chairs: a's right hand on a flat thing on the table slides it across, leaning in; b's comes over and
+    down on it at t0; both have it for a beat, a lets go and rests the hand on the table, b slides it home and sits
+    back. size = (length, width, height) in head units; thing(ctx, info) draws it (default a parcel; see hand_over
+    for info). The result's 'hits' are the take and the let go. See play()."""
+    return play(ctx, 'pass_across', x, y, height, t, t0, a, b, view, size=size, thing=thing)
+
 # ---------------------------------------------------------------------------------------------- faces that stay readable
 # A face is a patch of the head's front, from the brow to the chin, turned with the head's turn and nod. A point of
 # it is seen when it faces the lens and the ray from it toward the lens passes through no part of the other person,
@@ -3694,7 +3955,7 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}), ('walk up', 'walk_up', {}),
                 ('walk up, hug', 'walk_up', {'then': 'hug'}),
                 ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}),
-                ('carry', 'carry', {}))
+                ('carry', 'carry', {}), ('pass across', 'pass_across', {}))
 CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
 WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
@@ -4355,6 +4616,10 @@ STRIPS3 = (
         ('carry', 'carry', {'follow': True}, 'pop-sam', 'pop-iris', 0.0, (-3.0, -2.1, -1.2, -.3, .6, 2.0, 3.7, 5.0)),
         ('carry', 'carry', {'follow': True}, 'pop-max', 'pop-rui', 35.0, (-3.0, -2.1, -1.2, -.3, .6, 2.0, 3.7, 5.0)),
         ('carry', 'carry', {'follow': True}, 'pop-bruno', 'pop-nana', -35.0, (-3.0, -2.1, -1.2, -.3, .6, 2.0, 3.7, 5.0)))),
+    ('pass-across', 'TOGETHER: a book passed across a table, both seated (one slides it over, the other takes it, both sit back)', (
+        ('pass across', 'pass_across', {}, 'pop-sam', 'pop-iris', 0.0, (-1.45, -.9, -.5, -.2, 0.0, .4, .9, 2.0)),
+        ('pass across', 'pass_across', {}, 'pop-max', 'pop-rui', 35.0, (-1.45, -.9, -.5, -.2, 0.0, .4, .9, 2.0)),
+        ('pass across', 'pass_across', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.45, -.9, -.5, -.2, 0.0, .4, .9, 2.0)))),
 )
 CLOSE3_TITLE = 'TOGETHER, round 3: the new contacts close up'
 CLOSE3 = (
@@ -4362,6 +4627,7 @@ CLOSE3 = (
     ('the pull, big with short', 'help_up', {}, 'pop-bruno', 'pop-nana', -35.0, .62, 0),
     ('hands on the box', 'carry', {}, 'pop-max', 'pop-rui', 35.0, .6, 0), ('the far end', 'carry', {}, 'pop-max', 'pop-rui', 35.0, .6, 2),
     ('taking hold', 'carry', {}, 'pop-sam', 'pop-iris', 0.0, -2.0, 1), ('down together', 'carry', {}, 'pop-bruno', 'pop-nana', -35.0, 4.4, 4),
+    ('a hand slides it', 'pass_across', {}, 'pop-sam', 'pop-iris', 0.0, -.4, 0), ('both hands on it', 'pass_across', {}, 'pop-max', 'pop-rui', 35.0, 0.0, 1),
 )
 
 
