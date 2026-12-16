@@ -117,7 +117,8 @@ SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goa
 
 # sh, hip: how far the shoulders / the hips drop to the ground (0..1); f_foot, h_foot: the feet move forward
 # (0..1 of what the leg can reach along the ground); h_fold 1 = the hind leg folds under the body; neck, head: radians (neck + lifts, head
-# + lowers the nose); tuck 0..1 brings the hips under the body (a sitting back is steep); neck_down 0..1 lowers the neck to graze; ear -1 up .. +1 back; tail: radians up
+# + lowers the nose); tuck 0..1 brings the hips under the body (a sitting back is steep); neck_down 0..1 lowers the neck to graze; ear -1 up .. +1 back; tail: radians up;
+# shy 0..1 a turtle pulls its head in; arch 0..1 a cat arches its back (to rub against a leg); hook 0..1 the tip of the tail curls over
 POSES = {
     'stand':   {},
     'sit':     dict(sh=0.05, tuck=0.2, hip=1.0, h_fold=1.0, h_foot=0.16, neck=0.16, head=-0.05, tail=-0.5),
@@ -127,7 +128,7 @@ POSES = {
     'alert':   dict(neck=0.26, head=-0.12, ear=-1.0, tail=0.45),
     'bow':     dict(sh=0.72, f_foot=1.0, neck=-0.3, head=-0.2, ear=-0.6, tail=0.85),     # a play bow: elbows down, rump up
 }
-_POSE_KEYS = ('tuck', 'sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head', 'neck_down', 'ear', 'tail', 'shy')
+_POSE_KEYS = ('tuck', 'sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head', 'neck_down', 'ear', 'tail', 'shy', 'arch', 'hook')
 
 # phase offsets of (near hind, near fore, far hind, far fore) and the share of a cycle a foot is on the ground
 GAITS = {
@@ -460,7 +461,7 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
             sway += ta * math.sin(TAU * gf * cyc - 0.6 - j * 2.6 / n) * (j + 1) / n * live
             # the body stops, the tail goes on: every link starts a little after the one before, and it dies out
             sway += 0.55 * math.sin(max(0.0, settle * TAU * 1.5 - j * 0.3)) * (1 - settle) ** 2 * (j + 1) / n
-        a = a0 + tl[2] * j * 6 / n + sway
+        a = a0 + tl[2] * j * 6 / n + sway + po['hook'] * 2.2 * (j / n) ** 2
         if p.get('tail_bend'):                                  # a plume that curls up over the back in an S: its own bend at every link
             tb = p['tail_bend']; f_ = j / max(n - 1, 1) * (len(tb) - 1); k_ = min(int(f_), len(tb) - 2)
             a += C.mix(tb[k_], tb[k_ + 1], f_ - k_) * (1 - 0.5 * live if gait == 'hop' else 1.0)   # at a bound it streams out behind
@@ -484,7 +485,7 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
             q = trunk[-1]
             trunk.append((q[0] + L(tk[0]) / nt * math.cos(a), min(q[1] + L(tk[0]) / nt * math.sin(a), -L(tk[2]))))
     return dict(kind=kind, p=p, sh=sh, hip=hip, flex=flex, ear_swing=ear_swing, mane=mane, jiggle=jiggle, gaze=gaze, turn=turn, neck_len=nl, breath=(breath - 1) / 0.022, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd, trunk=trunk,
-                a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], lying=po['sh'], shy=po['shy'], back=((sh[0] + hip[0]) / 2,
+                a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], lying=po['sh'], shy=po['shy'], arch=po['arch'], back=((sh[0] + hip[0]) / 2,
                 (sh[1] + hip[1]) / 2 - (chest + rump) / 2), paw_h=ph_h)
 
 
@@ -589,7 +590,7 @@ def body_outline(g):
     t1 = out((nb[0] + dx * nl * 0.44 - mx * rn, nb[1] + dy * nl * 0.44 - my * rn))
     c2 = (hd[0] + mx * r1, hd[1] + my * r1); t2 = (hd[0] - mx * r1, hd[1] - my * r1)
     tip = (hd[0] + dx * r1 * 0.7, hd[1] + dy * r1 * 0.7)
-    pf['dip'] -= 0.3 * g.get('flex', 0.0)                       # arched when it gathers, hollow when it stretches
+    pf['dip'] -= 0.3 * g.get('flex', 0.0) + 0.5 * g.get('arch', 0.0)   # arched when it gathers (or rubs a leg), hollow when it stretches
     pf['tuck'] += 0.08 * g.get('flex', 0.0)
     pf['sag'] += 0.035 * g.get('breath', 0.0) + 0.028 * g.get('jiggle', 0.0)   # it breathes with the belly (and the belly follows the gait late); the back stays where it is
     up = max(0.0, -ey - 0.05) * min(1.0, 2.0 * g.get('fold', 0.0))   # how steep a sitting back stands (0 on all fours and lying, about 0.6 sitting)
@@ -2487,6 +2488,11 @@ def selftest():
                 bad.append(f'selftest: the back check passed a plain back of the {kind} (round 1\'s drawing)')
     finally:
         _BACK = keep
+    for kw, what in ((dict(nudge=3.0), ('surface', 'flank', 'length')), (dict(drift=0.8), ('slides',)), (dict(what=('rub',), weave=False), ('behind that leg',))):
+        fails = meet_report(**kw)
+        for w in what:
+            if not any(w in f for f in fails):
+                bad.append(f'selftest: the meeting check passed a broken case ({", ".join(f"{k}={v}" for k, v in kw.items())}: {w})')
     return bad
 
 
@@ -3414,6 +3420,446 @@ def leash(ctx, hand, collar_pt, slack=0.18, col='ink', lw=5.0):
     _line(ctx, path, lw, look.S().col(col))
 
 
+# ---------------------------------------------------------------- round 3 contacts: onto a lap or a sofa, a cat at the legs, a dog that pulls
+LEAP = dict(crouch=(0.0, 0.2), push=(0.2, 0.3), fly=(0.3, 0.66), land=(0.66, 0.8), settle=(0.8, 1.0))
+_CROUCH = dict(sh=0.3, hip=0.42, neck=0.12, head=-0.15, ear=-0.6, tail=-0.25)
+_STRETCH_POSE = dict(f_foot=0.75, h_foot=-0.7, neck=-0.08, head=0.1, ear=0.4, tail=0.2)
+_PUSH = dict(_CROUCH, sh=0.0, hip=0.0, neck=0.0, head=0.0)     # the legs straighten as it pushes off
+_LAND = dict(_CROUCH, f_foot=_STRETCH_POSE['f_foot'])          # crouched on the forefeet it landed on, where they landed
+
+
+def lap_of(person_rig, side=None):
+    """the top of a seated person's lap (from `figure.person(..., 'sit-chair')`, at any yaw): (x, y) over the middle
+    of both thighs (side 'R' or 'L': of one thigh), where an animal that jumps onto the lap stands (`leap(..., to=)`)"""
+    r = person_rig
+    sides = (side,) if side else ('R', 'L')
+    pts = [r.screen(n + sd) for sd in sides for n in ('hip', 'knee')]
+    w = r.st['build']['wThigh'] * r.k
+    return (sum(p_[0] for p_ in pts) / len(pts), min(p_[1] for p_ in pts) - w * 0.5)
+
+
+def _leap_arc(p0, p1, rise):
+    """one parabola from p0 to p1 whose top is `rise` px above the higher end: s 0..1 -> (x, y), and its slope"""
+    top = min(p0[1], p1[1]) - rise
+    h0, h1 = p0[1] - top, p1[1] - top
+    sa = math.sqrt(h0) / (math.sqrt(h0) + math.sqrt(h1))
+    A = h0 / (sa * sa)
+    pt = lambda s_: (C.mix(p0[0], p1[0], s_), top + A * (s_ - sa) ** 2)
+    slope = lambda s_: math.atan2(2 * A * (s_ - sa), abs(p1[0] - p0[0]) + 1e-6)     # radians, + = going down
+    return pt, slope
+
+
+def _leap_state(kind, x, y, size, to, u, flip, endp, rise):
+    """where a leaping animal is at u: its pose, the point it is drawn at, the turn and the point it turns about"""
+    J = LEAP
+    k = size / U
+    dr = -1.0 if flip else 1.0
+    fx = lambda po: rig(kind, po)['feet']
+    cr, stf = fx(_CROUCH), fx(_STRETCH_POSE)
+    hind0 = (x + dr * cr[0]['ground'][0] * k, y)                # the hind feet push off from here
+    x_land = to[0]                                              # it lands with its middle over the spot
+    fore_at = (to[0] + dr * stf[1]['ground'][0] * k, to[1])     # on its forefeet, reaching
+    lift = 0.5 * size                                           # the body turns about a point this far over its feet in the air
+    _, slope0 = _leap_arc((x, y), (x_land, to[1]), rise)
+    p0, p1 = slope0(0.0) * 0.5, slope0(1.0) * 0.5               # the body leans half as steep as its path
+    def turn(pt, piv, a):
+        c_, s_ = math.cos(dr * a), math.sin(dr * a)
+        dx_, dy_ = pt[0] - piv[0], pt[1] - piv[1]
+        return (piv[0] + dx_ * c_ - dy_ * s_, piv[1] + dx_ * s_ + dy_ * c_)
+    m0 = turn((x, y - lift), hind0, p0)                         # the middle as it leaves the floor
+    m1 = turn((x_land, to[1] - lift), fore_at, p1)              # and as the forefeet touch down
+    arc, slope = _leap_arc(m0, m1, rise)
+    if u < J['push'][1]:                                        # on the floor: down into the crouch, then rearing on the hind feet
+        k1 = C.clamp(u / J['crouch'][1])
+        pr = C.clamp((u - J['push'][0]) / (J['push'][1] - J['push'][0]))
+        pose = blend('stand', _CROUCH, k1) if u < J['push'][0] else blend(_CROUCH, _PUSH, pr)
+        return dict(pose=pose, at=(x, y), pitch=p0 * pr * pr, pivot=hind0, phase='push', surface=y, pr=pr)
+    if u < J['fly'][1]:                                         # one arc, the middle along it, the body turning with the path
+        s_ = (u - J['fly'][0]) / (J['fly'][1] - J['fly'][0])
+        m = arc(s_)
+        a = slope(s_) * 0.5 + (1 - s_) * (p0 - slope(0.0) * 0.5) + s_ * (p1 - slope(1.0) * 0.5)
+        return dict(pose=blend(_PUSH, _STRETCH_POSE, C.clamp(s_ / 0.4)), at=(m[0], m[1] + lift), pitch=a,
+                    pivot=m, phase='fly', surface=None, s=s_)
+    if u < J['settle'][0]:                                      # the forefeet stay where they land; the hind feet come down behind
+        k2 = C.inout(C.clamp((u - J['land'][0]) / (J['land'][1] - J['land'][0])))
+        pose = blend(_STRETCH_POSE, _LAND, C.smooth(C.clamp(k2 / 0.85)))
+        gx = fore_at[0] - dr * fx(pose)[1]['ground'][0] * k
+        return dict(pose=pose, at=(gx, to[1]), pitch=p1 * (1 - k2), pivot=fore_at, phase='land', surface=to[1])
+    k3 = C.clamp((u - J['settle'][0]) / (J['settle'][1] - J['settle'][0]))
+    return dict(pose=blend(_LAND, endp, k3), at=(to[0], to[1]), pitch=0.0, pivot=fore_at, phase='settle', surface=to[1])
+
+
+def leap(ctx, x, y, size, kind='cat', u=0.0, to=None, t=0.0, flip=False, end='lie', rise=None, draw=True, **kw):
+    """an animal leaps from the ground at (x, y) onto a surface at `to` = (x, y): a sofa's seat (`props.sofa(...)[
+    'seats'][i]`) or a lap (`lap_of(person)`). It crouches and looks at the spot, rears on its hind feet and pushes off,
+    flies one parabola (forelegs reaching, hind legs trailing, the body turning with its path), lands on its forefeet,
+    brings the hind feet down behind them and settles into `end` ('lie', 'lap': lying with the head up, 'sit' or
+    'stand') where it landed. u 0..1,
+    about 1.5 s. rise: px the arc goes above the higher end (default 0.3 x size). kw goes to `animal`. Returns
+    dict(animal=, feet= the four feet on the screen, middle= the point it turns about, surface= the y it stands on
+    (None in the air), pitch=, phase=)."""
+    dr = -1.0 if flip else 1.0
+    to = to or (x + dr * 2.5 * size, y - 0.8 * size)
+    u = C.clamp(u)
+    endp = (dict(POSES['lie'], neck=0.3, head=-0.1, f_foot=0.35) if end == 'lap' else POSES[end]) if isinstance(end, str) else end
+    rise = 0.3 * size if rise is None else rise
+    S = _leap_state(kind, x, y, size, to, u, flip, endp, rise)
+    look_to = None
+    if S['phase'] == 'push':                                    # eyes on the spot until it goes
+        look_to = (to[0] + dr * 0.2 * size, to[1] - 0.25 * size, C.smooth(C.clamp(u / 0.15)) * (1 - S['pr']))
+    gx, gy = S['at']
+    piv, pitch = S['pivot'], S['pitch']
+    if draw:
+        ctx.save()
+        ctx.translate(*piv); ctx.rotate(dr * pitch); ctx.translate(-piv[0], -piv[1])
+        g = animal(ctx, gx, gy, size, kind, pose=S['pose'], t=t, flip=flip, look_to=look_to, shadow=S['surface'] is not None, **kw)
+        ctx.restore()
+    else:
+        g = measure(gx, gy, size, kind, pose=S['pose'], t=t, flip=flip, look_to=look_to, **kw)
+    ca, sa = math.cos(dr * pitch), math.sin(dr * pitch)
+    k = size / U
+    def scr(q):
+        px_, py_ = gx + dr * q[0] * k - piv[0], gy + q[1] * k - piv[1]
+        return (piv[0] + px_ * ca - py_ * sa, piv[1] + px_ * sa + py_ * ca)
+    feet = [scr(f_['ground']) for f_ in g['feet']]
+    mid = scr((0.0, -0.5 * U))
+    nz = anchor(g, 'nose')
+    nose = (piv[0] + (nz[0] - piv[0]) * ca - (nz[1] - piv[1]) * sa, piv[1] + (nz[0] - piv[0]) * sa + (nz[1] - piv[1]) * ca)
+    return dict(animal=g, feet=feet, middle=mid, nose=nose, surface=S['surface'], pitch=pitch, phase=S['phase'], to=to)
+
+
+def on_lap(ctx, x, y, size, kind='cat', u=0.0, height=None, build='pop', t=0.0, flip=False, start=None, end='lap',
+           face='happy', yaw=90.0, **kw):
+    """a person sits on a sofa facing us at (x, y) and an animal leaps from the floor at their side onto their lap,
+    lands across the thighs and lies down there: the sofa, the person, then the animal. flip: it comes from the left.
+    start: the floor point it leaps from (default beside the knees). Returns dict(person=, lap=, leap=, sofa=)."""
+    from . import figure
+    from . import props
+    height = height or size / SCALE[kind] * 1.7
+    sy = figure.seat_y(build, y, height, 'sit-chair')
+    sofa = props.sofa(ctx, x, y, (y - sy) / 0.1728, seats=2)
+    pr = figure.person(ctx, x, y, height, build, 'sit-chair', yaw=yaw, expr=face, look_at=None)
+    lap = lap_of(pr)
+    dr = 1.0 if flip else -1.0                                  # the way it leaps
+    start = start or (lap[0] - dr * size * 2.6, y)
+    lp = leap(ctx, start[0], start[1], size, kind, u=u, to=lap, t=t, flip=not flip, end=end, **kw)
+    if lp['phase'] in ('land', 'settle'):                       # once it is on the lap, the hand at its back end lies over it
+        k = pr.k
+        b_ = pr.st['build']
+        sd = max(('R', 'L'), key=lambda n: -dr * pr.screen('hand' + n)[0])
+        ctx.save(); ctx.new_path()
+        _cap(ctx, pr.screen('elbow' + sd), pr.screen('wrist' + sd), b_['wElbow'] * k * 0.5, b_['wWrist'] * k * 0.5)
+        _cap(ctx, pr.screen('wrist' + sd), pr.screen('hand' + sd), b_['wWrist'] * k * 0.55, b_['hand'] * k * 0.42)
+        ctx.clip()
+        figure.person(ctx, x, y, height, build, 'sit-chair', yaw=yaw, expr=face, look_at=None)
+        ctx.restore()
+    return dict(person=pr, lap=lap, leap=lp, sofa=sofa)
+
+
+def _rub_plan(x, y, size, kind, height, build, pitch):
+    """the person's stance and the cat's line for `rub`: the line passes in front of the left shin and behind the
+    right one, each at the cat's half width plus the shin's, so its flank presses on both"""
+    from . import figure
+    st = figure.STYLES[build] if isinstance(build, str) else build
+    height = height or size / SCALE[kind] * 1.7
+    hk = height / figure.stature(st)
+    pose = figure.named('stand', st, yaw=90.0)
+    pose['legR'] = dict(pose['legR'], abd=8); pose['legL'] = dict(pose['legL'], abd=8)   # the feet a little apart
+    r = figure.Rig(st, dict(pose, x=x, y=y, yaw=90.0), hk)
+    hc = 0.55 * size                                            # the height of the cat's flank
+    shins = []
+    for sd in ('R', 'L'):
+        an, kn = r.screen('ankle' + sd), r.screen('knee' + sd)
+        f = C.clamp((an[1] - (y - hc)) / (an[1] - kn[1]))
+        rad = C.mix(st['build']['wAnkle'], st['build']['wKnee'], f) * hk * 0.5
+        shins.append((C.mix(an[0], kn[0], f), rad, sd))
+    shins.sort()
+    (xa, ra, sa), (xb, rb, sb) = shins
+    a_c = max(_lateral(rig(kind))[:2]) * size / U               # the cat's half width
+    da, db = a_c + ra, a_c + rb
+    th = -math.asin(C.clamp((da + db) / (xb - xa), 0.0, 0.87))  # it walks right and away, steep enough to pass between
+    # z toward us; the line: z = (x - x0) * tan(th) with z(xa) = +da / cos(th)
+    x0 = xa + da / math.cos(th) / math.tan(-th)
+    return dict(st=st, height=height, hk=hk, pose=pose, rig=r, xa=xa, xb=xb, ra=ra, rb=rb, sa=sa, sb=sb, a_c=a_c, da=da, db=db,
+                th=th, x0=x0, yaw=math.degrees(th), hc=hc)
+
+
+def rub(ctx, x, y, size, kind='cat', u=0.0, height=None, build='pop', t=0.0, pitch=10.0, face='happy', weave=True):
+    """a cat rubs against a person's legs: the person stands facing us at (x, y), feet a little apart; the cat walks in
+    from the left, passes in front of the left shin with its side pressed to it (back arched, tail up with its tip
+    hooked, the cheek turned into the leg), goes on between the feet and behind the right leg, rubbing that one with
+    its other side. u 0..1 over about 3 s. weave=False draws the cat over both legs (the self-test). Returns
+    dict(person=, animal=, ground=, depth=, plan=, near=, draw_cat=, draw_person=)."""
+    from . import figure
+    P = _rub_plan(x, y, size, kind, height, build, pitch)
+    th, x0 = P['th'], P['x0']
+    ct, sn_ = math.cos(th), math.sin(th)
+    sA, sB = (P['xa'] - x0) / ct, (P['xb'] - x0) / ct            # along the line: its middle at the left / right shin
+    s0, s1 = sA - 1.5 * size, sB + 0.25 * size
+    s_ = C.mix(s0, s1, C.clamp(u))
+    dist = s_ - s0
+    gx, gz = x0 + s_ * ct, s_ * sn_
+    sp = math.sin(math.radians(pitch))
+    gy = y + gz * sp
+    bump = lambda c_: C.smooth(C.clamp(1 - abs(s_ - c_) / (0.9 * size)))
+    nA, nB = bump(sA), bump(sB)
+    near = max(nA, nB)
+    pose = dict(arch=near, tail=0.35 + 0.55 * near, hook=0.55 * near, neck=-0.05 * near, ear=-0.3 * near)
+    turn = -32.0 * nA                                           # the cheek into the left shin, which is on its far side
+    expr_ = 'happy' if near > 0.3 else 'neutral'
+    hk, height, st = P['hk'], P['height'], P['st']
+    draw_person = lambda c: figure.person(c, x, y, height, st, P['pose'], yaw=90.0, expr=face)
+    draw_cat = lambda c: animal(c, gx, gy, size, kind, pose=pose, dist=dist, gait='walk', yaw=math.degrees(th), pitch=pitch,
+                                t=t, expr=expr_, turn=turn)
+    pr = draw_person(ctx)
+    g = draw_cat(ctx)
+    sb = P['sb']
+    b_ = st['build']
+    def clipB(c):                                               # the right shin and shoe, which the cat is behind
+        _cap(c, pr.screen('knee' + sb), pr.screen('ankle' + sb), b_['wKnee'] * hk * 0.5, b_['wAnkle'] * hk * 0.5)
+        _cap(c, pr.screen('ankle' + sb), pr.screen('toe' + sb), b_['wAnkle'] * hk * 0.5, b_['wAnkle'] * hk * 0.62)
+    if weave:
+        ctx.save(); ctx.new_path(); clipB(ctx); ctx.clip()
+        draw_person(ctx)
+        ctx.restore()
+    return dict(person=pr, animal=g, ground=(gx, gy), depth=gz, plan=P, near=near, nA=nA, nB=nB, dist=dist, s=s_, sA=sA, sB=sB,
+                draw_cat=draw_cat, draw_person=draw_person, clipB=clipB)
+
+
+def walk_dog(ctx, x, y, size, dist, kind='dog', height=None, build='pop', t=0.0, pull=1.0, lead=None, face='neutral', flip=False):
+    """a dog pulls on its lead: it walks ahead leaning into its collar, the lead straight and taut and always the
+    same length, the person behind leaning back with the arm held out to it; both walk with their feet planted.
+    x, y: the ground under the person where the walk starts; dist: px both have walked. pull 0..1 (1: the lead taut
+    and straight; less: the dog nearer, the lead sagging, the arm and the lean easing). lead: the lead's length in px
+    (default 0.62 x the person's height). Returns dict(person=, animal=, hand=, collar=, lead= the px from hand to
+    collar, target= the length it should be, miss= px the hand falls short of its grip, lean=)."""
+    from . import figure
+    st = figure.STYLES[build] if isinstance(build, str) else build
+    height = height or size / SCALE[kind] * 1.7
+    hk = height / figure.stature(st)
+    dr = -1.0 if flip else 1.0
+    yaw = 0.0 if not flip else 180.0
+    pull = C.clamp(pull)
+    px = x + dr * dist
+    wp = figure.walk(st, dist / hk, yaw=yaw)
+    wp['lean'] = wp.get('lean', 0) - 12 * pull                  # the person leans back against the pull
+    pose_d = dict(sh=0.16 * pull, neck=-0.28 * pull, head=0.12 * pull, ear=0.5 * pull, tail=0.25 * pull)
+    lead = lead or height * 0.62
+    shoulder = figure.Rig(st, dict(wp, x=px, y=y, yaw=yaw), hk).screen('shR' if not flip else 'shL')
+    arm = (st['build']['upper'] + st['build']['fore']) * hk * C.mix(0.72, 0.93, pull)
+    span = lead * C.mix(0.85, 1.0, pull)                        # hand to collar: the whole lead when it is taut
+    g0 = measure(0.0, 0.0, size, kind, pose=pose_d, gait='walk', flip=flip)
+    col0 = anchor(g0, 'collar')
+    w0 = figure.walk(st, 0.0, yaw=yaw)
+    w0['lean'] = w0.get('lean', 0) - 12 * pull
+    sh0 = figure.Rig(st, dict(w0, x=0.0, y=0.0, yaw=yaw), hk).screen('shR' if not flip else 'shL')
+    # how far ahead the dog walks, once for the whole walk (so both keep their feet planted): its collar at lead + a
+    # nearly straight arm from the shoulder of the person as they set off
+    dy_ = col0[1] - sh0[1]
+    ahead = math.sqrt(max((span + arm) ** 2 - dy_ ** 2, 0.0)) - dr * col0[0] + dr * sh0[0]
+    gx = px + dr * ahead
+    g_dog = animal(ctx, gx, y, size, kind, pose=pose_d, dist=dist, gait='walk', flip=flip, t=t, expr='happy')
+    collar = anchor(g_dog, 'collar')
+    ux, uy = shoulder[0] - collar[0], shoulder[1] - collar[1]; dl = math.hypot(ux, uy) or 1e-6
+    hand_tgt = (collar[0] + ux / dl * span, collar[1] + uy / dl * span)
+    pp, nm, miss = hand_to(build, px, y, height, hand_tgt, wp, yaw, arm='R' if not flip else 'L')
+    pp['hand' + nm] = 'grip'
+    pr = figure.person(ctx, px, y, height, build, pp, yaw=yaw, expr=face)
+    hand = pr.screen('hand' + nm)
+    leash(ctx, hand, collar, slack=0.2 * (1 - pull))
+    return dict(person=pr, animal=g_dog, hand=hand, collar=collar, lead=math.hypot(hand[0] - collar[0], hand[1] - collar[1]),
+                miss=miss, target=span, arm=nm, shoulder=shoulder, lean=wp['lean'], dog_at=(gx, y))
+
+
+def _feet_seen(g, x, y, size, yaw=0.0, pitch=0.0, flip=False):
+    """the feet of a rig drawn at (x, y) as the screen shows them: [(x, y, on the ground)]"""
+    k = size / U
+    fl, y_ = heading(yaw, flip)
+    out = []
+    for f in g['feet']:
+        q = view_pt(f['ground'], leg_side(g, f), y_, pitch) if (yaw or pitch) else f['ground']
+        out.append((x + (-1 if fl else 1) * q[0] * k, y + q[1] * k, f['stance']))
+    return out
+
+
+def _pops(steps, floor=2.0):
+    """the worst frame-to-frame jump that stands out from the frames either side (0: none); steps are px per frame"""
+    worst = 0.0
+    for i in range(1, len(steps) - 1):
+        worst = max(worst, steps[i] - 2.0 * max(steps[i - 1], steps[i + 1]) - floor)
+    return max(worst, 0.0)
+
+
+def meet_report(what=('lap', 'sofa', 'rub', 'leash'), nudge=0.0, drift=0.0, weave=True, verbose=False):
+    """an animal and a person or a prop really meet. A leap onto a lap or a sofa: the feet that bear its weight stay
+    on their spots, it flies one parabola, it lands with all four feet on the surface (on its y and inside its width)
+    and nothing pops. A cat that rubs: its feet stay planted, its flank is on each shin (its half width plus the
+    shin's from the shin's middle), it is drawn in front of the left shin and behind the right one. A dog that pulls:
+    the hand holds the lead at its grip, the lead keeps its length, the person leans back, the dog's feet stay
+    planted. nudge: px every measured contact is moved by; drift: px per frame the animal is moved without its feet
+    (the self-tests: both must fail); weave=False draws the cat over both legs (must fail). Needs a style loaded.
+    Returns failures."""
+    import cairo
+    import numpy as np
+    from . import figure, props
+    bad = []
+    dry = lambda: cairo.Context(cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None))
+    keep = C.LOG, C.FOCUS
+    C.LOG = C.FOCUS = None
+    try:
+        for which in ('lap', 'sofa'):
+            if which not in what:
+                continue
+            size, n = 50.0, 90
+            if which == 'lap':
+                mk = lambda c, u: on_lap(c, 400.0, 500.0, size, 'cat', u=u, t=u * 1.5)
+                ref = on_lap(dry(), 400.0, 500.0, size, 'cat', u=0.0)
+                pr = ref['person']
+                xs = [pr.screen(nm + sd)[0] for nm in ('hip', 'knee') for sd in 'RL']
+                w = pr.st['build']['wThigh'] * pr.k * 0.5
+                lo_x, hi_x, top = min(xs) - w, max(xs) + w, ref['lap'][1]
+                get = lambda r: r['leap']
+            else:
+                seats = props.sofa(dry(), 300.0, 500.0, 220.0)
+                seat = seats['seats'][1]
+                mk = lambda c, u: leap(c, 480.0, 500.0, size, 'cat', u=u, to=seat, t=u * 1.5, flip=True)
+                lo_x, hi_x, top = 300.0 - 220.0 * 0.39, 300.0 + 220.0 * 0.39, seat[1]   # the seat cushions, all three
+                get = lambda r: r
+            frames = []
+            for i in range(n + 1):
+                r = get(mk(dry(), i / n))
+                frames.append(dict(u=i / n, phase=r['phase'], feet=[(f_[0] + drift * i, f_[1] + nudge) for f_ in r['feet']],
+                                   mid=(r['middle'][0] + drift * i, r['middle'][1]), nose=r['nose'],
+                                   floor=500.0 if r['phase'] in ('push', 'fly') else top))
+            slide = 0.0                                         # a foot on the floor or the surface in two frames stays on its spot
+            for a_, b_ in zip(frames, frames[1:]):
+                for fa, fb in zip(a_['feet'], b_['feet']):
+                    if abs(fa[1] - a_['floor']) < 0.25 and abs(fb[1] - b_['floor']) < 0.25:
+                        slide = max(slide, math.hypot(fa[0] - fb[0], fa[1] - fb[1]))
+            fly = [f_ for f_ in frames if f_['phase'] == 'fly']
+            mx = np.array([f_['mid'][0] for f_ in fly]); my = np.array([f_['mid'][1] for f_ in fly])
+            off = float(np.abs(np.polyval(np.polyfit(mx, my, 2), mx) - my).max()) if len(fly) > 3 else 99.0
+            touch = [f_ for f_ in frames if f_['phase'] in ('land', 'settle')]
+            first, last = touch[0], frames[-1]
+            # it lands on its forefeet, on the surface; it ends with all four on it, inside its width
+            fore_y = max(abs(first['feet'][j][1] - top) for j in (1, 3))
+            end_y = max(abs(f_[1] - top) for f_ in last['feet'])
+            sink = max(f_[1] - t_['floor'] for t_ in frames for f_ in t_['feet'] if t_['phase'] != 'fly')
+            out_x = max(max(lo_x - f_[0], f_[0] - hi_x, 0.0) for f_ in last['feet'])
+            pts = lambda f_: f_['feet'] + [f_['mid'], f_['nose']]
+            steps = [max(math.hypot(p_[0] - q_[0], p_[1] - q_[1]) for p_, q_ in zip(pts(a_), pts(b_))) for a_, b_ in zip(frames, frames[1:])]
+            pop = _pops(steps)
+            if slide > 0.5:
+                bad.append(f'leap onto a {which}: a foot that bears its weight slides {slide:.2f} px')
+            if off > 0.5:
+                bad.append(f'leap onto a {which}: the flight is {off:.2f} px off one parabola')
+            if fore_y > 0.5 or end_y > 0.5 or sink > 0.5:
+                bad.append(f'leap onto a {which}: the feet are not on the surface (landing {fore_y:.1f}, end {end_y:.1f}, sunk {max(sink, 0):.1f} px)')
+            if out_x > 0.5:
+                bad.append(f'leap onto a {which}: a foot ends {out_x:.1f} px beyond the {which}')
+            if pop > 0:
+                bad.append(f'leap onto a {which}: a frame jumps {pop:.1f} px more than the frames either side')
+            if verbose:
+                print(f'  leap onto a {which}: worst slide {slide:.3f}, off the parabola {off:.3f}, lands {fore_y:.2f} and ends {end_y:.2f} px '
+                      f'from the surface, {max(out_x, 0):.1f} px beyond it, the biggest step {max(steps):.1f} px, no pop')
+        if 'rub' in what:
+            size, n, X, Y = 56.0, 72, 200.0, 320.0
+            worst_slide, worst_touch, prev = 0.0, 0.0, None
+            for i in range(n + 1):
+                u = i / n
+                r = rub(dry(), X, Y, size, 'cat', u=u, t=u * 3.0)
+                P = r['plan']
+                g = r['animal']
+                ft = _feet_seen(g, r['ground'][0] + drift * i, r['ground'][1], size, P['yaw'], 10.0)
+                if prev:
+                    worst_slide = max([worst_slide] + [math.hypot(a_[0] - b_[0], a_[1] - b_[1]) for a_, b_ in zip(prev, ft) if a_[2] and b_[2]])
+                prev = ft
+            for at, xs, rs, sgn in (('sA', 'xa', 'ra', 1.0), ('sB', 'xb', 'rb', -1.0)):
+                ref = rub(dry(), X, Y, size, 'cat', u=0.0)
+                P = ref['plan']
+                s0, s1 = ref['sA'] - 1.5 * size, ref['sB'] + 0.25 * size
+                u = (ref[at] - s0) / (s1 - s0)
+                r = rub(dry(), X, Y, size, 'cat', u=u, t=1.0)
+                gx, gz = r['ground'][0], r['depth'] + nudge
+                th = P['th']
+                d = (P[xs] - gx) * math.sin(th) + gz * math.cos(th)    # the shin's middle to the cat's line, on the floor (+: the cat in front)
+                a_now = max(_lateral(r['animal'])[:2]) * size / U
+                worst_touch = max(worst_touch, abs(sgn * d - (a_now + P[rs])))
+            # in front of the left shin, behind the right: compare pixels on each shin's middle line
+            def shot(draw, alpha=False):
+                W, H_ = 400, 360
+                s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H_); c = cairo.Context(s_)
+                if not alpha:
+                    c.set_source_rgb(1, 1, 1); c.paint()
+                draw(c)
+                a = np.frombuffer(s_.get_data(), dtype=np.uint8).reshape(H_, W, 4)
+                return a[:, :, 3] > 200 if alpha else a[:, :, :3].astype(int).copy()
+            ref = rub(dry(), X, Y, size, 'cat', u=0.0)
+            s0, s1 = ref['sA'] - 1.5 * size, ref['sB'] + 0.25 * size
+            order = []
+            for at, sd_key, front in (('sA', 'sa', True), ('sB', 'sb', False)):
+                u = (ref[at] - s0) / (s1 - s0)
+                full = shot(lambda c: rub(c, X, Y, size, 'cat', u=u, t=1.0, weave=weave))
+                r = rub(dry(), X, Y, size, 'cat', u=u, t=1.0)
+                alone = shot(r['draw_person'])
+                catmask = shot(r['draw_cat'], alpha=True)
+                pr = r['person']
+                sd = r['plan'][sd_key]
+                an, kn = pr.screen('ankle' + sd), pr.screen('knee' + sd)
+                hit, same = 0, 0
+                for j in range(40):
+                    f = 0.1 + 0.8 * j / 39
+                    px_, py_ = int(round(C.mix(an[0], kn[0], f))), int(round(C.mix(an[1], kn[1], f)))
+                    if catmask[py_, px_]:
+                        hit += 1
+                        same += int(np.abs(full[py_, px_] - alone[py_, px_]).max() <= 3)
+                order.append((front, hit, same))
+            for front, hit, same in order:
+                if hit < 6:
+                    bad.append(f'rub: the cat crosses the {"left" if front else "right"} shin at only {hit} points of its middle line')
+                elif front and same > hit * 0.05:
+                    bad.append(f'rub: the left shin shows through the cat at {same} of {hit} points (it should be behind the cat)')
+                elif not front and same < hit * 0.95:
+                    bad.append(f'rub: the cat covers the right shin at {hit - same} of {hit} points (it should be behind that leg)')
+            if worst_slide > 0.5:
+                bad.append(f'rub: a planted foot of the cat slides {worst_slide:.2f} px')
+            if worst_touch > 1.5:
+                bad.append(f'rub: the cat\'s flank is {worst_touch:.1f} px off the shin it rubs')
+            if verbose:
+                print(f'  rub: worst slide {worst_slide:.3f} px, the flank {worst_touch:.2f} px off each shin, '
+                      + ', '.join(f'{"in front of the left" if fr else "behind the right"} shin at {sm if not fr else hit - sm} of {hit} points' for fr, hit, sm in order))
+        if 'leash' in what:
+            size, height, n = 80.0, 250.0, 48
+            worst_len, worst_miss, leans, worst_slide, prev = 0.0, 0.0, [], 0.0, None
+            for i in range(n + 1):
+                d = 400.0 * i / n
+                r = walk_dog(dry(), 100.0, 500.0, size, d, 'dog', height=height, t=d / 150.0)
+                hand = (r['hand'][0] + nudge, r['hand'][1])
+                worst_len = max(worst_len, abs(math.hypot(hand[0] - r['collar'][0], hand[1] - r['collar'][1]) - r['target']))
+                worst_miss = max(worst_miss, r['miss'])
+                pr = r['person']
+                leans.append(((pr.screen('shR')[0] + pr.screen('shL')[0]) - (pr.screen('hipR')[0] + pr.screen('hipL')[0])) / 2)
+                ft = _feet_seen(r['animal'], r['dog_at'][0] + drift * i, r['dog_at'][1], size)
+                if prev:
+                    worst_slide = max([worst_slide] + [math.hypot(a_[0] - b_[0], a_[1] - b_[1]) for a_, b_ in zip(prev, ft) if a_[2] and b_[2]])
+                prev = ft
+            back = sum(leans) / len(leans)
+            if worst_len > 1.0:
+                bad.append(f'walk_dog: the lead changes its length by {worst_len:.1f} px')
+            if worst_miss > 0.5:
+                bad.append(f'walk_dog: the hand falls {worst_miss:.1f} px short of the lead')
+            if back > -0.02 * height:
+                bad.append(f'walk_dog: the person does not lean back against the pull (shoulders {back:.1f} px from over the hips)')
+            if worst_slide > 0.5:
+                bad.append(f'walk_dog: a planted foot of the dog slides {worst_slide:.2f} px')
+            if verbose:
+                print(f'  walk_dog: the lead keeps its length within {worst_len:.3f} px, the hand {worst_miss:.2f} px from its grip, '
+                      f'the shoulders {-back:.1f} px behind the hips, the dog\'s worst slide {worst_slide:.3f} px')
+    finally:
+        C.LOG, C.FOCUS = keep
+    return bad
+
+
 def flock(n, x, y, size, seed=1, spread=1.0):
     """n flying birds in a loose V behind the leader at x, y (facing right; mirror the x offsets for left), no two
     beating in step: `for b in animals.flock(7, x, y, 60): animals.bird(ctx, mode='fly', t=t, **b)`"""
@@ -4230,11 +4676,11 @@ if __name__ == '__main__':
     fails = check()
     from . import style
     style.load(os.path.join(os.path.dirname(C.KIT), 'examples', 'blank', 'brand.json'))      # the checks that draw need a style
-    fails += hop_report(verbose=True) + upright_report(verbose=True) + wattle_report() + frog_report(verbose=True)
+    fails += hop_report(verbose=True) + upright_report(verbose=True) + wattle_report() + frog_report(verbose=True) + meet_report(verbose=True)
     fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
     for f in fails:
         print('FAIL', f)
     if fails:
         sys.exit(1)
-    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails, trunks and wattles follow late, hops leave the ground and land planted, a waddle rolls over the foot that carries it, an owl turns its head without a pop, a frog flies one parabola, looks aimed, contacts meet; every new check refuses its broken case.')
+    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails, trunks and wattles follow late, hops leave the ground and land planted, a waddle rolls over the foot that carries it, an owl turns its head without a pop, a frog flies one parabola, a leap lands on the lap or the sofa, a cat rubs in front of one shin and behind the other, a pulled lead keeps its length, looks aimed, contacts meet; every new check refuses its broken case.')
     print('animals: feet planted, cycles loop, legs inside the body, poses grounded.')
