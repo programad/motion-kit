@@ -6998,7 +6998,7 @@ def weight_sheet(path, name='pop-sam'):
     """the moves-with-weight review sheet for one build: picking a thing up, lifting a heavy box and a light one,
     carrying a bucket on one side (front and side), pushing and pulling a heavy cart, sitting down with the hands on
     the knees and on the arm rests, going down on one knee and getting up, twelve moments a row, the props placed
-    from the move's own numbers ('_obj', '_box', arm_rests). Returns weight_report's problem count for this build."""
+    from the move's own numbers ('_obj', '_box', arm_rests). weight_report() checks them."""
     st = STYLES[name]
     B = st['build']
     rows = []
@@ -7092,10 +7092,6 @@ def weight_sheet(path, name='pop-sam'):
     rows.append(('kneel', 'down on one knee\nyaw 0', name, 0, frames(kneel_down, us, 0)))
     rows.append(('kneel', 'getting up (1 - u)\nyaw 60', name, 60, frames(lambda s_, u: kneel_down(s_, 1 - u), us, 60)))
     _strips(path, rows)
-    bad = weight_report(names=(name,), quick=True)
-    for b in bad[:12]:
-        print('WEIGHT CHECK', b)
-    return len(bad)
 
 
 # ================================================================ everyday poses and actions
@@ -7447,7 +7443,8 @@ def daily_sheet(path, names=('pop-sam', 'pop-iris'), yaws=(0, 45, 90, -90)):
     laptop on the lap, leaning on a wall, arms crossed waiting, tying a shoe), on two builds from the side,
     three-quarter, front and back, with the wall, the seat and the laptop placed from the pose's own numbers; then
     the moves (waving someone over, a stretch with a yawn, a look at the watch, a nod, a head shake, walking on the
-    phone), twelve moments a row. Returns daily_report's and daily_moves_report's problem count for these builds."""
+    phone), twelve moments a row, on a second sheet (path ending -moves.png). daily_report() and
+    daily_moves_report() check them."""
     rows = []
 
     def wall(st):
@@ -7538,10 +7535,6 @@ def daily_sheet(path, names=('pop-sam', 'pop-iris'), yaws=(0, 45, 90, -90)):
     mrows.append(('phone walk', 'yaw 60', n, 60,
                   [(dict(phone_walk(st, tr * i / 11), yaw=60), None, phone, f'd {tr * i / 11:.2f}') for i in range(12)]))
     _strips(path[:-4] + '-moves.png', mrows)
-    bad = daily_report(names=tuple(names)) + daily_moves_report(names=tuple(names))
-    for b in bad[:12]:
-        print('DAILY CHECK', b)
-    return len(bad)
 
 def arms_over(cr, draw, rig, sides='RL', reach=1.0):
     """Draw a person's forearms and hands again over a prop held in front of the body (a box, a sign): `draw` draws
@@ -7618,4 +7611,18 @@ if __name__ == '__main__':
     print(f'{len(hands)} pose check failure{"s" if len(hands) != 1 else ""}')
     print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
           f'{o} scene read failure{"s" if o != 1 else ""}')
-    sys.exit(1 if n or m or q or o or hands or g or fronts else 0)
+    # the actions (round 2): stairs up and down, moves with weight, everyday poses in four views and their moves
+    acts = flight_sheet(stem + '-flight.png')
+    weight_sheet(stem + '-weight.png')
+    daily_sheet(stem + '-daily.png')
+    found = weight_report(quick=True) + daily_report() + daily_moves_report()
+    for b in found[:30]:
+        print('ACTION CHECK', b)
+    acts += len(found)
+    for nm_, ok in (('action', action_selftest()), ('weight', weight_selftest()), ('daily', daily_selftest())):
+        if not ok:
+            acts += 1
+            print(f'ACTION CHECK {nm_} self-test: a broken case is no longer caught')
+    print(stem + '-flight.png', stem + '-weight.png', stem + '-daily.png', stem + '-daily-moves.png',
+          f'{acts} action check failure{"s" if acts != 1 else ""}')
+    sys.exit(1 if n or m or q or o or hands or g or fronts or acts else 0)
