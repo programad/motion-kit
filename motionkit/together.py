@@ -2446,14 +2446,45 @@ def _start_of(kind, a, b, view=0.0, **kw):
     return _CACHE[key]
 
 
+def _held_at_start(kind, a, b, view=0.0, **kw):
+    """what a move has in hand at its start: {who: {arm: the solved arm's angles}} for each hand that holds a thing
+    then (a toast's glasses, the thing handed over); empty for a move that starts empty-handed"""
+    key = ('held at start', kind, a if isinstance(a, str) else id(a), b if isinstance(b, str) else id(b), round(float(view), 3),
+           repr(sorted(kw.items())))
+    if key not in _CACHE:
+        t, _ = _start_of(kind, a, b, view, **kw)
+        sc = Scene(a, b, view)
+        sc.kind = kind
+        MOVES[kind](sc, t, **kw)
+        sc.solve(1.0)
+        held = {}
+        for th in sc.things:
+            for name in th.get('after', ()):
+                who, part = name.split('.')
+                if part.startswith('hand'):
+                    P = sc.A if who == 'a' else sc.B
+                    nm = part[4:]
+                    held.setdefault(who, {})[nm] = {kk: v for kk, v in P.rig.p['arm' + nm].items()}
+        _CACHE[key] = held
+    return _CACHE[key]
+
+
 @_move('approach')
 def _approach(sc, tau, to='handshake', to_kw=None, steps=3):
     """the two walk toward each other, each from standing (`steps` steps and two half steps, each at its own step
     length, in time), stop half a second before t0 and settle into the places, the poses and the faces that the move
-    `to` (with to_kw) starts from: at t0 that move can take over with no jump"""
+    `to` (with to_kw) starts from: at t0 that move can take over with no jump. A move that starts with a thing in
+    hand (toast, hand_over) has it in hand all the way: that arm keeps its first pose (no swing), the hand its grip"""
     A, B = sc.A, sc.B
     a_, b_ = (P.uid if isinstance(P.uid, str) else P.st for P in (A, B))
-    _, ends = _start_of(to, a_, b_, sc.view, **(to_kw or {}))
+    t_to, ends = _start_of(to, a_, b_, sc.view, **(to_kw or {}))
+    held = _held_at_start(to, a_, b_, sc.view, **(to_kw or {}))
+    if held:                                       # the move's own things, hands and contacts as it starts
+        kind = sc.kind
+        sc.kind = to
+        MOVES[to](sc, t_to, **(to_kw or {}))
+        sc.kind = kind
+        kept = (list(sc.contacts), list(sc.meets))
     T = 1.0 / CADENCE
     walk = steps * T + .75 * T + .5              # the stop ends .5 s before t0
     sc.start, sc.end = -walk - .75 * T - .05, 0.0
@@ -2479,10 +2510,15 @@ def _approach(sc, tau, to='handshake', to_kw=None, steps=3):
             P.pose[kk] = _mix(P.pose[kk], pose.get(kk, P.pose[kk]), settle)
         P.pose['nod'] = _mix(_look_at(P, Q, .4) * _ramp(tau, -walk, -.5), P.pose['nod'], settle)
         for nm in 'RL':
-            P.arms[nm] = {'ang': _ang_mix(P.pose['arm' + nm], pose.get('arm' + nm, REST_ARM), settle)}
+            if nm in held.get(P.key, {}):
+                P.arms[nm] = {'ang': dict(held[P.key][nm])}
+            else:
+                P.arms[nm] = {'ang': _ang_mix(P.pose['arm' + nm], pose.get('arm' + nm, REST_ARM), settle)}
         P.face = {kk: _mix(vv, face.get(kk, vv), settle) for kk, vv in _face('neutral', 'happy', .5 * _ramp(tau, -walk, -.6)).items()}
     sc.point = np.array(((A.x + B.x) / 2, 0.0, 0.0))
     sc.contacts = []
+    if held:
+        sc.contacts, sc.meets = kept
 
 
 def approach(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, to='handshake', to_kw=None, steps=3):
@@ -2515,12 +2551,14 @@ def _walk_up(sc, tau, then='handshake', then_kw=None, steps=3):
     sc.start, sc.end = s1 + head.start, probe.end
     sc.hits = [(t + s1, nm) for t, nm in head.hits] + list(probe.hits)
     sc.snaps = list(getattr(probe, 'snaps', ()))
+    if _held_at_start(then, a_, b_, sc.view, **(then_kw or {})):
+        sc.reach_from = s1                         # the hand that carries a thing up to here reaches only from here
 
 
 def walk_up(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, then='handshake', then_kw=None, steps=3):
     """Two people walk up to each other from standing, stop, and run straight on into the move `then` (handshake,
-    high_five, fist_bump, hug, shoulder, talk with cheat=0; not a move that starts with a thing in hand) with no
-    jump between: t0 is that move's contact. The footfalls are in the
+    high_five, fist_bump, hug, shoulder, talk with cheat=0; toast and hand_over too: what they start with in hand is
+    carried all the way, that arm still) with no jump between: t0 is that move's contact. The footfalls are in the
     result's 'hits' with the move's own. See play()."""
     return play(ctx, 'walk_up', x, y, height, t, t0, a, b, view, then=then, then_kw=then_kw, steps=steps)
 
@@ -3955,7 +3993,8 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}), ('walk up', 'walk_up', {}),
                 ('walk up, hug', 'walk_up', {'then': 'hug'}),
                 ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}),
-                ('carry', 'carry', {}), ('pass across', 'pass_across', {}))
+                ('carry', 'carry', {}), ('pass across', 'pass_across', {}), ('walk up, toast', 'walk_up', {'then': 'toast'}),
+                ('walk up, hand over', 'walk_up', {'then': 'hand_over'}))
 CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
 WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
@@ -4091,6 +4130,8 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
     vv = np.array(probe.V())
     first = min([h for h, _ in probe.hits] or [None], key=lambda h: 9e9 if h is None else abs(h))
     reach, run = None, 0
+    reach_from = getattr(probe, 'reach_from', None)   # a hand carried still before this (a walk with a thing in hand) is no reach
+    i_from = 0
     pulled = None                                  # the pull's (most the puller leans back, straightest elbow)
     for i in range(n0, n1 + 1):
         t = i / fps
@@ -4105,6 +4146,8 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
         m['planned'] = m['planned'] and f['planned']
         if first is not None and reach is None and t >= first - .5 / fps:
             reach = (len(hist), [P.key + '.hand' + nm for P in sc.people() for nm in P.hands])
+        if reach_from is not None and t < reach_from - .5 / fps:
+            i_from = len(hist) + 1
         for name, gap, deep in f['meets']:
             m['meet'], m['press'] = max(m['meet'], gap), max(m['press'], deep)
             if gap > TOL['meet']:
@@ -4210,7 +4253,7 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
         hist.append(f)
     if reach is not None:
         for key in reach[1]:
-            r = travel(np.array([g['pts'][key] for g in hist[:reach[0] + 1]]))
+            r = travel(np.array([g['pts'][key] for g in hist[min(i_from, reach[0]):reach[0] + 1]]))
             if r is None:
                 continue
             m['arc_short'] = max(m['arc_short'], TOL['arc'] - r['arc'])
@@ -4620,6 +4663,10 @@ STRIPS3 = (
         ('pass across', 'pass_across', {}, 'pop-sam', 'pop-iris', 0.0, (-1.45, -.9, -.5, -.2, 0.0, .4, .9, 2.0)),
         ('pass across', 'pass_across', {}, 'pop-max', 'pop-rui', 35.0, (-1.45, -.9, -.5, -.2, 0.0, .4, .9, 2.0)),
         ('pass across', 'pass_across', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.45, -.9, -.5, -.2, 0.0, .4, .9, 2.0)))),
+    ('walk-up-held', 'TOGETHER: walk up with a thing in hand (the glass or the parcel carried all the way, that arm still; '
+                     'then the toast, the hand over)', (
+        ('walk up, toast', 'walk_up', {'then': 'toast'}, 'pop-sam', 'pop-iris', 0.0, (-3.2, -2.6, -2.0, -1.5, -1.0, -.5, 0.0, 1.6)),
+        ('walk up, hand over', 'walk_up', {'then': 'hand_over'}, 'pop-max', 'pop-rui', 35.0, (-3.2, -2.6, -2.0, -1.5, -1.0, -.5, 0.0, 1.0)))),
 )
 CLOSE3_TITLE = 'TOGETHER, round 3: the new contacts close up'
 CLOSE3 = (
