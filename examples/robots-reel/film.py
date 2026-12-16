@@ -172,10 +172,11 @@ def job_icon(ctx, name, x, y, r):
     """the icon of one job on the list"""
     if name == 'wrench':
         R.gear(ctx, 'wrench', x - r * 0.1, y + r * 0.1, -0.8, r * 0.34)
-    elif name == 'broom':
-        R.gear(ctx, 'broom', x - r * 0.25, y - r * 0.75, 0.0 + 1.9, r * 0.3)
+    elif name == 'broom':                       # 12.3 hand widths long, laid corner to corner
+        z = r * 0.12
+        R.gear(ctx, 'broom', x + 3.1 * z, y - 3.1 * z, 0.75 * math.pi, z)
     elif name == 'parcel':
-        R.crate(ctx, x, y + r * 0.1, r * 1.3)
+        R.crate(ctx, x, y + r * 0.1, r * 1.2, col='wood')
     else:
         note(ctx, x, y, r * 0.9)
 
