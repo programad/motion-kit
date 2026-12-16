@@ -15,7 +15,9 @@ wall cupboards with strip lights under them, a fridge with notes on it and a clo
 glazed top, a tiled floor, and a table with two chairs in front.
 Stand people at `sink` and `kettle` (feet), in the back door on `door`; sit two at the table with
 `scene.sit('seat_l', build)` and `scene.sit('seat_r', build)` (the point and height for `figure.person(...,
-'sit-chair')`, `yaw=0` on seat_l and `yaw=180` on seat_r; the table is drawn over their knees). Put the film's own
+'sit-chair')`, `yaw=0` on seat_l and `yaw=180` on seat_r; the table is drawn over their knees). The chairs are made
+for pop-sam: for a shorter build pass `sitters={'seat_l': build}` and `sit('seat_l', build, fitted=True)`, and the
+chair is drawn to fit with the feet on the floor (seen from the side, hanging feet show). Put the film's own
 things on `table` (the middle of the table top) or on the worktop at `counter`. `food=False` leaves the table and the
 appliances bare and still, `lamp` (0..1) lights the lamps whatever the hour, `door` (0..1) swings the back door open
 onto the garden. The fridge's notes are blank. A tall frame has no lamp over the table (its cord would cross the

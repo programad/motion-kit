@@ -10,7 +10,8 @@ two mugs on the table. Then the toast pops, breakfast is eaten and cleared, the 
 clock goes round, the shopping comes in and the fruit bowl fills; dial 1: half past seven in the evening, the window
 blue, the blind half down, the lamp over the table lit, supper turning in the microwave and the table laid for two.
 Options: food=False (the table and the counter stay bare for the film's own things), lamp (0..1, overriding the
-dial's), door (0..1, the back door's swing). Anchors: sink, kettle, door (feet), seat_l, seat_r (seat tops), table
+dial's), door (0..1, the back door's swing), sitters ({'seat_l': build, ...}: that chair made to fit, with
+sit(name, build, fitted=True)). Anchors: sink, kettle, door (feet), seat_l, seat_r (seat tops), table
 (the middle of the table top), window (box), clock (its middle), counter (y of the worktop), floor, person_h.
 """
 import math
@@ -53,14 +54,27 @@ def layout():
     return A
 
 
-def sit(name, build='pop-sam', pose='sit-chair'):
+def sit(name, build='pop-sam', pose='sit-chair', fitted=False):
     """(x, y, h) for a person seated on seat_l or seat_r: figure.person(ctx, x, y, h, build, pose, yaw=0 on seat_l,
-    yaw=180 on seat_r) rests the hips on the chair with the knees under the table"""
+    yaw=180 on seat_r) rests the hips on the chair with the knees under the table. The chairs are made for pop-sam,
+    so a shorter build's feet hang a little; fitted=True puts the feet on the floor, with the chair drawn to fit by
+    the option sitters={name: build}"""
     from motionkit import figure as F
     A = layout()
     xs, top = A[name]
     h = A['person_h'] * F.height_of(build) / F.height_of('pop-sam')
+    if fitted:
+        top = A['_']['yf'] - _seat_h(name, build, pose)
     return xs, top - F.seat_y(build, 0.0, h, pose), h
+
+
+def _seat_h(name, build=None, pose='sit-chair'):
+    """the seat top of chair `name` above the floor in px: pop-sam's, or fitted to `build` (feet on the floor)"""
+    ph = layout()['person_h']
+    if not build:
+        return ph * SEAT_H
+    from motionkit import figure as F
+    return -F.seat_y(build, 0.0, ph * F.height_of(build) / F.height_of('pop-sam'), pose)
 
 
 def framings():
@@ -135,7 +149,8 @@ def back(ctx, t, dial=0.0, **o):
     _light(ctx, A, s, t, S)
     for name in ('seat_l', 'seat_r'):                        # the chairs, behind whoever sits on them
         x, _ = A[name]
-        props.chair(ctx, x, G['yf'], ph * SEAT_H / 0.51, col=C.mixc(tone('wood'), s.ink, 0.1), facing=1 if name == 'seat_l' else -1)
+        sh = _seat_h(name, o.get('sitters', {}).get(name))
+        props.chair(ctx, x, G['yf'], sh / 0.51, col=C.mixc(tone('wood'), s.ink, 0.1), facing=1 if name == 'seat_l' else -1)
     if S['night'] > 0:
         with C.bleed():
             C.rect(ctx, -300, -300, W + 600, H + 600, C.alpha(C.mixc(tone('night'), s.primary, 0.3), 0.2 * S['night'] * (1 - 0.5 * S['lamp'])))
