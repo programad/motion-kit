@@ -26,6 +26,10 @@ LIMITS = {
     'shoulder': (-60, 180), 'abduct': (0, 170), 'elbow': (0, 150),
     'hip': (-30, 125), 'hipAbduct': (0, 45), 'knee': (0, 145), 'ankle': (-45, 40), 'twist': (-90, 100),
     'lean': (-20, 95), 'nod': (-35, 40), 'turn': (-70, 70), 'tilt': (-20, 20),
+    # round 3: the thigh rolls on its own axis (legTwist, + outward: the knee and the toes turn out; a cross-legged
+    # sit, feet that fall open lying down) and crosses toward the other leg (hipAdduct, a leg's 'add'); the shoulders
+    # lift (a shrug: the pose's 'shoulders', or 'shouldersR' / 'shouldersL', 0..1 of SHOULDER_UP)
+    'legTwist': (-40, 70), 'hipAdduct': (0, 30), 'shoulders': (0, 1),
 }
 REACH_K = 0.995           # a limb never straightens all the way (no hyperextension, no stretch)
 
@@ -382,6 +386,8 @@ class Rig:
             flex = L.lim('hip' + nm, flex, 'hip')
             knee = L.lim('knee' + nm, knee, 'knee')
             abd = L.lim('hipAbd' + nm, leg['abd'], 'hipAbduct')
+            if leg.get('add'):          # round 3: the thigh across toward the other leg (adduction), instead of out
+                abd = -L.lim('hipAdd' + nm, leg['add'], 'hipAdduct')
             K = v_add(H, v_scale(limb_dir(flex, abd, side), B['thigh']))
             A = v_add(K, v_scale(limb_dir(flex - knee, abd, side), B['shin']))
             pitch = (flex - knee) + L.lim('ankle' + nm, ankle, 'ankle')    # foot angle: 0 flat, + toes up
@@ -393,6 +399,11 @@ class Rig:
             J['heel' + nm] = v_add(A, v_add(v_scale(fwd, -B['heel']), v_scale(down, B['ankle'])))
             J['toe' + nm] = v_add(A, v_add(v_scale(fwd, B['foot'] - B['heel']), v_scale(down, B['ankle'])))
             J['angles' + 'leg' + nm] = (flex, knee, pitch - (flex - knee))
+            if 'twist' in leg or leg.get('add'):
+                # round 3: a leg that rolls on its own axis (or crosses over): the knee folds as a hinge square to
+                # the thigh and the thigh's roll carries the shin and the foot round it (_leg3)
+                _leg3(J, nm, side, H, flex, abd, knee, L.lim('ankle' + nm, ankle, 'ankle'),
+                      L.lim('legTwist' + nm, leg.get('twist', 0.0), 'legTwist'), B)
         # upper body, leaning about the hip centre
         shY = hipY - B['torso']
         neckB = (0.0, 0.0, shY - B['neckBase'])
@@ -400,9 +411,12 @@ class Rig:
         headC0 = (B['headFwd'], 0.0, neckB[2] - B['neck'] - B['headRy'] * 0.85)
         J['neckT'] = self.body((B['headFwd'] * .5, 0, neckB[2] - B['neck']))
         J['headC'] = self.body(headC0)
+        if p.get('head3d'):          # round 3: the head turns, nods and tilts as a body about the top of the neck
+            J['headC'] = self.body(v_add((B['headFwd'] * .5, 0, neckB[2] - B['neck']),
+                                         head_rot(p, (B['headFwd'] * .5, 0.0, -B['headRy'] * .85))))
         for side, nm in ((1, 'R'), (-1, 'L')):
             arm = p['arm' + nm]
-            S = self.body((0.0, side * B['shW'], shY))
+            S = self.body((0.0, side * B['shW'], shY - shoulder_up(p, nm, B, L)))
             J['sh' + nm] = S
             reach = p['reach' + nm]
             if reach is not None:            # IK: a target in body coordinates (f, y)
@@ -518,6 +532,213 @@ class Rig:
     def screen(self, name):
         """a joint on the screen (x, y): put a prop in a hand with screen("handR")"""
         return self.proj(self.J[name])[:2]
+
+
+# ---------------------------------------------------------------- round 3: the rig's new joints
+FLOOR_SINK = .12     # hu: how far a drawn shape of a body on the floor may reach under it before the floor cuts it
+# (the trouser's top is drawn as wide as the seat looks from each side, so seen side-on it reaches a little under
+# the seat's own lowest point; floor_report holds the cut to this, so the clip never hides a leg through the floor)
+
+
+def _draw_on_floor(cr, rig, face, debug, only):
+    """draw a person whose pose rests on the floor ('_floor'), cut at the floor line (a level camera only): the seat
+    flattens where it sits, as a body does"""
+    fy = rig.proj((0.0, 0.0, 0.0))[1]
+    rig._on_floor = True
+    cr.save()
+    try:
+        x1, y1, x2, y2 = cr.clip_extents()
+        cr.rectangle(x1, y1, x2 - x1, max(fy - y1, 0.0))
+        cr.clip()
+        return draw(cr, rig, face, debug, only)
+    finally:
+        cr.restore()
+        rig._on_floor = False
+
+
+SHOULDER_UP = .2     # how far a shoulder lifts at the top of a shrug, in head units (pose 'shoulders' = 1)
+SHOULDER_COLLAR = .35  # the share of that lift the collar line takes (the trapezius bunches up round the neck)
+
+
+def shoulder_up(p, nm, B=None, log=None):
+    """how far shoulder 'R' or 'L' of pose p is lifted (hu): the pose's 'shoulders' (both) or 'shouldersR' /
+    'shouldersL', 0..1 of SHOULDER_UP, held inside its limit; 0 for every pose that does not ask"""
+    v = p.get('shoulders' + nm, p.get('shoulders', 0.0)) or 0.0
+    if not v:
+        return 0.0
+    v = log.lim('shoulders' + nm, v, 'shoulders') if log is not None else clamp(v)
+    return SHOULDER_UP * v
+
+
+def _rodrigues(v, u, a):
+    """the vector v turned by a radians about the unit axis u (right hand)"""
+    c, s_ = math.cos(a), math.sin(a)
+    uv = cross(u, v)
+    d = u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+    return tuple(v[i] * c + uv[i] * s_ + u[i] * d * (1 - c) for i in range(3))
+
+
+def _leg_frame(flex, abd, side):
+    """the thigh's direction and the knee's fold direction for a leg spread by abd: square to the thigh, in the
+    upright plane through it (the shin of a thigh spread out while sitting still hangs straight down; a twist then
+    turns it in or out from there, as a hip rolls)"""
+    u = limb_dir(flex, abd, side)
+    n = limb_dir(flex - 90, 0.0, side)
+    d = _dot(n, u)
+    n = v_add(n, v_scale(u, -d))
+    return u, v_scale(n, 1.0 / max(v_len(n), 1e-9))
+
+
+def _leg3(J, nm, side, H, flex, abd, knee, ankle, tw, B):
+    """Rig.solve's round-3 leg (a leg with 'twist' or 'add'): the knee a hinge square to the thigh (a fold of `knee`
+    degrees, whatever the spread), the shin and the foot then turned about the thigh's own axis by tw (+ outward: the
+    toes and the fold of the knee turn away from the other leg). Sets the knee, ankle, heel, toe, pitch and the
+    foot's frame J['ffrm'] = (forward, up, across)."""
+    u, n = _leg_frame(flex, abd, side)
+    kk, a = rad(knee), rad(ankle)
+    sd = v_add(v_scale(u, math.cos(kk)), v_scale(n, math.sin(kk)))          # down the shin
+    fd = v_add(v_scale(n, -math.cos(kk)), v_scale(u, math.sin(kk)))         # the shin's front, where the toes point
+    fwd = v_add(v_scale(fd, math.cos(a)), v_scale(sd, -math.sin(a)))
+    down = v_add(v_scale(fd, math.sin(a)), v_scale(sd, math.cos(a)))
+    across = cross(down, fwd) if side > 0 else cross(fwd, down)
+    r = rad(side * tw)
+    sd, fwd, down, across = (_rodrigues(v, u, r) for v in (sd, fwd, down, across))
+    K = v_add(H, v_scale(u, B['thigh']))
+    A = v_add(K, v_scale(sd, B['shin']))
+    J['knee' + nm], J['ankle' + nm] = K, A
+    J['heel' + nm] = v_add(A, v_add(v_scale(fwd, -B['heel']), v_scale(down, B['ankle'])))
+    J['toe' + nm] = v_add(A, v_add(v_scale(fwd, B['foot'] - B['heel']), v_scale(down, B['ankle'])))
+    J['pitch' + nm] = math.degrees(math.atan2(-fwd[2], math.hypot(fwd[0], fwd[1])))
+    J['ffrm' + nm] = (fwd, v_scale(down, -1), across)
+    J['angles' + 'leg' + nm] = (flex, knee, ankle)
+
+
+def head_rot(p, v):
+    """a vector of the head's own frame (f, s, y) turned as pose p turns the head about the top of the neck (with
+    'head3d'): its tilt (+ toward its left) about the face's axis, then its nod (+ down), then its turn (+ to its
+    right) about the neck, all in the trunk's frame"""
+    f, s_, y = v
+    k = rad(p.get('tilt', 0.0) or 0.0)
+    s_, y = s_ * math.cos(k) + y * math.sin(k), -s_ * math.sin(k) + y * math.cos(k)
+    n = rad(p.get('nod', 0.0) or 0.0)
+    f, y = f * math.cos(n) - y * math.sin(n), f * math.sin(n) + y * math.cos(n)
+    t = rad(p.get('turn', 0.0) or 0.0)
+    f, s_ = f * math.cos(t) - s_ * math.sin(t), f * math.sin(t) + s_ * math.cos(t)
+    return (f, s_, y)
+
+
+def screen_axes(rig):
+    """the screen's right, down and toward-the-lens directions as body-frame unit vectors (yaw and camera pitch)"""
+    th, ph = rad(rig.p['yaw']), rad(rig.p.get('pitch', 0.0) or 0.0)
+    X = (math.cos(th), -math.sin(th), 0.0)
+    Y = (math.sin(th) * math.sin(ph), math.cos(th) * math.sin(ph), math.cos(ph))
+    V = (math.sin(th) * math.cos(ph), math.cos(th) * math.cos(ph), -math.sin(ph))
+    return X, Y, V
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def head_view(rig):
+    """How a head turned in 3D ('head3d') is drawn: (turn, nod, roll) for the flat head drawing, in degrees. The
+    head's own up and forward axes are turned by its tilt, nod and turn (head_rot) and by the trunk's lean and side
+    bend, then seen by the camera: roll is how far its up axis leans on the screen (the head drawing turns by that
+    about the neck), turn and nod are what is left of the face's direction once that roll is taken out (the
+    features slide round the head by them). A nod seen side on is all roll; seen from the front, all slide."""
+    nt = rig.unbody(rig.J['neckT'])
+    F = v_add(rig.body(v_add(nt, head_rot(rig.p, (1.0, 0.0, 0.0)))), v_scale(rig.J['neckT'], -1))
+    U = v_add(rig.body(v_add(nt, head_rot(rig.p, (0.0, 0.0, -1.0)))), v_scale(rig.J['neckT'], -1))
+    X, Y, V = screen_axes(rig)
+    ux, uy = _dot(U, X), _dot(U, Y)
+    rho = math.atan2(ux, -uy) if math.hypot(ux, uy) > 1e-6 else 0.0
+    fx, fy, fd = _dot(F, X), _dot(F, Y), _dot(F, V)
+    fx_, fy_ = fx * math.cos(rho) + fy * math.sin(rho), -fx * math.sin(rho) + fy * math.cos(rho)
+    th = math.degrees(math.atan2(fd, fx_))
+    turn = (th - rig.p['yaw'] + 180.0) % 360.0 - 180.0
+    nod = math.degrees(math.asin(clamp(fy_ / max(v_len(F), 1e-9), -1, 1)))
+    return turn, nod, math.degrees(rho)
+
+
+def _draw_head3d(cr, rig, face, debug, only):
+    """draw() for a pose with 'head3d': the flat head drawn with head_view's turn, nod and roll, about the neck,
+    centred where the turned head is"""
+    turn, nod, roll = head_view(rig)
+    keep = {kk: rig.p.get(kk) for kk in ('turn', 'nod', 'tilt')}
+    hc = rig.J['headC']
+    # the flat drawing rolls the head about the top of the neck: its centre is put where that roll carries it onto the
+    # turned head's true centre
+    n = rig.proj(rig.J['neckT'])
+    h = rig.proj(hc)
+    a = -rad(roll)
+    dx, dy = h[0] - n[0], h[1] - n[1]
+    px, py = n[0] + dx * math.cos(a) - dy * math.sin(a), n[1] + dx * math.sin(a) + dy * math.cos(a)
+    X, Y, _ = screen_axes(rig)
+    pre = v_add(hc, v_add(v_scale(X, (px - h[0]) / rig.k), v_scale(Y, (py - h[1]) / rig.k)))
+    rig.p['turn'], rig.p['nod'], rig.p['tilt'] = turn, nod, roll
+    rig.J['headC'] = pre
+    rig._head_view = True
+    try:
+        return draw(cr, rig, face, debug, only)
+    finally:
+        rig._head_view = False
+        rig.J['headC'] = hc
+        for kk, v in keep.items():
+            if v is None:
+                rig.p.pop(kk, None)
+            else:
+                rig.p[kk] = v
+
+
+GAZE = dict(turn=65.0, up=-30.0, down=35.0, eye_yaw=35.0, eye_pitch=25.0)   # how far the head turns, looks up and
+# down to a point (degrees, inside LIMITS), and how far the eyes turn for lookX, lookY = 1 (they take the rest)
+
+
+def look_dir(rig, target):
+    """the direction (trunk frame: f, s, y) from rig's head to target: a screen point (x, y), or (x, y, depth) with
+    depth in px toward the lens from the person's ground point (a 2-tuple lies at the head's own depth)"""
+    X, Y, V = screen_axes(rig)
+    h = rig.proj(rig.J['headC'])
+    dd = (target[2] / rig.k - h[2]) if len(target) > 2 else 0.0
+    q = v_add(v_add(v_scale(X, (target[0] - h[0]) / rig.k), v_scale(Y, (target[1] - h[1]) / rig.k)), v_scale(V, dd))
+    nt = rig.J['neckT']
+    return v_add(rig.unbody(v_add(nt, q)), v_scale(rig.unbody(nt), -1))
+
+
+def gaze_angles(rig, target, rest=None):
+    """the head turn and nod (degrees) and the eyes' lookX, lookY that aim rig's face at target (see look_dir): the
+    head turns as far as GAZE lets it, the eyes do the rest. Returns dict(turn, nod, lookX, lookY, want) with want
+    the (turn, nod) of the whole aim; draw with head3d=True (person(look_at=) does all of it). rest: the turn the
+    head keeps for a point nearly straight above or below it (the pose's own, by default)."""
+    q = look_dir(rig, target)
+    tw = math.degrees(math.atan2(q[1], q[0]))
+    if abs(tw) > 90 and abs(q[1]) < .25 * abs(q[0]):
+        # a point straight behind: turn the way the face stays to the lens, not the way a rounding error says
+        tw = math.copysign(abs(tw), math.sin(rad(rig.p['yaw'] + GAZE['turn'])) - math.sin(rad(rig.p['yaw'] - GAZE['turn'])))
+    hz = math.hypot(q[0], q[1]) / max(v_len(q), 1e-9)
+    # a point nearly straight above or below says little about the turn: the head keeps its own there (a little
+    # behind and below, like one's own chest, is a nod, not a turn round to the back)
+    w = smooth(hz / .45) if q[0] >= 0 else smooth((hz - .5) / .4)
+    tw = lerp(rig.p.get('turn', 0.0) or 0.0 if rest is None else rest, tw, w)
+    nw = math.degrees(math.atan2(q[2], hz))
+    tn, nd = clamp(tw, -GAZE['turn'], GAZE['turn']), clamp(nw, GAZE['up'], GAZE['down'])
+    p = dict(rig.p, turn=tn, nod=nd, head3d=True)
+    th = rad(p['yaw'] + head_view(Rig(rig.st, p, rig.k))[0])
+    lx = clamp(-math.sin(th) * (tw - tn) / GAZE['eye_yaw'], -1, 1)
+    ly = clamp((nw - nd) / GAZE['eye_pitch'], -1, 1)
+    return dict(turn=tn, nod=nd, lookX=lx, lookY=ly, want=(tw, nw))
+
+
+def aim_head(style, p, k, target):
+    """pose p (changed in place) with its head turned to target (a screen point, see look_dir) for a person drawn
+    at scale k (px per hu): sets 'head3d', 'turn' and 'nod', and returns the eyes' (lookX, lookY)"""
+    p['head3d'] = True
+    g, rest = None, p.get('turn', 0.0) or 0.0
+    for _ in range(3):              # the head's centre moves as it turns: aim again from where it went
+        r = Rig(style, p, k)
+        g = gaze_angles(r, target, rest)
+        p['turn'], p['nod'] = g['turn'], g['nod']
+    return g['lookX'], g['lookY']
 
 
 # ---------------------------------------------------------------- drawing
@@ -735,6 +956,10 @@ def draw(cr, rig, face=None, debug=False, only=None):
     """Draw one figure. Parts are sorted by depth; the far side is darkened smoothly (no swap pops at the front view).
     only: a set of part orders to draw alone (1 legs, 1.9 hanging hair, 2 torso, 3 neck and head, 4 upper arms,
     5 forearms and hands; (4, 'R') for one arm's part), for the layer checks."""
+    if rig.p.get('head3d') and not getattr(rig, '_head_view', False):
+        return _draw_head3d(cr, rig, face, debug, only)      # round 3: the head drawn as turned in 3D
+    if rig.p.get('_floor') and not rig.p.get('pitch') and not getattr(rig, '_on_floor', False):
+        return _draw_on_floor(cr, rig, face, debug, only)    # round 3: a body resting on the floor flattens on it
     if only is None or 2 in only:
         rig.torso_outline = None         # set again when the torso is drawn (seamed, up_fn)
     if only is None:
@@ -801,12 +1026,15 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 # the bare thigh starts just inside the hem: under the shorts it would only peek out as slivers
                 u0 = .6
                 th0 = tuple(hip[i] + (kn[i] - hip[i]) * u0 for i in range(3))
-                limb(cr, th0, kn, lerp(B['wThigh'], B['wKnee'], u0) * k, B['wKnee'] * k, S['belly'] * .5 * k,
-                     (tone(sk, th0, ref), tone(sk, kn, ref)))
+                if part != 'shin':
+                    limb(cr, th0, kn, lerp(B['wThigh'], B['wKnee'], u0) * k, B['wKnee'] * k, S['belly'] * .5 * k,
+                         (tone(sk, th0, ref), tone(sk, kn, ref)))
                 if part != 'thigh':
                     limb(cr, kn, an, B['wKnee'] * k, B['wAnkle'] * k, S['belly'] * .7 * k, (tone(sk, kn, ref), tone(sk, an, ref)))
                     shoe()
                 end = (hip[0] + (kn[0] - hip[0]) * .7, hip[1] + (kn[1] - hip[1]) * .7, kn[2])
+                if part == 'shin':
+                    return
                 limb(cr, hip, end, max(B['wThigh'] * 1.06, seat_w) * k, lerp(B['wThigh'], B['wKnee'], .7) * 1.1 * k, S['belly'] * k,
                      (tone(T, hip, ref, True), tone(T, end, ref), .5),
                      ends=(True, False))
@@ -820,14 +1048,21 @@ def draw(cr, rig, face=None, debug=False, only=None):
                 # narrower thigh left a step under the seat: a nappy, not trousers)
                 # no muscle belly on a trouser leg: cloth hangs straight from the seat, and a belly at the top of the
                 # thigh pushed out past the seat's side, a bump that read as wide hips (review, 9 Dec)
-                limb(cr, hip, kn, seat_w * k, B['wKnee'] * k, 0.0, (tone(T, hip, ref, True), tone(T, kn, ref), .45))
+                if part != 'shin':
+                    limb(cr, hip, kn, seat_w * k, B['wKnee'] * k, 0.0, (tone(T, hip, ref, True), tone(T, kn, ref), .45))
                 # the hem stops a little above the ankle, so the shoe shows below it in every view
                 # cut square, like a real trouser hem
                 if part == 'thigh':
                     return
                 limb(cr, kn, hem, B['wKnee'] * k, B['wAnkle'] * 1.12 * k, S['belly'] * .7 * k, (tone(T, kn, ref), tone(T, hem, ref)),
                      ends=(True, False))
-        parts.append((d, 1, leg_fn))
+        if 'ffrm' + nm in J:
+            # round 3: a twisted leg (crossed shins, a knee turned out) sorts its thigh and its shin apart, so one shin
+            # crosses in front of the other while its own thigh stays behind
+            parts.append(((hip[2] + kn[2]) / 2, 1, lambda cr, f=leg_fn: f(cr, part='thigh')))
+            parts.append(((kn[2] + an[2]) / 2 + .02, 1, lambda cr, f=leg_fn: f(cr, part='shin')))
+        else:
+            parts.append((d, 1, leg_fn))
         # the thighs alone, drawn again only when asked (only={1.05}): a chair's seat goes over the shins that hang
         # behind it and under the thighs that lie on it (workdesk)
         parts.append((d, 1.05, lambda cr, f=leg_fn: f(cr, part='thigh')))
@@ -856,6 +1091,11 @@ def draw(cr, rig, face=None, debug=False, only=None):
         # and from the collar the line slopes down to the shoulder (the trapezius), instead of running out level
         # and turning a corner: a box with a head on it (review, 9 Dec)
         prof.insert(1, (lerp(u0_, su, TRAP[0]), lerp(W0_, sw, TRAP[1]), lerp(D0_, D1_, SHOULDER_D[0]), lerp(F0_, F1_, SHOULDER_D[0])))
+        up_ = (shoulder_up(rig.p, 'R') + shoulder_up(rig.p, 'L')) / 2
+        if up_:          # round 3: a shrug lifts the shoulder line; the collar rises less, so the neck sinks between them
+            c_ = SHOULDER_COLLAR * up_
+            for i_, w_ in ((0, c_), (1, lerp(c_, up_, TRAP[0])), (2, up_)):
+                prof[i_] = (prof[i_][0] - w_ / B['torso'],) + tuple(prof[i_][1:])
         shY = rig.hipC[2] - B['torso']
         # a rounded seat: the profile's last row is closed with a quarter-ellipse in every view (a seat seen from
         # the side, a crotch between the thighs from the front), not a straight hem: a flat bottom read as a skirt
@@ -1677,6 +1917,9 @@ def shoe_shape(cr, rig, nm, lo=0.0):
     pitch = rad(J['pitch' + nm])
     fwd = (math.cos(pitch), 0.0, -math.sin(pitch))
     up = (-math.sin(pitch), 0.0, -math.cos(pitch))
+    across = (0.0, 1.0, 0.0)
+    if 'ffrm' + nm in J:          # round 3: a twisted leg turns the foot with it
+        fwd, up, across = J['ffrm' + nm]
     heel = J['heel' + nm]
     side = 1 if nm == 'R' else -1
     Lf, Wd, Ht = B['foot'], B['shoeW'], B['shoeH']
@@ -1686,7 +1929,7 @@ def shoe_shape(cr, rig, nm, lo=0.0):
         w = Wd / 2 * (.72 + .28 * math.sin(math.pi * min(1, u * 1.25)))
         for sg in (-1, 1):
             for h in (Ht * lo * (1 - .45 * u), Ht * (1 - .45 * u)):
-                q = v_add(v_add(heel, v_scale(fwd, u * Lf)), v_add((0, sg * w + side * 0.0, 0), v_scale(up, h)))
+                q = v_add(v_add(heel, v_scale(fwd, u * Lf)), v_add(v_scale(across, sg * w + side * 0.0), v_scale(up, h)))
                 pts.append(rig.proj(q)[:2])
     hp = hull([(round(x, 2), round(y, 2)) for x, y in pts])
     smooth_poly(cr, hp)
@@ -3290,6 +3533,11 @@ POSES = {
     'point-up': dict(armR=dict(flex=172, abd=14, elbow=6), armL=dict(flex=-4, abd=8, elbow=16), handR='point'),
     'point-at': dict(armR=dict(flex=90, abd=0, elbow=4), armL=dict(flex=-6, abd=8, elbow=20), handR='point'),
     'thumbs-up': dict(armR=dict(flex=35, abd=20, elbow=80, twist=-40), armL=dict(flex=0, abd=8, elbow=10), handR='thumb'),
+    # round 3: the shrug with the shoulders lifted toward the ears ('shrug' keeps its old drawing)
+    # the elbows stay by the sides and the forearms open out low, palms up: 'shrug''s higher forearms brought the hand
+    # up to the chin in a three-quarter view once the shoulders lift
+    'shrug-up': dict(shoulders=1.0, tilt=5, armR=dict(flex=6, abd=22, elbow=70, twist=-50, pron=-90),
+                     armL=dict(flex=6, abd=22, elbow=70, twist=-50, pron=-90), handR='open', handL='open'),
 }
 HANDS_UP = ('cheer', 'wave', 'phone-ear', 'point-up')   # the poses whose hands are meant to be at the head's height
 SEATED = ('sit', 'sit-chair', 'sit-type')
@@ -4378,7 +4626,9 @@ CAST.update({
                            palette=dict(skin='#E3B08C', hair='#5A3A22', shirt='#17B8A6', trousers='#3D3A4F',
                                         shoe='#F3EBDD', sole='#1D2033', brow='#5A3A22'), outfit='open-shirt'),
     'pop-ana': pop_variant('Ana', 'athletic: strong shoulders and legs', bust=1.0, body=.98, height=1.0, shoulders=1.12,
-                           arms=1.1, legs=1.04, chest=1.05, waist_k=.96, hips=1.08,
+                           # hips 1.10, not 1.08: her strong thighs (legs 1.04) stood .016 hu past a 1.08 seat on each
+                           # side, so the hip check failed (1.13 for 1.12 allowed); the seat now covers them (round 3)
+                           arms=1.1, legs=1.04, chest=1.05, waist_k=.96, hips=1.10,
                            face=dict(hair='bun', hairline=.3, eyeR=.12, blush=True),
                            palette=dict(skin='#8A5A3C', hair='#1E1715', shirt='#E2493B', trousers='#1D2033',
                                         shoe='#F3EBDD', sole='#E2493B', brow='#1E1715'), sleeve='short'),
@@ -4477,7 +4727,7 @@ def C_FOCUS():
 
 
 def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
-           rim=None, light=(-1.0, -1.0), hat=None, collar=None, **joints):
+           rim=None, light=(-1.0, -1.0), hat=None, collar=None, look_at=None, **joints):
     """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
 
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
@@ -4497,6 +4747,8 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     rim      'auto' reads the picture behind the person and, where the skin or the hair would sink into it (a dark
              skin on a night scene), lights the silhouette's edge from `light` (a direction) in the scene's light
              colour; a colour forces the rim. r.edge says how well the person stands out (contrast, 1..21)
+    look_at  a point on the screen (x, y), or (x, y, depth) with depth in px toward the lens: the head turns and
+             nods to it as a body on the neck (head3d), as far as GAZE lets it, and the eyes do the rest
     Returns the solved Rig (r.screen('handR') gives a joint on the screen, to put a prop in a hand).
     Every joint is held inside human limits; pass log=figure.Log() to see what a pose asked for past them."""
     st = STYLES[build] if isinstance(build, str) else build
@@ -4526,6 +4778,11 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
             if p.get('reach' + side[-1]) is None:
                 p[side] = {**p[side], 'flex': p[side].get('flex', 0) + 3 * n(0.22, i), 'elbow': p[side].get('elbow', 0) + 4 * n(0.27, i + 2)}
     k = height / stature(st)
+    look = None
+    if look_at is not None:          # round 3: the gaze, aimed from where the person stands in this frame
+        q = dict(p, x=(x + (p.get('_shift', 0.0) + p.get('_fwd', 0.0) * math.cos(rad(yaw))) * k), y=y - p.get('_lift', 0.0) * k, yaw=yaw)
+        look = aim_head(st, q, k, look_at)
+        p['head3d'], p['turn'], p['nod'] = True, q['turn'] + (.3 * 7 * _noise(t * .25 + seed * 7.1, 1) if t is not None else 0.0), q['nod']
     # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person;
     # a turn on the spot pivots on one foot and then the other: '_shift' (hu) moves the body so that foot stays put
     # sitting down takes the hips back over planted feet: '_fwd' (hu) moves the body along its own facing
@@ -4539,6 +4796,8 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
             hx, hy = r.screen('hand' + nm)
             _C.focus(ctx, hx, hy, st['build']['hand'] * k * 1.6, f'hand {nm} ({pose if isinstance(pose, str) else "pose"})')
     face = EXPR[expr] if isinstance(expr, str) else expr
+    if look is not None:
+        face = dict(face, lookX=look[0], lookY=look[1])
     if rim is None:
         draw(ctx, r, face)
         return r
@@ -7401,22 +7660,57 @@ def daily_selftest():
     return bool(a) and any('knee' in x for x in b) and any('off the floor' in x for x in b)
 
 
-def head_yes(p, u, times=2, deg=12.0):
+def head_yes(p, u, times=2, deg=12.0, rotate=False):
     """a nod (yes) laid over any pose p, u = 0..1 (about .5 s a nod): the head dips and comes back `times` times, from
-    rest to rest; returns a new pose"""
+    rest to rest; returns a new pose. rotate=True turns the head itself on the neck (head3d: side on it tips
+    forward, from the front the features slide), not only the features"""
     q = dict(p)
+    if rotate:
+        q['head3d'] = True
     u = clamp(u)
     q['nod'] = p.get('nod', 0.0) + deg * .5 * (1 - math.cos(2 * math.pi * times * u)) * math.sin(math.pi * u) ** .5
     return q
 
 
-def head_no(p, u, times=3, deg=20.0):
+def head_no(p, u, times=3, deg=20.0, rotate=False):
     """a head shake (no) laid over any pose p, u = 0..1 (about .3 s a shake): the head turns side to side `times`
-    times, growing and dying away, from rest to rest; returns a new pose"""
+    times, growing and dying away, from rest to rest; returns a new pose. rotate=True turns the head itself on the
+    neck (head3d), its centre swinging round the neck, with a little roll into each turn"""
     q = dict(p)
+    if rotate:
+        q['head3d'] = True
     u = clamp(u)
     q['turn'] = p.get('turn', 0.0) + deg * math.sin(2 * math.pi * times * u) * math.sin(math.pi * u) ** .5
+    if rotate:     # a real shake rolls a little into each turn, a beat late (the head is heavy)
+        q['tilt'] = p.get('tilt', 0.0) + HEAD_SHAKE_ROLL * deg * math.sin(2 * math.pi * times * u - .6) * math.sin(math.pi * u) ** .5
     return q
+
+
+HEAD_SHAKE_ROLL = .18    # head_no(rotate=True): the roll into each turn, a share of the turn
+
+
+def shrug(style, u, nm=None):
+    """A shrug, u = 0 ('stand') .. 1 ('stand'), about 1.2 s: the shoulders lift up toward the ears ('shoulders',
+    SHOULDER_UP at the top) as the forearms come up and out with the palms up, the head tips a little to one side,
+    a moment held, and all of it comes down. nm='R' or 'L' lifts one shoulder only (a half shrug)."""
+    st = named('stand', style)
+    a0 = _arms_of(style, st)
+    top = {k_: {kk: float(v) for kk, v in POSES['shrug-up']['arm' + k_].items() if kk != 'pron'} for k_ in 'RL'}
+    if nm:
+        top[('L' if nm == 'R' else 'R')] = dict(a0['L' if nm == 'R' else 'R'])
+    w = _pchip(u, [0.0, .35, .62, 1.0], [0.0, 1.0, 1.0, 0.0])
+    lift = _pchip(u, [0.0, .12, .4, .6, .9, 1.0], [0.0, 0.0, 1.0, 1.0, 0.0, 0.0])      # the shoulders a beat after the arms start
+    p = pose(lean=-1.0 * w, tilt=5.0 * lift)
+    _set_arms(p, {k_: {kk: lerp(a0[k_][kk], top[k_][kk], w) for kk in a0[k_]} for k_ in 'RL'})
+    for k_ in ('RL' if not nm else nm):
+        p['arm' + k_]['pron'] = -90.0 * w
+        p['hand' + k_] = hand_shape((None, 'open', w)) if w > 0 else None
+    if nm:
+        p['shoulders' + nm] = lift
+    else:
+        p['shoulders'] = lift
+    p['_expr'] = dict(EXPR['neutral'], brow=.7 * lift, browTilt=-.3 * lift, smile=-.2 * lift, mouthSkew=.4 * lift)
+    return p
 
 
 def beckon(style, u, times=3, nm='R'):
@@ -7631,6 +7925,162 @@ def arms_over(cr, draw, rig, sides='RL', reach=1.0):
         draw()
     finally:
         cr.restore()
+
+
+# ================================================================ round 3: the floor, lying down, a short kneel
+# The rig's new joints (round 3) at work: a leg that rolls on its own axis ('twist') and crosses over ('add') sits
+# cross-legged; a whole person rolled on the screen lies down (lie(), '_roll'); a kneel with a short step. Each
+# pose rests on what it touches by its own numbers (body_extent), and every move is a pose for u = 0..1 that lists
+# what is planted, like the round-2 moves (action_report checks them).
+def leg_to(style, p, nm, knee_at, ankle_at, ankle=None):
+    """Pose leg 'R' or 'L' of pose p (changed in place) so its knee lies toward knee_at and its shin points at
+    ankle_at (body frame, hu): the thigh's spread (or its crossing over, 'add'), the knee's fold and the thigh's
+    roll ('twist') worked out in closed form (the bones keep their lengths: the knee goes on the thigh's sphere
+    toward knee_at, the ankle on the shin's ray toward ankle_at). ankle: the foot's angle (+ toes up). Returns how
+    far the ankle misses ankle_at."""
+    B = style['build']
+    side = 1 if nm == 'R' else -1
+    q = dict(p, footR=None, footL=None)
+    H = Rig(style, q, 1.0).J['hip' + nm]
+    kv = v_add(knee_at, v_scale(H, -1))
+    u = v_scale(kv, 1.0 / max(v_len(kv), 1e-9))
+    abd = math.degrees(math.asin(clamp(side * u[1], -1, 1)))
+    flex = math.degrees(math.atan2(u[0], u[2]))
+    K = v_add(H, v_scale(u, B['thigh']))
+    dv = v_add(ankle_at, v_scale(K, -1))
+    d = v_scale(dv, 1.0 / max(v_len(dv), 1e-9))
+    kb = math.acos(clamp(_dot(u, d), -1, 1))
+    u_, n_ = _leg_frame(flex, abd, side)
+    s0 = v_add(v_scale(u_, math.cos(kb)), v_scale(n_, math.sin(kb)))
+    s0, dp = v_add(s0, v_scale(u_, -_dot(s0, u_))), v_add(d, v_scale(u_, -_dot(d, u_)))   # both seen down the thigh
+    r = math.atan2(_dot(u_, cross(s0, dp)), _dot(s0, dp))
+    leg = dict(p.get('leg' + nm) or {})
+    for k_ in ('abd', 'add'):
+        leg.pop(k_, None)
+    if abd >= 0:
+        leg['abd'] = abd
+    else:
+        leg['abd'], leg['add'] = 0.0, -abd
+    leg.update(flex=flex, knee=math.degrees(kb), twist=math.degrees(r) * side)
+    if ankle is not None:
+        leg['ankle'] = ankle
+    leg.setdefault('ankle', 0.0)
+    p['leg' + nm], p['foot' + nm] = leg, None
+    return v_len(v_add(v_add(K, v_scale(d, B['shin'])), v_scale(ankle_at, -1)))
+
+
+def shoe_points(rig, nm, lo=0.0):
+    """the 3D corners of shoe 'R' or 'L' as shoe_shape draws it (body frame, hu): where a foot touches the floor"""
+    B, J = rig.st['build'], rig.J
+    pitch = rad(J['pitch' + nm])
+    fwd = (math.cos(pitch), 0.0, -math.sin(pitch))
+    up = (-math.sin(pitch), 0.0, -math.cos(pitch))
+    across = (0.0, 1.0, 0.0)
+    if 'ffrm' + nm in J:
+        fwd, up, across = J['ffrm' + nm]
+    heel = J['heel' + nm]
+    Lf, Wd, Ht = B['foot'], B['shoeW'], B['shoeH']
+    out = []
+    for i in range(9):
+        u = i / 8
+        w = Wd / 2 * (.72 + .28 * math.sin(math.pi * min(1, u * 1.25)))
+        for sg in (-1, 1):
+            for h in (Ht * lo * (1 - .45 * u), Ht * (1 - .45 * u)):
+                out.append(v_add(v_add(heel, v_scale(fwd, u * Lf)), v_add(v_scale(across, sg * w), v_scale(up, h))))
+    return out
+
+
+def seat_drop(style, lean=0.0):
+    """the hip drop that sets the bottom of the seat (the trunk's rounded lowest row) on the floor, for a trunk
+    leaned by lean degrees: a person sitting on the floor rests on it"""
+    p = pose(lean=lean, drop=0.0)
+    r = Rig(style, p, 1.0)
+    return -max(q[2] for q in trunk_points(r))      # the drop that brings the lowest point down to y = 0
+
+
+def trunk_points(rig, n=16):
+    """points round the trunk's surface (body frame, hu) as the drawing shapes it: each row of the style's profile
+    (the collar, the trapezius and the shoulder line added, the seat's rounding below) an ellipse of its half width
+    and depth, leaned and bent with the trunk"""
+    st, B = rig.st, rig.st['build']
+    prof = list(st['torso'])
+    (u0_, W0_, D0_, F0_), (u1_, W1_, D1_, F1_) = prof[0], prof[1]
+    W0_, D0_ = min(W0_, B['wNeck'] * COLLAR[0]), min(D0_, B['wNeck'] * COLLAR[1])
+    u0_ = max(u0_, COLLAR[2] / B['torso'])
+    prof[0] = (u0_, W0_, D0_, F0_)
+    su = SHOULDER_Y / B['torso']
+    sw = max(B['shW'] * SHOULDER_W, lerp(W0_, W1_, SHOULDER_U))
+    prof.insert(1, (su, sw, lerp(D0_, D1_, SHOULDER_D[1]), lerp(F0_, F1_, SHOULDER_D[1])))
+    prof.insert(1, (lerp(u0_, su, TRAP[0]), lerp(W0_, sw, TRAP[1]), lerp(D0_, D1_, SHOULDER_D[0]), lerp(F0_, F1_, SHOULDER_D[0])))
+    u0, W0, D0, F0 = prof[-1]
+    cap = st.get('seat', .55) * min(W0, D0) / B['torso']
+    for deg in (18, 36, 54, 70, 82, 90):
+        ph = rad(deg)
+        prof.append((u0 + cap * math.sin(ph), max(W0 * math.cos(ph), .02), max(D0 * math.cos(ph), .02), F0))
+    shY = rig.hipC[2] - B['torso']
+    out = []
+    for (u, W, D, F_) in prof:
+        y = lerp(shY, rig.hipC[2], u)
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            out.append(trunk_pt(rig, (F_ + D * math.cos(a), W * math.sin(a), y)))
+    return out
+
+
+CROSS = dict(spread=40.0, knee_up=.9, ankle_in=.72, front=.18, lean=5.0, nod=10.0, point=12.0)   # a cross-legged
+# sit: the knees spread (degrees), how high a knee rides (shoe widths over the floor: the other foot lies under it),
+# how far forward the ankles are (a share of the knee's reach), how much further forward the front shin is, the
+# trunk's lean and the head's nod, the slope (degrees) a foot pointed along its shin may lie at
+
+
+def _cross_legs(style, p, front='R', ankle_in=None):
+    """the legs of a cross-legged sit on pose p (its drop and lean set): the knees out to the sides, each shin across
+    to the middle in front of the body, the `front` one in front; each foot rests on its outer edge on the floor
+    (its angle the one that lays it flattest, its lowest point on y = 0)"""
+    B = style['build']
+    T, S = B['thigh'], B['shin']
+    hip_y = Rig(style, dict(p, footR=None, footL=None), 1.0).hipC[2]
+    ky = -(B['shoeW'] * CROSS['knee_up'] + B['wKnee'] * .5)
+    ai = CROSS['ankle_in'] if ankle_in is None else ankle_in
+    for nm, sd in (('R', 1), ('L', -1)):
+        dy = ky - hip_y
+        hz = math.sqrt(max(T * T - dy * dy, 1e-6))
+        knee = (hz * math.cos(rad(CROSS['spread'])), sd * (B['hipW'] + hz * math.sin(rad(CROSS['spread']))), ky)
+        fa = knee[0] * (ai + (CROSS['front'] if nm == front else 0.0))
+        ay, best = -B['shoeW'] * .5, None
+        for _ in range(3):            # the ankle's height and angle that lay the foot on the floor
+            rem = S * S - (knee[2] - ay) ** 2 - (knee[0] - fa) ** 2
+            ank = (fa, knee[1] - sd * math.sqrt(max(rem, 0.0)), ay)
+            best = None
+            for a in range(-40, 36, 5):       # the most pointed foot (along its shin) that lies near flat
+                leg_to(style, p, nm, knee, ank, ankle=float(a))
+                pts = shoe_points(Rig(style, p, 1.0), nm)
+                lo = max(q[2] for q in pts)
+                tilt = abs(max(q[2] for q in pts[:8]) - max(q[2] for q in pts[-8:]))    # heel against toe
+                if best is None or tilt < best[0]:
+                    best = (tilt, a, lo)
+                if tilt < B['foot'] * math.sin(rad(CROSS['point'])):
+                    best = (tilt, a, lo)
+                    break
+            ay -= best[2]
+        leg_to(style, p, nm, knee, ank, ankle=float(best[1]))
+    return p
+
+
+def _fit_cross(p, style, yaw):
+    """named('sit-cross'): the seat on the floor, the legs crossed (_cross_legs), the hands resting on the knees"""
+    p['drop'] = seat_drop(style, p['lean'])
+    _cross_legs(style, p)
+    r = Rig(style, p, 1.0)
+    B = style['build']
+    for nm in 'RL':
+        K = r.J['knee' + nm]
+        arm_to(style, p, nm, (K[0] - .05, K[1] * .92, K[2] - B['wKnee'] * .5 - .06), pole=(-.4, .9, .3))
+    return p
+
+
+POSES['sit-cross'] = dict(lean=CROSS['lean'], nod=CROSS['nod'], handR='flat', handL='flat', _floor=True)
+DAILY_FIT['sit-cross'] = _fit_cross
 
 if __name__ == '__main__':
     import sys
