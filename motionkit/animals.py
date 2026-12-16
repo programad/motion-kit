@@ -11,9 +11,14 @@ gait, pose and expression works on all of them, and a new animal is a new entry 
     animals.animal(ctx, x, y, 220, 'cat', look_to=(px, py), t=t)                # the neck and the head turn to a point
     animals.pet(ctx, x, y, 110, 'dog', u=u, t=t)                                # a person's hand lands on its head; also feed, fetch
     animals.sniff(ctx, x, y, dict(kind='dog', size=110), dict(kind='cat', size=60), u=u)    # also in_file, land_on, the pose 'bow'
+    animals.animal(ctx, x0 + d, y, 50, 'rabbit', dist=d, gait='hop', t=t)       # a bound; also 'squirrel'; 'elephant', 'turtle'
+    animals.bird(ctx, x0 + d, y, 80, 'chicken', mode='walk', dist=d, t=t)       # its wattle swings after the head
+    animals.upright(ctx, x + dx, y + dy, 120, 'penguin', dist=d, yaw=60, t=t)   # it waddles; 'owl' turns its head: turn=170
+    animals.frog(ctx, x, y, 40, jump=u, t=t)                                    # crouch, push, one parabola, land at x + reach
 
 x, y is the ground under the middle of the body; `size` is the height at the withers (the top of the shoulders)
-in px. `SCALE` holds real heights, so a cast is drawn to scale: size = px_per_metre * SCALE[kind].
+in px. `SCALE` holds real heights, so a cast is drawn to scale: size = px_per_metre * SCALE[kind] (for the birds
+and the frog, which stand on two legs or sit, it is the whole height).
 Side view facing right; `flip=True` faces left; `yaw=` turns it to any angle. Colours are brand colour NAMES
 (`coat=`), shaded here. Where two things touch (a hand, a nose, a ball, a bird) the point is solved, and the
 function returns the two points and the px between them.
@@ -107,7 +112,8 @@ _BACK = True                                # draw the back of the head (form, m
 
 # the height at the withers in metres, to draw a cast to scale
 SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goat': 0.72, 'pig': 0.65, 'fox': 0.4, 'bear': 1.0,
-         'deer': 1.0, 'mouse': 0.06, 'lion': 1.1, 'giraffe': 3.0, 'rabbit': 0.22, 'squirrel': 0.12, 'elephant': 2.9, 'turtle': 0.15}
+         'deer': 1.0, 'mouse': 0.06, 'lion': 1.1, 'giraffe': 3.0, 'rabbit': 0.22, 'squirrel': 0.12, 'elephant': 2.9, 'turtle': 0.15,
+         'chicken': 0.45, 'penguin': 0.65, 'owl': 0.38, 'frog': 0.06}
 
 # sh, hip: how far the shoulders / the hips drop to the ground (0..1); f_foot, h_foot: the feet move forward
 # (0..1 of what the leg can reach along the ground); h_fold 1 = the hind leg folds under the body; neck, head: radians (neck + lifts, head
@@ -2104,6 +2110,86 @@ def hop_report(kinds=None, rig_=None, n=240, verbose=False):
     return bad
 
 
+def upright_report(kinds=None, rig_=None, draw=None, step=3.0, size=90.0, verbose=False):
+    """an upright bird: in the waddle a planted foot does not slide, the cycle loops, the body rolls over the foot that
+    carries it (never away from it) and a waddle that settles ends in the stand; turned all the way round, and its head
+    turned on its body from -180 to 180 degrees, the picture never jumps between neighbours and no point jumps.
+    Returns failures (empty = pass). rig_, draw: the self-test passes broken ones."""
+    import cairo
+    import numpy as np
+    R, D = rig_ or upright_rig, draw or upright
+    bad = []
+    for kind in kinds or UPRIGHT:
+        Ls = upright_stride(kind, U)
+        prev, worst, wrong = None, 0.0, 0.0
+        for i in range(241):
+            d = Ls * i / 240
+            g = R(kind, d)
+            world = [(d + f['f'], f['stance']) for f in g['feet']]
+            if prev:
+                worst = max([worst] + [abs(a[0] - b[0]) for a, b in zip(prev, world) if a[1] and b[1]])
+            prev = world
+            st_ = [f for f in g['feet'] if f['stance']]
+            if len(st_) == 1:                                     # one foot carries it: the body leans over that foot
+                wrong = max(wrong, -g['roll'] * (1 if st_[0]['w'] > 0 else -1))
+        a, b = R(kind, 0.0), R(kind, Ls)
+        gap = max([abs(f['f'] - h['f']) + abs(f['lift'] - h['lift']) for f, h in zip(a['feet'], b['feet'])] + [abs(a['roll'] - b['roll']) * U])
+        e_ = R(kind, 0.37 * Ls, settle=1.0)
+        halt = max([abs(f['f']) + abs(f['lift']) for f in e_['feet']] + [abs(e_['roll']) * U, abs(e_['wob']) * U])
+        if worst > 0.5:
+            bad.append(f'{kind} waddle: a planted foot slides {worst:.2f} of 300')
+        if gap > 0.5:
+            bad.append(f'{kind} waddle: the cycle does not loop ({gap:.2f})')
+        if wrong > 0.01:
+            bad.append(f'{kind} waddle: the body rolls away from the foot that carries it ({wrong:.3f} rad)')
+        if halt > 0.5:
+            bad.append(f'{kind} waddle: a waddle that settles does not end in the stand ({halt:.2f})')
+        W_, H_ = int(size * 2.4), int(size * 1.6)
+        for what in ('yaw', 'turn'):
+            diffs, moves, prev_img, prev_pts = [], [], None, None
+            n = int(round(360 / step))
+            for i in range(n + 1):
+                a_ = -180.0 + i * step
+                s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_); ctx = cairo.Context(s_)
+                ctx.set_source_rgb(1, 1, 1); ctx.paint()
+                kw = dict(yaw=a_) if what == 'yaw' else dict(yaw=90.0, turn=a_)
+                g = D(ctx, W_ / 2, H_ - size * 0.25, size, kind, pitch=10.0, shadow=False, **kw)
+                img = np.frombuffer(s_.get_data(), dtype=np.uint8).astype(np.int16).reshape(H_, W_, 4)[:, :, :3]
+                pts = [g['screen'][n_] for n_ in ('head', 'beak', 'crown', 'belly')]
+                if prev_img is not None:
+                    diffs.append(float(np.abs(img - prev_img).mean()))
+                    moves.append(max(math.hypot(u[0] - v[0], u[1] - v[1]) for u, v in zip(prev_pts, pts)))
+                prev_img, prev_pts = img, pts
+            reach = 1.3 * size * math.radians(step) * 1.3
+            for i in _spikes(diffs, floor=0.4):                  # a change under 0.4 of 255 on average is not seen
+                bad.append(f'{kind} {what}: the picture jumps at {-180 + (i + 1) * step:g} degrees ({diffs[i]:.2f} against a median of {sorted(diffs)[len(diffs) // 2]:.2f})')
+            if max(moves) > reach:
+                bad.append(f'{kind} {what}: a point jumps {max(moves):.1f} px in one step (a turn carries it {reach:.1f} at most)')
+            if verbose:
+                print(f'  {kind:8s} {what}: {n} steps of {step:g} degrees, picture change median {sorted(diffs)[len(diffs) // 2]:.2f}, worst {max(diffs):.2f}; points move {max(moves):.1f} px at most (limit {reach:.1f})')
+        if verbose:
+            print(f'  {kind:8s} waddle: stride {Ls:.0f} of 300, worst slide {worst:.3f}, loop gap {gap:.3f}, rolls over the carrying foot, halt {halt:.3f}')
+    return bad
+
+
+def wattle_report(wattle=None, n=96):
+    """a hen's wattle follows through: it swings later than the head's thrust, and loops with the walk. Returns
+    failures (empty = pass). wattle: a function bird rig -> its swing (the self-test passes one that does not lag)."""
+    bad = []
+    Ls = bird_stride('chicken', U)
+    gs = [bird_rig('chicken', Ls * i / n) for i in range(n)]
+    th = [g_['thrust'] for g_ in gs]
+    vel = [-(th[(i + 1) % n] - th[i - 1]) for i in range(n)]    # the head going forward swings it back
+    ws = [(wattle or (lambda g_: g_['wattle']))(g_) for g_ in gs]
+    (p0, a0), (p1, a1) = _phase(vel, 2), _phase(ws, 2)
+    lag = (p1 - p0) % TAU
+    if not (0.15 < lag < math.pi) or a1 < 0.05:
+        bad.append(f'chicken: the wattle does not swing after the head (it lags {math.degrees(lag):.0f} degrees, swings {a1:.2f})')
+    if abs(bird_rig('chicken', 0.0)['wattle'] - bird_rig('chicken', Ls)['wattle']) > 1e-6:
+        bad.append('chicken: the wattle does not loop with the walk')
+    return bad
+
+
 def look_report(kinds=None, share=None):
     """a look at a point: the nose points at it (within what the neck and head can do), the neck does its part, and
     a point that moves a little moves the head a little. Returns failures (empty = pass)."""
@@ -2367,6 +2453,31 @@ def selftest():
     if not follow_report(('elephant',), trunk=lambda g: [g['trunk'][0]] + [(g['trunk'][0][0] + (g['trunk'][-1][0] - g['trunk'][0][0]) * j / 10,
                                                                            g['trunk'][0][1] + (g['trunk'][-1][1] - g['trunk'][0][1]) * j / 10) for j in range(1, 11)]):
         bad.append('selftest: the follow-through check passed a trunk that swings as one rigid rod')
+    def leans_out(kind, dist=None, settle=0.0):
+        g = upright_rig(kind, dist, settle)
+        g['roll'] = -g['roll']
+        return g
+    if not any('rolls away' in f for f in upright_report(('penguin',), rig_=leans_out, step=30.0)):
+        bad.append('selftest: the upright check passed a penguin that leans away from the foot that carries it')
+    def snaps(ctx, x, y, size, kind, turn=0.0, **kw):
+        return upright(ctx, x, y, size, kind, turn=(0.0 if abs(turn) < 100 else 180.0) if turn else 0.0, **kw)
+    if not any('turn' in f and 'jumps' in f for f in upright_report(('owl',), draw=snaps)):
+        bad.append('selftest: the upright check passed an owl whose head snaps round')
+    if not wattle_report(wattle=lambda g_: -g_['wattle']):
+        bad.append('selftest: the wattle check passed a wattle that swings ahead of the head')
+    def toes_slide(jump=None, reach=660.0, height=270.0, t=0.0):
+        g = frog_rig(jump, reach, height, t)
+        if g['hind_stance'] and jump:
+            g['toe'] = (g['toe'][0] + jump * 200.0, g['toe'][1])
+        return g
+    def bumpy(jump=None, reach=660.0, height=270.0, t=0.0):
+        g = frog_rig(jump, reach, height, t)
+        if jump is not None and _JUMP['fly'][0] < jump < _JUMP['fly'][1]:
+            g['c'] = (g['c'][0], g['c'][1] - 12.0 * math.sin(math.pi * (jump - 0.3) / 0.42 * 3))
+        return g
+    for broken, what in ((toes_slide, 'slides'), (bumpy, 'parabola')):
+        if not any(what in f for f in frog_report(rig_=broken)):
+            bad.append(f'selftest: the frog check passed a broken jump ({what})')
     global _BACK
     keep, _BACK = _BACK, False
     try:
@@ -2388,6 +2499,9 @@ BIRDS = {
                  wing=(128, 66), span=190, coat='paper', belly=False, stride=0.42, toe=36, neck=30, flat_bill=True),
     'crow': dict(body=(92, 56, -0.3), cy=-130, head=(84, -226, 42), beak=(62, 15), leg=84, hip=(-4, -84), tail=(118, 50, 1.75),
                  wing=(130, 62), span=200, coat='ink', belly=False, stride=0.5, toe=30),
+    # a hen: a round body, a fan of tail feathers held up, a comb, and a wattle that swings after the head's thrust
+    'chicken': dict(body=(104, 80, -0.2), cy=-150, head=(78, -252, 38), beak=(30, 13), leg=78, hip=(-6, -78), tail=(112, 46, 0.3),
+                    wing=(104, 64), span=170, coat='paper', belly=False, stride=0.42, toe=34, comb=True, fan=True),
 }
 
 
@@ -2419,9 +2533,13 @@ def bird_rig(kind='songbird', dist=None, mode='stand'):
         joint, end = _two_bone(hip, (fx, fy), leg * 0.5, leg * 0.5, 1.0)
         feet.append(dict(top=hip, joint=joint, ground=end, stance=stance, far=i == 1))
     # a walking bird holds its head still over the ground, then puts it forward: a thrust, never a bounce
-    u = (2 * cyc) % 1.0
-    thrust = (C.inout(C.lin(u, 0.55, 1.0)) - u) * Ls * 0.5 * 0.55 if dist is not None else 0.0
-    return dict(feet=feet, stride=Ls, hip=hip, thrust=thrust, drop=drop)
+    def thr(c_):
+        u = (2 * c_) % 1.0
+        return (C.inout(C.lin(u, 0.55, 1.0)) - u) * Ls * 0.5 * 0.55
+    thrust = thr(cyc) if dist is not None else 0.0
+    # the wattle hangs from the chin and swings after the head: back as it thrusts, forward as it stops (radians, + forward)
+    wattle = C.clamp(-(thr(cyc - 0.05) - thr(cyc - 0.1)) / (Ls * 0.1), -1.0, 1.0) * 0.55 if dist is not None else 0.0
+    return dict(feet=feet, stride=Ls, hip=hip, thrust=thrust, drop=drop, wattle=wattle)
 
 
 def glide(t, t0, dur, a, b, lift=0.05):
@@ -2511,7 +2629,12 @@ def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr=
         wing(C.shade(wingc, -0.2), True)
     elif not swim:
         legs(True)
-    look.block(ctx, lambda: _leaf(ctx, tail_base, ta_now, tl, tw, False), wingc, shadow=False)
+    if p.get('fan'):                                              # a fan of tail feathers, the back ones darker
+        for j_, (da_, lk_) in enumerate(((0.55, 0.8), (0.25, 0.95), (-0.05, 1.0))):
+            look.block(ctx, lambda: _leaf(ctx, tail_base, ta_now + da_ + 0.04 * j_ * math.sin(t * 2.1 + seed + j_), tl * lk_, tw * 0.75, False),
+                       C.shade(wingc, -0.12 * (2 - j_)), shadow=False)
+    else:
+        look.block(ctx, lambda: _leaf(ctx, tail_base, ta_now, tl, tw, False), wingc, shadow=False)
     if not fly and not swim:
         legs(False)
     def body_path():
@@ -2531,7 +2654,16 @@ def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr=
         else:
             look.block(ctx, lambda: C.poly(ctx, [(-8, 0), (bl, 0), (-8, bh * half)]), C.shade(beakc, -0.12 if half == 1 else 0), shadow=False)
         ctx.restore()
+    combc = C.mixc(C.shade(beakc, -0.3), s.col('primary'), 0.12)
     look.block(ctx, body_path, coat, shadow=not fly)
+    if p.get('comb'):                                             # the comb: three rounded points along the crown; the wattle under the beak, swinging after the head
+        def comb():
+            for j_, (u_, r_) in enumerate(((0.42, 0.3), (0.02, 0.38), (-0.4, 0.32))):
+                ctx.new_sub_path(); ctx.arc(hx + hr * u_, hy - hr * (1.02 - 0.25 * u_ * u_) - r_ * hr * 0.35, r_ * hr, 0, TAU)
+            ctx.new_sub_path(); C.oval(ctx, hx + hr * 0.02, hy - hr * 0.86, hr * 0.62, hr * 0.22)
+        look.block(ctx, comb, combc, shadow=False)
+        wa_ = math.pi - 0.1 + g['wattle']
+        look.block(ctx, lambda: _leaf(ctx, (hx + hr * 0.7, hy + hr * 0.5), wa_, hr * 0.85, hr * 0.5, False), combc, shadow=False)
     if p.get('belly'):
         ctx.save(); ctx.new_path(); body_path(); ctx.clip()
         ctx.new_path(); C.oval(ctx, rx * 0.35, cy + ry * 0.45, rx * 0.8, ry * 0.75); C.fill(ctx, C.mixc(coat, s.paper, 0.6)); ctx.restore()
@@ -2552,6 +2684,583 @@ def bird(ctx, x, y, size, kind='songbird', mode='stand', t=0.0, dist=None, expr=
                   6, C.alpha(s.paper, 0.85))
     ctx.restore()
     return g
+
+
+# ---------------------------------------------------------------- upright birds: a penguin that waddles, an owl that turns its head
+# rig units: the standing bird is 300 tall, ground at 0. body: (y of its middle, radius across, half height); head:
+# (y of its middle, radius); +f is where it faces, +w its side toward the camera at yaw 0. A mark on the body or the
+# face is a patch of its surface: it turns with it and goes out of sight past its edge.
+UPRIGHT = {
+    'penguin': dict(body=(-128, 74, 122), head=(-244, 50), beak=(36, 17), coat='ink', belly='paper', feet='accent', beakc='accent',
+                    flipper=(116, 30), tail=(34, 26), stride=0.22, foot=(36, 15), apart=30, roll=0.12, wob=0.07, eye=0.13),
+    'owl': dict(body=(-112, 80, 106), head=(-236, 68), beak=(22, 13), coat='accent', tone=-0.38, belly='paper', feet='accent', beakc='muted',
+                wing=(132, 54), tail=(44, 34), stride=0.2, foot=(22, 12), apart=26, roll=0.05, wob=0.03, eye=0.23, disc=True, tufts=True),
+}
+
+
+def upright_stride(kind, size):
+    """px of ground one waddle cycle of this upright bird covers at this size"""
+    return UPRIGHT[kind]['stride'] * size
+
+
+def upright_rig(kind='penguin', dist=None, settle=0.0):
+    """the feet and the body of an upright bird in rig units: each foot planted or swinging, and how far the body
+    rolls over the foot that carries it (radians, + toward its near side) and twists (the waddle)"""
+    p = UPRIGHT[kind]
+    Ls = upright_stride(kind, U)
+    cyc = dist / Ls if dist is not None else 0.0
+    live = (1 - C.inout(C.clamp(settle))) if dist is not None else 0.0
+    beta, feet = 0.6, []
+    for i in range(2):
+        w = p['apart'] * (1 if i == 0 else -1)
+        f, lift, stance = 0.0, 0.0, True
+        if dist is not None:
+            ph = (cyc + 0.5 * i) % 1.0
+            if ph < beta:
+                f = beta * Ls / 2 - ph * Ls
+            else:
+                u = (ph - beta) / (1 - beta)
+                f = -beta * Ls / 2 + beta * Ls * C.inout(u); lift = -0.035 * U * math.sin(math.pi * u) ** 2; stance = False
+            if settle > 0:                                      # it stops: each foot steps to where it stands
+                u = C.lin(settle, 0.05, 0.55) if i == 0 else C.lin(settle, 0.45, 0.95)
+                f, lift = C.mix(f, 0.0, C.inout(u)), C.mix(lift, 0.0, C.inout(u)) - (0.02 * U * math.sin(math.pi * u) ** 2 if abs(f) > 2 else 0.0)
+                stance = lift > -0.5
+        feet.append(dict(f=f, w=w, lift=lift, stance=stance, far=i == 1))
+    # the weight goes over the foot that carries it: foot 0 alone on the ground from 0.1 to 0.5 of the cycle
+    roll = p['roll'] * math.sin(TAU * (cyc - 0.05)) * live
+    wob = p['wob'] * math.sin(TAU * (cyc - 0.05) + 0.6) * live
+    flap = math.sin(TAU * (cyc - 0.05) - 0.5) * live             # the flippers swing out for balance, a little after the roll
+    return dict(kind=kind, p=p, feet=feet, roll=roll, wob=wob, flap=flap, stride=Ls, pivot=p['apart'] * math.sin(TAU * (cyc - 0.05)) * live)
+
+
+def _egg(ctx, c0, up, rx, ry, k=0.1):
+    """an egg round its middle c0 along the unit vector `up` (screen), half height ry, radius rx, fuller below"""
+    nx, ny = -up[1], up[0]
+    ctx.new_sub_path()
+    for j in range(49):
+        a = TAU * j / 48
+        v = math.cos(a)                                           # +1 at the top
+        r_ = rx * math.sin(a) * (1 - k * v)
+        ctx.line_to(c0[0] + up[0] * ry * v + nx * r_, c0[1] + up[1] * ry * v + ny * r_)
+    ctx.close_path()
+
+
+def upright(ctx, x, y, size, kind='penguin', t=0.0, dist=None, settle=0.0, yaw=0.0, pitch=0.0, turn=0.0, expr='neutral',
+            look_at=(0.0, 0.0), flap=None, coat=None, seed=0, shadow=True, tag=None):
+    """a bird that stands upright, at any angle: 'penguin' (it waddles: dist= px covered rolls it over the foot that
+    carries it; move it by `travel(dist, yaw, pitch)` and the feet stay planted) or 'owl' (turn= degrees its head
+    turns on its body, up to 180: past 90 we see the back of its head). x, y: the ground under it; size: its height
+    in px; yaw as for `animal` (0 faces right, 90 faces us, -90 goes away). flap 0..1 lifts the flippers / wings.
+    Returns the rig with screen points (head, beak, eye, crown, belly, feet)."""
+    if size < 1:
+        return None
+    p = UPRIGHT[kind]
+    s = look.S(); k = size / U
+    coat = s.col(coat or p['coat'])
+    if p.get('tone'):
+        coat = C.shade(coat, p['tone'])
+    if sum(coat[:3]) / 3 < 0.2:
+        coat = C.mixc(coat, s.col('muted'), 0.18)
+    dark, light = C.shade(coat, -0.22), C.mixc(coat, s.paper, 0.55)
+    belly = C.mixc(s.col(p['belly']), coat, 0.06 if kind == 'penguin' else 0.3)
+    footc, beakc = C.shade(s.col(p['feet']), -0.08), s.col(p['beakc'])
+    eye, brow, curve, jaw, _, _, _, shut = _expr(expr)
+    g = upright_rig(kind, None if dist is None else dist / k, settle)
+    th = math.radians(yaw); sp = math.sin(math.radians(pitch))
+    thb = th + g['wob']                                           # the body twists a little with the waddle
+    roll, piv = g['roll'], g['pivot']
+    cy, rx, ry = p['body']
+    hy, hr = p['head']
+    def R(f, yy, w):                                              # the body rolls about the ground line under the foot that carries it
+        dw, cr, sr = w - piv, math.cos(roll), math.sin(roll)
+        return f, dw * sr + yy * cr, piv + dw * cr - yy * sr
+    def P(f, yy, w, a=None, rolled=True):
+        a = thb if a is None else a
+        if rolled:
+            f, yy, w = R(f, yy, w)
+        ca_, sa_ = math.cos(a), math.sin(a)
+        return (f * ca_ - w * sa_, yy + (f * sa_ + w * ca_) * sp)
+    dep = lambda f, w, a=None: f * math.sin(thb if a is None else a) + w * math.cos(thb if a is None else a)
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k)
+    C.log_box(ctx, -rx - 50, -U - 20, 2 * rx + 100, U + 20, tag or kind)
+    if shadow:
+        C.soft_shadow(ctx, 0, 2, rx * 1.15, 14 + rx * 0.5 * sp, 0.22)
+    top, bot = P(0.0, cy - ry, 0.0), P(0.0, cy + ry, 0.0)
+    c0 = ((top[0] + bot[0]) / 2, (top[1] + bot[1]) / 2)
+    ln_ = math.hypot(top[0] - bot[0], top[1] - bot[1]) or 1.0
+    up = ((top[0] - bot[0]) / ln_, (top[1] - bot[1]) / ln_)
+    hc = P(0.0, hy, 0.0)
+    thf = thb + math.radians(turn)                                # where the face looks
+    def H(al, el, rr=1.0):                                        # a point on the head at azimuth al from the face, elevation el
+        f_, w_ = hr * rr * math.cos(el) * math.cos(al), hr * rr * math.cos(el) * math.sin(al)
+        yy = -hr * rr * math.sin(el)
+        cf_, sf_ = math.cos(thf), math.sin(thf)
+        return (hc[0] + f_ * cf_ - w_ * sf_, hc[1] + yy + (f_ * sf_ + w_ * cf_) * sp), f_ * sf_ + w_ * cf_
+    def body_path():
+        _egg(ctx, c0, up, rx, ln_ / 2, 0.12)
+        ctx.new_sub_path(); ctx.arc(hc[0], hc[1], hr, 0, TAU); ctx.close_path()
+        if kind == 'penguin':                                     # the neck: the head grows out of the body
+            _cap(ctx, P(0.0, cy - ry * 0.55, 0.0), hc, rx * 0.72, hr * 0.98)
+
+    def patch(al0, al1, v0, v1, a, n=24):                         # a patch of the body's surface: azimuth al0..al1 from its front, height v0..v1 of ry
+        pts = []
+        for j in range(n + 1):
+            v = C.mix(v0, v1, j / n)
+            r_ = rx * math.sqrt(max(0.0, 1 - v * v)) * (1 + 0.12 * v)
+            al = C.clamp(a + al0, 0.0, math.pi) - a              # past the edge of the body it runs along the edge
+            pts.append(P(r_ * math.cos(al), cy + v * ry, r_ * math.sin(al)))
+        for j in range(n + 1):
+            v = C.mix(v1, v0, j / n)
+            r_ = rx * math.sqrt(max(0.0, 1 - v * v)) * (1 + 0.12 * v)
+            al = C.clamp(a + al1, 0.0, math.pi) - a
+            pts.append(P(r_ * math.cos(al), cy + v * ry, r_ * math.sin(al)))
+        return pts
+    a_vis = thb                                                   # a point at azimuth al faces us while thb + al is within 0..pi
+    # ---- feet: planted on the ground, not rolled
+    def foot(fd):
+        fl, fw = p['foot']
+        b_ = P(fd['f'] - fl * 0.25, fd['lift'], fd['w'], th, False); e_ = P(fd['f'] + fl * 0.75, fd['lift'], fd['w'], th, False)
+        if kind == 'owl':                                         # talons: three toes forward
+            for d_ in (-0.5, 0.0, 0.5):
+                tip_ = P(fd['f'] + fl * math.cos(d_), fd['lift'], fd['w'] + fl * math.sin(d_), th, False)
+                look.block(ctx, lambda: _cap(ctx, b_, tip_, fw * 0.55, fw * 0.4), footc, shadow=False)
+        else:
+            look.block(ctx, lambda: _cap(ctx, b_, e_, fw * 0.75, fw), footc, shadow=False)
+    for fd in sorted(g['feet'], key=lambda fd: dep(fd['f'], fd['w'], th)):
+        foot(fd)
+    # ---- flippers / wings: hinged at the shoulder, the far one behind the body
+    fl_ = p.get('flipper') or p.get('wing')
+    lift_ = (0.0 if flap is None else C.clamp(flap)) * 1.2
+    def wing(sg):
+        sw = 0.18 + 0.22 * max(0.0, sg * g['flap']) + lift_ if kind == 'penguin' else 0.05 + lift_
+        base = (-rx * 0.15, cy - ry * 0.42, sg * rx * 0.92)
+        ln, wd = fl_
+        tip = (base[0] - ln * (0.12 if kind == 'penguin' else 0.4), base[1] + ln * math.cos(sw), sg * (rx * 0.92 + ln * math.sin(sw)))
+        if kind == 'owl':                                         # folded over the flank, its tip at the tail
+            tip = (base[0] - ln * 0.36, base[1] + ln * 0.85 * math.cos(sw), sg * (rx * 0.82 + ln * math.sin(sw)))
+        b2, t2 = P(*base), P(*tip)
+        col = C.shade(coat, -0.12) if kind == 'penguin' else C.shade(coat, -0.16)
+        look.block(ctx, lambda: _leaf2(ctx, b2, t2, wd, kind == 'penguin'), col, shadow=False)
+        if kind == 'owl':                                         # bars across the folded wing
+            for j in range(3):
+                q0 = C_mid(b2, t2, 0.35 + 0.2 * j)
+                _line(ctx, lambda: (ctx.move_to(q0[0] - wd * 0.3, q0[1] - wd * 0.1), ctx.line_to(q0[0] + wd * 0.3, q0[1] + wd * 0.1)), 4.0, C.shade(col, -0.25))
+    sides = sorted((1, -1), key=lambda sg: dep(0.0, sg * rx, thb))
+    over = C.smooth(C.clamp((dep(0.0, sides[1] * rx, thb) - 0.05 * rx) / (0.3 * rx)))   # the near wing comes over the body as it turns to us
+    tail_dep = dep(-rx, 0.0, thb)
+    def tail():
+        tl, tw = p['tail']
+        b2, t2 = P(-rx * 0.7, cy + ry * 0.62, 0.0), P(-rx * 0.7 - tl, cy + ry * 0.62 + tl * 0.7, 0.0)
+        look.block(ctx, lambda: _leaf2(ctx, b2, t2, tw, False), dark, shadow=False)
+    if tail_dep <= 0:
+        tail()
+    wing(sides[0])
+    if over < 1:
+        wing(sides[1])
+    # ---- the body and the head: one shape
+    look.block(ctx, body_path, coat, shadow=False)
+    ctx.save(); ctx.new_path(); body_path(); ctx.clip()
+    if kind == 'penguin':                                         # the white front, up to the throat
+        ctx.new_path(); _poly_path(ctx, patch(-1.2, 1.2, -0.62, 1.0, a_vis)); C.fill(ctx, belly)
+    else:                                                         # the owl's pale breast, streaked
+        ctx.new_path(); _poly_path(ctx, patch(-0.95, 0.95, -0.55, 0.95, a_vis)); C.fill(ctx, C.mixc(belly, coat, 0.25))
+        ctx.set_line_width(4.5); ctx.set_line_cap(1)
+        for j, (al, v) in enumerate(((-0.45, -0.2), (0.0, -0.1), (0.45, -0.2), (-0.25, 0.15), (0.25, 0.15), (-0.5, 0.42), (0.0, 0.45), (0.5, 0.42), (-0.22, 0.68), (0.22, 0.68))):
+            if math.sin(thb + al) > 0.15:                         # a small chevron on the side that faces us
+                r_ = rx * math.sqrt(1 - v * v) * (1 + 0.12 * v)
+                ctx.new_path()
+                for dv, da in ((-0.05, -0.09), (0.0, 0.0), (-0.05, 0.09)):
+                    ctx.line_to(*P(r_ * math.cos(al + da), cy + (v + dv) * ry, r_ * math.sin(al + da)))
+                C.src(ctx, C.shade(coat, -0.2)); ctx.stroke()
+    ctx.restore()
+    if tail_dep > 0:
+        tail()
+    # ---- the face, on the head: what turns away goes behind the head's edge
+    vis = lambda d: C.smooth(C.clamp(d / (hr * 0.35)))
+    marks = {}
+    face_dep = math.sin(thf)
+    if kind == 'owl':
+        ctx.save(); ctx.new_path(); ctx.arc(hc[0], hc[1], hr, 0, TAU); ctx.clip()
+        ring = []                                                 # the facial disc: a pale dish ringed with dark
+        for j in range(40):
+            a_ = TAU * j / 40
+            al, el = 1.02 * math.cos(a_), 0.15 + 0.72 * math.sin(a_) * (0.85 if math.sin(a_) < 0 else 1.0)
+            q_, d_ = H(al, el)
+            if d_ < 0:                                            # past the edge: on the edge
+                al = C.clamp(thf + al, 0.0, math.pi) - thf
+                q_, d_ = H(al, el)
+            ring.append(q_)
+        ctx.new_path(); _poly_path(ctx, ring); C.src(ctx, C.shade(coat, -0.2)); ctx.set_line_width(hr * 0.16); ctx.stroke_preserve()
+        C.fill(ctx, C.mixc(light, s.paper, 0.35))
+        back = C.smooth(C.clamp(-face_dep / 0.5))                 # the back of the head: a dark crown and spotted nape
+        if back > 0.01:
+            ctx.push_group()
+            for j in range(9):
+                al = math.pi + (j % 3 - 1) * 0.42 + (0.2 if j // 3 == 1 else 0.0)
+                el = 0.55 - 0.32 * (j // 3)
+                q_, d_ = H(al, el)
+                if d_ > 0:
+                    ctx.new_path(); C.oval(ctx, q_[0], q_[1], hr * 0.08 * C.clamp(d_ / hr * 2), hr * 0.07); C.fill(ctx, C.mixc(light, s.paper, 0.3))
+            ctx.pop_group_to_source(); ctx.paint_with_alpha(back)
+        ctx.restore()
+    for sg in (-1, 1):                                            # eyes
+        al, el = (0.4 if kind == 'owl' else 0.62) * sg, (0.12 if kind == 'owl' else 0.25)
+        q_, d_ = H(al, el)
+        v_ = vis(d_)
+        if v_ <= 0.02:
+            continue
+        er = hr * p['eye']
+        sx = max(0.15, d_ / hr)
+        ctx.save(); ctx.translate(*q_); ctx.scale(sx, 1.0)
+        shut_now = shut or faces.blink(t, seed + sg) < 0.35
+        if kind == 'owl':
+            if shut_now or eye == 'closed':
+                _line(ctx, lambda: ctx.arc(0, -er * 0.2, er * 0.9, math.pi * 0.15, math.pi * 0.85), er * 0.22, s.ink)
+            else:
+                C.circle(ctx, 0, 0, er, C.mixc(beakc, s.ink, 0.2))
+                C.circle(ctx, 0, 0, er * 0.86, C.mixc(s.col('accent'), s.paper, 0.15))
+                lid = 0.45 if expr == 'sleepy' else 0.0
+                C.circle(ctx, look_at[0] * er * 0.25, look_at[1] * er * 0.25, er * (0.48 if eye != 'wide' else 0.36), s.ink)
+                C.circle(ctx, er * 0.2, -er * 0.25, er * 0.15, s.paper)
+                if lid:
+                    look.block(ctx, lambda: (ctx.new_sub_path(), ctx.arc(0, 0, er * 1.02, math.pi, TAU)), C.shade(coat, -0.05), shadow=False, outline=False)
+        else:
+            C.circle(ctx, 0, 0, er * 1.5, C.mixc(s.paper, coat, 0.1))
+            _eye(ctx, (0.0, 0.0), er * 0.75, 'line' if shut_now else eye, None, er * 0.4, s.ink, look_at, t, seed)
+        ctx.restore()
+        if sg > 0 or 'eye' not in marks:
+            marks['eye'] = ctx.user_to_device(*q_)
+    bq, bd = H(0.0, -0.1 if kind == 'penguin' else -0.05)       # the beak
+    bl, bw = p['beak']
+    cf_, sf_ = math.cos(thf), math.sin(thf)
+    if kind == 'owl':
+        tip_ = (bq[0] + bl * cf_ * 0.6, bq[1] + bl * 1.0 + bl * sf_ * 0.6 * sp)
+    else:
+        tip_ = (bq[0] + bl * cf_, bq[1] + bl * 0.12 + bl * sf_ * sp)
+    if bd > -hr * 0.4:
+        def beak():
+            _leaf2(ctx, bq, tip_, bw * (0.6 + 0.4 * abs(sf_)), True)
+        if bd < 0:                                                # turning away: the head's edge covers it
+            ctx.save(); ctx.new_path(); ctx.rectangle(-1e4, -1e4, 2e4, 2e4); ctx.arc_negative(hc[0], hc[1], hr, TAU, 0); ctx.clip()
+            look.block(ctx, beak, beakc, shadow=False); ctx.restore()
+        else:
+            look.block(ctx, beak, beakc, shadow=False)
+    if kind == 'owl' and p.get('tufts'):                          # ear tufts: up and out from the crown, seen from every side
+        for sg in (-1, 1):
+            b_, d_ = H(0.62 * sg, 0.72)
+            t_, _ = H(0.95 * sg, 1.25, 1.45)
+            if d_ < 0:
+                look.block(ctx, lambda: _leaf2(ctx, b_, t_, hr * 0.32, True), C.shade(coat, -0.1), shadow=False)
+        for sg in (-1, 1):
+            b_, d_ = H(0.62 * sg, 0.72)
+            t_, _ = H(0.95 * sg, 1.25, 1.45)
+            if d_ >= 0:
+                look.block(ctx, lambda: _leaf2(ctx, b_, t_, hr * 0.32, True), C.shade(coat, -0.1), shadow=False)
+    if over > 0:
+        ctx.push_group(); wing(sides[1]); ctx.pop_group_to_source(); ctx.paint_with_alpha(over)
+    marks.update(head=ctx.user_to_device(*hc), beak=ctx.user_to_device(*tip_), crown=ctx.user_to_device(*H(0.0, 1.2)[0]),
+                 belly=ctx.user_to_device(*P(rx, cy, 0.0)), feet=[ctx.user_to_device(*P(fd['f'], fd['lift'], fd['w'], th, False)) for fd in g['feet']])
+    marks.setdefault('eye', marks['head'])
+    ctx.restore()
+    inv = ctx.get_matrix(); inv.invert()
+    g['screen'] = {n_: (inv.transform_point(*q) if n_ != 'feet' else [inv.transform_point(*q_) for q_ in q]) for n_, q in marks.items()}
+    g['view'], g['size'] = (yaw, pitch, turn), size
+    return g
+
+
+# ---------------------------------------------------------------- the frog: it sits, and it jumps
+# rig units: the sitting frog is 300 tall to the top of its eyes, ground at 0, facing +x. A jump: it crouches, its
+# hind legs push off while the toes stay planted, the body flies one parabola, the hands land first, then the hind
+# feet fold under it and it settles where it lands.
+FROG = dict(c=(0.0, -112.0), ang=-0.42, rx=150.0, ry=92.0, hip=(-92.0, 30.0), sh=(78.0, 40.0), thigh=108.0, shin=120.0, foot=140.0,
+            arm=(62.0, 58.0), hand=(98.0, 0.0), toe=(38.0, 0.0), eye=(70.0, -88.0, 44.0), coat='secondary', spots=True)
+_JUMP = dict(crouch=(0.0, 0.18), push=(0.18, 0.3), fly=(0.3, 0.72), hands=0.22, land_h=0.82, settle=(0.82, 1.0))
+
+
+def _frog_local(q, c, ang):
+    """a point of the frog's body frame (x along the body, y down from it) in rig units, for a body at c turned ang"""
+    ca, sa = math.cos(ang), math.sin(ang)
+    return (c[0] + q[0] * ca - q[1] * sa, c[1] + q[0] * sa + q[1] * ca)
+
+
+def frog_rig(jump=None, reach=660.0, height=270.0, t=0.0):
+    """the frog's skeleton in rig units: body middle and angle, and each limb's joints, through a jump (jump 0..1 of a
+    jump `reach` long whose body rises `height` at the top; None = it sits). Feet that are on the ground say so."""
+    F, J = FROG, _JUMP
+    sit_c, sit_a = F['c'], F['ang']
+    u = None if jump is None else C.clamp(jump)
+    lx0, lx1 = 40.0, reach - 40.0                               # where the body leaves the push and meets the landing
+    fy = sit_c[1] - 40.0                                        # the height of the body's middle at both ends of the flight
+    def fly_at(s_):
+        return (C.mix(lx0, lx1, s_), fy - 4 * height * s_ * (1 - s_))
+    a_launch = math.atan2(-4 * height, lx1 - lx0)               # the body points along its path
+    def fly_ang(s_):
+        return C.clamp(math.atan2(-4 * height * (1 - 2 * s_), lx1 - lx0), -1.1, 0.9)
+    breath = 0.5 + 0.5 * math.sin(t * 3.1)
+    if u is None or u <= 0.0:
+        c, a = sit_c, sit_a
+    elif u < J['crouch'][1]:                                    # down into the crouch, nose up a little more
+        k = C.inout(u / J['crouch'][1])
+        c, a = (sit_c[0] - 10 * k, sit_c[1] + 22 * k), sit_a - 0.08 * k
+    elif u < J['push'][1]:                                      # the push: up and forward, turning to its path
+        k = C.inout((u - J['push'][0]) / (J['push'][1] - J['push'][0]))
+        p0 = (sit_c[0] - 10, sit_c[1] + 22)
+        k2 = k * k * (3 - 2 * k)
+        c = (C.mix(p0[0], lx0, k), C.mix(p0[1], fy, k2))
+        a = C.mix(sit_a - 0.08, a_launch * 0.9 + fly_ang(0.0) * 0.1, k)
+    elif u < J['fly'][1]:                                       # one parabola, at an even speed across
+        s_ = (u - J['fly'][0]) / (J['fly'][1] - J['fly'][0])
+        c, a = fly_at(s_), C.mix(a_launch * 0.9 + fly_ang(0.0) * 0.1, fly_ang(1.0) * 0.6 + sit_a * 0.4, C.smooth(s_)) if s_ < 1 else fly_ang(1.0)
+        a = C.mix(fly_ang(s_), a, 0.55)
+    elif u < J['settle'][0]:                                    # it lands on its hands; the body comes down onto them
+        k = C.inout((u - J['fly'][1]) / (J['settle'][0] - J['fly'][1]))
+        a1 = C.mix(fly_ang(1.0), a_launch * 0.9 + fly_ang(0.0) * 0.1, 0.0)
+        a1 = C.mix(fly_ang(1.0), C.mix(a_launch * 0.9 + fly_ang(0.0) * 0.1, fly_ang(1.0) * 0.6 + sit_a * 0.4, 1.0), 0.45)
+        c = (C.mix(lx1, reach + sit_c[0] + 8, k), C.mix(fy, sit_c[1] + 26, k))
+        a = C.mix(a1, sit_a + 0.12, k)
+    else:                                                       # it settles: a little give, then it sits
+        k = (u - J['settle'][0]) / (J['settle'][1] - J['settle'][0])
+        e = C.inout(k)
+        bump = math.sin(math.pi * k) * 0.25
+        c = (C.mix(reach + sit_c[0] + 8, reach + sit_c[0], e), C.mix(sit_c[1] + 26, sit_c[1], e) + 6 * bump)
+        a = C.mix(sit_a + 0.12, sit_a, e)
+    L_ = lambda q: _frog_local(q, c, a)
+    hip, sh = L_(F['hip']), L_(F['sh'])
+    # the hind legs: toes planted at the start until the push ends, then tucked or trailing in the air, then planted where it lands
+    toe0, toe1 = (F['toe'][0], 0.0), (reach + F['toe'][0], 0.0)
+    def sit_leg(toe, hip_):
+        """a folded hind leg: the foot flat on the ground behind its toes, the knee forward"""
+        heel = (toe[0] - F['foot'], toe[1] - 6.0)
+        knee, heel2 = _two_bone(hip_, heel, F['thigh'], F['shin'], -1.0)
+        return knee, heel2, toe
+    def planted_leg(toe, hip_, lift_heel):
+        """the toes on the ground, the heel lifting as the leg straightens"""
+        hl = lambda ph_: (toe[0] - F['foot'] * math.cos(ph_), toe[1] - F['foot'] * math.sin(ph_) - 6.0)
+        far_ = lambda ph_: math.hypot(hl(ph_)[0] - hip_[0], hl(ph_)[1] - hip_[1]) - (F['thigh'] + F['shin']) * 0.97
+        lo_, hi_ = 0.0, 1.4                                     # the heel rises just as far as the leg needs (a foot that rolls onto its toes)
+        if lift_heel and far_(0.0) > 0:
+            for _ in range(40):
+                mid_ = (lo_ + hi_) / 2
+                lo_, hi_ = (mid_, hi_) if far_(mid_) > 0 else (lo_, mid_)
+        else:
+            hi_ = 0.0
+        knee, heel2 = _two_bone(hip_, hl(hi_), F['thigh'], F['shin'], -1.0)
+        return knee, heel2, toe
+    def air_leg(hip_, s_):
+        """in the air: stretched out behind, then drawn up under the body to land"""
+        back = (-math.cos(a), -math.sin(a))
+        stretch_heel = (hip_[0] + back[0] * (F['thigh'] + F['shin']) * 0.97, hip_[1] + back[1] * (F['thigh'] + F['shin']) * 0.97 + 8)
+        stretch_toe = (stretch_heel[0] + back[0] * F['foot'] * 0.95, stretch_heel[1] + back[1] * F['foot'] * 0.95 + 14)
+        fold_heel = L_((F['hip'][0] - 20, F['hip'][1] + 45))
+        fold_toe = L_((F['hip'][0] + 110, F['hip'][1] + 70))
+        k_ = C.smooth(C.clamp((s_ - 0.45) / 0.55))
+        heel = (C.mix(stretch_heel[0], fold_heel[0], k_), C.mix(stretch_heel[1], fold_heel[1], k_))
+        toe = (C.mix(stretch_toe[0], fold_toe[0], k_), C.mix(stretch_toe[1], fold_toe[1], k_))
+        knee, heel2 = _two_bone(hip_, heel, F['thigh'], F['shin'], -1.0)
+        return knee, heel2, toe
+    c0_, a0_ = (lx0, fy), a_launch * 0.9 + fly_ang(0.0) * 0.1   # the body as it leaves the ground
+    def to_local(q):
+        dx, dy = q[0] - c0_[0], q[1] - c0_[1]
+        return (dx * math.cos(a0_) + dy * math.sin(a0_), -dx * math.sin(a0_) + dy * math.cos(a0_))
+    hind_stance = True
+    if u is None or u < J['push'][1]:
+        lift_heel = u is not None and u > J['push'][0]
+        knee, heel, toe = planted_leg(toe0, hip, lift_heel) if lift_heel else sit_leg(toe0, hip)
+    elif u < J['fly'][1]:
+        hind_stance = False
+        s_ = (u - J['fly'][0]) / (J['fly'][1] - J['fly'][0])
+        knee, heel, toe = air_leg(hip, s_)
+        _, h0w, t0w = planted_leg(toe0, _frog_local(F['hip'], c0_, a0_), True)   # the leg as it left the ground goes on from there
+        b_ = C.smooth(C.clamp(s_ / 0.3))
+        h0, t0 = L_(to_local(h0w)), L_(to_local(t0w))
+        pe = C.smooth(C.clamp(s_ / 0.12))                       # the toes peel off the ground: they start from rest
+        h0 = (C.mix(h0w[0], h0[0], pe), C.mix(h0w[1], h0[1], pe)); t0 = (C.mix(t0w[0], t0[0], pe), C.mix(t0w[1], t0[1], pe))
+        heel = (C.mix(h0[0], heel[0], b_), C.mix(h0[1], heel[1], b_)); toe = (C.mix(t0[0], toe[0], b_), C.mix(t0[1], toe[1], b_))
+        knee, heel = _two_bone(hip, heel, F['thigh'], F['shin'], -1.0)
+    elif u < J['land_h']:                                       # the folded feet come down to where they land
+        hind_stance = False
+        k = C.inout((u - J['fly'][1]) / (J['land_h'] - J['fly'][1]))
+        _, ha, ta = air_leg(L_(F['hip']), 1.0)
+        tgt_toe = (C.mix(ta[0], toe1[0], k), C.mix(ta[1], 0.0, k))
+        tgt_heel = (C.mix(ha[0], toe1[0] - F['foot'], k), C.mix(ha[1], -6.0, k))
+        knee, heel = _two_bone(hip, tgt_heel, F['thigh'], F['shin'], -1.0)
+        toe = tgt_toe
+    else:
+        knee, heel, toe = sit_leg(toe1, hip)
+    # the forelegs: hands planted until they leave in the push, tucked back in the air, reaching forward to land
+    hand0, hand1 = (F['hand'][0], 0.0), (reach + F['hand'][0], 0.0)
+    arm_stance = True
+    if u is None or u < J['hands']:
+        hand = hand0
+    elif u < J['fly'][1]:
+        arm_stance = False
+        s_ = C.clamp((u - J['hands']) / (J['fly'][1] - J['hands']))
+        tuck = L_((F['sh'][0] - 20, F['sh'][1] + 60))
+        reach_ = L_((F['sh'][0] + 70, F['sh'][1] + 85))
+        k_ = C.smooth(C.clamp((s_ - 0.55) / 0.45))
+        lift_ = C.smooth(C.clamp(s_ / 0.25))
+        start = (C.mix(hand0[0], tuck[0], lift_), C.mix(hand0[1], tuck[1], lift_))
+        hand = (C.mix(start[0], reach_[0], k_), C.mix(start[1], reach_[1], k_))
+        if s_ > 0.75:                                           # the last stretch: the hands come to the spot they land on
+            k2 = C.inout((s_ - 0.75) / 0.25)
+            hand = (C.mix(hand[0], hand1[0], k2), C.mix(hand[1], hand1[1], k2))
+        lim = (F['arm'][0] + F['arm'][1]) * 0.92                # in the air the arm never snaps straight: it eases out to its length
+        dx_, dy_ = hand[0] - sh[0], hand[1] - 8.0 - sh[1]; d_ = math.hypot(dx_, dy_) or 1e-6
+        if d_ > 0.75 * lim:
+            d2 = 0.75 * lim + 0.25 * lim * math.tanh((d_ - 0.75 * lim) / (0.25 * lim))
+            hand = (sh[0] + dx_ / d_ * d2, sh[1] + dy_ / d_ * d2 + 8.0)
+    else:
+        hand = hand1
+    elbow, wrist = _two_bone(sh, (hand[0], hand[1] - 8.0), F['arm'][0], F['arm'][1] * 1.0, 1.0)
+    jaw = 0.0
+    return dict(c=c, ang=a, hip=hip, sh=sh, knee=knee, heel=heel, toe=toe, elbow=elbow, wrist=wrist, hand=hand,
+                hind_stance=hind_stance, arm_stance=arm_stance, breath=breath, jump=u, reach=reach, height=height)
+
+
+def frog(ctx, x, y, size, jump=None, reach=None, height=None, t=0.0, expr='neutral', look_at=(0.0, 0.0), flip=False,
+         coat=None, seed=0, shadow=True, tag=None):
+    """a frog from the side. x, y: the ground under it where it sits; size: its sitting height in px. jump 0..1: a
+    jump `reach` px forward (default 2.2 x size) whose body rises `height` px (default 0.9 x size): it crouches, pushes
+    off with its toes planted, flies one parabola, lands on its hands, folds its legs and settles at x + reach. Its
+    throat pulses while it sits. Returns the rig with screen points (eye, mouth, toe, hand, middle)."""
+    if size < 1:
+        return None
+    F = FROG; s = look.S(); k = size / U
+    reach = 2.2 * size if reach is None else reach
+    height = 0.9 * size if height is None else height
+    g = frog_rig(jump, reach / k, height / k, t)
+    coat = s.col(coat or F['coat'])
+    dark, light = C.shade(coat, -0.25), C.mixc(coat, s.paper, 0.6)
+    far = C.shade(coat, -0.2)
+    eye, brow, curve, jaw, _, _, _, shut = _expr(expr)
+    ctx.save(); ctx.translate(x, y); ctx.scale(-k if flip else k, k)
+    C.log_box(ctx, -170, -330, g['reach'] + 360, 340, tag or 'frog')
+    c, a = g['c'], g['ang']
+    L_ = lambda q: _frog_local(q, c, a)
+    if shadow:
+        lift = C.clamp(-(c[1] - F['c'][1]) / 300.0)
+        C.soft_shadow(ctx, c[0], 2, F['rx'] * (1.1 - 0.4 * lift), 14, 0.22 * (1 - 0.6 * lift))
+    def hind(col, dz):
+        hip, knee, heel, toe = g['hip'], g['knee'], g['heel'], g['toe']
+        o = lambda q: (q[0] + dz, q[1] - abs(dz) * 0.4)
+        def path():
+            _chain(ctx, [o(hip), o(knee)], [38, 22])
+            _chain(ctx, [o(knee), o(heel)], [22, 13])
+            _chain(ctx, [o(heel), o(toe)], [12, 9])
+            for d_ in (-0.35, 0.0, 0.35):                       # webbed toes, spread
+                ux, uy = toe[0] - heel[0], toe[1] - heel[1]; dl = math.hypot(ux, uy) or 1.0
+                ca_, sa_ = math.cos(d_), math.sin(d_)
+                tip = (toe[0] + (ux * ca_ - uy * sa_) / dl * 30, toe[1] + (ux * sa_ + uy * ca_) / dl * 30)
+                _cap(ctx, o(toe), o(tip), 8, 6)
+        look.block(ctx, path, col, shadow=False)
+    def fore(col, dz):
+        sh, elbow, wrist, hand = g['sh'], g['elbow'], g['wrist'], g['hand']
+        o = lambda q: (q[0] + dz, q[1] - abs(dz) * 0.4)
+        def path():
+            _chain(ctx, [o(sh), o(elbow), o(wrist)], [20, 14, 11])
+            for d_ in (-0.5, 0.0, 0.5):
+                tip = (wrist[0] + math.sin(d_) * 26 + (8 if g['arm_stance'] else 4), wrist[1] + 8 + math.cos(d_) * 6)
+                _cap(ctx, o(wrist), o(tip), 7, 5)
+        look.block(ctx, path, col, shadow=False)
+    hind(far, -14.0)
+    fore(far, -10.0)
+    def body_path():
+        ctx.save(); ctx.translate(*c); ctx.rotate(a)
+        ctx.new_sub_path()
+        for j in range(49):                                     # the body: blunt in front, the head part of it
+            an = TAU * j / 48
+            ca_, sa_ = math.cos(an), math.sin(an)
+            rr = F['rx'] * (1.0 - 0.1 * max(0.0, ca_) * (1 if sa_ < 0 else 0.4))
+            ctx.line_to(rr * ca_, F['ry'] * sa_ * (1.0 + 0.12 * max(0.0, -ca_)))
+        ctx.close_path(); ctx.restore()
+        e_ = L_(F['eye'][:2]); ctx.new_sub_path(); ctx.arc(e_[0], e_[1], F['eye'][2], 0, TAU)
+    look.block(ctx, body_path, coat)
+    ctx.save(); ctx.new_path(); body_path(); ctx.clip()
+    q_ = L_((10.0, 70.0)); ctx.new_path(); C.oval(ctx, q_[0], q_[1], F['rx'] * 0.95, F['ry'] * 0.55); C.fill(ctx, light)   # the pale belly
+    if F.get('spots'):                                          # spots on the back
+        for (sx_, sy_, sr_) in ((-80.0, -55.0, 16.0), (-30.0, -72.0, 13.0), (20.0, -60.0, 11.0), (-105.0, -10.0, 12.0), (-55.0, -25.0, 10.0)):
+            q2 = L_((sx_, sy_)); ctx.new_path(); C.oval(ctx, q2[0], q2[1], sr_, sr_ * 0.8); C.fill(ctx, C.alpha(dark, 0.75))
+    if g['jump'] is None or g['jump'] <= 0.0 or g['jump'] >= 1.0:  # the throat pulses while it sits
+        th_ = L_((92.0, 52.0)); ctx.new_path(); C.oval(ctx, th_[0], th_[1], 34 + 6 * g['breath'], 20 + 8 * g['breath']); C.fill(ctx, C.mixc(light, s.paper, 0.4))
+    ctx.restore()
+    hind(coat, 0.0)
+    fore(coat, 0.0)
+    # the face: the mouth a long line under the eye, a nostril, the eye on top
+    m0, m1 = L_((136.0, 6.0)), L_((22.0, 16.0))
+    mm = L_((86.0, 22.0 - 10.0 * curve))
+    _line(ctx, lambda: (ctx.move_to(*m0), ctx.curve_to(*C_mid(m0, mm, 0.6), *C_mid(mm, m1, 0.4), *m1)), 5.0, C.shade(coat, -0.45))
+    no = L_((124.0, -34.0)); C.circle(ctx, no[0], no[1], 5.0, C.shade(coat, -0.45))
+    e_ = L_(F['eye'][:2]); er = F['eye'][2]
+    sq = C.clamp((g['jump'] or 0.0) / 0.18) if (g['jump'] or 0.0) < 0.3 else 0.0     # it narrows its eyes as it gathers itself
+    C.circle(ctx, e_[0], e_[1], er * 0.82, C.mixc(s.col('accent'), s.paper, 0.2))
+    blink = faces.blink(t, seed)
+    if shut or blink < 0.35 or eye == 'closed':
+        _line(ctx, lambda: (ctx.move_to(e_[0] - er * 0.7, e_[1]), ctx.line_to(e_[0] + er * 0.7, e_[1])), 6.0, s.ink)
+    else:
+        ctx.new_path(); C.oval(ctx, e_[0] + look_at[0] * er * 0.25 + er * 0.1, e_[1] + look_at[1] * er * 0.2, er * 0.5, er * (0.22 if eye != 'wide' else 0.4))
+        C.fill(ctx, s.ink)
+        C.circle(ctx, e_[0] + er * 0.32, e_[1] - er * 0.3, er * 0.13, s.paper)
+    lid = max(sq * 0.55, 0.45 if expr == 'sleepy' else 0.0)
+    if lid > 0.01:                                              # the lid comes down over the top of the eye
+        ctx.save(); ctx.new_path(); ctx.arc(e_[0], e_[1], er * 0.84, 0, TAU); ctx.clip()
+        ctx.new_path(); ctx.rectangle(e_[0] - er, e_[1] - er, 2 * er, er * 2 * lid); C.fill(ctx, coat); ctx.restore()
+    dev = ctx.user_to_device
+    marks = dict(eye=dev(*e_), mouth=dev(*mm), toe=dev(*g['toe']), hand=dev(*g['hand']), middle=dev(*c), heel=dev(*g['heel']))
+    ctx.restore()
+    inv = ctx.get_matrix(); inv.invert()
+    g['screen'] = {n_: inv.transform_point(*q) for n_, q in marks.items()}
+    return g
+
+
+def frog_report(rig_=None, n=96, verbose=False):
+    """the frog's jump: the toes stay planted through the push and the hands until they leave, the hands and then the
+    toes stay where they land, the body flies one parabola at an even speed across, the bones keep their lengths, no
+    joint jumps between frames (a jump of 24 frames), and it ends sitting where it lands. Returns failures (empty = pass).
+    rig_: the rig to judge (the self-test passes broken ones)."""
+    R = rig_ or frog_rig
+    bad = []
+    F, J = FROG, _JUMP
+    for reach, height in ((660.0, 270.0), (420.0, 150.0)):
+        gs = [R(i / n, reach, height) for i in range(n + 1)]
+        slide = 0.0
+        for g0, g1 in zip(gs, gs[1:]):
+            for key, st in (('toe', 'hind_stance'), ('hand', 'arm_stance')):
+                if g0[st] and g1[st]:
+                    slide = max(slide, math.hypot(g0[key][0] - g1[key][0], g0[key][1] - g1[key][1]))
+        sit = R(None, reach, height)
+        if abs(gs[0]['toe'][0] - sit['toe'][0]) > 0.5 or abs(gs[0]['hand'][0] - sit['hand'][0]) > 0.5:
+            bad.append(f'frog {reach:.0f}: the jump does not start from the sit')
+        fl = [g for g in gs if J['fly'][0] <= g['jump'] <= J['fly'][1]]
+        xs, ys = [g['c'][0] for g in fl], [g['c'][1] for g in fl]
+        us = [g['jump'] for g in fl]
+        import numpy as np
+        cx = np.polyfit(us, xs, 1); cy = np.polyfit(xs, ys, 2)
+        res_x = max(abs(np.polyval(cx, u_) - x_) for u_, x_ in zip(us, xs))
+        res_y = max(abs(np.polyval(cy, x_) - y_) for x_, y_ in zip(xs, ys))
+        top = min(ys) - max(ys[0], ys[-1])
+        bones = max(max(abs(math.hypot(g['hip'][0] - g['knee'][0], g['hip'][1] - g['knee'][1]) - F['thigh']),
+                        abs(math.hypot(g['knee'][0] - g['heel'][0], g['knee'][1] - g['heel'][1]) - F['shin'])) for g in gs)
+        jump = 0.0                                              # a pop: one step moves a joint far more than the steps either side
+        for n_ in ('c', 'hip', 'knee', 'heel', 'toe', 'sh', 'elbow', 'hand'):
+            d_ = [math.hypot(g1[n_][0] - g0[n_][0], g1[n_][1] - g0[n_][1]) for g0, g1 in zip(gs, gs[1:])]
+            for i in range(1, len(d_) - 1):
+                jump = max(jump, d_[i] - 2.0 * max(d_[i - 1], d_[i + 1]))
+        end = gs[-1]
+        off = max(math.hypot(end[n_][0] - sit[n_][0] - reach, end[n_][1] - sit[n_][1]) for n_ in ('c', 'hip', 'knee', 'heel', 'toe', 'sh', 'elbow', 'hand'))
+        if slide > 0.5:
+            bad.append(f'frog {reach:.0f}: a planted foot slides {slide:.2f} of 300')
+        if res_x > 0.5 or res_y > 0.5 or top > -0.5 * height:
+            bad.append(f'frog {reach:.0f}: the flight is not one parabola at an even speed (off by {res_x:.2f} across, {res_y:.2f} up; it rises {-top:.0f})')
+        if bones > 1.0:
+            bad.append(f'frog {reach:.0f}: a leg bone changes length by {bones:.1f}')
+        if jump > 2.0:
+            bad.append(f'frog {reach:.0f}: a joint jumps {jump:.1f} in one step, more than twice the steps beside it')
+        if off > 0.5:
+            bad.append(f'frog {reach:.0f}: it does not end sitting where it lands ({off:.2f} off)')
+        if verbose:
+            print(f'  frog jump {reach:.0f} long, {height:.0f} high (of 300): worst slide {slide:.3f}, parabola off {max(res_x, res_y):.3f}, '
+                  f'bones {bones:.3f}, no joint jumps (worst {jump:.2f}), ends {off:.3f} from the sit')
+    return bad
 
 
 def swimmer_clip(ctx, y):
@@ -3521,11 +4230,11 @@ if __name__ == '__main__':
     fails = check()
     from . import style
     style.load(os.path.join(os.path.dirname(C.KIT), 'examples', 'blank', 'brand.json'))      # the checks that draw need a style
-    fails += hop_report(verbose=True)
+    fails += hop_report(verbose=True) + upright_report(verbose=True) + wattle_report() + frog_report(verbose=True)
     fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
     for f in fails:
         print('FAIL', f)
     if fails:
         sys.exit(1)
-    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails and trunks follow late, hops leave the ground and land planted, looks aimed, contacts meet; every new check refuses its broken case.')
+    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails, trunks and wattles follow late, hops leave the ground and land planted, a waddle rolls over the foot that carries it, an owl turns its head without a pop, a frog flies one parabola, looks aimed, contacts meet; every new check refuses its broken case.')
     print('animals: feet planted, cycles loop, legs inside the body, poses grounded.')
