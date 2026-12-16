@@ -480,6 +480,52 @@ def _reach_angles1(target, sx, sy, f, L1, L2, tip, br=1):
     return math.degrees(a), math.degrees(b - a)
 
 
+REACH = dict(back=0.35)     # elbow='down': how far an elbow that can hang no lower swings back, out of the picture, instead of out to the side
+ELBOWS = ('out', 'down')    # robot(elbow=): how an arm solved to a point bends; 'out' is the solver every older call uses
+
+
+def _reach_down(target, sx, sy, f, L1, L2, tip, lim=None):
+    """(shoulder, elbow, upper arm share, forearm share) that put the claw's tip on `target` (body units) with the
+    elbow hanging as low as it can: the arm is solved in depth with the elbow turned round the shoulder-to-wrist line
+    towards the floor (and REACH['back'] behind), then seen in the picture, so a part that points back is drawn
+    shorter. Reaching out level the elbow hangs under the line; reaching straight down it falls on the line, like a
+    knee seen from the front; it never rises like a wing. lim: the most the elbow may bend (degrees): a nearer
+    target stops it short"""
+    ux, uy = (target[0] - sx) / f, target[1] - sy             # in the arm's own unscaled plane
+    d = max(math.hypot(ux, uy), 1e-6)
+    dirx, diry = ux / d, uy / d                               # the forearm's way in the picture, refined below
+    dmin = abs(L1 - L2) + 0.01
+    if lim is not None:                                       # the nearest a wrist may come: the elbow bent by lim
+        dmin = max(dmin, math.sqrt(max(0.0, L1 * L1 + L2 * L2 + 2 * L1 * L2 * math.cos(math.radians(lim)))) + 0.01)
+    bk = REACH['back']
+    ex = ey = fx = fy = 0.0
+    lam, last = 0.5, (0.0, 0.0)
+    for _ in range(40):                                       # damped: near straight down the plain iteration swings from side to side
+        wx, wy = ux - tip * dirx, uy - tip * diry
+        dw = max(math.hypot(wx, wy), 1e-6)
+        dd = min(max(dw, dmin), L1 + L2 - 0.01)
+        ax, ay = wx / dw, wy / dw                             # the shoulder-to-wrist line
+        wx, wy = ax * dd, ay * dd
+        c = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd)          # the elbow's circle round that line: its centre and radius
+        hh = math.sqrt(max(0.0, L1 * L1 - c * c))
+        gx, gy = -ay * ax, 1.0 - ay * ay                      # 'down' square to the line (its length is |ax|), and a little back
+        n3 = max(math.sqrt(gx * gx + gy * gy + bk * bk), 1e-9)
+        ex, ey = c * ax + hh * gx / n3, c * ay + hh * gy / n3
+        fx, fy = wx - ex, wy - ey
+        fl = math.hypot(fx, fy)
+        if fl > 1e-6:
+            ch = (fx / fl - dirx, fy / fl - diry)
+            if ch[0] * last[0] + ch[1] * last[1] < 0:         # it swung back: take smaller steps
+                lam *= 0.5
+            last = ch
+            nx_, ny_ = dirx + lam * ch[0], diry + lam * ch[1]
+            nl = max(math.hypot(nx_, ny_), 1e-9)
+            dirx, diry = nx_ / nl, ny_ / nl
+    a = math.atan2(ex, ey)
+    b = math.atan2(fx, fy)
+    return math.degrees(a), math.degrees(_wrap(b - a)), math.hypot(ex, ey) / L1, math.hypot(fx, fy) / L2
+
+
 def _aim_angles(target, sx, sy, f, L1, L2, hand):
     """(shoulder, elbow) in degrees for an arm that points at `target`: the forearm's line runs through it. The
     elbow keeps a slight bend (outwards, or forwards seen from the side) and bends more for a thing so near that
@@ -954,6 +1000,33 @@ def _side_plane(ctx, path_fn, cx, hw, col, turn, facing, depth):
         ctx.new_path(); ctx.rectangle(min(x0, x1), -2000, abs(x1 - x0), 4000); C.fill(ctx, band)
 
 
+WRAP = dict(on=True)        # visor and crest heads: the glass band wraps the head and the face rides round with it (off: the flat band, for the self-test)
+
+
+def _wrap_band(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, col):
+    """the glass band of a visor or crest head turned by `turn` (0..2) towards `facing`: it wraps the front half of a
+    round head, so its trailing edge sits at -cos(yaw) of the head's half width (the whole width face on, the middle
+    side on, gone from the back) and the shell shows beside it; drawn inside the head's clip"""
+    R = hw_ / 2 + (5 if hstyle == 'crest' else 3)
+    x0 = hcx - facing * R * math.cos(turn * math.pi / 2)
+    x1 = hcx + facing * (R + hw_)
+    if abs(x1 - x0) > 1e-6 and turn < 2:
+        C.rect(ctx, min(x0, x1), hcy - hh_ / 2 + 1.5, abs(x1 - x0), hh_ - 3, col, (hh_ - 3) * 0.3 * C.smooth(min(1.0, turn / 0.25)))
+
+
+def _round_face(hstyle, hcx, hw_, turn, facing):
+    """(x, width) of the screen on a visor or crest head turned by `turn` (0..1): it rides round the head like a
+    patch on a cylinder, so a turn of the head moves the face as far as the band (a head shake reads), narrowing
+    towards the edge but never past the shell and never thinner than half its width"""
+    R = hw_ / 2 + (5 if hstyle == 'crest' else 3)
+    sxh = 1 - 0.16 * turn                                   # the shell's own narrowing (_draw_head)
+    th = turn * math.pi / 2
+    al = math.asin(min(0.95, hw_ / 2 / R))
+    xl, xr = R * math.sin(max(th - al, -math.pi / 2)) * sxh, min(R * math.sin(min(th + al, math.pi / 2)) * sxh, R * sxh - 2)
+    xl = min(xl, xr - 0.5 * hw_)
+    return hcx + facing * (xl + xr) / 2, xr - xl
+
+
 def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, glassc, droop=0.0):
     """the shell of a head of style `hstyle` round a screen hw_ x hh_ on hcx, hcy (ears, collar, band, brow; the
     screen itself is drawn after it), turned by `turn` towards `facing`; returns the y of its top"""
@@ -987,7 +1060,10 @@ def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, gla
                 _side_plane(ctx, head, hcx, hw_ / 2 + (8 if hstyle == 'box' else 17), headc, turn, facing, 0.84)
             if hstyle in ('visor', 'crest'):                # the band the screen sits in, from side to side
                 with C.clip(ctx, head):
-                    C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, glassc)
+                    if turn <= 0 or not WRAP['on']:
+                        C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, glassc)
+                    else:                                   # it wraps the front half of the head: turned, the shell shows on the trailing side
+                        _wrap_band(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, glassc)
             elif hstyle == 'hood':                          # a brow that shades the screen
                 look.block(ctx, lambda: C.rrect(ctx, hcx - hw_ / 2 - 21, top_y - 3, hw_ + 42, 11, 5), jointc, shadow=False)
             elif hstyle == 'dome':
@@ -1007,7 +1083,8 @@ def shadow_k(alt, s):
 def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0, dist=None, walk=1.0, facing=1,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
           antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None, alt=0.0, head_style=None, tool=None, tool_k=1.0, land=0.0,
-          head_turn=0.0, nod=0.0, shrug=0.0, lean=0.0, crouch=0.0, loop=None, hand=None, wrist=None, aim=None, aim_k=1.0, held=None):
+          head_turn=0.0, nod=0.0, shrug=0.0, lean=0.0, crouch=0.0, loop=None, hand=None, wrist=None, aim=None, aim_k=1.0, held=None,
+          elbow=None):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -1033,7 +1110,9 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     index finger at a thing (eased by aim_k), held={'r': fn(ctx, x, y, angle, size)} draws a thing in that hand
     with the fingers closed over it (x, y its grip, angle the bar across the palm; the hand points along angle - 90
     degrees; holding(name) gives one for a tool in GEAR). An android's elbow folds no
-    more than ELBOW and, seen from the side, only forwards. Returns the
+    more than ELBOW and, seen from the side, only forwards. elbow: how an arm solved to a reach= point bends, a name
+    in ELBOWS or {'l': ..., 'r': ...}: 'out' (as before) or 'down' (the elbow hangs under the line to a point at or
+    below the shoulder, as a person's does handing a thing over, never out like a wing). Returns the
     anchors (hand_l, hand_r, tool_l, tool_r, head, face, top, feet; grip_, palm_, tip_ and the angle dir_ of a
     jointed hand) in the caller's coordinates."""
     K = KINDS[kind]
@@ -1068,6 +1147,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         raise ValueError('tool: one of %s' % (TOOLS,))
     if hstyle is not None and hstyle not in HEADS:
         raise ValueError('head_style: one of %s' % (HEADS,))
+    if elbow is not None and any(v not in ELBOWS + (None,) for v in (elbow.values() if isinstance(elbow, dict) else (elbow,))):
+        raise ValueError('elbow: one of %s' % (ELBOWS,))
     turn = C.clamp(turn)
     tc, ts = math.cos(turn * math.pi / 2), math.sin(turn * math.pi / 2) * facing
 
@@ -1189,6 +1270,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
 
             def calc_arm(key, side):
                 sh, el = P[key]
+                l1 = l2 = 1.0                                               # how much of each part is seen (elbow='down' swings it back)
                 if K.get('hang'):                                           # long arms hang close to the body, not out like a scarecrow's
                     hk = max(0.0, 1 - abs(sh) / 40.0)
                     sh, el = sh - K['hang'] * hk, el - 4 * hk
@@ -1215,10 +1297,14 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 elif tg is not None and rk > 0:
                     tgu = ctx.device_to_user(*m0.transform_point(*tg))
                     f = rf if abs(rf) > 0.3 else (0.3 if rf >= 0 else -0.3)
-                    a_, b_ = _reach_angles(tgu, side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9, fold if jointed else 0.0)
                     kk = C.smooth(rk)
+                    if (elbow.get(key) if isinstance(elbow, dict) else elbow) == 'down':
+                        a_, b_, k1, k2 = _reach_down(tgu, side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9, ELBOW)
+                        l1, l2 = C.mix(1.0, k1, kk), C.mix(1.0, k2, kk)
+                    else:
+                        a_, b_ = _reach_angles(tgu, side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9, fold if jointed else 0.0)
                     sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
-                pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1, L2)
+                pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1 * l1, L2 * l2)
                 a_ = math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0])
                 arms[key] = pts
                 hands[key] = (pts[2][0] + K['limb'] * 0.9 * math.cos(a_), pts[2][1] + K['limb'] * 0.9 * math.sin(a_))
@@ -1395,6 +1481,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     fw_ = hw_ * (1 - 0.4 * hturn)
                     nd = nod * (1 - hturn)
                     fx_, fy_ = hcx + hts * ((hw_ - fw_) * 0.5 + hw_ * 0.06 * hturn), hcy + hh_ * 0.24 * nd
+                    if head and hstyle in ('visor', 'crest') and hturn > 0 and WRAP['on']:     # a round head: the face rides round with the band
+                        fx_, fw_ = _round_face(hstyle, hcx, hw_, hturn, hfacing)
                     screen_face(ctx, fx_, fy_, fw_, hh_ * (1 - 0.2 * abs(nd)), expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led, loop=loop)
                     mark('head', hcx, hcy)
                     mark('face', fx_, fy_)
@@ -2423,6 +2511,74 @@ def check_reach():
 CHECKS += [check_talk, check_reach]
 
 
+def _elbow_measure(elbow, kinds=('android', 'desk', 'wheel', 'rover', 'chat'), turns=(0.0, 0.5, 1.0)):
+    """measures of arms solved to points level with the shoulder or below it: (worst miss on a reachable point, px;
+    most an elbow rises over the shoulder-to-wrist line, px; most a part is drawn longer than it is, share; the most
+    an elbow bends, degrees; the biggest elbow jump for a 2 px step of a point that passes under the shoulder, px)"""
+    import cairo
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    s, x, y = 300.0, 500.0, 700.0
+    u = s / 200.0
+    miss = rise = longer = bend = jump = 0.0
+    for kind in kinds:
+        K = KINDS[kind]
+        L1, L2 = K['arm']
+        reach_ = (L1 + L2) * u
+        for turn in turns:
+            for key, side in (('r', 1), ('l', -1)):
+                sx_ = x + side * K['sho'][0] * u * math.cos(turn * math.pi / 2)
+                sy_ = y + K['sho'][1] * u
+                for ang in range(0, -121, -15):                     # level, down to straight below, and on in under the body
+                    for rr in (0.4, 0.6, 0.8, 0.95):
+                        a = math.radians(ang)
+                        tg = (sx_ + side * rr * reach_ * math.cos(a), sy_ - rr * reach_ * math.sin(a))
+                        an = robot(ctx, x, y, s, kind, 'neutral', 'idle', t=0.0, shadow=False, antenna=False, turn=turn, reach={key: tg}, elbow=elbow)
+                        (shx, shy), (ex, ey), (wx, wy) = an['sho_' + key], an['elbow_' + key], an['wrist_' + key]
+                        near = math.sqrt(L1 * L1 + L2 * L2 + 2 * L1 * L2 * math.cos(math.radians(ELBOW))) + 2.0    # nearer, the elbow's limit stops it short
+                        if rr <= 0.8 and rr * (L1 + L2) - K['limb'] * 0.9 >= near and (turn == 0.0 or side == 1):    # turned to the right, the left arm reaches round the body
+                            miss = max(miss, math.dist(an['hand_' + key], tg))
+                        dx, dy = wx - shx, wy - shy
+                        q = C.clamp(((ex - shx) * dx + (ey - shy) * dy) / max(dx * dx + dy * dy, 1e-9))
+                        rise = max(rise, (shy + q * dy) - ey)       # + : the elbow is higher on the screen than the line under it
+                        longer = max(longer, math.dist((shx, shy), (ex, ey)) / (L1 * u) - 1, math.dist((ex, ey), (wx, wy)) / (L2 * u) - 1)
+                        if turn == 0.0:
+                            d = math.dist((shx, shy), (wx, wy)) / u
+                            bend = max(bend, 180 - math.degrees(math.acos(C.clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1))))
+        sx_, sy_ = x + K['sho'][0] * u, y + K['sho'][1] * u
+        prev = None
+        for i in range(-30, 31):                                    # a point passing right under the shoulder, 2 px a step
+            tg = (sx_ + 2.0 * i, sy_ + 0.55 * reach_)
+            an = robot(ctx, x, y, s, kind, 'neutral', 'idle', t=0.0, shadow=False, antenna=False, reach={'r': tg}, elbow=elbow)
+            if prev is not None:
+                jump = max(jump, math.dist(prev, an['elbow_r']))
+            prev = an['elbow_r']
+    return miss, rise, longer, bend, jump
+
+
+def check_elbows():
+    """elbow='down': an arm solved to a point at or below its shoulder keeps its elbow under the line to the wrist
+    (never out like a wing), lands on the point, draws no part longer than it is, bends no elbow more than ELBOW
+    (a nearer point stops it short), and moves the elbow smoothly as the point passes under the shoulder. Self-test: the 'out' solver is
+    caught raising its elbow, and with no back swing the elbow is caught jumping from side to side"""
+    miss, rise, longer, bend, jump = _elbow_measure('down')
+    _, wing, _, _, _ = _elbow_measure(None, kinds=('android',), turns=(0.0,))
+    old = REACH['back']
+    REACH['back'] = 0.0
+    try:
+        flip = _elbow_measure('down', kinds=('android',), turns=(0.0,))[4]
+    finally:
+        REACH['back'] = old
+    self_ok = wing > 10.0 and flip > 12.0
+    ok = miss < 1.5 and rise < 0.5 and longer < 1e-6 and bend <= ELBOW + 0.5 and jump < 3.0 and self_ok
+    return ok, ('elbows: down - on its point (worst %.2f px, limit 1.5), the elbow at most %.2f px over the line (limit 0.5), no part drawn '
+                'longer (%.1e), elbows bend at most %.0f deg (limit %.0f), the elbow moves at most %.1f px for a 2 px step under the '
+                'shoulder (limit 3); self-test: out raises it %.0f px, no back swing jumps %.0f px, caught %s') % (
+        miss, rise, longer, bend, ELBOW, jump, wing, flip, self_ok)
+
+
+CHECKS += [check_elbows]
+
+
 def _bend(a, b, c):
     """the signed turn in degrees at b on the way a -> b -> c (0: straight on; + turns clockwise on screen)"""
     v1, v2 = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
@@ -2755,6 +2911,7 @@ def handover(t, t0, rx, px, y, s, height=None, build=None, kind='android', back=
     """a robot at rx hands a thing to a person at px (both standing on y; the robot s tall) at t0, and, with back
     (seconds after t0), the person hands it back. The robot reaches out like a machine (servo), the person like a
     person (eased), both hold it a beat at the meeting point, then the robot lets go and the person brings it in.
+    The robot's elbow hangs under its reach (elbow='down'), never out like a wing.
     Returns {'robot': robot() keywords, 'person': person() keywords, 'holder': 'robot', 'both' or 'person', 'meet'}:
     draw it with draw_handover(ctx, plan, thing)."""
     height = PERSON['height'] if height is None else height
@@ -2786,7 +2943,7 @@ def handover(t, t0, rx, px, y, s, height=None, build=None, kind='android', back=
         pw = 1 - C.smooth(C.lin(tt, 1.6, 2.3)) if tt >= 1.6 else 1.0
     gripping = holder in ('robot', 'both')
     rob = dict(kind=kind, pose='idle', reach={'r': meet}, reach_k=rk, look_at=look_to((rx, y - 0.9 * s), meet if rk > 0.2 else (px, y - 0.9 * height)),
-               hand={'r': 'grip' if gripping else 'open'} if kind == 'android' else None)
+               hand={'r': 'grip' if gripping else 'open'} if kind == 'android' else None, elbow={'r': 'down'})
     rest = _person_rig(build, px, y, height, 'stand', yaw).screen('handL')
     tgt = (C.mix(rest[0], ptarget[0], pw), C.mix(rest[1], ptarget[1], pw))
     per = dict(build=build, pose='stand', yaw=yaw, reachL=person_reach(tgt, px, y, height, build, yaw), handL='grip' if holder != 'robot' else None)
@@ -3013,6 +3170,48 @@ def check_views():
 
 
 CHECKS += [check_views]
+
+
+def _shake_shift(kind, hstyle=None, ht=0.45):
+    """how far the dark screen of a head moves between a head turned -ht and +ht (flat colours), in screen widths
+    (+: the way the head turns)"""
+    import cairo
+    import numpy as np
+    hcx, hcy, w, h = KINDS[kind]['head']
+    cs = []
+    for sg in (-1, 1):
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 240, 240)
+        ctx = cairo.Context(surf)
+        with _plain():
+            robot(ctx, 120, 230, 200, kind, 'neutral', 'idle', t=0.0, head_turn=sg * ht, shadow=False, antenna=False, head_style=hstyle, look_at=(0.0, 0.0))
+        surf.flush()
+        a = np.frombuffer(surf.get_data(), np.uint8).reshape(240, surf.get_stride() // 4, 4)[:, :240].astype(float)
+        y0, y1, x0, x1 = int(230 + hcy - h / 2 - 2), int(230 + hcy + h / 2 + 2), int(120 - w / 2 - 30), int(120 + w / 2 + 30)
+        b = a[y0:y1, x0:x1]
+        dark = ((0.2126 * b[..., 2] + 0.7152 * b[..., 1] + 0.0722 * b[..., 0]) / 255 < 0.22) & (b[..., 3] > 200)
+        xs = np.nonzero(dark)[1]
+        cs.append(xs.mean() if len(xs) else 0.0)
+    return (cs[1] - cs[0]) / w
+
+
+def check_shake():
+    """a head shake reads: the dark screen moves the way the head turns by a tenth of its width or more, on every kind
+    and every head style (the android's band once stood still while its dark face slid inside it). Self-test: the
+    flat band is caught."""
+    got = {k: _shake_shift(k) for k in KINDS}
+    got.update({'android/' + hs: _shake_shift('android', hs) for hs in HEADS if hs != KINDS['android'].get('style')})
+    WRAP['on'] = False
+    try:
+        flat = _shake_shift('android')
+    finally:
+        WRAP['on'] = True
+    worst = min(got, key=got.get)
+    ok = got[worst] >= 0.1 and flat < 0.05
+    return ok, ('shake: a head turned -0.45 to +0.45 moves its dark screen %.2f of its width at least (%s; limit 0.1), the android %.2f; '
+                'self-test: the flat band moves %.3f, caught %s') % (got[worst], worst, got['android'], flat, flat < 0.05)
+
+
+CHECKS += [check_shake]
 
 
 def _flash(ctx, x, y, r, k):
