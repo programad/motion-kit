@@ -4897,7 +4897,7 @@ if __name__ == '__main__':
     from . import style
     style.load(os.path.join(os.path.dirname(C.KIT), 'examples', 'blank', 'brand.json'))      # the checks that draw need a style
     fails += hop_report(verbose=True) + upright_report(verbose=True) + wattle_report() + frog_report(verbose=True) + meet_report(verbose=True) + trace_report(verbose=True)
-    fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
+    fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox', 'rabbit', 'squirrel', 'elephant', 'turtle'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
     for f in fails:
         print('FAIL', f)
     if fails:
