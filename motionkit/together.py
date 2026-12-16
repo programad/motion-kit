@@ -3864,6 +3864,473 @@ def pass_across(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.
     for info). The result's 'hits' are the take and the let go. See play()."""
     return play(ctx, 'pass_across', x, y, height, t, t0, a, b, view, size=size, thing=thing)
 
+
+# ---------------------------------------------------------------------------------------------- a dance turn
+TURN_TOE = .1               # the ball the turner spins on ends this far ahead of her hips (head units), under the hip on that side
+TURN_RISE = -20.0           # the pivot foot's pitch on its ball (degrees: the heel up, the toes down)
+TURN_STRAIGHT = (.975, .93, .89, .85, .8)    # the pivot leg on its ball is this share of its full length: all but straight,
+                                    # or bent (she dips under a hand that cannot go higher)
+TURN_OVER = (.5, .4, .3)    # the joined palms are this far over the top of the turner's head while she spins (the
+                            # highest the lead can reach and keep his arm clear of her head as she goes round)
+TURN_LIFT = .26             # the free foot's lift while she spins (a share of the shin)
+TURN_AXIS = .85             # she bends sideways over the ball she spins on till her head is this share of the way over it
+TURN_TUCK = dict(flex=20.0, abd=6.0, elbow=125.0, twist=60.0)    # the turner's free arm while she spins: folded in to her chest
+TURN_FREE = dict(flex=-5.0, abd=8.0, elbow=18.0, twist=0.0)      # the lead's other arm, easy by his side
+TURN_TIP = 25.0             # how far her palm tips back toward her on the way up and down (degrees)
+TURN_FACE_VIEWS = (35.0, -35.0)     # the views a plan is judged from for the faces (view 0 passes by the way it is staged)
+TURN_ROOM = .1              # her free hand passes his trunk and head this far off as she goes round; the fingertips where the hands meet
+TURN_OUT = ((35.0, .8), (55.0, .75), (20.0, .7), (50.0, .6), (65.0, .55), (40.0, .5))    # her hand out in front on the way up and down: how
+                            # high (degrees over level from her shoulder) and how far (of her reach); the first that keeps clear
+TURN_HOLD = .01             # the joined palms part no further than this anywhere in the plan (head units; the check allows .04)
+TURN_DEEP = .03             # ... and no hand presses into the other's clothes deeper than this (half what the check allows)
+TURN_BODY_ROOM = .06        # her trunk and head pass his this far off (a close turn, as dancers turn)
+TURN_HEAD_ROOM = .12        # his raised forearm keeps this far off her head (beyond its width) while she spins under it
+
+
+def _ball_ankle(P, toe, pitch):
+    """where the ankle is (forward, down; the person's frame) when the foot's toe is on `toe` at `pitch` (0 flat,
+    negative: the heel up, on the ball)"""
+    B = P.B
+    pa = math.radians(pitch)
+    lv = B['foot'] - B['heel']
+    return (toe[0] - math.cos(pa) * lv - math.sin(pa) * B['ankle'],
+            toe[2] + math.sin(pa) * lv - math.cos(pa) * B['ankle'])
+
+
+def _ball_drop(P, toe, pitch, straight=TURN_STRAIGHT[0]):
+    """the pose's drop that leaves a leg on its ball (toe, pitch as _ball_ankle; spread 0) `straight` of its length"""
+    B = P.B
+    ax, ay = _ball_ankle(P, toe, pitch)
+    L = B['thigh'] + B['shin']
+    return ay - math.sqrt(max((straight * L) ** 2 - ax * ax, 1e-6)) + B['ankle'] + L
+
+
+def _side_over(P, pose, k, nm='L'):
+    """the side bend (pose 'side', degrees) that brings P's head k of the way over hip nm, where a foot with no
+    spread stands"""
+    def head(sd):
+        p = dict(pose)
+        p['side'] = sd
+        p['armR'], p['armL'] = dict(REST_ARM), dict(REST_ARM)
+        r = F.Rig(P.st, p, 1.0)
+        return float(r.J['headC'][1]), float(r.J['hip' + nm][1])
+    h0, hip = head(0.0)
+    h1 = head(8.0)[0]
+    return 8.0 * k * (hip - h0) / (h1 - h0)
+
+
+def _ang_curve(keys, t):
+    """arm angles on a smooth curve through keys [(time, angles)] (each angle as _curve), held inside the joint limits"""
+    out = {}
+    for kk, lim in (('flex', 'shoulder'), ('abd', 'abduct'), ('elbow', 'elbow'), ('twist', 'twist')):
+        out[kk] = C.clamp(_curve([(tk, K.get(kk, 0.0)) for tk, K in keys], t), *F.LIMITS[lim])
+    return out
+
+
+def _spin_place(P, T, toe_body, heading):
+    """put P at `heading` with the point toe_body of its own frame on the floor point T (world): a body that spins
+    on a planted ball turns about it"""
+    P.heading = heading
+    c, s = P._cs()
+    P.x = T[0] - (toe_body[0] * c - toe_body[1] * s)
+    P.z = T[1] - (toe_body[0] * s + toe_body[1] * c)
+
+
+def _toe_of(P, p, nm='L'):
+    """the toe of foot nm when P stands in pose p (P's own frame)"""
+    base = dict(p)
+    base['armR'], base['armL'] = dict(REST_ARM), dict(REST_ARM)
+    return np.array(F.Rig(P.st, base, 1.0).J['toe' + nm], float)
+
+
+def _turn_hold(sc, plan, hb, t0, t1, held, fps=FPS):
+    """(the widest gap between the joined palms while they are `held` (from, to), the deepest a hand goes into the
+    other's trunk or head) of the dance turn planned as `plan` (b's hand hb), head units, the move solved at every
+    frame from t0 to t1"""
+    who = lambda P: P.uid if isinstance(P.uid, str) else P.st
+    ha = 'L' if hb == 'R' else 'R'
+    gap, deep = 0.0, -9.0
+    for i in range(int(math.ceil(t0 * fps)), int(math.floor(t1 * fps)) + 1):
+        s2 = Scene(who(sc.A), who(sc.B), 0.0)
+        s2.kind = 'dance_turn'
+        MOVES['dance_turn'](s2, i / fps, hand=hb, _plan=plan)
+        s2.solve(1.0)
+        if held[0] <= i / fps <= held[1]:
+            gap = max(gap, float(np.linalg.norm(_palm(s2.A.hands[ha]) - _palm(s2.B.hands[hb]))))
+        for P in s2.people():
+            Q = s2.other(P)
+            vols = WD.body_vols(Q.rig)
+            for nm in 'RL':
+                deep = max(deep, max(v.inside(tuple(Q.local(q))) for part in ('torso', 'head') for v in vols[part]
+                                     for q in _hand_points(P, nm)))
+    return gap, deep
+
+
+def _turn_faces(sc, plan, hb, n0, t0, t1, views=TURN_FACE_VIEWS, fps=FPS):
+    """0 when the dance turn planned as `plan` passes the face checks from each of `views` from t0 to t1, sampled
+    as the check samples a side view (every third frame from frame n0), else how far it falls short (0..1)"""
+    who = lambda P: P.uid if isinstance(P.uid, str) else P.st
+    for view in views:
+        run = 0
+        for i in range(n0, int(math.ceil(t1 * fps)) + 1, 3):
+            if i < t0 * fps - 1e-9:
+                continue
+            s2 = Scene(who(sc.A), who(sc.B), view)
+            s2.kind = 'dance_turn'
+            MOVES['dance_turn'](s2, i / fps, hand=hb, _plan=plan)
+            s2.solve(1.0)
+            arm, best = face_facts(s2)
+            run = run + 1 if arm > TOL['face_arm'] + 1e-9 else 0
+            short = 0.0 if best is None else (TOL['face'] - best) / TOL['face']
+            if run > 1 or short > 0:
+                return C.clamp(max((arm - TOL['face_arm']) / TOL['face_arm'], short, .05))
+    return 0.0
+
+
+@_move('dance_turn')
+def _dance_turn(sc, tau, hand='R', _plan=None):
+    """a dance turn: a takes b's hand (b's `hand`, in his other one) on his palm and lifts it over her head; she comes
+    up onto the ball of the foot on that side under it (her weight over it, the other foot lifts, the free arm comes
+    in), spins once round on that ball toward that side, her palm turning on his, and lands on the other foot at t0, on
+    the beat; the foot she spun on steps in beside it, the joined hands come down between them and part, the arms
+    swing home. Nothing slides: the ball she spins on stays where it is, every other foot lifts to move. Her arm
+    carries the hold (its angles from key to key); his hand keeps under her palm wherever it is."""
+    A, B = sc.A, sc.B
+    hb = hand                                          # her raised hand, and the foot she spins on
+    ha = 'L' if hb == 'R' else 'R'                     # his hand under it; her free foot and free arm
+    sb, sa = (1, -1) if hb == 'R' else (-1, 1)
+    La, Lb = A.hand_len(), B.hand_len()
+    t_join = -2.35
+    t_r0, t_s0, t_s1 = -1.75, -1.35, -.06
+    t_down, t_step0, t_step1 = -.32, .12, .55
+    t_low0, t_low1, t_let, t_home = .1, .75, .87, 1.55
+    t_mu, t_md = t_join + .45, .42                         # her hand out in front of her, on the way up and down
+    u_lead = lambda tt: _ramp(tt, t_mu, t_s0) * (1 - _ramp(tt, t_low0, t_md))   # how far up he is (when he must go up)
+    sc.start, sc.end = t_join - .75, t_home + .12
+    sc.hits = [(t_join, 'take'), (0.0, 'land')]
+    _phase(sc, tau, [(sc.start, 'rest'), (t_join, 'reach'), (t_r0, 'lift'), (t_s0, 'rise'), (0.0, 'turn'), (t_step1, 'land'),
+                     (t_low1, 'lower'), (t_home, 'let go'), (sc.end, 'settle'), (0, 'rest')])
+    Bb = B.B
+    nod_a, nod_b = _look_at(A, B), _look_at(B, A)
+    stand_a = _stance(A, lean=2.0, nod=nod_a)
+    toes_a = _memo(sc, 'turn his toes', lambda: {nm: _toe_of(A, stand_a, nm) for nm in 'RL'})
+
+    def lead(u):
+        """a, u of the way up onto the balls of both feet (a short lead goes up to give her hand room over her head)"""
+        p = _stance(A, lean=2.0, nod=nod_a)
+        if u <= 0:
+            return p
+        t0a = toes_a['R']
+        p['drop'] = _mix(p['drop'], _ball_drop(A, t0a, TURN_RISE * .8, TURN_STRAIGHT[0]), u)
+        for nm in 'RL':
+            q = toes_a[nm]
+            ax, ay = _ball_ankle(A, (float(q[0]), 0.0, float(q[2])), TURN_RISE * .8 * u)
+            p['leg' + nm] = dict(p['leg' + nm])
+            F._put_foot(A.st, p, nm, ax, ay, TURN_RISE * .8 * u)
+        A.planted = {'R': 'toe', 'L': 'toe'}
+        return p
+    stand_b = _stance(B, nod=nod_b)
+    sp0 = _memo(sc, ('turn spots', hb), lambda: (_toe_of(B, stand_b, hb), _vols_of(B, stand_b)[1].J['ankle' + hb],
+                                                 _side_over(B, stand_b, TURN_AXIS, hb)))
+    toe0, ank0, side1 = np.array(sp0[0]), sp0[1], sp0[2]   # her pivot toe and ankle as she stands (her frame), her lean over it
+    abd0 = stand_b['leg' + hb].get('abd', 0.0)
+    drop0 = stand_b['drop']
+    toe1 = np.array((TURN_TOE, toe0[1], 0.0))
+    spin_dir = -1.0 if hb == 'R' else 1.0                  # first try: she turns away from the side she spins on
+
+    def risen(u=1.0, tuck=1.0, down=0.0, st=TURN_STRAIGHT[0]):
+        """b on the ball of her pivot foot (u of the way up, her weight over it, the leg st of its length), the other
+        foot lifted (tuck of the way), the hips let down again by `down` (her frame)"""
+        p = _stance(B, nod=nod_b * (1 - u))
+        p['side'] = side1 * u * (1 - down)
+        p['drop'] = _mix(_mix(drop0, _ball_drop(B, toe1, TURN_RISE, st), u), drop0, down)
+        p['leg' + hb] = dict(p['leg' + hb], abd=_mix(abd0, 0.0, u))
+        toe = (_mix(float(toe0[0]), TURN_TOE, u), 0.0, _mix(float(toe0[2]), 0.0, u))
+        ax, ay = _ball_ankle(B, toe, TURN_RISE * u)
+        F._put_foot(B.st, p, hb, ax, ay, TURN_RISE * u)
+        h = TURN_LIFT * Bb['shin'] * tuck
+        p['foot' + ha] = (STAND_F * Bb['foot'] - .35 * Bb['foot'] * tuck, -Bb['ankle'] - h, -28.0 * tuck)
+        return p
+
+    def make_plan():
+        def attempt(c, full=False):
+            d, za, over, st, up = c
+            pa1 = lead(up)
+            p1 = risen(st=st)
+            tb1 = _toe_of(B, p1, hb)                        # the ball she spins on, her frame (on her ball)
+            r1 = _vols_of(B, p1)[1]
+            top = float(r1.J['headC'][2]) - Bb['headRy']
+            _place(sc, d, za, 0.0)
+            x0, z0 = B.x, B.z
+            T = B.world(toe0)                               # the ball's spot on the floor (it stays planted)
+            _spin_place(B, T, tb1, 180.0)
+            G = B.world((float(tb1[0]), float(tb1[1]), top - over))
+            found = None
+            for psi in (60.0, 45.0, 75.0, 30.0, 90.0, 105.0):
+                dl = np.array((math.cos(math.radians(psi)), -sb * math.sin(math.radians(psi)), 0.0))
+                db = B.wdir(dl)
+                Kb, swb, gap, ok = _ik_key(B, p1, hb, _wrist_for(G, db, _thumb_side(db, DOWN, sb), sb, Lb), prefer=70.0, hand=db)
+                if found is None or (ok and not found[-1]):
+                    found = (psi, dl, Kb, swb, 1 + gap, ok)
+                if ok:
+                    break
+            psi, dl, Kb, swb, gb, okb = found
+            bad = 0 if okb else gb
+            why = [] if okb else ['her hand over her head']
+            if not (okb or full):                           # (the rest is worked out for a candidate that may do)
+                return dict(cand=c), 100.0 + gb
+            Sa = _joint_at(A, stand_a, 'sh' + ha)
+            da = _unit(np.array((G[0] - Sa[0], G[1] - Sa[1], 0.0)))
+            # landed, her hips down again: her arm keeps her palm where it is (or lets it come down part of the way, or
+            # as far as her shoulder came down, when her arm will not reach up there again)
+            p_dn = risen(1.0, 0.0, 1.0, st)
+            dz = float(F.Rig(B.st, p_dn, 1.0).J['sh' + hb][2] - r1.J['sh' + hb][2])
+            for fall in (0.0, .5, 1.0):
+                Gl = G + DOWN * dz * fall
+                Kbl, _, gap, ok = _ik_key(B, p_dn, hb, _wrist_for(Gl, db, _thumb_side(db, DOWN, sb), sb, Lb), swivel=swb, hand=db)
+                if ok:
+                    break
+            bad += (0 if ok else 1) + gap
+            why += [] if ok else ['her hand up there once she is down']
+            Ka, swa, gap, ok = _ik_key(A, pa1, ha, _wrist_for(G, da, _thumb_side(da, UP, sa), sa, La), prefer=30.0, hand=da,
+                                       avoid=_vols_of(B, p1)[0], clear=.05)
+            bad += (0 if ok else 1) + gap
+            why += [] if ok else ['his hand up there (%.2f short)' % gap]
+            if not (ok or full):
+                return dict(cand=c), 50.0 + gap
+            # where their hands meet before (b where she stands) and after (b on the spot she turned on)
+            keys = {}
+            for tag, bx, bz in (('M', x0, z0), ('N', B.x, B.z)):
+                B.x, B.z, B.heading = bx, bz, 180.0
+                Sb = _joint_at(B, stand_b, 'sh' + hb)
+                va, vb = _vols_of(A, stand_a)[0], _vols_of(B, stand_b)[0]
+                for wide, out in ((w_, o_) for w_ in (0.0, .25, .45) for o_ in (35.0, 55.0, 15.0, 75.0)):
+                    # out to the side of the line between them by `wide`, the fingers turned `out` from it
+                    M = (Sa + Sb) / 2 + DOWN * .5 * (A.B['upper'] + B.B['upper']) / 2 + B.right() * sb * wide
+                    ro = math.radians(out)
+                    ua = math.cos(ro) * A.fwd() + math.sin(ro) * sa * A.right()
+                    ub = math.cos(ro) * B.fwd() + math.sin(ro) * sb * B.right()
+                    Ka2, swa2, ga, oka = _ik_key(A, stand_a, ha, _wrist_for(M, ua, _thumb_side(ua, UP, sa), sa, La), prefer=30.0, hand=ua)
+                    Kb2, swb2, gb2, okb2 = _ik_key(B, stand_b, hb, _wrist_for(M, ub, _thumb_side(ub, DOWN, sb), sb, Lb),
+                                                   prefer=30.0, hand=ub)
+                    tips = max(max(v.inside(tuple(M + ua * .75 * La)) for v in vb), max(v.inside(tuple(M + ub * .75 * Lb)) for v in va))
+                    if oka and okb2 and tips < -TURN_ROOM:
+                        break
+                keys[tag] = dict(M=M, a=(Ka2, swa2), b=(Kb2, swb2), ua=ua, ub=np.array((math.cos(ro), sb * math.sin(ro), 0.0)))
+                bad += (0 if oka else 1) + ga + (0 if okb2 else 1) + gb2 + max(tips + TURN_ROOM, 0.0)
+                why += [] if oka and okb2 and tips < -TURN_ROOM else ['the hands meeting (%s)' % tag]
+            # on the way up and on the way down her hand goes out in front of her, raised (clear of her own face)
+            B.x, B.z, B.heading = x0, z0, 180.0
+            Sbl = _vols_of(B, stand_b)[1].J['sh' + hb]
+            dlo = _unit(_mix(keys['M']['ub'], dl, .5))
+            do = B.wdir(dlo)
+            kos = []                                        # (how high, how far out): the first that keeps clear of him
+            for el, rch in TURN_OUT:
+                ro = math.radians(el)
+                Qo = B.world((Sbl[0] + math.cos(ro) * rch * B.reach(), Sbl[1], Sbl[2] - math.sin(ro) * rch * B.reach()))
+                Ko, swo, gap, ok = _ik_key(B, stand_b, hb, _wrist_for(Qo, do, _thumb_side(do, DOWN, sb), sb, Lb), prefer=30.0, hand=do)
+                kos.append((Ko, (0 if ok else 1) + gap))
+            # she must turn clear of him: her trunk and head round the ball, past his trunk and head and his raised arm
+            pa = dict(pa1)
+            pa['arm' + ha], pa['arm' + hb] = dict(Ka), dict(TURN_FREE)
+            ra = F.Rig(A.st, pa, 1.0)
+            E, W = A.world(ra.J['elbow' + ha]), A.world(ra.J['wrist' + ha])
+            worst = over_head = -9.0
+            pt = dict(p1)
+            pt['arm' + hb], pt['arm' + ha] = dict(Kb), dict(TURN_TUCK)
+            rt = F.Rig(B.st, pt, 1.0)
+            va = _vols_of(A, stand_a)[0]
+            for k in range(0, 360, 15):
+                _spin_place(B, T, tb1, 180.0 + spin_dir * k)
+                worst = max(worst, _pressed(A, B, {'a': stand_a, 'b': p1}) + TURN_BODY_ROOM)
+                for j in ('wrist' + ha, 'hand' + ha):
+                    worst = max(worst, max(v.inside(tuple(B.world(rt.J[j]))) for v in va) + TURN_ROOM)
+                hc = B.world(r1.J['headC'])
+                for j in range(6):
+                    q = E + (W - E) * j / 5.0
+                    over_head = max(over_head, Bb['headRx'] + TURN_HEAD_ROOM - float(np.linalg.norm(q - hc)))
+            bad += max(worst, 0.0) + max(over_head, 0.0)
+            why += [] if worst <= 0 else ['she turns into him (%.2f)' % worst]
+            why += [] if over_head <= 0 else ['his arm over her head (%.2f)' % over_head]
+            # on the way up and down her hand keeps out of him, his keeps under it (her body as the move has it then)
+            ways = []
+            for i, tt in enumerate([_mix(t_join, t_s0, u) for u in (.15, .35, .55, .75)] + [_mix(t_low0, t_low1, u) for u in (.2, .4, .6, .8)]):
+                if tt < t_r0:
+                    pp, (B.x, B.z, B.heading) = dict(stand_b), (x0, z0, 180.0)
+                elif tt < t_s0:
+                    pp = risen(_ramp(tt, t_r0, t_s0), 0.0, 0.0, st)
+                    _spin_place(B, T, _toe_of(B, pp, hb), 180.0)
+                else:
+                    pp = risen(1.0, 0.0, 1.0, st)
+                    _spin_place(B, T, tb1, 180.0)
+                ways.append((i, tt, pp, (B.x, B.z, B.heading)))
+            best_o, good_o = None, []
+            for Ko, kbad in kos:
+                miss = 0.0
+                for i, tt, pp, (B.x, B.z, B.heading) in ways:
+                    if i < 4:
+                        K = _ang_curve([(t_join, keys['M']['b'][0]), (t_mu, Ko), (t_s0, Kb)], tt)
+                        dw = B.wdir(_unit(_mix(keys['M']['ub'], dl, _ramp(tt, t_join, t_s0))))
+                    else:
+                        K = _ang_curve([(t_low0, Kbl), (t_md, Ko), (t_low1, keys['N']['b'][0])], tt)
+                        dw = B.wdir(_unit(_mix(dl, keys['N']['ub'], _ramp(tt, t_low0, t_low1))))
+                    pp = dict(pp)
+                    pp['arm' + hb], pp['arm' + ha] = dict(K), dict(REST_ARM)
+                    W = B.world(F.Rig(B.st, pp, 1.0).J['wrist' + hb])
+                    for q in (W, W + dw * .95 * Lb):
+                        miss = max(miss, max(v.inside(tuple(q)) for v in va) + .5 * TURN_ROOM)
+                    pm = W + dw * PALM_AT * Lb + DOWN * PALM_N * Lb
+                    du = _unit(np.array((pm[0] - Sa[0], pm[1] - Sa[1], 0.0)))
+                    ok = _ik_key(A, lead(up * u_lead(tt)), ha, _wrist_for(pm, du, _thumb_side(du, UP, sa), sa, La), prefer=30.0)[3]
+                    miss = max(miss, 0.0 if ok else .5)
+                if best_o is None or kbad + miss < best_o[1] + best_o[2]:
+                    best_o = (Ko, kbad, miss)
+                if kbad + miss <= 0:
+                    good_o.append(Ko)
+            Ko, kbad, miss = best_o
+            bad += kbad + miss
+            why += [] if kbad <= 0 else ['her hand out in front']
+            why += [] if miss <= 0 else ['the hands on the way up or down (%.2f)' % miss]
+            plan = dict(d=d, za=za, over=over, st=st, up=up, T=T, x0=x0, z0=z0, G=G, Gl=Gl, tb1=tb1, dl=dl, Kb=Kb, Kbl=Kbl, Ko=Ko, swb=swb, da=da, Ka=Ka,
+                        swa=swa, keys=keys, ok=bad <= 0, why=why)
+            if bad <= 0:                                    # the hands stay together all the way (the move as it runs)
+                for Ko in good_o:                           # (and no hand goes into the other)
+                    plan['Ko'] = Ko
+                    gap, deep = _turn_hold(sc, plan, hb, t_join, t_home, (t_join, t_low1))
+                    if gap <= TURN_HOLD and deep <= TURN_DEEP:
+                        break
+                bad += max(gap - TURN_HOLD, 0.0) + max(deep - TURN_DEEP, 0.0)
+                why += [] if gap <= TURN_HOLD else ['the hands part (%.2f)' % gap]
+                why += [] if deep <= TURN_DEEP else ['a hand into the other (%.2f)' % deep]
+                plan.update(ok=bad <= 0, why=why)
+            if bad <= 0:                                    # and from the side views a face stays readable throughout,
+                best_s = None                               # turning one way round or the other
+                for sd in (spin_dir, -spin_dir):
+                    plan['spin'] = sd
+                    short = _turn_faces(sc, plan, hb, int(math.floor(sc.start * FPS)), t_join, t_low1)
+                    if best_s is None or short < best_s[1]:
+                        best_s = (sd, short)
+                    if short <= 0:
+                        break
+                plan['spin'], short = best_s
+                bad += short
+                plan.update(ok=bad <= 0, why=why + ([] if short <= 0 else ['a face hidden (%.2f)' % short]))
+            return plan, bad
+        cands = [(d, za, over, st, up) for st in TURN_STRAIGHT for d in (3.0, 2.9, 2.8, 2.7, 2.6, 2.45, 2.3, 2.15, 2.0, 1.85)
+                 for over in TURN_OVER for za in (0.0, .2 * sb, .3 * sb, .45 * sb, .9 * sb) for up in (0.0, 1.0)]
+        best = _search(cands, attempt)
+        return best if 'keys' in best else attempt(best['cand'], True)[0]
+    plan = _plan or _memo(sc, ('turn', hb), make_plan)
+    sc.planned = plan['ok']
+    T, G, keys, tb1 = plan['T'], plan['G'], plan['keys'], plan['tb1']
+    _place(sc, plan['d'], plan['za'], 0.0)
+    # her feet and where she stands: up onto the ball (coming forward over it), round, down onto the other foot
+    u_up = _ramp(tau, t_r0, t_s0)
+    spin = F.smooth(C.clamp((tau - t_s0) / (t_s1 - t_s0)))
+    u_dn = _ramp(tau, t_down, 0.0)
+    tuck = _ramp(tau, t_r0 + .04, t_s0 + .12) * (1 - _ramp(tau, t_down - .12, 0.0))
+    if tau < t_r0:
+        B.x, B.z, B.heading = plan['x0'], plan['z0'], 180.0
+        pb = _stance(B, nod=nod_b)
+        B.planted = {'R': 'flat', 'L': 'flat'}
+    elif tau < t_s1:
+        pb = risen(u_up, tuck, u_dn, plan['st'])
+        _spin_place(B, T, _toe_of(B, pb, hb) if tau < t_s0 else tb1, 180.0 + plan.get('spin', spin_dir) * 360.0 * spin)
+        B.planted = {hb: 'toe', ha: 'flat' if tau < t_r0 + .04 else False}
+    else:                                                  # down on the other foot; then the pivot foot steps in beside it
+        _spin_place(B, T, tb1, 180.0 + plan.get('spin', spin_dir) * 360.0)
+        w = _ramp(tau, t_step0, t_step1)
+        pb = risen(1.0, tuck, u_dn, plan['st']) if tau < t_step0 else _stance(B, nod=nod_b * w)
+        if t_step0 <= tau < t_step1:
+            h = math.sin(math.pi * w) ** 1.2
+            bx, by = _ball_ankle(B, toe1, TURN_RISE)
+            pb['leg' + hb] = dict(pb['leg' + hb], abd=_mix(0.0, abd0, w))
+            F._put_foot(B.st, pb, hb, _mix(bx, float(ank0[0]), w),
+                        _mix(by, float(ank0[2]), w) - (.24 * Bb['foot'] + .03 * (Bb['thigh'] + Bb['shin'])) * h,
+                        _mix(TURN_RISE, 0.0, w) - 8 * h)
+        B.planted = {ha: 'flat' if tau >= 0.0 else False,
+                     hb: 'toe' if tau < t_step0 else ('flat' if tau >= t_step1 else False)}
+    B.pose = pb
+    A.planted = {'R': 'flat', 'L': 'flat'}
+    A.pose = lead(plan['up'] * u_lead(tau))
+    # her arm carries the hold: from where the hands meet, up to over her head as she comes up onto the ball, held
+    # there while she turns, down between them once she has landed
+    Kbm, Kbn, Kbg = keys['M']['b'][0], keys['N']['b'][0], plan['Kb']
+    k_up = _ramp(tau, t_join, t_s0) * (1 - _ramp(tau, t_low0, t_low1))
+    if tau < t_join:
+        B.arms[hb] = {'ang': _track([(sc.start + .06, REST_ARM, None), (t_join, Kbm, F.smooth)], tau)}
+    elif tau <= t_s0:
+        B.arms[hb] = {'ang': _ang_curve([(t_join, Kbm), (t_mu, plan['Ko']), (t_s0, Kbg)], tau)}
+    elif tau <= t_down:
+        B.arms[hb] = {'ang': dict(Kbg)}
+    elif tau <= t_low0:                                    # her hips come down: the arm keeps the palm where it is
+        dg = B.wdir(plan['dl'])                            # (or lets it come down with her, as planned)
+        Gt = _mix(G, plan['Gl'], u_dn)
+        B.arms[hb] = {'at': _wrist_for(Gt, dg, _thumb_side(dg, DOWN, sb), sb, Lb), 'swivel': plan['swb']}
+    elif tau <= t_low1 + .12:
+        B.arms[hb] = {'ang': _ang_curve([(t_low0, plan['Kbl']), (t_md, plan['Ko']), (t_low1, Kbn)], tau)}
+    else:                                                  # home the way an arm folds, near her own side
+        db0 = B.wdir(keys['N']['ub'])
+        B.arms[hb] = {'ang': _side_path(B, pb, hb, _wrist_for(keys['N']['M'], db0, _thumb_side(db0, DOWN, sb), sb, Lb),
+                                        1 - _ramp(tau, t_low1 + .12, t_home + .12), keys['N']['b'][1])}
+    dlb = _unit(_mix(keys['M']['ub'] if tau <= t_s0 else keys['N']['ub'], plan['dl'], k_up))
+    db = B.wdir(dlb)
+    # on the way up and down her palm tips back toward her a little (his, under it, then need not bend so far)
+    tip = math.radians(TURN_TIP * math.sin(math.pi * k_up))
+    nb = B.wdir(np.array((-math.sin(tip), 0.0, math.cos(tip))))
+    nb = _unit(nb - np.dot(nb, db) * db)
+    w_aim_b = _ramp(tau, t_join - .45, t_join - .05) * (1 - _ramp(tau, t_low1 + .12, t_let + .12))
+    fp_b = _fmix(_fmix(SOFT, FLAT, _ramp(tau, t_join - .5, t_join - .1)), SOFT, _ramp(tau, t_low1 + .12, t_let + .12))
+    B.hand3[hb] = _hand3(fp_b, db, _thumb_side(db, nb, sb), w_aim_b)
+    B.arms[ha] = {'ang': _ang_mix(REST_ARM, TURN_TUCK, tuck)}
+    # his hand keeps under her palm, his own palm turned up against it
+    on = t_join <= tau <= t_low1
+    Kam, swm = keys['M']['a']
+    Kan, swn = keys['N']['a']
+    if tau < t_join:
+        A.arms[ha] = {'ang': _track([(sc.start, REST_ARM, None), (t_join, Kam, F.smooth)], tau)}
+        da, na = keys['M']['ua'], UP
+    elif tau <= t_low1:
+        _solve_person(sc, B)
+        hd = B.hands[hb]
+        na = _unit(sb * np.cross(hd.d, hd.t))           # his palm faces hers
+        Sa = _joint_at(A, A.pose, 'sh' + ha)
+        da = _mix(keys['M']['ua'] if tau <= t_s0 else keys['N']['ua'], _unit(_palm(hd) - Sa), k_up)
+        da = _unit(da - np.dot(da, na) * na)
+        sw = _mix(swm, plan['swa'], k_up) if tau <= t_s0 else _mix(swn, plan['swa'], k_up)
+        ang = _ik_key(A, A.pose, ha, _wrist_for(_palm(hd), da, _thumb_side(da, na, sa), sa, La), swivel=sw)[0]
+        pr = dict(A.pose)
+        pr['arm' + ha], pr['arm' + hb] = ang, dict(REST_ARM)
+        rr = F.Rig(A.st, pr, 1.0)
+        fore = _unit(A.wdir(np.array(rr.J['wrist' + ha]) - np.array(rr.J['elbow' + ha])))
+        fl = fore - np.dot(fore, na) * na                # a wrist bent far: the hand turns the way his forearm runs
+        bend = math.degrees(math.acos(C.clamp(float(np.dot(fore, da)), -1, 1)))
+        if float(np.linalg.norm(fl)) > .3:
+            da = _unit(_mix(da, _unit(fl), .9 * C.clamp((bend - 45.0) / 25.0)))
+        A.arms[ha] = {'at': _wrist_for(_palm(hd), da, _thumb_side(da, na, sa), sa, La), 'prefer': sw}
+    else:                                                  # home the way an arm folds, near his own side
+        da, na = keys['N']['ua'], UP
+        A.arms[ha] = {'ang': _side_path(A, stand_a, ha, _wrist_for(keys['N']['M'], da, _thumb_side(da, UP, sa), sa, La),
+                                        1 - _ramp(tau, t_low1, t_home), swn)}
+    w_aim_a = _ramp(tau, t_join - .45, t_join - .05) * (1 - _ramp(tau, t_low1, t_let))
+    fp_a = _fmix(_fmix(SOFT, FLAT, _ramp(tau, t_join - .5, t_join - .1)), SOFT, _ramp(tau, t_low1, t_let))
+    A.hand3[ha] = _hand3(fp_a, da, _thumb_side(da, na, sa), w_aim_a)
+    A.arms[hb] = {'ang': _ang_mix(REST_ARM, TURN_FREE, _ramp(tau, sc.start, t_join))}
+    sc.point = _palm(B.hands[hb]) if on else keys['M']['M']
+    joy = _ramp(tau, t_join - .6, t_join) * (1 - .4 * _ramp(tau, t_let, sc.end))
+    A.face = _face('neutral', 'happy', joy)
+    B.face = _face('neutral', 'happy', joy)
+    sc.contacts = [('palms', lambda: _palm(A.hands[ha]), lambda: _palm(B.hands[hb]), on)]
+    sc.meets = [('palms', ('a', ha), ('b', hb), on)]
+
+
+def dance_turn(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, hand='R'):
+    """A dance turn: a takes b's `hand` (her right: the side away from the lens at view 0) on his other palm and lifts
+    it over her head; she comes up onto the ball of the foot on that side, spins once round on it under the joined
+    hands and lands on the other foot at t0 (on the beat); the pivot foot steps in beside it, the hands come down
+    between them and part. The result's 'hits' are the take and the landing. See play()."""
+    return play(ctx, 'dance_turn', x, y, height, t, t0, a, b, view, hand=hand)
+
 # ---------------------------------------------------------------------------------------------- faces that stay readable
 # A face is a patch of the head's front, from the brow to the chin, turned with the head's turn and nod. A point of
 # it is seen when it faces the lens and the ray from it toward the lens passes through no part of the other person,
@@ -3994,7 +4461,7 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('walk up, hug', 'walk_up', {'then': 'hug'}),
                 ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}),
                 ('carry', 'carry', {}), ('pass across', 'pass_across', {}), ('walk up, toast', 'walk_up', {'then': 'toast'}),
-                ('walk up, hand over', 'walk_up', {'then': 'hand_over'}))
+                ('walk up, hand over', 'walk_up', {'then': 'hand_over'}), ('dance turn', 'dance_turn', {}))
 CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
 WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
@@ -4667,6 +5134,11 @@ STRIPS3 = (
                      'then the toast, the hand over)', (
         ('walk up, toast', 'walk_up', {'then': 'toast'}, 'pop-sam', 'pop-iris', 0.0, (-3.2, -2.6, -2.0, -1.5, -1.0, -.5, 0.0, 1.6)),
         ('walk up, hand over', 'walk_up', {'then': 'hand_over'}, 'pop-max', 'pop-rui', 35.0, (-3.2, -2.6, -2.0, -1.5, -1.0, -.5, 0.0, 1.0)))),
+    ('dance-turn', 'TOGETHER: a dance turn (he lifts her hand over her head; up on the ball of one foot, once round '
+                   'under it, down on the other foot on the beat; the hands come down and part)', (
+        ('dance turn', 'dance_turn', {}, 'pop-sam', 'pop-iris', 0.0, (-2.35, -1.6, -1.1, -.75, -.4, 0.0, .45, 1.5)),
+        ('dance turn', 'dance_turn', {}, 'pop-max', 'pop-rui', 35.0, (-2.35, -1.6, -1.1, -.75, -.4, 0.0, .45, 1.5)),
+        ('dance turn', 'dance_turn', {}, 'pop-bruno', 'pop-nana', -35.0, (-2.35, -1.6, -1.1, -.75, -.4, 0.0, .45, 1.5)))),
 )
 CLOSE3_TITLE = 'TOGETHER, round 3: the new contacts close up'
 CLOSE3 = (
@@ -4675,6 +5147,8 @@ CLOSE3 = (
     ('hands on the box', 'carry', {}, 'pop-max', 'pop-rui', 35.0, .6, 0), ('the far end', 'carry', {}, 'pop-max', 'pop-rui', 35.0, .6, 2),
     ('taking hold', 'carry', {}, 'pop-sam', 'pop-iris', 0.0, -2.0, 1), ('down together', 'carry', {}, 'pop-bruno', 'pop-nana', -35.0, 4.4, 4),
     ('a hand slides it', 'pass_across', {}, 'pop-sam', 'pop-iris', 0.0, -.4, 0), ('both hands on it', 'pass_across', {}, 'pop-max', 'pop-rui', 35.0, 0.0, 1),
+    ('her hand taken', 'dance_turn', {}, 'pop-max', 'pop-rui', 35.0, -2.35, 0), ('palm on palm, she turns', 'dance_turn', {}, 'pop-sam', 'pop-iris', 0.0, -.75, 0),
+    ('the hands come down', 'dance_turn', {}, 'pop-bruno', 'pop-nana', -35.0, .45, 0),
 )
 
 
