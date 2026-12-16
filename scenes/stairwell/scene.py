@@ -102,7 +102,7 @@ def layout():
     lane_r = WIDE / 2 - 0.18                               # the balustrade's line
     lane_w = -WIDE / 2 + 0.2                               # the wall rail's line
     A = {'person_h': ph, 'floor': P(0, WIDE / 2, 0)[1]}
-    A['hall'] = P(-2.4 * tread if land else -1.2, 0.5, 0)
+    A['hall'] = P(-2.4 * tread, 0.5, 0) if land else P(-1.1, 1.3, 0)
     A['mid'] = P(3.5 * tread, 0.5, 4 * rise)
     A['landing'] = P(fe - DOOR_F - 0.4, 0.6, N * rise)
     A['door'] = P(fe - DOOR_F, sb + 0.3, N * rise)

@@ -37,13 +37,13 @@ def layout():
     if land:
         washers = [W * 0.04 + ww * 0.55 + i * ww * 1.06 for i in range(5)]
         dx0, dcols = W * 0.505, 2
-        seats = [W * 0.29 + i * ph * 0.27 for i in range(3)]
+        seats = [W * 0.28 + i * ph * 0.33 for i in range(3)]
         tx, cart = W * 0.8, W * 0.95
         ty = yf + ph * 0.04
     else:
         washers = [W * 0.03 + ww * 0.55 + i * ww * 1.06 for i in range(3)]
         dx0, dcols = W * 0.555, 2
-        seats = [W * 0.15 + i * ph * 0.27 for i in range(3)]
+        seats = [W * 0.14 + i * ph * 0.33 for i in range(3)]
         tx, cart = W * 0.8, None
         ty = yf + ph * 0.02
     dw = pw * 0.4
@@ -387,7 +387,7 @@ def _seats(ctx, A, s, t, S):
     yf = G['yf']
     xs = G['seats']
     top = yf - ph * SEAT_H
-    sw = ph * 0.25
+    sw = ph * 0.29
     col = C.mixc(s.accent, s.paper, 0.15)
     metal = C.mixc(tone('metal'), s.ink, 0.2)
     for q in (xs[0] - sw * 0.3, xs[-1] + sw * 0.3):

@@ -36,7 +36,7 @@ def layout():
     bfoot = fl + ph * 0.07                                # the bench's feet, a little out from the wall
     A = {'floor': fl, 'person_h': ph}
     A['door'] = (door, fl + ph * 0.02)
-    A['hall'] = ((door + rack) / 2 if land else W * 0.5, fl + ph * (0.32 if land else 0.45))
+    A['hall'] = ((door + rack) / 2 if land else W * 0.42, fl + ph * (0.32 if land else 0.45))
     A['bench'] = (bench, bfoot - ph * SEAT_H)
     A['keys'] = (keys, fl - ph * 0.92)
     rh = ph * (1.05 if land else 0.92)
