@@ -531,6 +531,8 @@ class Rig:
 
     def screen(self, name):
         """a joint on the screen (x, y): put a prop in a hand with screen("handR")"""
+        if getattr(self, 'roll', None):          # round 3: a body turned on the screen (lying down)
+            return roll_pt(self.roll, self.proj(self.J[name])[:2])
         return self.proj(self.J[name])[:2]
 
 
@@ -4765,6 +4767,8 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     p = named(pose, st, yaw=yaw) if isinstance(pose, str) else copy.deepcopy(pose)
     for kk, v in joints.items():
         p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
+    if p.get('_roll'):          # round 3: a body turned on the screen (lying down, lie_back): drawn upright, turned
+        return _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light)
     if t is not None:
         n = lambda f, i: _noise(t * f + seed * 7.1, i)
         p['turn'] = p.get('turn', 0) + 7 * n(0.25, 1)
@@ -7113,11 +7117,11 @@ def sit_hands(style, u, rest='knees'):
     return p
 
 
-def _kneel_keys(style):
+def _kneel_keys(style, name='kneel'):
     B = style['build']
     L = B['thigh'] + B['shin']
     stand, r0 = _stand_rig(style)
-    kn = named('kneel', style)
+    kn = named(name, style)
     rk = Rig(style, kn, 1.0)
     fe = r0.J['toeR'][0] - (B['foot'] - B['heel']) - rk.J['ankleR'][0]   # the body ends this far back: the right toe stays put
     toeL = (rk.J['toeL'][0] + fe, rk.J['toeL'][2])        # where the left toe goes, and stays (world)
@@ -7157,15 +7161,19 @@ def _kneel_keys(style):
 KNEEL_STEP = .55      # kneel_down: the share of the move the back foot takes to step back (the body sinking); the rest lowers onto the knee
 
 
-def kneel_down(style, u):
+def kneel_down(style, u, short=False):
     """Going down on one knee from standing, u = 0 ('stand') .. 1 (the 'kneel' pose, the body moved back by '_fwd'),
     about 1.4 s; getting up is the same run backward (1 - u). The left foot steps back and lands on the ball of the
     foot (u .38); the hips go down and back over it until the knee rests on the floor, the toes staying where they
     landed, the right foot flat where it stood all along; the right hand comes to rest on the front knee. Hold
-    kneel_down(st, 1.0) afterwards (the named pose drawn at the moved point)."""
+    kneel_down(st, 1.0) afterwards (the named pose drawn at the moved point). short=True (round 3) kneels into
+    'kneel-short': a short step back, the hips going down more than back, no lunge."""
     B = style['build']
     L = B['thigh'] + B['shin']
-    K = _memo(('kneel', _bkey(style)), lambda: _kneel_keys(style))
+    if short:
+        K = _memo(('kneel-short', _bkey(style)), lambda: _kneel_keys(style, 'kneel-short'))
+    else:
+        K = _memo(('kneel', _bkey(style)), lambda: _kneel_keys(style))
     ts = KNEEL_STEP
     # the right foot: flat where it stood (its heel comes down the last two degrees as the body goes back)
     w = smooth(clamp(u))
@@ -8081,6 +8089,314 @@ def _fit_cross(p, style, yaw):
 
 POSES['sit-cross'] = dict(lean=CROSS['lean'], nod=CROSS['nod'], handR='flat', handL='flat', _floor=True)
 DAILY_FIT['sit-cross'] = _fit_cross
+
+
+KNEEL_SHORT = dict(front=.6, back=6.0, lean=3.0)   # 'kneel-short': the front foot this many thighs ahead of the hip
+# (the long kneel's is .86), the back thigh this many degrees forward of upright (-8), the trunk's lean
+
+
+def _fit_kneel_short(p, style, yaw):
+    """named('kneel-short'): one knee down without a lunge: the back knee on the floor under the hip, its shin as
+    steep as lets the toes (tucked under) reach the floor, the front foot flat and near, the right hand on the front
+    knee"""
+    B = style['build']
+    fl = KNEEL_SHORT['back']
+    p['drop'] = B['thigh'] + B['shin'] + B['ankle'] - (B['thigh'] * math.cos(rad(fl)) + B['wKnee'] * .5)
+    kneeY = -B['wKnee'] * .5
+    toe_miss = lambda ankY, q: abs(ankY - math.sin(rad(q)) * (B['foot'] - B['heel']) + math.cos(rad(q)) * B['ankle'])
+    for sh in range(-104, -131, -2):          # the steepest back shin whose tucked toe still reaches the floor
+        ankY = kneeY + B['shin'] * math.cos(rad(sh))
+        best = min(range(-170, -59), key=lambda q: toe_miss(ankY, q))
+        if toe_miss(ankY, best) > .01 or not LIMITS['ankle'][0] + 3 <= best - sh <= LIMITS['ankle'][1] - 3:
+            break
+        found = (sh, best)
+    sh, best = found
+    p['legL'] = dict(flex=fl, abd=3, knee=fl - sh, ankle=best - sh)
+    p['footR'] = (B['thigh'] * KNEEL_SHORT['front'], -B['ankle'], 0.0)
+    K = Rig(style, p, 1.0).J['kneeR']
+    p['reachR'] = (K[0] - B['wKnee'] * .3, K[2] - B['wKnee'] * .55)
+    return p
+
+
+POSES['kneel-short'] = dict(lean=KNEEL_SHORT['lean'], drop=None, armR=dict(abd=5), armL=dict(flex=2, abd=8, elbow=14))
+DAILY_FIT['kneel-short'] = _fit_kneel_short
+
+
+# ---------------------------------------------------------------- lying down
+# A person lying down is the upright figure turned on the screen ('_roll'): lying on the back seen side-on is the
+# profile turned a quarter, lying on the side facing the camera is the front view turned a quarter, and a camera
+# looking down by `view` degrees is the same figure at another yaw (on the back: yaw = view; on the side: yaw =
+# 90 + view). The pose is fitted in the upright frame against the plane the body rests on (body_points): the seat,
+# the back and the heels on it, the head on it or on a pillow, the resting arm on it.
+def body_points(rig, n=10):
+    """points round the whole body's surface (body frame, hu), each with its part's name ('trunk', 'head', 'thighR',
+    'shinL', 'upperR', 'foreL', 'handR', 'shoeL' ...): the trunk as drawn (trunk_points), the head an ellipsoid of
+    its drawn radii turned with it, each limb a tube of its drawn widths, the shoes' corners: what a body lying,
+    sitting or leaning rests on"""
+    B, J, p = rig.st['build'], rig.J, rig.p
+    out = [('trunk', q) for q in trunk_points(rig)]
+    c_t = rig.unbody(J['headC'])
+    for j in range(-n // 2, n // 2 + 1):
+        b = math.pi * j / n
+        for i in range(n if abs(j) < n // 2 else 1):
+            a = 2 * math.pi * i / n
+            e = (B['headRx'] * math.cos(b) * math.cos(a), B['headRx'] * math.cos(b) * math.sin(a), B['headRy'] * math.sin(b))
+            if p.get('head3d'):
+                e = head_rot(p, e)
+            out.append(('head', rig.body(v_add(c_t, e))))
+    for nm in 'RL':
+        for a, b, ra, rb, lab in ((J['hip' + nm], J['knee' + nm], B['wThigh'] / 2, B['wKnee'] / 2, 'thigh'),
+                                  (J['knee' + nm], J['ankle' + nm], B['wKnee'] / 2, B['wAnkle'] / 2, 'shin'),
+                                  (J['sh' + nm], J['elbow' + nm], B['wUpper'] / 2, B['wElbow'] / 2, 'upper'),
+                                  (J['elbow' + nm], J['wrist' + nm], B['wElbow'] / 2, B['wWrist'] / 2, 'fore'),
+                                  (J['wrist' + nm], J['hand' + nm], B['wWrist'] / 2, B['wWrist'] * .4, 'hand')):
+            d = v_add(b, v_scale(a, -1))
+            u = v_scale(d, 1.0 / max(v_len(d), 1e-9))
+            e1 = cross(u, (0.0, 0.0, 1.0)) if abs(u[2]) < .9 else cross(u, (1.0, 0.0, 0.0))
+            e1 = v_scale(e1, 1.0 / v_len(e1))
+            e2 = cross(u, e1)
+            for t in (0.0, .25, .5, .75, 1.0):
+                c, r = v_add(a, v_scale(d, t)), lerp(ra, rb, t)
+                for i in range(8):
+                    w = 2 * math.pi * i / 8
+                    out.append((lab + nm, v_add(c, v_add(v_scale(e1, r * math.cos(w)), v_scale(e2, r * math.sin(w))))))
+        out += [('shoe' + nm, q) for q in shoe_points(rig, nm)]
+    return out
+
+
+def rest_on(pts, n):
+    """how far the body reaches along direction n (a unit vector of the body frame) and which part reaches it:
+    (reach, part); a plane square to n at that reach is what it lies on"""
+    best = max(pts, key=lambda q: _dot(q[1], n))
+    return _dot(best[1], n), best[0]
+
+
+LIE = dict(prop=24.0, hand_rest=.06, nod=(-30.0, 40.0), tilt=30.0)   # lying down: how far the shoulders may be propped
+# up (degrees) to reach a high pillow or a sofa's arm, how far over the surface a resting hand's palm lies (hu), the
+# head's nod back and forward and its tilt to the side it lies on (degrees: the neck's own limits)
+LYING = ('lie-back', 'lie-side')
+
+
+def _solve1(fn, lo, hi, want, n=24):
+    """x in [lo, hi] where the increasing or decreasing fn(x) meets want (bisection; the nearer end if it never does)"""
+    a, b = fn(lo) - want, fn(hi) - want
+    if a * b > 0:
+        return lo if abs(a) < abs(b) else hi
+    for _ in range(n):
+        m = (lo + hi) / 2
+        c = fn(m) - want
+        if (c > 0) == (a > 0):
+            lo, a = m, c
+        else:
+            hi = m
+    return (lo + hi) / 2
+
+
+def _flat_foot(style, p, nm, knee_at, ankle_at, n, plane, toes=(0.0, 0.0, 1.0)):
+    """leg nm of pose p with its knee toward knee_at and its sole flat on the plane square to n at `plane` (the
+    ankle moved along n until the shoe's lowest corner is on it; the ankle's angle the one that lays the sole flattest)"""
+    a_ = list(ankle_at)
+    for _ in range(3):
+        best = None
+        for a in range(-40, 41, 4):
+            leg_to(style, p, nm, knee_at, tuple(a_), ankle=float(a))
+            pts = shoe_points(Rig(style, p, 1.0), nm)
+            tilt = abs(max(_dot(q, n) for q in pts[:8]) - max(_dot(q, n) for q in pts[-8:]))
+            if best is None or tilt < best[0]:
+                best = (tilt, a, max(_dot(q, n) for q in pts))
+        a_ = [a_[i] - n[i] * (best[2] - plane) for i in range(3)]
+    leg_to(style, p, nm, knee_at, tuple(a_), ankle=float(best[1]))
+    return p
+
+
+def lie_pose(style, on='back', pillow=0.0, knee=False):
+    """the upright frame's pose of a person lying down (draw it with lie()): on='back' (the seat, the back and the
+    heels on the surface, the right hand resting on the belly and the left forearm on the surface by the hip;
+    knee=True raises the left knee, its foot flat on the surface) or 'side' (on the right side, the knees bent and
+    stacked, the right arm up along the surface under the head, the left hand on the surface in front). pillow: what
+    the head rests on (hu over the surface): 0 the surface itself, a pillow, a sofa's arm; past what the neck reaches
+    the shoulders come up on it. Sets '_rest' (the surface's normal and reach in the body frame) and '_touch_rest'
+    (the parts that must touch it)."""
+    B = style['build']
+    if on == 'back':
+        n = (-1.0, 0.0, 0.0)
+        p = pose(lean=0.0, drop=0.0, head3d=True, handR='flat', handL='flat',
+                 legR=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-28.0), legL=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-24.0))
+    else:
+        n = (0.0, 1.0, 0.0)
+        p = pose(lean=8.0, drop=0.0, head3d=True, handR='flat', handL='flat')
+    prop = 0.0
+    for _ in range(4):
+        p['lean'] = (0.0 if on == 'back' else 8.0) + prop
+        for k_ in ('nod', 'tilt'):
+            p[k_] = 0.0
+        r = Rig(style, p, 1.0)
+        plane = rest_on([q for q in body_points(r) if q[0] == 'trunk'], n)[0]
+        touch = ['trunk']
+        if on == 'back':
+            # the legs: back from the hip until the heels lie on the surface (or the left knee up, its foot flat)
+            for nm in 'RL':
+                p['leg' + nm] = dict(p['leg' + nm], flex=0.0)
+                p['foot' + nm] = None
+            def heel_reach(fl):
+                q = dict(p, legR=dict(p['legR'], flex=fl), legL=dict(p['legL'], flex=fl))
+                rr = Rig(style, q, 1.0)
+                return max(_dot(x, n) for x in shoe_points(rr, 'R'))
+            fl = _solve1(heel_reach, -20.0, 10.0, plane)
+            p['legR'] = dict(p['legR'], flex=fl)
+            p['legL'] = dict(p['legL'], flex=fl)
+            touch += ['shoeR', 'shoeL']
+            if knee:
+                hL = Rig(style, p, 1.0).J['hipL']
+                L_ = B['thigh'] + B['shin']
+                ay = hL[2] + .8 * L_                    # the planted foot's ankle, this far down the body from the hip
+                af = -plane + B['ankle']
+                dy, df = ay - hL[2], af - hL[0]
+                d_ = math.hypot(dy, df)
+                c_ = clamp((B['thigh'] ** 2 + d_ * d_ - B['shin'] ** 2) / (2 * B['thigh'] * d_), -1, 1)
+                ang = math.atan2(df, dy) + math.acos(c_)       # the knee up off the surface
+                K = (hL[0] + B['thigh'] * math.sin(ang), hL[1] - .02, hL[2] + B['thigh'] * math.cos(ang))
+                _flat_foot(style, p, 'L', K, (af, hL[1] - .02, ay), n, plane)
+            # the right hand on the belly, the left forearm on the surface by the hip
+            rr = Rig(style, p, 1.0)
+            wy = lerp(rr.hipC[2] - B['torso'], rr.hipC[2], .72)
+            front = max(q[0] for q in trunk_points(rr, 24) if abs(q[2] - wy) < .3 and abs(q[1]) < .3)
+            best = None
+            for w_ in range(-80, 81, 10):          # the wrist bent so the hand lies along the belly, not up off it
+                q_ = copy.deepcopy(p)
+                miss = arm_to(style, q_, 'R', (front + B['wWrist'] * .3, .12, wy), pole=(-.6, 1.0, .2), wrist=float(w_))
+                J_ = Rig(style, q_, 1.0).J
+                score = abs(J_['handR'][0] - J_['wristR'][0]) + 4 * miss
+                if best is None or score < best[0]:
+                    best = (score, q_['armR'], q_['reachR'])
+            p['armR'], p['reachR'] = best[1], best[2]
+            side_w = max(abs(q[1]) for q in trunk_points(rr) if abs(q[2] - rr.hipC[2] + .3) < .3)
+            arm_to(style, p, 'L', (-plane + B['wWrist'] * .5, -(side_w + B['hand'] * .35), rr.hipC[2] - .1), pole=(-.3, 1.0, .3))
+            touch += ['foreL']
+        else:
+            # the knees bent and stacked, the lower (right) leg on the surface
+            hR, hL = (Rig(style, p, 1.0).J[k_] for k_ in ('hipR', 'hipL'))
+            kR = (B['thigh'] * math.sin(rad(50)), plane - B['wKnee'] * .5, hR[2] + B['thigh'] * math.cos(rad(50)))
+            aR = (kR[0] - B['shin'] * math.sin(rad(40)), plane - B['wAnkle'] * .5, kR[2] + B['shin'] * math.cos(rad(40)))
+            leg_to(style, p, 'R', kR, aR, ankle=-20.0)
+            sL = min(plane - B['wKnee'] * 1.5, hL[1] + B['thigh'] * math.sin(rad(LIMITS['hipAdduct'][1] - 4)))
+            kL = (B['thigh'] * math.sin(rad(62)), sL, hL[2] + B['thigh'] * math.cos(rad(62)))
+            aL = (kL[0] - B['shin'] * math.sin(rad(30)), sL - B['wKnee'] * .5 + B['wAnkle'] * .5, kL[2] + B['shin'] * math.cos(rad(30)))
+            leg_to(style, p, 'L', kL, aL, ankle=-20.0)
+            rr = Rig(style, p, 1.0)
+            # the lower arm up along the surface past the head, the head on it; the upper hand on the surface in front
+            sh = rr.J['shR']
+            arm_to(style, p, 'R', (sh[0] + .1, plane - B['wElbow'] * .5, sh[2] - B['upper'] - B['fore'] * .5), pole=(1.0, 0.0, 0.0))
+            chest = lerp(rr.hipC[2] - B['torso'], rr.hipC[2], .45)
+            arm_to(style, p, 'L', (max(q[0] for q in trunk_points(rr)) + B['hand'] * .55, plane - B['wWrist'] * .5, chest), pole=(-.2, 1.0, .5))
+            touch += ['shinR', 'handL', 'upperR']
+        # the head: nodded back onto the surface or forward onto a pillow (on the back); tilted onto the arm (side)
+        rr = Rig(style, p, 1.0)
+        if on == 'back':
+            head_want = plane - pillow
+            key, lo, hi = 'nod', LIE['nod'][1], LIE['nod'][0]
+        else:
+            arm_top = max(_dot(q[1], n) for q in body_points(rr) if q[0] == 'upperR') - B['wUpper']
+            head_want = arm_top - pillow
+            key, lo, hi = 'tilt', LIE['tilt'], -LIE['tilt']
+        reach = lambda v: max(_dot(q[1], n) for q in body_points(Rig(style, dict(p, **{key: v}), 1.0), 6) if q[0] == 'head')
+        p[key] = _solve1(reach, lo, hi, head_want)
+        miss = reach(p[key]) - head_want
+        if on == 'back' and miss > .02 and prop < LIE['prop']:
+            prop = min(prop + math.degrees(math.asin(clamp(miss / B['torso'], 0, 1))), LIE['prop'])
+            continue
+        break
+    p['_rest'] = (n, plane)
+    p['_touch_rest'] = touch + ['head' if pillow == 0 else 'head-pillow']
+    p['_pillow'] = pillow
+    return p
+
+
+def roll_pt(roll, pt):
+    """a point of a turned drawing (roll = (x, y, angle) from _person_rolled) on the screen"""
+    x0, y0, a = roll
+    u, v = pt
+    return (x0 + u * math.cos(a) - v * math.sin(a), y0 + u * math.sin(a) + v * math.cos(a))
+
+
+def _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light):
+    """person() for a pose with '_roll' (degrees, + clockwise on the screen): the upright figure drawn turned about
+    (x, y), its body point '_pivot' (f, s, y; the ground point when not given) placed there. '_clip' cuts the drawing
+    at the screen line through (x, y) (the surface a lying body rests on: a level camera only)"""
+    q = dict(p)
+    a = rad(q.pop('_roll'))
+    pv = q.get('_pivot', (0.0, 0.0, 0.0))
+    k = height / stature(st)
+    th = rad(yaw)
+    ox, oy = -(pv[0] * math.cos(th) - pv[1] * math.sin(th)) * k, -pv[2] * k
+    ctx.save()
+    try:
+        if q.get('_clip') and not q.get('pitch'):
+            x1, y1, x2, y2 = ctx.clip_extents()
+            ctx.rectangle(x1, y1, x2 - x1, max(y - y1, 0.0))
+            ctx.clip()
+        ctx.translate(x, y)
+        ctx.rotate(a)
+        r = person(ctx, ox, oy, height, st, q, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light)
+    finally:
+        ctx.restore()
+    r.roll = (x, y, a)
+    return r
+
+
+def _mirror_lie(p):
+    """a lying pose with its sides swapped: on the left side instead of the right"""
+    q = mirror(p)
+    for k_ in ('tilt', 'turn', 'side'):
+        if q.get(k_):
+            q[k_] = -q[k_]
+    n, plane = p['_rest']
+    q['_rest'] = ((n[0], -n[1], n[2]), plane)
+    q['_touch_rest'] = [t_[:-1] + {'R': 'L', 'L': 'R'}[t_[-1]] if t_[-1] in 'RL' else t_ for t_ in p['_touch_rest']]
+    return q
+
+
+def lie(ctx, x, y, height, build='pop', on='back', head='left', view=0.0, pillow=0.0, knee=False, expr='neutral',
+        palette=None, log=None, t=None, seed=0, rim=None, light=(-1.0, -1.0), **joints):
+    """Draw a person lying on a surface, the hips over the screen point (x, y) on it; height is the standing height
+    (px). on 'back' or 'side' (on the side facing the camera: the right side with the head 'left', the left side
+    with the head 'right'); head 'left' or 'right': the end the head is at; view: how far the camera looks down (0
+    side-on, the contact exact and cut flat on the surface; up to about 60); pillow: what the head rests on, in px
+    over the surface (a pillow, a sofa's arm: draw it at r.rest['pillow']); knee=True (on the back) one knee up.
+    Returns the Rig: r.screen('handR') etc. on the screen, r.rest = dict(pillow=(x, y): where the head rests,
+    surface=y)."""
+    st = STYLES[build] if isinstance(build, str) else build
+    if palette:
+        st = copy.deepcopy(st)
+        for kk, v in palette.items():
+            st['palette'][kk] = v if isinstance(v, str) else '#%02X%02X%02X' % tuple(int(round(c * 255)) for c in v[:3])
+    k = height / stature(st)
+    hl = head == 'left'
+    p = lie_at(st, on, hl, pillow / k, knee)
+    for kk, v in joints.items():
+        p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
+    if on == 'back':
+        yaw = view if hl else 180.0 - view
+    else:
+        yaw = 90.0 + view if hl else 90.0 - view
+    p['_clip'] = not view
+    r = person(ctx, x, y, height, st, p, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light)
+    hc = r.screen('headC')
+    r.rest = dict(surface=y, pillow=(hc[0], y - pillow))
+    return r
+
+
+def lie_at(style, on='back', left=True, pillow=0.0, knee=False):
+    """the pose lie() draws (a copy): lie_pose for the side, mirrored for lying on the left side, with its '_roll'
+    and '_pivot' (the surface under the hips) for a head at the left (left=True) or the right"""
+    p = copy.deepcopy(_memo(('lie', on, round(pillow, 3), bool(knee), _bkey(style)), lambda: lie_pose(style, on, pillow, knee)))
+    if on == 'side' and not left:
+        p = _mirror_lie(p)
+    n, plane = p['_rest']
+    hip_y = Rig(style, p, 1.0).hipC[2]
+    p['_pivot'] = (n[0] * plane, n[1] * plane, hip_y)
+    p['_roll'] = -90.0 if left else 90.0
+    return p
 
 if __name__ == '__main__':
     import sys
