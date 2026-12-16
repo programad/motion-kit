@@ -1188,13 +1188,29 @@ def _round_face(hstyle, hcx, hw_, turn, facing):
     return hcx + facing * (xl + xr) / 2, xr - xl
 
 
-def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, glassc, droop=0.0):
+BACK = dict(fade=0.25)      # turned past side on (turn 1..2): over this much of a turn the front fades round the far side and the back comes in
+
+
+def _back_plate(ctx, cx, cy, w, h, col, jointc, vents=3, screws=None):
+    """the back of a robot's body or head: a hatch w x h on cx, cy a shade darker than `col`, vent slots across it,
+    and the screws (a list of points, or None)"""
+    look.block(ctx, lambda: C.rrect(ctx, cx - w / 2, cy - h / 2, w, h, min(w, h) * 0.22), C.shade(col, -0.12), shadow=False)
+    for j in range(vents):
+        vy = cy - h * 0.28 + j * h * 0.56 / max(vents - 1, 1)
+        look.ink(ctx, lambda: (ctx.move_to(cx - w * 0.3, vy), ctx.line_to(cx + w * 0.3, vy)), lw=max(2.0, h * 0.07), col=C.shade(col, -0.35))
+    if screws:
+        _rivets(ctx, screws, jointc)
+
+
+def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, glassc, droop=0.0, back=False):
     """the shell of a head of style `hstyle` round a screen hw_ x hh_ on hcx, hcy (ears, collar, band, brow; the
-    screen itself is drawn after it), turned by `turn` towards `facing`; returns the y of its top"""
+    screen itself is drawn after it), turned by `turn` towards `facing`; returns the y of its top. back: seen from
+    behind (turn, facing as robot() mirrors them: the back slides towards `facing`)"""
     tc, ts = math.cos(turn * math.pi / 2), math.sin(turn * math.pi / 2) * facing
+    bs = -1.0 if back else 1.0                               # what sits on the side of the head keeps behind its middle
     head, top_y = _head(ctx, hstyle, hcx, hcy, hw_, hh_)
     def ear(sgn):                                            # a round speaker on a short axle: a tab from the front, a disc from the side
-        ex, ew = hcx + sgn * (hw_ / 2 + 13) * tc - ts * hw_ * 0.2 * turn, 11 + 14 * turn
+        ex, ew = hcx + sgn * (hw_ / 2 + 13) * tc - bs * ts * hw_ * 0.2 * turn, 11 + 14 * turn
         look.block(ctx, lambda: C.rrect(ctx, ex - ew / 2, hcy - 13, ew, 26, min(ew, 26) * 0.42), jointc, shadow=False)
         if turn > 0.05:
             C.group(ctx, lambda: (ctx.new_path(), ctx.arc(ex, hcy, 3 + 5 * turn, 0, C.TAU), C.fill(ctx, C.shade(jointc, 0.35))), min(1.0, turn * 2))
@@ -1206,7 +1222,7 @@ def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, gla
         for sgn in (-1, 1):
             if turn > 0.5 and sgn == facing:
                 continue
-            bx = hcx + sgn * r * tc - ts * hw_ * 0.25 * turn
+            bx = hcx + sgn * r * tc - bs * ts * hw_ * 0.25 * turn
             look.block(ctx, lambda: _rpoly(ctx, [(bx - sgn * 4, hcy - 4), (bx + sgn * 12, hcy - 17), (bx + sgn * 15, hcy - 12), (bx + sgn * 6, hcy + 7), (bx - sgn * 3, hcy + 7)], 4), jointc, shadow=False)
     with C.at(ctx, hcx, 0, sx=1 - 0.16 * turn, sy=1.0):  # a head is a little less deep than wide
         with C.at(ctx, -hcx, 0):
@@ -1215,13 +1231,15 @@ def _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, headc, jointc, gla
             if hstyle == 'visor':
                 for sgn in (-1, 1):
                     if not (turn > 0.5 and sgn == facing):
-                        look.block(ctx, lambda: ctx.arc(hcx + sgn * (hw_ / 2 + 3) * tc - ts * hw_ * 0.2 * turn, hcy + 2, 6.5, 0, C.TAU), jointc, shadow=False)
+                        look.block(ctx, lambda: ctx.arc(hcx + sgn * (hw_ / 2 + 3) * tc - bs * ts * hw_ * 0.2 * turn, hcy + 2, 6.5, 0, C.TAU), jointc, shadow=False)
             look.block(ctx, head, headc)
             if hstyle in ('box', 'hood'):                   # a box head shows its side at three-quarters
                 _side_plane(ctx, head, hcx, hw_ / 2 + (8 if hstyle == 'box' else 17), headc, turn, facing, 0.84)
             if hstyle in ('visor', 'crest'):                # the band the screen sits in, from side to side
                 with C.clip(ctx, head):
-                    if turn <= 0 or not WRAP['on']:
+                    if back:                                # from behind only its ends show, round the side
+                        _wrap_band(ctx, hstyle, hcx, hcy, hw_, hh_, 2.0 - turn, -facing, glassc)
+                    elif turn <= 0 or not WRAP['on']:
                         C.rect(ctx, hcx - hw_, hcy - hh_ / 2 + 1.5, 2 * hw_, hh_ - 3, glassc)
                     else:                                   # it wraps the front half of the head: turned, the shell shows on the trailing side
                         _wrap_band(ctx, hstyle, hcx, hcy, hw_, hh_, turn, facing, glassc)
@@ -1256,7 +1274,10 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     (on its cable, a battery filling, at rest; the drone lands) or 'sleep', eased in by state_k 0..1; with
     expr='neutral' the screen follows the state. turn: 0 = seen from the front, 0.5 = three-quarter, 1 = from the
     side, turned towards `facing` (ease it over 0.3 s or more): the face and chest slide round, the far arm goes
-    behind the body, the hips close up, and positive shoulder angles reach forward. reach={'r': (x, y)} (and/or
+    behind the body, the hips close up, and positive shoulder angles reach forward; on to 2 = from behind (going
+    away towards `facing`): the face goes round the far side as the back comes in (a hatch and vents, the android's
+    spine), its left and right change sides and its knees bend away from us; a reach or a held thing is drawn as from
+    the front, so turn it back to work. reach={'r': (x, y)} (and/or
     'l'): that claw goes to the point (the knob, the button, the thing it hands over), solved from the shoulder, on
     top of the pose and eased in by reach_k 0..1; out of reach it stretches towards it. Colours are brand names. head_style: a name in
     HEADS for another head around the screen (each kind has its own). tool: a name in TOOLS, or {'l': ..., 'r': ...},
@@ -1314,19 +1335,43 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
         raise ValueError('head_style: one of %s' % (HEADS,))
     if elbow is not None and any(v not in ELBOWS + (None,) for v in (elbow.values() if isinstance(elbow, dict) else (elbow,))):
         raise ValueError('elbow: one of %s' % (ELBOWS,))
-    turn = C.clamp(turn)
-    tc, ts = math.cos(turn * math.pi / 2), math.sin(turn * math.pi / 2) * facing
+    turn = C.clamp(turn, 0.0, 2.0)
+    back = turn > 1.0                                                      # seen from behind: the front view mirrored, a back for a front
+    if back:
+        turn = 2.0 - turn
+    sg_ = -1.0 if back else 1.0                                            # from behind, its left is on the right
+    dfac = -facing if back else facing                                     # the way its front (or its back) slides round
+    tc, ts = math.cos(turn * math.pi / 2) * sg_, math.sin(turn * math.pi / 2) * dfac
 
     def front(halfw):
         """what sits on the front of the body slides towards the side it is turned to, and narrows"""
         ctx.save(); ctx.translate(ts * halfw * 0.42, 0); ctx.scale(1 - 0.45 * turn, 1)
+
+    def details(halfw, fd, bd):
+        """the front's details (fd), or from behind the back's (bd): past the side view the front fades as it goes
+        round and the back comes in"""
+        if not back:
+            front(halfw); fd(); ctx.restore()
+            return
+        k = C.smooth(C.clamp((1.0 - turn) / BACK['fade']))
+        if k < 1:
+            ctx.save(); ctx.translate(facing * halfw * 0.42, 0); ctx.scale(0.55, 1)      # as side on
+            C.group(ctx, fd, 1 - k)
+            ctx.restore()
+        if k > 0:
+            front(halfw); C.group(ctx, bd, k); ctx.restore()
     bodyc, trimc = S_.col(body), S_.col(trim)
     limbc, jointc, darkc = C.shade(trimc, 0.25), C.shade(trimc, -0.35), _dark(trimc)
     moving = dist is not None and walk > 0
-    hturn, hfacing = turn, facing                                          # the head's own turn: the body's plus head_turn
-    if head_turn:
+    hturn, hfacing, hback = turn, dfac, back                               # the head's own turn: the body's plus head_turn
+    if head_turn and not back:
         yaw_ = C.clamp(turn * facing + head_turn, -1, 1)
         hturn, hfacing = abs(yaw_), (1 if yaw_ > 0 else -1 if yaw_ < 0 else facing)
+    elif head_turn:                                                        # from behind, a head turned far enough shows its face again
+        yaw_ = C.clamp((2.0 - turn) * facing + head_turn, -2, 2)
+        hback = abs(yaw_) > 1.0
+        sy_ = 1 if yaw_ > 0 else -1 if yaw_ < 0 else facing
+        hturn, hfacing = (2.0 - abs(yaw_), -sy_) if hback else (abs(yaw_), sy_)
     htc, hts = (tc, ts) if not head_turn else (math.cos(hturn * math.pi / 2), math.sin(hturn * math.pi / 2) * hfacing)
     if look_at is None:
         look_at = (0.55 * facing, 0.0) if dist is not None else (0.25 * math.sin(t * _rad(0.5, loop) + seed) * (1 - hturn) + 0.5 * hts, 0.0)
@@ -1380,10 +1425,10 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             for i in order:
                 side = (-1, 1)[i]
                 fx, fy = fpos[i]
-                bend = facing if w_ > 0.5 else side
-                fr = 1 - w_
+                bend = facing if w_ > 0.5 else side * sg_
+                fr = 1 - w_ * (turn if back else 1.0)                      # from behind the knee bends away from us: on the line from hip to foot
                 if crouch:                                                  # bent knees: forward in a side view, towards us from the front
-                    fr, bend = fr * (1 - turn), (facing if turn > 0.5 or w_ > 0.5 else side)
+                    fr, bend = fr * (1 - turn), (facing if turn > 0.5 or w_ > 0.5 else side * sg_)
                 _leg(ctx, (side * hx * tc * C.mix(1.0, K.get('track', 1.0) if steps is not None else 0.3, w_), hy + crouch), (fx, fy - fh + 2), K['leg'][0], K['leg'][1], bend, K['limb'], limbc, jointc, front=fr)
                 look.block(ctx, lambda: C.rrect(ctx, fx - fw / 2 + facing * 3 * max(w_, turn) - (fw * 0.12 * turn if facing < 0 else 0), fy - fh, fw * (1 + 0.12 * turn), fh, fh * 0.45), darkc, shadow=False)
             mark('feet', 0, 0)
@@ -1452,7 +1497,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     sh += turn * walk * 20 * side * facing * math.sin(C.TAU * dist / u / K['stride'])
                 if jointed:                                                 # an android's elbow: within its limit, forwards from the side
                     el = C.clamp(C.mix(el, abs(el), fold), -ELBOW, ELBOW)
-                rf = side * (1 - turn) + facing * turn                       # turned, a raised arm reaches forward
+                rf = side * sg_ * (1 - turn) + facing * turn                 # turned, a raised arm reaches forward
                 tg = (reach or {}).get(key)
                 rk = reach_k
                 ag = (aim or {}).get(key) if aim_k > 0 else None
@@ -1524,7 +1569,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     wb = (wrist.get(key, 0.0) if isinstance(wrist, dict) else (wrist or 0.0))
                     if (aim or {}).get(key) is not None:
                         wb *= 1 - C.smooth(aim_k)
-                    sg = 1.0 if (side * (1 - turn) + facing * turn) >= 0 else -1.0
+                    sg = 1.0 if (side * sg_ * (1 - turn) + facing * turn) >= 0 else -1.0
                     bend = -sg * math.radians(C.clamp(wb, -WRIST, WRIST))
                     if key in gbend:
                         bend = C.mix(bend, gbend[key][1], gbend[key][0])
@@ -1569,15 +1614,15 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 look.block(ctx, lambda: C.rrect(ctx, -10, -134, 20, 16, 4), jointc, shadow=False)
                 with C.at(ctx, 0, 0, sx=1 - 0.22 * turn, sy=1.0):             # a box is less deep than it is wide
                     look.block(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), bodyc)
-                    _side_plane(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), 0, 50, bodyc, turn, facing, 0.78)
-                front(42)
-                if panel:
-                    look.block(ctx, lambda: C.rrect(ctx, -30, -92, 60, 30, 7), C.shade(bodyc, 0.3), shadow=False)
-                    for i, cn in enumerate(('accent', 'secondary', 'paper')):
-                        C.circle(ctx, -17 + i * 17, -77, 5, S_.col(cn))
-                if rivets:
-                    _rivets(ctx, [(-41, -115), (41, -115), (-41, -55), (41, -55)], jointc)
-                ctx.restore()
+                    _side_plane(ctx, lambda: C.rrect(ctx, -50, -124, 100, 78, 14), 0, 50, bodyc, turn, dfac, 0.78)
+                def fd():
+                    if panel:
+                        look.block(ctx, lambda: C.rrect(ctx, -30, -92, 60, 30, 7), C.shade(bodyc, 0.3), shadow=False)
+                        for i, cn in enumerate(('accent', 'secondary', 'paper')):
+                            C.circle(ctx, -17 + i * 17, -77, 5, S_.col(cn))
+                    if rivets:
+                        _rivets(ctx, [(-41, -115), (41, -115), (-41, -55), (41, -55)], jointc)
+                details(42, fd, lambda: _back_plate(ctx, 0, -86, 56, 46, bodyc, jointc, 3, rivets and [(-41, -115), (41, -115), (-41, -55), (41, -55)]))
                 head = lambda: C.rrect(ctx, -46, -198, 92, 68, 16)
                 top = (0, -198)
             elif kind == 'android':
@@ -1589,23 +1634,29 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                                              ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), bodyc)
                     _side_plane(ctx, lambda: (ctx.move_to(-28, -166), ctx.line_to(28, -166), ctx.curve_to(36, -166, 36, -158, 34, -150),
                                               ctx.line_to(22, -108), ctx.line_to(-22, -108), ctx.line_to(-34, -150),
-                                              ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), 0, 36, bodyc, turn, facing, 0.72)
-                front(28)
-                if panel:
-                    look.block(ctx, lambda: ctx.arc(0, -146, 8, 0, C.TAU), C.shade(bodyc, 0.3), shadow=False)
-                    C.circle(ctx, 0, -146, 3.6, S_.col('accent'))
-                if rivets:
-                    _rivets(ctx, [(-14, -118), (14, -118)], jointc, 1.8)
-                ctx.restore()
+                                              ctx.curve_to(-36, -158, -36, -166, -28, -166), ctx.close_path()), 0, 36, bodyc, turn, dfac, 0.72)
+                def fd():
+                    if panel:
+                        look.block(ctx, lambda: ctx.arc(0, -146, 8, 0, C.TAU), C.shade(bodyc, 0.3), shadow=False)
+                        C.circle(ctx, 0, -146, 3.6, S_.col('accent'))
+                    if rivets:
+                        _rivets(ctx, [(-14, -118), (14, -118)], jointc, 1.8)
+
+                def bd():                                           # a spine down the back, a vent each side of it
+                    look.block(ctx, lambda: C.rrect(ctx, -4.5, -163, 9, 52, 4.5), jointc, shadow=False)
+                    for sgn in (-1, 1):
+                        for j in range(3):
+                            look.ink(ctx, lambda: (ctx.move_to(sgn * 12, -152 + j * 8), ctx.line_to(sgn * 22, -152 + j * 8)), lw=2.5, col=C.shade(bodyc, -0.3))
+                details(28, fd, bd)
                 head = lambda: C.rrect(ctx, -27, -203, 54, 40, 15)
                 top = (0, -203)
             elif kind == 'chat':
                 look.block(ctx, lambda: C.rrect(ctx, -64, -180, 128, 152, 58), bodyc)
-                front(64)
-                if panel:
-                    for i in (-1, 0, 1):
-                        C.circle(ctx, i * 14, -50, 4, C.shade(bodyc, 0.35))
-                ctx.restore()
+                def fd():
+                    if panel:
+                        for i in (-1, 0, 1):
+                            C.circle(ctx, i * 14, -50, 4, C.shade(bodyc, 0.35))
+                details(64, fd, lambda: _back_plate(ctx, 0, -110, 64, 58, bodyc, jointc, 4, rivets and [(-26, -132), (26, -132)]))
                 head = None
                 top = (0, -180)
             elif kind == 'drone':
@@ -1615,19 +1666,19 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 C.group(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(-9, -62), (9, -62), (12, -32), (-12, -32)]), C.fill(ctx, C.shade(glowc, 0.5))), (0.5 * g_ + 0.3) * (1 - rest))
                 look.block(ctx, lambda: (ctx.move_to(-16, -74), ctx.line_to(16, -74), ctx.line_to(21, -58), ctx.line_to(-21, -58), ctx.close_path()), jointc, shadow=False)
                 mark('belly', 0, -58)
-                pod = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * 66 * tc - ts * turn * 26 - 13, -138, 26, 34, 9), limbc, shadow=False)
+                pod = lambda sgn: look.block(ctx, lambda: C.rrect(ctx, sgn * 66 * tc - sg_ * ts * turn * 26 - 13, -138, 26, 34, 9), limbc, shadow=False)
                 for sgn in (-1, 1):
                     if not (turn > 0.5 and sgn == -facing):
                         pod(sgn)
                 look.block(ctx, lambda: ctx.arc(0, -124, 58, 0, C.TAU), bodyc)
                 if turn > 0.5:                                           # the near pod comes round to the front
                     pod(-facing)
-                front(58)
-                if panel:
-                    look.ink(ctx, lambda: ctx.arc(0, -124, 58, math.pi * 0.2, math.pi * 0.8), lw=3, col=C.shade(bodyc, -0.25))
-                if rivets:
-                    _rivets(ctx, [(-30, -80), (30, -80), (0, -73)], jointc)
-                ctx.restore()
+                def fd():
+                    if panel:
+                        look.ink(ctx, lambda: ctx.arc(0, -124, 58, math.pi * 0.2, math.pi * 0.8), lw=3, col=C.shade(bodyc, -0.25))
+                    if rivets:
+                        _rivets(ctx, [(-30, -80), (30, -80), (0, -73)], jointc)
+                details(58, fd, lambda: _back_plate(ctx, 0, -124, 52, 44, bodyc, jointc, 3, rivets and [(-30, -80), (30, -80)]))
                 head = None
                 top = (0, -182)
             elif kind == 'wheel':
@@ -1637,13 +1688,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 look.block(ctx, lambda: (ctx.move_to(-30, -124), ctx.line_to(30, -124), ctx.curve_to(46, -124, 46, -100, 40, -86),
                                          ctx.curve_to(34, -70, 18, -64, 0, -64), ctx.curve_to(-18, -64, -34, -70, -40, -86),
                                          ctx.curve_to(-46, -100, -46, -124, -30, -124), ctx.close_path()), bodyc)
-                front(40)
-                if panel:
-                    look.block(ctx, lambda: C.rrect(ctx, -20, -112, 40, 10, 5), C.shade(bodyc, 0.3), shadow=False)
-                    C.circle(ctx, -10, -92, 4, S_.col('accent')); C.circle(ctx, 4, -92, 4, S_.col('secondary'))
-                if rivets:
-                    _rivets(ctx, [(-32, -116), (32, -116)], jointc)
-                ctx.restore()
+                def fd():
+                    if panel:
+                        look.block(ctx, lambda: C.rrect(ctx, -20, -112, 40, 10, 5), C.shade(bodyc, 0.3), shadow=False)
+                        C.circle(ctx, -10, -92, 4, S_.col('accent')); C.circle(ctx, 4, -92, 4, S_.col('secondary'))
+                    if rivets:
+                        _rivets(ctx, [(-32, -116), (32, -116)], jointc)
+                details(40, fd, lambda: _back_plate(ctx, 0, -97, 46, 34, bodyc, jointc, 3, rivets and [(-32, -116), (32, -116)]))
                 head = lambda: C.rrect(ctx, -44, -192, 88, 62, 30)
                 top = (0, -192)
             else:                                                            # rover
@@ -1651,20 +1702,20 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 look.block(ctx, lambda: (ctx.move_to(-52, -42), ctx.line_to(52, -42), ctx.line_to(38, -100), ctx.curve_to(36, -108, 30, -108, 26, -108),
                                          ctx.line_to(-26, -108), ctx.curve_to(-30, -108, -36, -108, -38, -100), ctx.close_path()), bodyc)
                 _side_plane(ctx, lambda: (ctx.move_to(-52, -42), ctx.line_to(52, -42), ctx.line_to(38, -100), ctx.curve_to(36, -108, 30, -108, 26, -108),
-                                          ctx.line_to(-26, -108), ctx.curve_to(-30, -108, -36, -108, -38, -100), ctx.close_path()), 0, 52, bodyc, turn, facing, 0.7)
-                front(40)
-                if panel:
-                    look.block(ctx, lambda: C.rrect(ctx, -22, -92, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
-                    look.block(ctx, lambda: C.rrect(ctx, -22, -72, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
-                    C.circle(ctx, 14, -86, 3.4, S_.col('accent'))
-                if rivets:
-                    _rivets(ctx, [(-42, -50), (42, -50)], jointc)
-                ctx.restore()
+                                          ctx.line_to(-26, -108), ctx.curve_to(-30, -108, -36, -108, -38, -100), ctx.close_path()), 0, 52, bodyc, turn, dfac, 0.7)
+                def fd():
+                    if panel:
+                        look.block(ctx, lambda: C.rrect(ctx, -22, -92, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
+                        look.block(ctx, lambda: C.rrect(ctx, -22, -72, 44, 12, 6), C.shade(bodyc, 0.3), shadow=False)
+                        C.circle(ctx, 14, -86, 3.4, S_.col('accent'))
+                    if rivets:
+                        _rivets(ctx, [(-42, -50), (42, -50)], jointc)
+                details(40, fd, lambda: _back_plate(ctx, 0, -76, 52, 36, bodyc, jointc, 3, rivets and [(-42, -50), (42, -50)]))
                 head = lambda: C.rrect(ctx, -48, -196, 96, 66, 18)
                 top = (0, -196)
 
             # --- head (turns a little on its neck) and face
-            ha = math.radians(P['head'] + 18 * nod * hts)                   # a nod tips the head in a side view, slides the face in a front view
+            ha = math.radians(P['head'] + 18 * nod * hts * (-1 if hback else 1))    # a nod tips the head in a side view, slides the face in a front view
             with C.at(ctx, hcx, hcy + hh_ * 0.8 + 6 * shrug + 5 * nod * (1 - hturn), rot=ha):
                 oy = -hh_ * 0.8 - hcy
                 with C.at(ctx, 0, oy):
@@ -1677,15 +1728,28 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         tip = top[1] - 16 + 9 * droop
                         look.ink(ctx, lambda: (ctx.move_to(ax, top[1] + 4), ctx.curve_to(ax, top[1] - 8, ax + sway * 0.4, top[1] - 13, ax + sway, tip)), lw=4, col=_stalk(limbc))
                         look.block(ctx, lambda: ctx.arc(ax + sway, tip - 3, 5.5, 0, C.TAU), C.mixc(S_.col('accent'), trimc, 0.6 * droop), shadow=False)
+                    headc = C.shade(bodyc, 0.12) if kind != 'android' else bodyc
                     if head:
-                        top = (0, _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, hturn, hfacing, C.shade(bodyc, 0.12) if kind != 'android' else bodyc,
-                                             jointc, _pal(led, None, screen)[0], droop=sk if state else 0.0))
+                        top = (0, _draw_head(ctx, hstyle, hcx, hcy, hw_, hh_, hturn, hfacing, headc,
+                                             jointc, _pal(led, None, screen)[0], droop=sk if state else 0.0, back=hback))
                     fw_ = hw_ * (1 - 0.4 * hturn)
                     nd = nod * (1 - hturn)
                     fx_, fy_ = hcx + hts * ((hw_ - fw_) * 0.5 + hw_ * 0.06 * hturn), hcy + hh_ * 0.24 * nd
-                    if head and hstyle in ('visor', 'crest') and hturn > 0 and WRAP['on']:     # a round head: the face rides round with the band
-                        fx_, fw_ = _round_face(hstyle, hcx, hw_, hturn, hfacing)
-                    screen_face(ctx, fx_, fy_, fw_, hh_ * (1 - 0.2 * abs(nd)), expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led, loop=loop)
+                    if not hback:
+                        if head and hstyle in ('visor', 'crest') and hturn > 0 and WRAP['on']:     # a round head: the face rides round with the band
+                            fx_, fw_ = _round_face(hstyle, hcx, hw_, hturn, hfacing)
+                        screen_face(ctx, fx_, fy_, fw_, hh_ * (1 - 0.2 * abs(nd)), expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led, loop=loop)
+                    else:                                                       # from behind: the face goes round the far side, the head's back shows
+                        kf = C.smooth(C.clamp((1.0 - hturn) / BACK['fade']))
+                        bx_, bw_ = fx_, fw_
+                        fw_ = hw_ * 0.6
+                        fx_ = hcx - hfacing * ((hw_ - fw_) * 0.5 + hw_ * 0.06)    # where it was side on
+                        if head and hstyle in ('visor', 'crest') and WRAP['on']:
+                            fx_, fw_ = _round_face(hstyle, hcx, hw_, 1.0, -hfacing)
+                        if kf < 1:
+                            C.group(ctx, lambda: screen_face(ctx, fx_, fy_, fw_, hh_ * (1 - 0.2 * abs(nd)), expr, t, seed, look_at, talk, expr_mix, screen=screen, led=led, loop=loop), 1 - kf)
+                        if kf > 0 and head:
+                            C.group(ctx, lambda: _back_plate(ctx, bx_, hcy + hh_ * 0.05, bw_ * 0.62, hh_ * 0.52, headc, jointc, 2), kf)
                     mark('head', hcx, hcy)
                     mark('face', fx_, fy_)
                     mark('top', top[0], top[1])
@@ -1897,15 +1961,20 @@ def _route_s(tab, t):
     return (lo + k) * tab['ds']
 
 
-def route(kind, s, t, t0, pts, speed=None, depth=None, corner=None, spin=None, settle=True):
+def route(kind, s, t, t0, pts, speed=None, depth=None, corner=None, spin=None, settle=True, back=True, horizon=None, vanish=None):
     """a robot going along a path of floor points [(x, y), ...] (screen positions of the ground under it): it sets off
     from standing, slows into each corner (the corners are rounded and its heading turns no faster than `spin`), and
-    stops with a settle (it tips on past the stop and rocks back). Returns {'x', 'y', 'dist', 'walk', 'facing',
-    'turn', 'lean', 'crouch', 'steps', 'speed', 'heading', 'end'}: draw robot(ctx, m['x'], m['y'], s, kind, dist=m['dist'],
+    stops with a settle (it tips on past the stop and rocks back). Returns {'x', 'y', 's', 'dist', 'walk', 'facing',
+    'turn', 'lean', 'crouch', 'steps', 'speed', 'heading', 'end'}: draw robot(ctx, m['x'], m['y'], m['s'], kind, dist=m['dist'],
     walk=m['walk'], facing=m['facing'], turn=m['turn'], lean=m['lean'], crouch=m['crouch'], steps=m['steps']).
     Walkers put each foot down on the floor beside the path and it stays there until it is lifted again; going
-    across it is seen from the side, coming at us from the front (and going away, from the side: there is no back
-    view). Rollers and drones lean into their speed. depth: how much a step towards us moves down the screen."""
+    across it is seen from the side, coming at us from the front, going away from behind (turn 1..2; back=False:
+    from the side, as before). Rollers and drones lean into their speed. depth: how much a step towards us moves
+    down the screen. horizon: the screen y of the horizon, for a floor in perspective: s is its height at the path's
+    first point, it shrinks towards the horizon (m['s']), and its steps and speed are the same on the floor, so they
+    shorten on the screen as it goes away; vanish: the x the floor's lines run to (default the frame's middle)"""
+    if horizon is not None:
+        return _route_far(kind, s, t, t0, pts, speed, depth, corner, spin, settle, back, horizon, vanish)
     K, u = KINDS[kind], s / 200.0
     depth = ROUTE['depth'] if depth is None else depth
     tab = _route_table(kind, s, pts, ROUTE_SPEED[kind] if speed is None else speed, depth, ROUTE['corner'] if corner is None else corner,
@@ -1918,13 +1987,17 @@ def route(kind, s, t, t0, pts, speed=None, depth=None, corner=None, spin=None, s
     a = sfn(t)
     (fx, fz), h, v, fcg = _route_at(tab, a)
     across, towards = math.cos(h), math.sin(h)
-    turn = C.clamp(abs(math.atan2(across, towards)) / (math.pi / 2)) if towards > 0 else 1.0
-    out = dict(x=fx, y=fz * depth, dist=a, facing=fcg, turn=turn, speed=v, end=tb1 + tc, lean=0.0, crouch=0.0, heading=h)
+    if back:                                                         # 0 coming at us, 1 across, 2 going away
+        turn = C.clamp(abs(math.atan2(across, towards)) / (math.pi / 2), 0.0, 2.0)
+    else:
+        turn = C.clamp(abs(math.atan2(across, towards)) / (math.pi / 2)) if towards > 0 else 1.0
+    side_on = min(turn, 2.0 - turn)
+    out = dict(x=fx, y=fz * depth, s=s, dist=a, facing=fcg, turn=turn, speed=v, end=tb1 + tc, lean=0.0, crouch=0.0, heading=h)
     if settle:
         d = lag(sfn, t, freq=1.5, damp=0.25, settle=3.0, step=1 / 90.0) - a      # the top runs on past a stop, then rocks back
         g = math.tanh(d / (0.035 * s))
-        out['lean'] = 0.1 * g * fcg * turn                         # seen from the side it tips; from the front a walker dips
-        out['crouch'] = 5.0 * abs(g) * (1 - turn) if walker else 0.0
+        out['lean'] = 0.1 * g * fcg * min(turn, 1.0)               # seen from the side (or from behind, a wobble) it tips; from the front a walker dips
+        out['crouch'] = 5.0 * abs(g) * (1 - side_on) if walker else 0.0
     if not walker:
         out['walk'] = v / tab['vmax']
         out['steps'] = None
@@ -1965,6 +2038,42 @@ def route(kind, s, t, t0, pts, speed=None, depth=None, corner=None, spin=None, s
     return out
 
 
+def _floor_map(horizon, y0, vanish):
+    """(to the floor, to the screen) for a floor in perspective seen with its horizon at screen y `horizon`: a screen
+    point maps to the flat floor that route() walks (a point on row y0 stays where it is, rows further up stretch
+    away), and a floor point maps back to the screen with its scale (1 on row y0, 0 at the horizon)"""
+    d0 = y0 - horizon
+    if d0 <= 0:
+        raise ValueError('route: the path must start below the horizon')
+
+    def to_floor(px, py):
+        k = (py - horizon) / d0
+        if k <= 0.02:
+            raise ValueError('route: every point of the path must be below the horizon')
+        return vanish + (px - vanish) / k, y0 + d0 * (1.0 - 1.0 / k)
+
+    def to_screen(fx, fy):
+        k = 1.0 / max(1.0 - (fy - y0) / d0, 1e-6)
+        return vanish + (fx - vanish) * k, horizon + d0 * k, k
+    return to_floor, to_screen
+
+
+def _route_far(kind, s, t, t0, pts, speed, depth, corner, spin, settle, back, horizon, vanish):
+    """route() on a floor in perspective: the path is laid on the flat floor, walked there, and seen back on the
+    screen, each point at its own scale"""
+    to_floor, to_screen = _floor_map(horizon, pts[0][1], C.W / 2.0 if vanish is None else vanish)
+    m = route(kind, s, t, t0, [to_floor(px, py) for px, py in pts], speed, depth, corner, spin, settle, back)
+    x, y, k = to_screen(m['x'], m['y'])
+    m.update(x=x, y=y, s=s * k, dist=m['dist'] * k, scale=k)       # a wheel rolls by the floor it covers, at its size here
+    if m['steps']:
+        st = []
+        for fx, lift, fy in m['steps']:
+            sx, sy, kf = to_screen(fx, fy)
+            st.append((sx, lift * kf, sy))
+        m['steps'] = st
+    return m
+
+
 def _route_measure(fn, t0, t1, s, kind, fps=240):
     """measures of a route over time: (planted-foot slide px, frames with both feet up, longest leg share, fastest
     turn change per 1/30 s, frames with a foot on the wrong side of the way)"""
@@ -1980,7 +2089,7 @@ def _route_measure(fn, t0, t1, s, kind, fps=240):
             for p_, sd in zip(st, (-1, 1)):
                 off = math.hypot(p_[0] - m['x'], (p_[2] - m['y']) / ROUTE['depth'])
                 lat = ((p_[0] - m['x']) * math.sin(m['heading']) - (p_[2] - m['y']) / ROUTE['depth'] * math.cos(m['heading'])) * sd
-                cross += lat < -0.25 * K['hip'][0] * u and m['turn'] < 0.75   # a foot on the wrong side of the way, seen: the legs cross
+                cross += lat < -0.25 * K['hip'][0] * u and min(m['turn'], 2 - m['turn']) < 0.75   # a foot on the wrong side of the way, seen: the legs cross
                 far = max(far, math.hypot(max(0.0, off - K['hip'][0] * u), (-K['hip'][1] - K['foot'][1] + 2) * u - p_[1]) / ((K['leg'][0] + K['leg'][1]) * u))
         if st:                                                       # how far each foot has gone since it was put down
             for i, p_ in enumerate(st):
@@ -3512,6 +3621,103 @@ def check_shake():
 CHECKS += [check_shake]
 
 
+def _back_measure(kinds=None):
+    """measures of the back view: (the most face left on a head seen from behind, share of the screen; the least face
+    seen from the front; the outline from behind against the front's, least IoU; the biggest change of the picture
+    between two steps of 0.02 of a turn through side on, over the median step)"""
+    import cairo
+    import numpy as np
+
+    def img(kind, turn):
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 300, 260)
+        ctx = cairo.Context(surf)
+        with _plain():
+            robot(ctx, 150, 250, 200, kind, 'neutral', 'idle', t=0.0, turn=turn, shadow=False, antenna=False, look_at=(0.0, 0.0))
+        surf.flush()
+        return np.frombuffer(surf.get_data(), np.uint8).reshape(260, surf.get_stride() // 4, 4)[:, :300].astype(float)
+
+    def dark(a, kind):
+        hcx, hcy, w, h = KINDS[kind]['head']
+        b = a[int(250 + hcy - h / 2 - 4):int(250 + hcy + h / 2 + 4), int(150 + hcx - w / 2 - 30):int(150 + hcx + w / 2 + 30)]
+        return (((0.2126 * b[..., 2] + 0.7152 * b[..., 1] + 0.0722 * b[..., 0]) / 255 < 0.22) & (b[..., 3] > 200)).sum() / (w * h)
+    left, front_, iou, pop = 0.0, 1.0, 1.0, 0.0
+    for kind in (kinds or KINDS):
+        a0, a2 = img(kind, 0.0), img(kind, 2.0)
+        left, front_ = max(left, dark(a2, kind)), min(front_, dark(a0, kind))
+        m0, m2 = a0[..., 3] > 128, a2[..., 3] > 128
+        iou = min(iou, (m0 & m2).sum() / max((m0 | m2).sum(), 1))
+        prev, steps = None, []
+        for i in range(21):
+            a = img(kind, 0.9 + 0.02 * i)
+            if prev is not None:
+                steps.append(np.abs(a - prev).mean())
+            prev = a
+        pop = max(pop, max(steps) / max(float(np.median(steps)), 1e-9))
+    return left, front_, iou, pop
+
+
+def _depth_measure(far=True):
+    """measures of a route in perspective: (worst size error against the distance to the horizon, share; planted feet
+    slide on the screen, px; frames with both feet up; the screen path taken back to the floor against the flat
+    route, px; the highest turn walking straight away, and with back=False)"""
+    hz, s = 300.0, 260.0
+    path = [(300, 1000), (1300, 1000), (1300, 520), (600, 440), (600, 700)]
+    to_floor, _ = _floor_map(hz, path[0][1], 960.0)
+    flat_path = [to_floor(px, py) for px, py in path]
+    size = back_ = 0.0
+    slide, air, off = 0.0, 0, 0.0
+    for kind in ('android', 'desk', 'wheel'):
+        fn = (lambda tt: route(kind, s, tt, 0.0, path, horizon=hz, vanish=960.0)) if far else (lambda tt: route(kind, s, tt, 0.0, path))
+        end = route(kind, s, 0.0, 0.0, path, horizon=hz, vanish=960.0)['end']
+        for f in range(0, int(end * 30) + 1, 3):
+            m = fn(f / 30.0)
+            size = max(size, abs(m['s'] * (path[0][1] - hz) / (s * (m['y'] - hz)) - 1.0))
+            if far:
+                fl = route(kind, s, f / 30.0, 0.0, flat_path)
+                gx, gy = to_floor(m['x'], m['y'])
+                off = max(off, math.hypot(gx - fl['x'], gy - fl['y']))
+        if far and kind != 'wheel':
+            sl, ai = _route_measure(fn, 0.0, end, s, kind, fps=120)[:2]
+            slide, air = max(slide, sl), air + ai
+    away = [(960, 1000), (960, 520)]
+    for bk in (True, False):
+        e_ = route('android', 200, 0.0, 0.0, away, back=bk)['end']
+        top = max(route('android', 200, f / 30.0, 0.0, away, back=bk)['turn'] for f in range(int(e_ * 30) + 1))
+        back_ = top if bk else (back_, top)
+    return size, slide, air, off, back_[0], back_[1]
+
+
+def check_depth():
+    """from behind and far off: a robot seen from behind (turn 1..2) shows no face on any kind, keeps the front's
+    outline, and turns through side on with no pop (the front fades round the far side as the back comes in); route()
+    turns it to 2 walking straight away; on a floor in perspective (route(horizon=)) its size runs with the distance
+    to the horizon, planted feet stay put on the screen and its path is the flat route's, seen in perspective.
+    Self-tests: a face that never goes, a swap with no fade, back=False and a floor with no perspective are caught."""
+    left, front_, iou, pop = _back_measure()
+    size, slide, air, off, top, top_side = _depth_measure()
+    f0 = BACK['fade']
+    try:
+        BACK['fade'] = 1e9
+        stays = _back_measure(('desk',))[0]
+        BACK['fade'] = 1e-6
+        snap = _back_measure(('desk',))[3]
+    finally:
+        BACK['fade'] = f0
+    flat_size = _depth_measure(far=False)[0]
+    self_ok = stays > 0.1 and snap > 3.0 and top_side <= 1.0 and flat_size > 0.3
+    ok = (left <= 0.02 and front_ >= 0.5 and iou >= 0.9 and pop <= 2.5 and top >= 1.99 and size < 1e-9 and slide < 1e-6 and air == 0
+          and off < 1e-6 and self_ok)
+    return ok, ('depth: from behind %.3f of a face shows (limit 0.02; from the front %.2f), the outline matches the front\'s (IoU %.3f, '
+                'limit 0.9), through side on the picture changes at most %.2f times its median step (limit 2.5), walking away it turns to '
+                '%.2f; in perspective the size is off its distance to the horizon by %.1e, planted feet slide %.4f px, both feet up on %d '
+                'frames, the path is the flat route\'s to %.1e px; self-test: a face that never goes leaves %.2f, no fade jumps %.1f times, '
+                'back=False turns to %.2f, no perspective is %.0f%% off, caught %s') % (left, front_, iou, pop, top, size, slide, air, off,
+                                                                                        stays, snap, top_side, 100 * flat_size, self_ok)
+
+
+CHECKS += [check_depth]
+
+
 def _flash(ctx, x, y, r, k):
     """a sheet mark: a burst of short strokes round a hit, faded by k"""
     if k < 0.03:
@@ -4285,6 +4491,47 @@ def sheet_holds(ctx, W, H):
         _label(ctx, '%s, %s' % (kind, nm), x, gy + 28, 14)
 
 
+def sheet_depth(ctx, W, H):
+    """turn 0..2 (the back view), a route on a floor in perspective (route(horizon=)), and a walk straight away"""
+    S_ = look.S()
+    _label(ctx, "robot(turn=): 0 front, 1 side, 2 from behind (past side on the front fades round and the back comes in)", 60, 40, 18, 'l')
+    gy = 320
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    turns = (0.0, 0.5, 1.0, 1.25, 1.5, 1.75, 2.0)
+    for j, (kind, sz, bd) in enumerate((('android', 220, 'soft'), ('desk', 190, 'primary'))):
+        for i, tn in enumerate(turns):
+            x = 90 + j * 920 + i * 128
+            robot(ctx, x, gy, sz, kind, 'happy', 'idle', t=1.0, seed=i, turn=tn, body=bd)
+            _label(ctx, '%.2f' % tn, x, gy + 24, 13)
+    hz, top = 440, 380
+    _label(ctx, "route(..., horizon=): the floor in perspective; it shrinks going away and is seen from behind", 60, top, 18, 'l')
+    look.ink(ctx, lambda: (ctx.move_to(40, hz), ctx.line_to(W - 40, hz)), lw=2, col=C.shade(S_.col('ink'), 0.6))
+    for gx in range(-1200, W + 1300, 260):
+        look.ink(ctx, lambda: (ctx.move_to(W / 2, hz), ctx.line_to(gx, 1060)), lw=1, col=C.shade(S_.col('ink'), 0.75))
+    pts = [(260, 1020), (1300, 1020), (1300, 720), (760, 690), (760, 880)]
+    _path_marks(ctx, pts)
+    for kind, sz, bd, ph in (('android', 250, 'soft', 0.0), ):
+        end = route(kind, sz, 0.0, 0.0, pts, horizon=hz, vanish=W / 2)['end']
+        times = [end * k / 15 for k in range(16)]
+        ms = [(tt, route(kind, sz, tt, 0.0, pts, horizon=hz, vanish=W / 2)) for tt in times]
+        for j, (tt, m) in sorted(enumerate(ms), key=lambda jm: jm[1][1]['y']):
+            al = 1.0 if j in (0, 3, 6, 15) else 0.4
+            C.group(ctx, lambda: robot(ctx, m['x'], m['y'], m['s'], kind, 'happy', t=tt, dist=m['dist'], walk=m['walk'], facing=m['facing'], turn=m['turn'],
+                                       lean=m['lean'], crouch=m['crouch'], steps=m['steps'], body=bd), al)
+        _label(ctx, '%s: %.1f s, sixteen moments evenly in time: the far legs are as long on the floor, shorter on the screen' % (kind, end), 60, 1050, 14, 'l')
+    gy = H - 50
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'walking straight away, every 0.1 s: the knees bend away from us, the far foot lifts higher on the screen', 60, gy - 330, 16, 'l')
+    away = [(960, gy), (960, gy - 400)]
+    for f in range(12):
+        tt = 0.6 + f * 0.1
+        m = route('android', 250, tt, 0.0, away, horizon=gy - 700, vanish=960)
+        cx = 100 + f * 156
+        ox, oy = cx - m['x'], 0.0
+        robot(ctx, m['x'] + ox, m['y'] + oy, m['s'], 'android', 'happy', t=tt, dist=m['dist'], walk=m['walk'], facing=m['facing'], turn=m['turn'],
+              lean=m['lean'], crouch=m['crouch'], steps=[(a + ox, b, c + oy) for a, b, c in m['steps']], body='soft')
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -4302,7 +4549,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('route', sheet_route, 1920, 1450),
           ('gear', sheet_gear, 1920, 1500),
           ('together', sheet_together, 1920, 1500),
-          ('holds', sheet_holds, 1920, 1360)]
+          ('holds', sheet_holds, 1920, 1360),
+          ('depth', sheet_depth, 1920, 1500)]
 
 
 def main(out, only=()):
