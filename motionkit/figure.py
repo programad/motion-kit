@@ -6495,7 +6495,9 @@ def _lift_keys(style, ld, box):
             break
     toe = max(r0.J['toeR'][0], r0.J['toeL'][0])
     best = None
-    for lean in (46.0, 52.0, 40.0, 58.0, 34.0):
+    # the hips stay above the knees and the chest comes forward over the box, the arms hang straight down to it:
+    # a trunk at 46 degrees first sank the hips below the knees, a squat to the floor rather than a lift
+    for lean in (58.0, 52.0, 64.0, 46.0, 40.0, 34.0):
         for fk in (.2, .3, .4, .5, .6):
             fb = -fk * B['thigh']
             q = pose(lean=lean, nod=-16.0)
