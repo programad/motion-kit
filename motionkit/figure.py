@@ -706,6 +706,7 @@ def _draw_head3d(cr, rig, face, debug, only):
 
 GAZE = dict(turn=65.0, up=-30.0, down=35.0, eye_yaw=35.0, eye_pitch=25.0)   # how far the head turns, looks up and
 # down to a point (degrees, inside LIMITS), and how far the eyes turn for lookX, lookY = 1 (they take the rest)
+GAZE_BEHIND = (.3, .35)    # a point behind turns the head fully once its level share (hz) is past .3 + .35
 
 
 def look_dir(rig, target):
@@ -731,10 +732,11 @@ def gaze_angles(rig, target, rest=None):
         tw = math.copysign(abs(tw), math.sin(rad(rig.p['yaw'] + GAZE['turn'])) - math.sin(rad(rig.p['yaw'] - GAZE['turn'])))
     hz = math.hypot(q[0], q[1]) / max(v_len(q), 1e-9)
     # a point nearly straight above or below says little about the turn: the head keeps its own there (a little
-    # behind and below, like one's own chest, is a nod, not a turn round to the back)
-    w = smooth(hz / .45) if q[0] >= 0 else smooth((hz - .5) / .4)
+    # behind and below, like one's own chest, is a nod, not a turn round to the back); no jump as a point passes
+    # from in front to behind
+    w = lerp(smooth(hz / .45), smooth((hz - GAZE_BEHIND[0]) / GAZE_BEHIND[1]), smooth(-q[0] / max(v_len(q), 1e-9) / .4))
     tw = lerp(rig.p.get('turn', 0.0) or 0.0 if rest is None else rest, tw, w)
-    nw = math.degrees(math.atan2(q[2], hz))
+    nw = math.degrees(math.atan2(q[2], math.hypot(q[0], q[1])))
     tn, nd = clamp(tw, -GAZE['turn'], GAZE['turn']), clamp(nw, GAZE['up'], GAZE['down'])
     p = dict(rig.p, turn=tn, nod=nd, head3d=True)
     th = rad(p['yaw'] + head_view(Rig(rig.st, p, rig.k))[0])
@@ -8052,7 +8054,7 @@ def trunk_points(rig, n=16):
 
 
 CROSS = dict(spread=40.0, knee_up=.9, ankle_in=.72, front=.18, lean=5.0, nod=10.0, point=12.0,
-             knee_ups=(.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.4), ankle_ins=(.72, .9, 1.1), spreads=(40.0, 34.0, 28.0))   # a cross-legged
+             knee_ups=(.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.4, .7), ankle_ins=(.72, .9, 1.1, 1.3), spreads=(40.0, 34.0, 28.0))   # a cross-legged
 # sit: the knees spread (degrees), how high a knee rides (shoe widths over the floor: the other foot lies under it),
 # how far forward the ankles are (a share of the knee's reach), how much further forward the front shin is, the
 # trunk's lean and the head's nod, the slope (degrees) a foot pointed along its shin may lie at; the knee heights,
@@ -8074,23 +8076,26 @@ def _cross_legs(style, p, front='R', ankle_in=None, spread=None, knee_up=None):
         hz = math.sqrt(max(T * T - dy * dy, 1e-6))
         knee = (hz * math.cos(rad(spread)), sd * (B['hipW'] + hz * math.sin(rad(spread))), ky)
         fa = knee[0] * (ai + (CROSS['front'] if nm == front else 0.0))
-        ay, best = -B['shoeW'] * .5, None
-        for _ in range(3):            # the ankle's height and angle that lay the foot on the floor
-            rem = S * S - (knee[2] - ay) ** 2 - (knee[0] - fa) ** 2
-            ank = (fa, knee[1] - sd * math.sqrt(max(rem, 0.0)), ay)
+        ay = -B['shoeW'] * .5
+        ank_at = lambda ay: (fa, knee[1] - sd * math.sqrt(max(S * S - (knee[2] - ay) ** 2 - (knee[0] - fa) ** 2, 0.0)), ay)
+        for _ in range(2):            # the ankle's angle that lays the foot flattest, then its height that sets it down
             best = None
             for a in range(-40, 36, 5):       # the most pointed foot (along its shin) that lies near flat
-                leg_to(style, p, nm, knee, ank, ankle=float(a))
+                leg_to(style, p, nm, knee, ank_at(ay), ankle=float(a))
                 pts = shoe_points(Rig(style, p, 1.0), nm)
-                lo = max(q[2] for q in pts)
                 tilt = abs(max(q[2] for q in pts[:8]) - max(q[2] for q in pts[-8:]))    # heel against toe
                 if best is None or tilt < best[0]:
-                    best = (tilt, a, lo)
+                    best = (tilt, a)
                 if tilt < B['foot'] * math.sin(rad(CROSS['point'])):
-                    best = (tilt, a, lo)
+                    best = (tilt, a)
                     break
-            ay -= best[2]
-        leg_to(style, p, nm, knee, ank, ankle=float(best[1]))
+            for _ in range(12):
+                leg_to(style, p, nm, knee, ank_at(ay), ankle=float(best[1]))
+                lo = max(q[2] for q in shoe_points(Rig(style, p, 1.0), nm))
+                ay -= lo
+                if abs(lo) < 1e-4:
+                    break
+        leg_to(style, p, nm, knee, ank_at(ay), ankle=float(best[1]))
     return p
 
 
@@ -8107,8 +8112,10 @@ def _fit_cross(p, style, yaw):
                 _cross_legs(style, q, ankle_in=ai, spread=sp, knee_up=ku)
                 log = Log()
                 Rig(style, q, 1.0, log)
+                rq = Rig(style, q, 1.0)
                 room = all(q['leg' + nm]['twist'] <= LIMITS['legTwist'][1] - 4 and q['leg' + nm]['knee'] <= LIMITS['knee'][1] - 3
-                           and q['leg' + nm]['flex'] <= LIMITS['hip'][1] - 3 for nm in 'RL')
+                           and q['leg' + nm]['flex'] <= LIMITS['hip'][1] - 3
+                           and abs(max(x[2] for x in shoe_points(rq, nm))) < FLOOR_TOL * .5 for nm in 'RL')
                 if not log.clamped and room:
                     best = q
                     break
@@ -8155,8 +8162,21 @@ def _fit_kneel_short(p, style, yaw):
     sh, best = found
     p['legL'] = dict(flex=fl, abd=3, knee=fl - sh, ankle=best - sh)
     p['footR'] = (B['thigh'] * KNEEL_SHORT['front'], -B['ankle'], 0.0)
-    K = Rig(style, p, 1.0).J['kneeR']
-    p['reachR'] = (K[0] - B['wKnee'] * .3, K[2] - B['wKnee'] * .55)
+    done = False
+    for frac in (1.0, .85, .7, .55):     # the hand on the knee, or along the thigh toward it for a short arm
+        for lean in range(int(KNEEL_SHORT['lean']), int(KNEEL_SHORT['lean']) + 13, 3):    # leaned in as it needs
+            p['lean'] = float(lean)
+            r_ = Rig(style, p, 1.0)
+            K, H = r_.J['kneeR'], r_.J['hipR']
+            T = (lerp(H[0], K[0], frac), lerp(H[2], K[2], frac))
+            p['reachR'] = (T[0] - B['wKnee'] * .4 * frac, T[1] - lerp(B['wThigh'], B['wKnee'], frac) * .5)
+            log = Log()
+            Rig(style, p, 1.0, log)
+            if not log.gaps:
+                done = True
+                break
+        if done:
+            break
     return p
 
 
@@ -8206,6 +8226,38 @@ def body_points(rig, n=10):
     return out
 
 
+def limb_reach(rig, n):
+    """how far each limb (the tubes of body_points: 'thighR', 'shinL', 'upperR', 'foreL', 'handR' ...) reaches along
+    direction n (body frame), exactly: a tube's reach is greatest at one of its ends"""
+    B, J = rig.st['build'], rig.J
+    out = {}
+    for nm in 'RL':
+        for a, b, ra, rb, lab in ((J['hip' + nm], J['knee' + nm], B['wThigh'] / 2, B['wKnee'] / 2, 'thigh'),
+                                  (J['knee' + nm], J['ankle' + nm], B['wKnee'] / 2, B['wAnkle'] / 2, 'shin'),
+                                  (J['sh' + nm], J['elbow' + nm], B['wUpper'] / 2, B['wElbow'] / 2, 'upper'),
+                                  (J['elbow' + nm], J['wrist' + nm], B['wElbow'] / 2, B['wWrist'] / 2, 'fore'),
+                                  (J['wrist' + nm], J['hand' + nm], B['wWrist'] / 2, B['wWrist'] * .4, 'hand')):
+            d = v_add(b, v_scale(a, -1))
+            un = _dot(d, n) / max(v_len(d), 1e-9)
+            k = math.sqrt(max(1.0 - un * un, 0.0))
+            out[lab + nm] = max(_dot(a, n) + ra * k, _dot(b, n) + rb * k)
+    return out
+
+
+def head_reach(rig, n):
+    """how far the head (an ellipsoid of its drawn radii, turned with it) reaches along direction n (body frame)"""
+    B, p = rig.st['build'], rig.p
+    c = rig.J['headC']
+    a, b = B['headRx'], B['headRy']
+    # n in the head's own frame: undo the lean (body) and the head's turn on the neck (head3d)
+    c_t = rig.unbody(c)
+    nt = v_add(rig.unbody(v_add(c, n)), v_scale(c_t, -1))
+    if p.get('head3d'):
+        ex, ey, ez = head_rot(p, (1.0, 0.0, 0.0)), head_rot(p, (0.0, 1.0, 0.0)), head_rot(p, (0.0, 0.0, 1.0))
+        nt = (_dot(nt, ex), _dot(nt, ey), _dot(nt, ez))
+    return _dot(c, n) + math.sqrt(a * a * (nt[0] ** 2 + nt[1] ** 2) + b * b * nt[2] ** 2)
+
+
 def rest_on(pts, n):
     """how far the body reaches along direction n (a unit vector of the body frame) and which part reaches it:
     (reach, part); a plane square to n at that reach is what it lies on"""
@@ -8213,9 +8265,10 @@ def rest_on(pts, n):
     return _dot(best[1], n), best[0]
 
 
-LIE = dict(prop=24.0, hand_rest=.06, nod=(-30.0, 40.0), tilt=30.0)   # lying down: how far the shoulders may be propped
-# up (degrees) to reach a high pillow or a sofa's arm, how far over the surface a resting hand's palm lies (hu), the
-# head's nod back and forward and its tilt to the side it lies on (degrees: the neck's own limits)
+LIE = dict(prop=34.0, hand_rest=.06, nod=(-35.0, 40.0), tilt=30.0, roll=8.0)   # lying down: how far the shoulders
+# may be propped up (degrees) to reach a high pillow or a sofa's arm, how far over the surface a resting hand's palm
+# lies (hu), the head's nod back and forward and its tilt to the side it lies on (degrees: the neck's own limits), how
+# far a body on its side tilts head end up so that its shoulder and its hip both bear (degrees)
 LYING = ('lie-back', 'lie-side')
 LIE_LEGS = dict(R=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-28.0, twist=0.0, sag=1.0),     # lying on the back: the
                 L=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-24.0, twist=0.0, sag=1.0))     # legs long, the feet fallen
@@ -8240,7 +8293,7 @@ def _flat_foot(style, p, nm, knee_at, ankle_at, n, plane, toes=(0.0, 0.0, 1.0)):
     """leg nm of pose p with its knee toward knee_at and its sole flat on the plane square to n at `plane` (the
     ankle moved along n until the shoe's lowest corner is on it; the ankle's angle the one that lays the sole flattest)"""
     a_ = list(ankle_at)
-    for _ in range(3):
+    for _ in range(6):
         best = None
         for a in range(-40, 41, 4):
             leg_to(style, p, nm, knee_at, tuple(a_), ankle=float(a))
@@ -8275,7 +8328,21 @@ def lie_pose(style, on='back', pillow=0.0, knee=False):
         for k_ in ('nod', 'tilt'):
             p[k_] = 0.0
         r = Rig(style, p, 1.0)
-        plane = rest_on([q for q in body_points(r) if q[0] == 'trunk'], n)[0]
+        trunk = [('trunk', q) for q in trunk_points(r)]
+        if on == 'side':
+            # the lower shoulder and the hip both bear: the body tilted about its forward axis until the surface
+            # touches the trunk's widest point low down and the shoulder's cap (broad shoulders lift the head end)
+            cap = v_add(r.J['shR'], (0.0, B['wUpper'] * .5, 0.0))
+            def bear(a_):                             # how much further the trunk reaches than the cap, tilted a_
+                n_ = (0.0, math.cos(a_), math.sin(a_))
+                return rest_on(trunk, n_)[0] - _dot(cap, n_)
+            a = _solve1(bear, 0.0, rad(LIE['roll']), 0.0, n=16) if bear(0.0) < 0 else 0.0
+            n = (0.0, math.cos(a), math.sin(a))     # (past that tilt the shoulder presses into the surface)
+            plane = rest_on(trunk, n)[0]
+        else:
+            plane = rest_on(trunk, n)[0]
+        s_at = lambda f_, y_, depth: (plane - depth - f_ * n[0] - y_ * n[2]) / n[1]   # (side) the s that puts a
+        # point (f_, y_) depth inside the surface
         touch = ['trunk']
         if on == 'back':
             # the legs: back from the hip until the heels lie on the surface (or the left knee up, its foot flat)
@@ -8315,35 +8382,83 @@ def lie_pose(style, on='back', pillow=0.0, knee=False):
                     best = (score, q_['armR'], q_['reachR'])
             p['armR'], p['reachR'] = best[1], best[2]
             side_w = max(abs(q[1]) for q in trunk_points(rr) if abs(q[2] - rr.hipC[2] + .3) < .3)
-            arm_to(style, p, 'L', (-plane + B['wWrist'] * .5, -(side_w + B['hand'] * .35), rr.hipC[2] - .1), pole=(-.3, 1.0, .3))
-            touch += ['foreL']
+            sh = rr.J['shL']
+            arm = .93 * (B['upper'] + B['fore'] + .5 * B['hand'])
+            hf, hs = -plane + B['wWrist'] * .5, -(side_w + B['hand'] * .35)
+            room = arm * arm - (hf - sh[0]) ** 2 - (hs - sh[1]) ** 2
+            placed = False
+            if room > 0:                  # the wrist on the surface by the hip, or as near it as the arm reaches
+                y0 = min(rr.hipC[2] - .1, sh[2] + math.sqrt(room))
+                for i in range(8):
+                    q_ = copy.deepcopy(p)
+                    if arm_to(style, q_, 'L', (hf, hs, lerp(y0, sh[2] + .3, i / 8)), pole=(-.3, 1.0, .3), part='wrist') < .01:
+                        p['armL'], p['reachL'] = q_['armL'], q_['reachL']
+                        touch += ['foreL']
+                        placed = True
+                        break
+            if not placed:                # propped too high to reach the surface: the hand on the thigh
+                H_, K_ = rr.J['hipL'], rr.J['kneeL']
+                T_ = tuple(lerp(H_[i], K_[i], .35) for i in range(3))
+                arm_to(style, p, 'L', (T_[0] + B['wThigh'] * .5, T_[1], T_[2]), pole=(-.3, 1.0, .3))
         else:
             # the knees bent and stacked, the lower (right) leg on the surface
             hR, hL = (Rig(style, p, 1.0).J[k_] for k_ in ('hipR', 'hipL'))
-            kR = (B['thigh'] * math.sin(rad(50)), plane - B['wKnee'] * .5, hR[2] + B['thigh'] * math.cos(rad(50)))
-            aR = (kR[0] - B['shin'] * math.sin(rad(40)), plane - B['wAnkle'] * .5, kR[2] + B['shin'] * math.cos(rad(40)))
-            leg_to(style, p, 'R', kR, aR, ankle=-20.0)
-            sL = min(plane - B['wKnee'] * 1.5, hL[1] + B['thigh'] * math.sin(rad(LIMITS['hipAdduct'][1] - 4)))
-            kL = (B['thigh'] * math.sin(rad(62)), sL, hL[2] + B['thigh'] * math.cos(rad(62)))
+            fk, yk = B['thigh'] * math.sin(rad(50)), hR[2] + B['thigh'] * math.cos(rad(50))
+            kR = (fk, s_at(fk, yk, B['wKnee'] * .5), yk)
+            fa, ya = kR[0] - B['shin'] * math.sin(rad(40)), kR[2] + B['shin'] * math.cos(rad(40))
+            aR = (fa, s_at(fa, ya, B['wAnkle'] * .5), ya)
+            _flat_foot(style, p, 'R', kR, aR, n, plane)
+            fk, yk = B['thigh'] * math.sin(rad(62)), hL[2] + B['thigh'] * math.cos(rad(62))
+            sL = min(s_at(fk, yk, B['wKnee'] * 1.5), hL[1] + B['thigh'] * math.sin(rad(LIMITS['hipAdduct'][1] - 4)))
+            kL = (fk, sL, yk)
             aL = (kL[0] - B['shin'] * math.sin(rad(30)), sL - B['wKnee'] * .5 + B['wAnkle'] * .5, kL[2] + B['shin'] * math.cos(rad(30)))
             leg_to(style, p, 'L', kL, aL, ankle=-20.0)
             rr = Rig(style, p, 1.0)
             # the lower arm up along the surface past the head, the head on it; the upper hand on the surface in front
             sh = rr.J['shR']
-            arm_to(style, p, 'R', (sh[0] + .1, plane - B['wElbow'] * .5, sh[2] - B['upper'] - B['fore'] * .5), pole=(1.0, 0.0, 0.0))
-            chest = lerp(rr.hipC[2] - B['torso'], rr.hipC[2], .45)
-            arm_to(style, p, 'L', (max(q[0] for q in trunk_points(rr)) + B['hand'] * .55, plane - B['wWrist'] * .5, chest), pole=(-.2, 1.0, .5))
-            touch += ['shinR', 'handL', 'upperR']
+            def arm_up(ds):                            # the forearm on the surface: the hand aimed ds deeper
+                q_ = copy.deepcopy(p)
+                f_, y_ = sh[0] + .1, sh[2] - B['upper'] - B['fore'] * .5
+                arm_to(style, q_, 'R', (f_, s_at(f_, y_, B['wElbow'] * .5) + ds, y_), pole=(1.0, 0.0, 0.0))
+                return q_
+            fore = lambda d: limb_reach(Rig(style, arm_up(d), 1.0), n)['foreR'] - plane - FLOOR_TOL * .5
+            ds_ = [i * .025 for i in range(-10, 11)]
+            got = [fore(d) for d in ds_]
+            cross_ = [i for i in range(20) if (got[i] < 0) != (got[i + 1] < 0)]   # where the forearm meets the
+            if cross_:                                                            # surface, nearest the plain aim
+                i = min(cross_, key=lambda i: abs(ds_[i] + ds_[i + 1]))
+                q_ = arm_up(_solve1(fore, ds_[i], ds_[i + 1], 0.0, n=10))
+            else:
+                q_ = arm_up(ds_[min(range(21), key=lambda i: abs(got[i]))])
+            p['armR'], p['reachR'] = q_['armR'], q_['reachR']
+            r2 = Rig(style, p, 1.0)
+            under = limb_reach(r2, n)['upperR'] - B['wUpper']
+            lifted = min(head_reach(Rig(style, dict(p, tilt=t_), 1.0), n) for t_ in (-LIE['tilt'], LIE['tilt']))
+            fwd_arm = lifted > under + .02
+            if fwd_arm:                                # a head too big to lie on the arm: the arm forward on the
+                hc = r2.J['headC']                     # surface in front of the face, the head on the surface
+                for i in range(10):                    # as far out in front as the wrist reaches the surface
+                    q_ = copy.deepcopy(p)
+                    f_ = lerp(hc[0] + B['headRx'] + B['hand'] * .4, sh[0] + B['upper'] * .5, i / 10)
+                    y_ = lerp(hc[2] + B['headRy'] * .6, sh[2] + B['upper'] * .3, i / 10)
+                    if arm_to(style, q_, 'R', (f_, s_at(f_, y_, B['wWrist'] * .5), y_), pole=(1.0, 0.0, .6), part='wrist') < .005:
+                        break
+                p['armR'], p['reachR'] = q_['armR'], q_['reachR']
+            H_, K_ = rr.J['hipL'], rr.J['kneeL']      # the upper hand rests on the upper thigh
+            T_ = tuple(lerp(H_[i], K_[i], .4) for i in range(3))
+            arm_to(style, p, 'L', (T_[0], T_[1] - B['wThigh'] * .5 - B['wWrist'] * .3, T_[2]), pole=(-1.0, .4, .2))
+            touch += ['shoeR', 'foreR']
+            p['_head_on'] = None if fwd_arm else 'upperR'   # the head lies on the upper arm, or on the surface
         # the head: nodded back onto the surface or forward onto a pillow (on the back); tilted onto the arm (side)
         rr = Rig(style, p, 1.0)
         if on == 'back':
             head_want = plane - pillow
             key, lo, hi = 'nod', LIE['nod'][1], LIE['nod'][0]
         else:
-            arm_top = max(_dot(q[1], n) for q in body_points(rr) if q[0] == 'upperR') - B['wUpper']
-            head_want = arm_top - pillow
+            arm_top = limb_reach(rr, n)['upperR'] - B['wUpper']
+            head_want = (arm_top if p.get('_head_on') else plane) - pillow
             key, lo, hi = 'tilt', LIE['tilt'], -LIE['tilt']
-        reach = lambda v: max(_dot(q[1], n) for q in body_points(Rig(style, dict(p, **{key: v}), 1.0), 6) if q[0] == 'head')
+        reach = lambda v: head_reach(Rig(style, dict(p, **{key: v}), 1.0), n)
         p[key] = _solve1(reach, lo, hi, head_want)
         miss = reach(p[key]) - head_want
         if on == 'back' and miss > .02 and prop < LIE['prop']:
@@ -8400,6 +8515,8 @@ def _mirror_lie(p):
     n, plane = p['_rest']
     q['_rest'] = ((n[0], -n[1], n[2]), plane)
     q['_touch_rest'] = [t_[:-1] + {'R': 'L', 'L': 'R'}[t_[-1]] if t_[-1] in 'RL' else t_ for t_ in p['_touch_rest']]
+    if p.get('_head_on'):
+        q['_head_on'] = p['_head_on'][:-1] + {'R': 'L', 'L': 'R'}[p['_head_on'][-1]]
     return q
 
 
@@ -8443,8 +8560,10 @@ def lie_at(style, on='back', left=True, pillow=0.0, knee=False):
         p = _mirror_lie(p)
     n, plane = p['_rest']
     hip_y = Rig(style, p, 1.0).hipC[2]
-    p['_pivot'] = (n[0] * plane, n[1] * plane, hip_y)
-    p['_roll'] = -90.0 if left else 90.0
+    d = plane - hip_y * n[2]                 # the surface under the hips
+    p['_pivot'] = (n[0] * d, n[1] * d, hip_y + n[2] * d)
+    a = math.degrees(math.atan2(n[2], abs(n[1]))) if on == 'side' else 0.0   # a body on its side tilted head end up
+    p['_roll'] = -(90.0 - a) if left else 90.0 - a
     return p
 
 
@@ -8795,6 +8914,366 @@ def get_up(style, u):
         p['_fwd'] = p.get('_fwd', 0.0) + K['fwd_b']
         return p
     return sit_floor(st, 2 - 2 * u)
+
+
+# ---------------------------------------------------------------- round 3: the checks
+GAZE_TOL = 2.0       # degrees: the face and the eyes together point at a look_at point within this (where they reach)
+FLOOR_TOL = .015     # hu: a seat, a sole, a knee or a resting hand counts as ON the floor (or what it lies on) within this
+
+
+def _gaze_targets(r):
+    """look_at points round the head of rig r (screen px, some with depth): ahead, aside, above, below, behind"""
+    h = r.proj(r.J['headC'])
+    k = r.k
+    out = []
+    for dx, dy, dd in ((3, 0, 0), (-3, 0, 0), (2, -2, 0), (-2, 2, 0), (0, -4, 0), (0, 3, 0), (1, 1, 3), (-1, -1, -3),
+                       (.5, 0, 6), (6, 1, -2), (-6, -3, 1), (1.5, 4, 0)):
+        t = (h[0] + dx * k, h[1] + dy * k)
+        out.append(t if not dd else t + (h[2] + dd * k,))
+    return out
+
+
+def gaze_report(names=('pop', 'pop-iris', 'chunky', 'cute'), yaws=(90, 45, 0, -45, 135, -90), aim=None):
+    """Problems of look_at as strings (empty when sound): for points all round the head (near and far, above, below,
+    behind, toward the lens and away), on each build and view: the head's turn and nod inside GAZE, the eyes' lookX
+    and lookY inside -1..1; the face turned toward the point (within GAZE_TOL of it once the eyes' share is taken off,
+    so a head that turns or nods the wrong way fails), all of the turn and nod in the head while the neck reaches
+    it, and the eyes taking the rest the right way (their turn and nod read back from lookX and lookY). aim: the
+    aiming function to check (aim_head)."""
+    aim = aim or aim_head
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        k = 600 / stature(st)
+        for yaw in yaws:
+            base = dict(named('stand', st), x=400.0, y=700.0, yaw=float(yaw))
+            for tg in _gaze_targets(Rig(st, base, k)):
+                p = copy.deepcopy(base)
+                lx, ly = aim(st, p, k, tg)
+                r = Rig(st, p, k)
+                tag = f'{n} yaw {yaw} at {tuple(round(v) for v in tg)}'
+                if abs(p['turn']) > GAZE['turn'] + 1e-6 or not GAZE['up'] - 1e-6 <= p['nod'] <= GAZE['down'] + 1e-6:
+                    bad.append(f'{tag}: the head turns {p["turn"]:.1f} and nods {p["nod"]:.1f}, past GAZE')
+                if abs(lx) > 1 + 1e-9 or abs(ly) > 1 + 1e-9:
+                    bad.append(f'{tag}: the eyes look ({lx:.2f}, {ly:.2f}), past -1..1')
+                q = look_dir(r, tg)
+                tw = math.degrees(math.atan2(q[1], q[0]))
+                nw = math.degrees(math.atan2(q[2], math.hypot(q[0], q[1])))
+                hz = math.hypot(q[0], q[1]) / max(v_len(q), 1e-9)
+                f = (math.cos(rad(p['nod'])) * math.cos(rad(p['turn'])), math.cos(rad(p['nod'])) * math.sin(rad(p['turn'])), math.sin(rad(p['nod'])))
+                off = math.degrees(math.acos(clamp(_dot(f, q) / max(v_len(q), 1e-9), -1, 1)))
+                # what the head leaves to the eyes: the turn past GAZE (a point nearly straight above or below keeps
+                # the pose's turn: its side angle says little) and the nod past GAZE
+                full = hz >= .45 if q[0] >= -1e-9 else hz >= sum(GAZE_BEHIND) and abs(q[1]) >= .25 * abs(q[0])
+                left = (max(abs(tw) - GAZE['turn'], 0.0) if full else 180.0) + max(nw - GAZE['down'], GAZE['up'] - nw, 0.0)
+                if off > left + GAZE_TOL and off > GAZE_TOL:
+                    bad.append(f'{tag}: the face points {off:.1f} degrees off the point (the eyes may take {left:.1f})')
+                if hz > .45 and q[0] >= 0 and abs(tw) <= GAZE['turn'] and abs(p['turn'] - tw) > GAZE_TOL:
+                    bad.append(f'{tag}: the head turns {p["turn"]:.1f}, not the {tw:.1f} the point asks')
+                # the eyes take what the head leaves, the right way: their turn and nod read back from lookX, lookY
+                th = math.sin(rad(yaw + head_view(r)[0]))
+                rem, d_ = tw - p['turn'], -lx * GAZE['eye_yaw'] / th if abs(th) > .3 else None
+                if full and d_ is not None and abs(rem) > GAZE_TOL \
+                        and (d_ * rem < 0 or (abs(lx) < 1 - 1e-6 and abs(d_ - rem) > GAZE_TOL)):
+                    bad.append(f'{tag}: the eyes turn {d_:.1f} degrees, the point asks {rem:.1f} more')
+                rem, e_ = nw - p['nod'], ly * GAZE['eye_pitch']
+                if abs(rem) > GAZE_TOL and (e_ * rem < 0 or (abs(ly) < 1 - 1e-6 and abs(e_ - rem) > GAZE_TOL)):
+                    bad.append(f'{tag}: the eyes look {e_:.1f} degrees down, the point asks {rem:.1f} more')
+    return bad
+
+
+def gaze_selftest():
+    """True when gaze_report passes look_at as built and catches each broken copy: the turn the wrong way, the nod
+    the wrong way, the eyes the wrong way, a head turned past its limit"""
+    one = dict(names=('pop',), yaws=(90, 30))
+    if gaze_report(**one):
+        return False
+
+    def flip(key):
+        def aim(st, p, k, tg):
+            lx, ly = aim_head(st, p, k, tg)
+            if key == 'eyes':
+                return -lx, ly
+            if key == 'far':
+                p['turn'] = math.copysign(GAZE['turn'] + 20, p['turn'] or 1)
+                return lx, ly
+            p[key] = -p[key]
+            return lx, ly
+        return aim
+    return all(gaze_report(aim=flip(kk), **one) for kk in ('turn', 'nod', 'eyes', 'far'))
+
+
+def head_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), steps=80, broken=None):
+    """Problems of the head turned as a body and of the shrug as strings (empty when sound): head_yes and head_no
+    with rotate=True and shrug (both shoulders and one) pass action_report (limits, pops, start and end at
+    'stand'); the head's centre keeps its distance from the top of the neck through every nod, shake and tilt; the
+    shoulders reach SHOULDER_UP at the top of a shrug (one side only for a half shrug) and the hands stay below the
+    chin in every view. broken: a function (style, u) -> pose to check in place of the shrug (the self-test)."""
+    bad = []
+    stand = 'stand'
+    yes = lambda st, u: head_yes(named('stand', st), u, rotate=True)
+    no = lambda st, u: head_no(named('stand', st), u, rotate=True)
+    sh = broken or shrug
+    bad += action_report(yes, names=names, steps=steps, start=stand, end=stand, label='head_yes rotate')
+    bad += action_report(no, names=names, steps=steps, start=stand, end=stand, label='head_no rotate')
+    bad += action_report(sh, names=names, steps=steps, start=stand, end=stand, label='shrug')
+    bad += action_report(lambda st, u: sh(st, u, nm='R'), names=names, steps=steps, start=stand, end=stand, label='shrug R')
+    for n in names:
+        st = STYLES[n]
+        B = st['build']
+        r0 = Rig(st, named('stand', st), 1.0)
+        for lab, fn in (('nod', yes), ('shake', no)):
+            for i in range(0, steps + 1, 4):
+                r = Rig(st, fn(st, i / steps), 1.0)
+                nb = r.unbody(r.J['neckB'])
+                c = r.unbody(r.J['headC'])
+                want = v_len((B['headFwd'] * .5, 0.0, -B['headRy'] * .85))
+                got = v_len(v_add(c, v_scale((B['headFwd'] * .5, 0, nb[2] - B['neck']), -1)))
+                if abs(got - want) > 1e-6:
+                    bad.append(f'{n} {lab} at {i}/{steps}: the head is {got:.4f} hu from the top of its neck, not {want:.4f}')
+                    break
+        for nm_ in (None, 'R'):
+            top = sh(st, .5, nm=nm_) if nm_ else sh(st, .5)
+            r = Rig(st, top, 1.0)
+            for side in 'RL':
+                lift = r0.J['sh' + side][2] - r.J['sh' + side][2]
+                want = SHOULDER_UP if (nm_ is None or nm_ == side) else 0.0
+                if abs(lift - want) > 2e-3:
+                    bad.append(f'{n} shrug{" " + nm_ if nm_ else ""}: the {side} shoulder lifts {lift:.3f} hu, not {want:.3f}')
+        s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8)
+        for yaw in (0, 45, 90, -45, 135):
+            for i in range(0, 21):
+                q = sh(st, i / 20)
+                r = person(cairo.Context(s_), 0, 0, 600, st, q, yaw=yaw)
+                chin = r.proj(r.J['headC'])[1] + B['headRy'] * .75 * r.k
+                for nm in 'RL':
+                    if r.proj(r.J['hand' + nm])[1] < chin:
+                        bad.append(f'{n} shrug at yaw {yaw}, u {i / 20:.2f}: the {nm} hand is up at the chin')
+                        break
+    return bad
+
+
+def head_selftest():
+    """True when head_report catches a shrug whose shoulders do not lift and one whose hands come up to the face"""
+    def flat(st, u, nm=None):
+        p = shrug(st, u, nm=nm)
+        for kk in ('shoulders', 'shouldersR', 'shouldersL'):
+            p.pop(kk, None)
+        return p
+
+    def high(st, u, nm=None):
+        p = shrug(st, u, nm=nm)
+        w = math.sin(math.pi * clamp(u)) ** 2
+        for k_ in 'RL':
+            p['arm' + k_] = {**p['arm' + k_], 'flex': p['arm' + k_]['flex'] + 60 * w, 'elbow': p['arm' + k_]['elbow'] + 60 * w}
+        return p
+    return all(head_report(names=('pop',), steps=40, broken=b) for b in (flat, high))
+
+
+def _cross_problems(st, p, tag):
+    """what is wrong with a cross-legged sit p: joints past their limits, the seat or a sole off the floor, a knee
+    under it, a part sunk into it past FLOOR_SINK, a hand off its knee"""
+    B = st['build']
+    log = Log()
+    r = Rig(st, p, 1.0, log)
+    bad = [f'{tag}: {c}' for c in log.clamped + log.gaps]
+    seat = max(q[2] for q in trunk_points(r))
+    if abs(seat) > FLOOR_TOL:
+        bad.append(f'{tag}: the seat is {seat:+.3f} hu from the floor')
+    for nm in 'RL':
+        lo = max(q[2] for q in shoe_points(r, nm))
+        if abs(lo) > FLOOR_TOL:
+            bad.append(f'{tag}: the {nm} foot is {lo:+.3f} hu from the floor')
+        if r.J['knee' + nm][2] > 0:
+            bad.append(f'{tag}: the {nm} knee is under the floor')
+        K = r.J['knee' + nm]
+        m = v_len(v_add(r.J['hand' + nm], v_scale((K[0] - .05, K[1] * .92, K[2] - B['wKnee'] * .5 - .06), -1)))
+        if m > TOUCH_TOL:
+            bad.append(f'{tag}: the {nm} hand is {m:.3f} hu off its knee')
+    sink = max(q[1][2] for q in body_points(r))
+    if sink > FLOOR_SINK:
+        bad.append(f'{tag}: the {max(body_points(r), key=lambda q: q[1][2])[0]} is {sink:.3f} hu under the floor')
+    return bad
+
+
+def _kneel_problems(st, p, tag, long_spread=None):
+    """what is wrong with a short kneel p: limits, the back knee or toes off the floor, the front foot not flat on
+    it, the hand off the front knee, a step as long as the long kneel's"""
+    B = st['build']
+    log = Log()
+    r = Rig(st, p, 1.0, log)
+    bad = [f'{tag}: {c}' for c in log.clamped + log.gaps]
+    kn = r.J['kneeL'][2] + B['wKnee'] * .5
+    if abs(kn) > FLOOR_TOL:
+        bad.append(f'{tag}: the back knee is {kn:+.3f} hu from the floor')
+    if not -FLOOR_TOL <= r.J['toeL'][2] <= FLOOR_TOL * .5:
+        bad.append(f'{tag}: the back toes are {r.J["toeL"][2]:+.3f} hu from the floor')
+    for j in ('heelR', 'toeR'):
+        if abs(r.J[j][2]) > FLOOR_TOL:
+            bad.append(f'{tag}: the front {j[:-1]} is {r.J[j][2]:+.3f} hu from the floor')
+    hand, K, H = r.J['wristR'], r.J['kneeR'], r.J['hipR']      # the wrist on the thigh, the hand over it
+    near = min(math.hypot(hand[0] - lerp(H[0], K[0], t), hand[2] - (lerp(H[2], K[2], t) - lerp(B['wThigh'], B['wKnee'], t) * .5))
+               for t in (.5, .6, .7, .8, .9, 1.0))
+    if near > B['wKnee'] * .6:
+        bad.append(f'{tag}: the hand is {near:.2f} hu off the front thigh by the knee')
+    sp = r.J['toeR'][0] - r.J['toeL'][0]
+    if long_spread is not None and sp > (1 - KNEEL_SHORT_LESS) * long_spread:
+        bad.append(f'{tag}: the step is {sp:.2f} hu, not shorter than the long kneel\'s {long_spread:.2f}')
+    return bad
+
+
+KNEEL_SHORT_LESS = .15     # a short kneel's step is at least this much shorter than the long kneel's
+
+
+def _lie_problems(st, p, tag, pillow=0.0):
+    """what is wrong with a lying pose p (lie_pose): limits, a part that must rest on the surface off it, a part
+    sunk into it past FLOOR_SINK, the head off its pillow (on the back) or off its arm (on the side)"""
+    B = st['build']
+    log = Log()
+    r = Rig(st, p, 1.0, log)
+    bad = [f'{tag}: {c}' for c in log.clamped + log.gaps]
+    n, plane = p['_rest']
+    pts = body_points(r)
+    reach = {}
+    for lab, q in pts:
+        reach[lab] = max(reach.get(lab, -9.0), _dot(q, n))
+    reach.update(limb_reach(r, n))
+    for lab in p['_touch_rest']:
+        if lab == 'head-pillow':
+            continue
+        if lab == 'head':                 # the head has its own measure (below): on its pillow, or on the arm
+            continue
+        got = reach.get(lab, -9.0) - plane
+        if not -FLOOR_TOL <= got <= FLOOR_SINK:
+            bad.append(f'{tag}: the {lab} is {got:+.3f} hu from the surface it rests on')
+    reach['head'] = head_reach(r, n)
+    worst = max(reach, key=reach.get)
+    if reach[worst] - plane > FLOOR_SINK:
+        bad.append(f'{tag}: the {worst} sinks {reach[worst] - plane:.3f} hu into the surface')
+    if n[0]:                      # on the back: the head on the surface or the pillow
+        got = reach['head'] - (plane - pillow)
+        if abs(got) > FLOOR_TOL * 2:
+            bad.append(f'{tag}: the head is {got:+.3f} hu off its pillow ({pillow:.2f} hu)')
+    else:                         # on the side: the head on the arm under it (or on the surface, the arm forward)
+        under = (reach[p['_head_on']] - B['wUpper']) if p.get('_head_on') else plane
+        got = reach['head'] - (under - pillow)
+        if got > FLOOR_TOL * 2 or (got < -FLOOR_TOL * 2 and abs(p.get('tilt', 0.0)) < LIE['tilt'] - 1):
+            bad.append(f'{tag}: the head is {got:+.3f} hu off the arm it lies on')
+    return bad
+
+
+LIE_CASES = (('back', 0.0, False), ('back', .09, False), ('back', .22, True), ('side', 0.0, False))   # floor_report's lying
+# poses: on the back on the floor, on a pillow, propped on a sofa's arm with a knee up (pillows as shares of the
+# person's height), on the side
+
+
+def _drawn_rows(fn, W=700, H=700):
+    """the lowest and highest rows a drawing fn(ctx) covers (alpha > 40), or None. fn may return (x0, x1): columns
+    left out (the hair round a lying head, which flattens on what it lies on)"""
+    import numpy as np
+    s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    skip = fn(cairo.Context(s_))
+    s_.flush()
+    a = np.ndarray((H, W, 4), np.uint8, s_.get_data(), strides=(s_.get_stride(), 4, 1))[..., 3].copy()
+    if isinstance(skip, tuple):
+        a[:, max(int(skip[0]), 0):max(int(skip[1]), 0)] = 0
+    rows = np.where(a.max(1) > 40)[0]
+    return (int(rows.max()), int(rows.min())) if len(rows) else None
+
+
+def floor_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), quick=False):
+    """Problems of the floor poses and moves as strings (empty when sound): the cross-legged sit on every build
+    (_cross_problems: limits, the seat and soles on the floor, the hands on the knees, nothing sunk), the short kneel
+    (_kneel_problems: the back knee and toes and the front foot on the floor, the hand on the knee, a step at least
+    KNEEL_SHORT_LESS shorter than the long kneel's), the lying poses on the back (on the floor, on a pillow, propped on
+    a sofa's arm with a knee up) and on the side, mirrored too (_lie_problems); drawn in level views, the floor (or the
+    surface) cuts no more than FLOOR_SINK off them and they touch it (no gap of more than 1.5 px); and the moves
+    sit_floor, lie_back, get_up and kneel_down(short=True) through action_report, nothing in them sunk into the floor
+    past FLOOR_SINK at any moment."""
+    bad = []
+    for n in names:
+        st = STYLES[n]
+        bad += _cross_problems(st, named('sit-cross', st), f'{n} sit-cross')
+        ls = Rig(st, named('kneel', st), 1.0)
+        bad += _kneel_problems(st, named('kneel-short', st), f'{n} kneel-short', ls.J['toeR'][0] - ls.J['toeL'][0])
+        for on, pil, kn in LIE_CASES:
+            pil = pil * stature(st)
+            p = lie_pose(st, on, pil, kn)
+            bad += _lie_problems(st, p, f'{n} lie {on} pillow {pil:g}{" knee" if kn else ""}', pil)
+            if on == 'side':
+                bad += _lie_problems(st, _mirror_lie(p), f'{n} lie {on} (left side)', pil)
+        # drawn: cut by the floor no deeper than FLOOR_SINK, and touching it
+        H = 420.0
+        k = H / stature(st)
+        for yaw in ((90, 0) if quick else (90, 45, 0, -45, 160)):
+            for cut in (True, False):
+                rows = _drawn_rows(lambda c: person(c, 350, 600, H, st, 'sit-cross', yaw=yaw, _floor=cut))
+                if cut and rows[0] < 600 - 1.5:
+                    bad.append(f'{n} sit-cross yaw {yaw}: drawn {600 - rows[0]} px over the floor')
+                if not cut and rows[0] > 600 + FLOOR_SINK * k + 1:
+                    bad.append(f'{n} sit-cross yaw {yaw}: the floor cuts {rows[0] - 600} px off it')
+        for on, pil, kn in LIE_CASES:
+            pil = pil * stature(st)
+            for head in ('left', 'right'):
+                for cut in (True, False):
+                    def fn(c):
+                        q = lie_at(st, on, head == 'left', pil, kn)
+                        q['_clip'] = cut
+                        yaw = 0.0 if on == 'back' else 90.0
+                        yaw = yaw if head == 'left' or on == 'side' else 180.0
+                        if math.cos(rad(yaw)) < -1e-9:
+                            q['_roll'] = -q['_roll']
+                        r_ = person(c, 350, 500, H * .8, st, q, yaw=yaw)
+                        hx = r_.screen('headC')[0]
+                        hw = st['build']['headRy'] * 1.5 * r_.k
+                        return (hx - hw, hx + hw)
+                    rows = _drawn_rows(fn)
+                    tag = f'{n} lie {on} {head} pillow {pil:g}'
+                    if cut and rows[0] < 500 - 1.5:
+                        bad.append(f'{tag}: drawn {500 - rows[0]} px over the surface')
+                    if not cut and rows[0] > 500 + FLOOR_SINK * k * .8 + 1:
+                        bad.append(f'{tag}: the surface cuts {rows[0] - 500} px off it')
+    steps = 60 if quick else 120
+    bad += action_report(sit_floor, names=names, steps=steps, start='stand', end='sit-cross', label='sit_floor')
+    bad += action_report(lie_back, names=names, steps=steps, start='sit-cross', end=lambda st: lie_at(st, 'back', True), label='lie_back')
+    bad += action_report(get_up, names=names, steps=2 * steps, start=lambda st: lie_at(st, 'back', True), end='stand', label='get_up')
+    bad += action_report(lambda st, u: kneel_down(st, u, short=True), names=names, steps=steps, start='stand', end='kneel-short',
+                         label='kneel_down short')
+    for n in names:
+        st = STYLES[n]
+        for lab, fn in (('sit_floor', sit_floor), ('lie_back', lie_back)):
+            for i in range(0, 41, 2 if quick else 1):
+                p = fn(st, i / 40)
+                r = Rig(st, p, 1.0)
+                worst = max(body_points(r, 6), key=lambda q: world_of(p, q[1])[2])
+                y = world_of(p, worst[1])[2]
+                if y > FLOOR_SINK + FLOOR_TOL:
+                    bad.append(f'{n} {lab} at u={i / 40:.3f}: the {worst[0]} is {y:.3f} hu under the floor')
+                    break
+    return bad
+
+
+def floor_selftest():
+    """True when the floor checks pass the poses as built and catch each broken copy: a cross-legged seat off the
+    floor and one sunk into it, a short kneel with its back knee up, a lying pose floating over its surface and one
+    with a leg turned past its roll"""
+    st = STYLES['pop']
+    good = named('sit-cross', st)
+    ls = Rig(st, named('kneel', st), 1.0)
+    spread = ls.J['toeR'][0] - ls.J['toeL'][0]
+    lie = lie_pose(st, 'back')
+    if _cross_problems(st, good, 'ok') or _kneel_problems(st, named('kneel-short', st), 'ok', spread) or _lie_problems(st, lie, 'ok'):
+        return False
+    up = dict(good, drop=good['drop'] - .1)
+    down = dict(good, drop=good['drop'] + .25)
+    kn = copy.deepcopy(named('kneel-short', st))
+    kn['legL'] = dict(kn['legL'], flex=kn['legL']['flex'] - 12)
+    fl = copy.deepcopy(lie)
+    fl['_rest'] = (fl['_rest'][0], fl['_rest'][1] + .1)
+    tw = copy.deepcopy(good)
+    tw['legR'] = dict(tw['legR'], twist=95.0)
+    return bool(_cross_problems(st, up, 'up') and _cross_problems(st, down, 'down') and _kneel_problems(st, kn, 'kn', spread)
+                and _lie_problems(st, fl, 'float') and _cross_problems(st, tw, 'twist'))
 
 if __name__ == '__main__':
     import sys
