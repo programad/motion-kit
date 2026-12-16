@@ -5575,13 +5575,14 @@ def _arm_fk(r0, nm, a, wrist=0.0, hand_dir=None):
     return E, W, v_add(W, v_scale(hd, B['hand'] * .55))
 
 
-def arm_to(style, p, nm, target, pole=(-.2, 1.0, .5), part='hand', wrist=None):
+def arm_to(style, p, nm, target, pole=(-.2, 1.0, .5), part='hand', wrist=None, fallback=True):
     """Pose arm 'R' or 'L' of pose p so that its hand (part='hand': the middle of the palm; 'wrist') lies on a 3D
     point of the body frame (f forward, s to the body's own right, y down, the ground 0; hu). The elbow points
     toward `pole` (f, out, down: out is away from the body on that arm's side); the upper arm never crosses the
     middle (a forearm does that by turning in: a hand on the face, arms across the chest), and every angle stays
     inside its limit. Changes p in place and returns how far the hand misses (0 when it reaches). Keeps the arm's
-    'pron', 'wrist' and the hand's shape."""
+    'pron', 'wrist' and the hand's shape. fallback=False keeps this pole even where it falls short (a move that
+    solves every frame: a pole that only nearly reaches flipped frame by frame to another elbow)."""
     arm = {**default_pose()['arm' + nm], **(p.get('arm' + nm) or {})}
     if wrist is not None:
         arm['wrist'] = wrist
@@ -5591,7 +5592,7 @@ def arm_to(style, p, nm, target, pole=(-.2, 1.0, .5), part='hand', wrist=None):
     wr, hdir = arm.get('wrist', 0.0), arm.get('hand_dir')
     k = 2 if part == 'hand' else 1
     best = None
-    for pl in (pole, (-.6, .6, .6), (-.3, 1.0, .5), (0.0, 1.0, 0.0)):   # other elbows only if this one cannot reach
+    for pl in (pole, (-.6, .6, .6), (-.3, 1.0, .5), (0.0, 1.0, 0.0)) if fallback else (pole,):   # other elbows only if this one cannot reach
         x, miss = _arm_solve(r0, nm, target, pl, k, wr, hdir)
         if best is None or miss < best[1] - 1e-6:
             best = (x, miss)
@@ -6739,7 +6740,20 @@ def arm_rests(style):
     q = named('sit-chair', style)
     hip = B['ankle'] + B['thigh'] + B['shin'] - q['drop']
     seat = hip - B['wThigh'] * .5
-    return (-B['thigh'] * .96 + .35 * B['thigh'], B['hipW'] + .5 * B['wThigh'] + .2, -(seat + .42 * B['torso']))
+    # the hands push on the front ends of the rests, well ahead of the hips: nearer the hips, a hand ended behind
+    # a shoulder that leans forward, past how far a shoulder reaches back, and the elbows rose out to the sides
+    return (-B['thigh'] * .96 + .7 * B['thigh'], B['hipW'] + .5 * B['wThigh'] + .2, -(seat + .42 * B['torso']))
+
+
+SIT_ARMS_LEAN = .4      # how much of sit_down's forward lean is left when the hands on the arm rests take the weight
+
+
+def _sit_body(style, u, rest):
+    """sit_hands()'s legs, hips and trunk at u: sit_down's, the trunk kept upright where the arm rests hold it"""
+    p = sit_down(style, u)
+    if rest == 'arms':
+        p['lean'] *= SIT_ARMS_LEAN
+    return p
 
 
 def _sit_keys(style, rest):
@@ -6750,18 +6764,36 @@ def _sit_keys(style, rest):
     first = 1.0
     for i in range(201):                                   # the first moment the hands can reach what they rest on
         u = i / 200
-        p = sit_down(style, u)
+        p = _sit_body(style, u, rest)
         r = Rig(style, p, 1.0)
         if all(v_len(v_add(r.J['sh' + nm], v_scale(_sit_target(style, p, rest, nm, r), -1))) < arm for nm in 'RL'):
             first = u
             break
-    while True:                                            # near enough: now on, where the arm truly reaches
-        p = sit_down(style, first)
-        _set_arms(p, arms0)
-        if _sit_arms(style, p, rest) < TOUCH_TOL * .2 or first >= 1.0:
+    u0 = first
+    for pole in SIT_POLES[rest]:                           # the first elbow that reaches the rest every frame
+        first = u0
+        while True:                                        # near enough: now on, where the arm truly reaches
+            p = _sit_body(style, first, rest)
+            _set_arms(p, arms0)
+            if _sit_arms(style, p, rest, pole) < TOUCH_TOL * .2 or first >= 1.0:
+                break
+            first = min(1.0, first + .005)
+        armsF = _arms_of(style, p)
+        if pole is None:
             break
-        first = min(1.0, first + .005)
-    return dict(arms0=arms0, first=first, armsF=_arms_of(style, p))
+        ok, prev = True, None
+        for i in range(41):
+            q = _sit_body(style, lerp(first, 1.0, i / 40), rest)
+            _set_arms(q, armsF)
+            ok = _sit_arms(style, q, rest, pole) < TOUCH_TOL * .4
+            el = Rig(style, q, 1.0).J['elbowR']
+            ok = ok and (prev is None or v_len(v_add(el, v_scale(prev, -1))) < .05)
+            prev = el
+            if not ok:
+                break
+        if ok:
+            break
+    return dict(arms0=arms0, first=first, armsF=armsF, pole=pole)
 
 
 def _sit_target(style, p, rest, nm, r=None):
@@ -6776,31 +6808,40 @@ def _sit_target(style, p, rest, nm, r=None):
     return (t[0], t[1], t[2] - .55 * B['wThigh'] - .05)
 
 
-def _sit_arms(style, p, rest):
-    """puts both hands on what they rest on; the worse miss"""
+# the elbows of sit_hands, in the order tried: on the rests they go back and only as far out as the build needs (a
+# short arm on a wide body goes further out); None is arm_to's own choice frame by frame (the knees: they always reach)
+SIT_POLES = dict(arms=((-.6, .6, .6), (-.45, .8, .55), (-.3, 1.0, .5), None), knees=(None,))
+
+
+def _sit_arms(style, p, rest, pole=None):
+    """puts both hands on what they rest on (the elbows toward pole, kept every frame; None: arm_to's choice); the
+    worse miss"""
     r = Rig(style, p, 1.0)
     miss = 0.0
     for nm in 'RL':
         tg = _sit_target(style, p, rest, nm, r)
-        pole = (-.5, .8, .2) if rest == 'arms' else (-.2, 1.0, .4)
-        miss = max(miss, arm_to(style, p, nm, tg, pole=pole))
+        if pole is None:
+            miss = max(miss, arm_to(style, p, nm, tg, pole=(-.6, .6, .6) if rest == 'arms' else (-.2, 1.0, .4)))
+        else:
+            miss = max(miss, arm_to(style, p, nm, tg, pole=pole, fallback=False))
     return miss
 
 
 def sit_hands(style, u, rest='knees'):
     """Sitting down (sit_down's legs, hips and trunk) with the hands taking some of the weight: rest='knees', the hands come
     onto the knees as the trunk leans over them and stay there; rest='arms', onto the arm rests of a chair
-    (arm_rests()), which they reach before the hips come down and hold to the end. Standing up is the same run
+    (arm_rests(), their front ends), which they reach before the hips come down and hold to the end, the trunk
+    upright as the arms take the weight (SIT_ARMS_LEAN of sit_down's lean). Standing up is the same run
     backward (1 - u): the hands push off. Starts as sit_down starts; u = 1 is the seated pose to hold. '_touch'
     from the moment the hands arrive."""
     K = _memo(('sit', _bkey(style), rest), lambda: _sit_keys(style, rest))
-    p = sit_down(style, u)
+    p = _sit_body(style, u, rest)
     if u < K['first']:                                     # on the way: from the standing arms to where they arrive
         w = smooth(u / K['first'])
         _set_arms(p, {nm: {kk: lerp(K['arms0'][nm][kk], K['armsF'][nm][kk], w) for kk in K['arms0'][nm]} for nm in 'RL'})
     else:
         _set_arms(p, K['armsF'])
-        _sit_arms(style, p, rest)
+        _sit_arms(style, p, rest, K['pole'])
     w = smooth(clamp(u / max(K['first'], 1e-3)))
     for nm in 'RL':
         p['hand' + nm] = hand_shape((None, 'flat', w)) if w > 0 else None
@@ -6914,12 +6955,27 @@ def _trunk_angle(style, p):
     return math.degrees(math.atan2(n[0] - h[0], h[2] - n[2]))
 
 
+ELBOW_OUT_MAX = 55.0    # degrees from hanging: hands pushing on arm rests keep the elbows back (they rose to 71, like wings)
+
+
+def _elbows_out(style, p):
+    """how far out to the side the upper arms of pose p stand, in degrees from hanging straight down (0) to level
+    with the shoulders (90), seen from the front: the larger of the two"""
+    r = Rig(style, p, 1.0)
+    m = 0.0
+    for nm, sd in (('R', 1), ('L', -1)):
+        S, E = r.J['sh' + nm], r.J['elbow' + nm]
+        m = max(m, math.degrees(math.atan2(sd * (E[1] - S[1]), E[2] - S[2])))
+    return m
+
+
 def weight_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), quick=False):
     """Problems of the moves with weight as strings (empty when sound): every action_report problem of pick_up,
     lift (light and heavy), carry_side, push and pull, sit_hands (knees, arm rests) and kneel_down, each starting or
     ending at the pose it joins; and that the weight shows: pushing leans in more and pulling sits back more as the
     load grows, a heavier box leans the body further back at the end of a lift, a one-sided carry bends the trunk
-    away from the load (more for more) while the loaded hand stays within a twentieth of a head of one height."""
+    away from the load (more for more) while the loaded hand stays within a twentieth of a head of one height, and
+    hands on arm rests keep the elbows back (_elbows_out at most ELBOW_OUT_MAX from the moment they arrive)."""
     bad = []
     n_ = 60 if quick else 120
     stand = 'stand'
@@ -6953,13 +7009,22 @@ def weight_report(names=('pop', 'pop-max', 'pop-iris', 'chunky', 'cute'), quick=
             ys = [carry_side(st, d * .05, load=1.0, nm=nm)['_obj'][2] for d in range(80)]
             if max(ys) - min(ys) > .05:
                 bad.append(f'{n} carry_side {nm}: the load bobs {max(ys) - min(ys):.3f} hu')
+        K = _memo(('sit', _bkey(st), 'arms'), lambda: _sit_keys(st, 'arms'))
+        out = max(_elbows_out(st, sit_hands(st, lerp(K['first'], 1.0, i / 20), rest='arms')) for i in range(21))
+        if out > ELBOW_OUT_MAX:
+            bad.append(f'{n} sit_hands arms: the elbows rise out to the sides ({out:.0f} degrees from hanging, allowed {ELBOW_OUT_MAX:.0f})')
     return bad
 
 
 def weight_selftest():
     """True when weight_report's own measures catch the broken cases: a push that leans the same for every load,
-    a carry that bends toward the load, and (action_report's) a planted foot that slides in a lift"""
+    a carry that bends toward the load, elbows that rise out like wings on the arm rests, and (action_report's) a
+    planted foot that slides in a lift"""
     st = STYLES['pop']
+    seated = sit_hands(st, .7, rest='arms')
+    wings = dict(seated, armR=dict(seated['armR'], abd=70.0))
+    if _elbows_out(st, seated) > ELBOW_OUT_MAX or not _elbows_out(st, wings) > ELBOW_OUT_MAX:
+        return False
     flat = [_trunk_angle(st, dict(push(st, 1.0, load=ld), lean=10.0)) for ld in (0.0, .5, 1.0)]
     if flat[0] < flat[1] < flat[2]:
         return False
