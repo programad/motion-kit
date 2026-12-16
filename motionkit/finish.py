@@ -914,6 +914,54 @@ def offset_print(fr, t=0.0, dx=3.0, dy=2.0, key=0.1, paper=(0.98, 0.95, 0.87), a
     return out
 
 
+
+def tooth(fr, t=0.0, paper=(0.72, 0.68, 0.61), grain=0.6, seed=53):
+    """charcoal and chalk on toothed paper: a mark takes only on the peaks of the paper's grain, so a light mark
+    breaks into specks and only a heavy one lies solid; the grain runs a little across the sheet and never moves.
+    paper: the sheet's colour (a mark is anything darker or lighter than it); grain 0..1 how much of it shows"""
+    h, w = fr.shape[:2]
+    p = _bgr(paper)
+    px = fr[..., :3].astype(np.float32)
+    diff = px - p
+    strength = np.abs(diff).max(-1) / 255
+    key = ('tooth', h, w, seed)
+    if key not in _noise:
+        fine = _static(h, w, seed)
+        fine = (fine + np.roll(fine, 1, 1) + np.roll(fine, 2, 1)) / 3                 # the grain runs across a little
+        coarse = _static(h // 4 + 1, w // 4 + 1, seed + 1, soft=2).repeat(4, 0).repeat(4, 1)[:h, :w]
+        n = fine * 0.65 + coarse * 0.35
+        _noise[key] = (n - n.min()) / (n.max() - n.min() + 1e-6)
+    tt = _noise[key]
+    cover = np.clip((strength * 2.4 + 0.08 - tt) / 0.22, 0, 1)
+    k = (1 - grain) + grain * cover
+    out = fr.copy()
+    out[..., :3] = np.clip(p + diff * k[..., None], 0, 255).astype(np.uint8)
+    return out
+
+
+def macro(fr, t=0.0, blur=5.0, reach=0.45, flicker=0.012, fps=12, seed=9):
+    """a model set through a macro lens: sharp in the middle, falling softly out of focus toward the edges and the
+    corners, and the light breathing a little from one stop-motion frame to the next (`fps` times a second)"""
+    h, w = fr.shape[:2]
+    out = fr
+    if blur > 0.3:
+        soft = fx.blur(fr, blur).astype(np.float32)
+        key = ('macro', h, w, reach)
+        if key not in _noise:
+            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+            r = np.sqrt(((xx / w - 0.5) * 2) ** 2 * 0.8 + ((yy / h - 0.5) * 2) ** 2) / np.sqrt(1.8)
+            m = np.clip((r - reach) / max(1e-3, 1 - reach), 0, 1)
+            _noise[key] = (m * m * (3 - 2 * m))[..., None]
+        m = _noise[key]
+        out = (fr.astype(np.float32) * (1 - m) + soft * m).astype(np.uint8)
+    if flicker:
+        k = 1 + flicker * float(np.random.default_rng(seed + int(np.floor(t * fps))).uniform(-1, 1))
+        o = out.astype(np.float32)
+        o[..., :3] *= k
+        out = np.clip(o, 0, 255).astype(np.uint8)
+    return out
+
+
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
@@ -921,7 +969,7 @@ STEPS = {
     'facets': facets, 'knit': knit, 'studs': studs, 'felt': felt,
     'stipple': stipple, 'glitch': glitch, 'instant': instant,
     'relief': relief, 'fibres': fibres, 'sidelight': sidelight, 'airbrush': airbrush, 'bristle': bristle,
-    'sunprint': sunprint, 'offset_print': offset_print,
+    'sunprint': sunprint, 'offset_print': offset_print, 'tooth': tooth, 'macro': macro,
     'grid_floor': lambda fr, t=0.0, **k: fx.grid_floor(fr, t, **k),
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),

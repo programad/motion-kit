@@ -66,6 +66,8 @@ TREAT = {
     'woodcut': dict(inks='brand', base='paper'),
     'comic': dict(inks='toward', pull=0.4, base=None),
     'synth': dict(inks='toward', pull=0.45, base=None, soft_shadow=8.0),
+    'charcoal': dict(inks='brand', base=None),
+    'clay': dict(inks='toward', pull=0.3, base=None, soft_shadow=9.0),
 }
 DETAIL = 7.0          # px at 1080p: a part thinner than this keeps its own drawing (in the mapped ink)
 CACHE = {}

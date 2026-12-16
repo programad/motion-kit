@@ -34,6 +34,10 @@ card, prop, scene and character that draws with look.* changes with it. No film 
                cover lettering with a drop and a knock-out, a page of big dots
     synth      80s synthwave: fills sinking to the night at their foot under a thin neon edge, chrome titles, a night
                sky with a striped sun and neon mountains over a floor the finish lays a grid on
+    charcoal   charcoal and chalk on toned paper: a tone rubbed past its line, strokes on the shadow side, white chalk
+               on the lit edge, a contour in two unsteady passes, skin in red chalk
+    clay       stop-motion plasticine: lumpy edges touched again every frame, edges that turn away, a waxy light,
+               thumbprints and tool marks, a soft contact shadow, letters rolled out of clay
 
 A manner is a dict of functions with the signatures of look.block, look.title, look.backdrop and look.ink; a part
 it leaves out is drawn the kit's default way. Add one: write the functions, put them in MANNERS, add a style folder.
@@ -1920,6 +1924,255 @@ def _synth_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
         neon.line(ctx, lambda: (ctx.move_to(-600, hz), ctx.line_to(C.W + 600, hz)), 'primary', 2.5, glow=2.4, a=0.9)
 
 
+
+# ---------- charcoal (charcoal and chalk on toned paper) ----------
+def _charcoal_shape(ctx, path_fn, small, sd):
+    """the path as a stick of charcoal draws it: a little unsteady"""
+    ctx.new_path(); path_fn()
+    if small > 14:
+        _rough(ctx, 1.1 * C.clamp(small / 70, 0.4, 1.0), wave=46, step=8, seed=sd)
+
+
+def _chalk(s):
+    """the white chalk of a toned-paper drawing: the brand's 'chalk', or its lightest colour"""
+    return s.colors.get('chalk') or max(s.colors.values(), key=_lum)
+
+
+def _charcoal_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: smudge (px the tone is rubbed out past its line, 7), hatch (0..1 the strokes on the side away from the
+    light, 0.6), line (px of the charcoal contour, 3.2), chalk (0..1 white chalk on the lit side, 0.5)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    w, h = x1 - x0, y1 - y0
+    small = min(w, h) * k
+    sd = _seed(x0, y0, x1, y1)
+    shape = lambda: _charcoal_shape(ctx, path_fn, small, sd)
+    sm = opt('smudge', 7.0) * u * C.clamp(small / 60, 0.3, 1.0)
+    if share < 0.6:
+        for i, a in ((3, 0.07), (2, 0.1), (1, 0.16)):              # rubbed out past the line with a finger
+            shape(); ctx.set_line_join(cairo.LINE_JOIN_ROUND); C.stroke(ctx, C.alpha(fill, a), sm * i)
+    shape(); C.fill(ctx, fill)
+    if share > 0.6:
+        return
+    box = (x0, y0, x1, y1)
+    hk = opt('hatch', 0.6)
+    if hk and small > 16:                                           # strokes laid on the side away from the light
+        d = C.clamp(small * 0.3, 5, 70) * u
+        dark = C.mixc(fill, s.ink, 0.6)
+        _rim(ctx, shape, lambda: hatch(ctx, shape, dark, gap=7.5, lw=2.3, angle=-1.1, a=0.8 * hk, wander=1.4,
+                                       seed=sd, box=box), -d * 0.6, -d, a=1.0)
+    ck = opt('chalk', 0.5)
+    if ck and small > 28 and _lum(fill) < 0.8:                      # white chalk lifted along the lit edge
+        d = C.clamp(small * 0.16, 4, 30) * u
+        _rim(ctx, shape, lambda: hatch(ctx, shape, _chalk(s), gap=8.5, lw=2.0, angle=-1.1, a=0.7 * ck, wander=1.4,
+                                       seed=sd + 5, box=box), d * 0.7, d, a=1.0)
+    if outline:
+        lw_ = (opt('line', 3.2) if lw is None else min(lw, 4.0)) * u * C.clamp(small / 40, 0.45, 1.0)
+        line = C.mixc(fill, s.ink, 0.85)
+        shape(); ctx.set_line_join(cairo.LINE_JOIN_ROUND); C.stroke(ctx, C.alpha(line, 0.85), lw_)
+        ctx.save(); ctx.translate(1.4 * u, -0.9 * u)                # a second, lighter pass a hair off the first
+        _charcoal_shape(ctx, path_fn, small, sd + 11); C.stroke(ctx, C.alpha(line, 0.35), lw_ * 0.6)
+        ctx.restore()
+
+
+def _charcoal_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """skin in red chalk: rubbed soft, a few fine strokes on the far side, a contour in a deeper red, no charcoal
+    hatching across the face"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    sd = _seed(x0, y0, x1, y1)
+    shape = lambda: _charcoal_shape(ctx, path_fn, small, sd)
+    for i, a in ((2, 0.08), (1, 0.14)):
+        shape(); ctx.set_line_join(cairo.LINE_JOIN_ROUND); C.stroke(ctx, C.alpha(fill, a), opt('smudge', 7.0) * u * 0.6 * i)
+    shape(); C.fill(ctx, fill)
+    deep = C.mixc(fill, s.ink, 0.35)
+    if small > 22:
+        d = C.clamp(small * 0.22, 4, 30) * u
+        _rim(ctx, shape, lambda: hatch(ctx, shape, deep, gap=8, lw=1.8, angle=-1.1, a=0.45, wander=1.2, seed=sd,
+                                       box=(x0, y0, x1, y1)), -d * 0.6, -d, a=1.0)
+    if outline:
+        shape(); C.stroke(ctx, C.alpha(deep, 0.8), opt('line', 3.2) * 0.7 * u * C.clamp(small / 40, 0.45, 1.0))
+
+
+def _charcoal_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """lettering drawn with the stick: the words in their colour (charcoal where it would not show), a smudge of the
+    same colour rubbed out round them"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.ink
+    for wd, a in ((size * 0.16, 0.06), (size * 0.08, 0.1)):
+        ctx.new_path(); C.text_path(ctx, s, x + size * 0.02, y + size * 0.02, size, fname, align, track, per_char)
+        C.src(ctx, C.alpha(col, a)); ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.set_line_width(wd); ctx.stroke()
+    return C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+
+
+def _charcoal_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a sheet of toned paper: its colour, a few broad smudges of charcoal and of chalk left from rubbing out, and the
+    faint long strokes of a first layout"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        r = C.rnd(61)
+        for i in range(7):
+            c = s.ink if i % 2 else _chalk(s)
+            x, y, rr = r.uniform(0, C.W), r.uniform(0, C.H), r.uniform(180, 520)
+            g = cairo.RadialGradient(x, y, 0, x, y, rr)
+            g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.07 if i % 2 else 0.1); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
+            ctx.set_source(g); ctx.paint()
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        for i in range(5):
+            x0, y0 = r.uniform(-100, C.W), r.uniform(0, C.H)
+            an, ln = r.uniform(-0.25, 0.25), r.uniform(300, 900)
+            ctx.new_path(); ctx.move_to(x0, y0)
+            ctx.curve_to(x0 + ln * 0.33, y0 + math.sin(an) * ln * 0.33 + r.uniform(-20, 20),
+                         x0 + ln * 0.66, y0 + math.sin(an) * ln * 0.66 + r.uniform(-20, 20), x0 + ln, y0 + math.sin(an) * ln)
+            C.stroke(ctx, C.alpha(s.ink, 0.09), 2.2)
+
+
+# ---------- clay (stop-motion plasticine) ----------
+def _clay_shape(ctx, path_fn, small, sd, lump):
+    """the path as a thumb leaves it in plasticine: lumpy, never quite straight"""
+    ctx.new_path(); path_fn()
+    if small > 10 and lump > 0:
+        _rough(ctx, lump * C.clamp(small / 60, 0.3, 1.0), wave=58, step=9, seed=sd)
+
+
+def _prints(ctx, shape, fill, box, n, seed, size=1.0):
+    """thumbprints and tool marks pressed into clay: little fans of ridges, darker on one side of each ridge and
+    catching the light on the other"""
+    x0, y0, x1, y1 = box
+    u = _px(ctx)
+    r = C.rnd(seed)
+    dk, lt = C.alpha(C.shade(fill, -0.45), 0.16), C.alpha(C.mixc(fill, _W, 0.5), 0.14)
+    ctx.save(); shape(); ctx.clip()
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    for _ in range(n):
+        cx, cy = r.uniform(x0 + (x1 - x0) * 0.15, x1 - (x1 - x0) * 0.15), r.uniform(y0 + (y1 - y0) * 0.15, y1 - (y1 - y0) * 0.15)
+        a0 = r.uniform(0, C.TAU)
+        span = r.uniform(1.6, 2.6)
+        if r.random() < 0.3:                                       # a tool mark: one short curved groove
+            rr = r.uniform(10, 22) * u * size
+            for col, off in ((dk, 0.0), (lt, 1.2 * u)):
+                ctx.new_path(); ctx.arc(cx + off, cy + off, rr, a0, a0 + span * 0.6)
+                C.stroke(ctx, col, 2.2 * u * size)
+            continue
+        for j in range(4):                                         # a thumbprint: four ridges
+            rr = (4.0 + j * 3.2) * u * size
+            for col, off in ((dk, 0.0), (lt, 1.0 * u)):
+                ctx.new_path(); ctx.arc(cx + off, cy + off, rr, a0, a0 + span)
+                C.stroke(ctx, col, 1.3 * u * size)
+    ctx.restore()
+
+
+def _clay_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0, face=False):
+    """opts: lump (px the edge wanders, 2.2), round (0..1 how strongly an edge turns away from the light, 0.6),
+    prints (0..1 how many thumbprints and tool marks, 0.5), lift (px of the soft contact shadow, 7). A small shape is
+    touched again every stop-motion frame (the brand's hand.boil): its lumps move a little, as an animated puppet's do"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    w, h = x1 - x0, y1 - y0
+    small = min(w, h) * k
+    sd = _seed(x0, y0, x1, y1)
+    if share < 0.3:
+        sd = (sd + _tick() * 37) % 997                              # a puppet is touched between frames; the set is not
+    lump = opt('lump', 2.2) * (0.6 if face else 1.0)
+    shape = lambda: _clay_shape(ctx, path_fn, small, sd, lump)
+    if shadow and share < 0.5:
+        f = C.RS * k ** 0.5 * shadow_k
+        lift, n = opt('lift', 7.0), 4
+        for i in range(n, 0, -1):
+            dx, dy = ctx.device_to_user_distance(lift * 0.4 * f, lift * f)
+            ctx.save(); ctx.translate(dx, dy); shape()
+            C.src(ctx, C.alpha(s.shadow_color, 0.26 / n * 1.2)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.set_line_width(10.0 * i / n * 2 * u * k ** 0.5); ctx.stroke_preserve(); ctx.fill()
+            ctx.restore()
+    shape(); C.fill(ctx, fill)
+    if share > 0.6:
+        return
+    rd = opt('round', 0.6)
+    e = C.clamp(min(w, h) * 0.14, 1.5 * u, 12 * u)
+    ctx.save(); shape(); ctx.clip()
+    n = 6
+    for i in range(1, n + 1):                                     # the edge turns away: darkest at the far side
+        ctx.save(); ctx.translate(-e * 0.35, -e * 0.5); shape()
+        C.stroke(ctx, C.alpha(C.shade(fill, -0.5), 0.1 * rd * 2 / n * 2.4), e * 2.8 * i / n); ctx.restore()
+    gx, gy, gr = x0 + w * 0.34, y0 + h * 0.28, max(4 * u, min(w, h) * 0.42)
+    g = cairo.RadialGradient(gx, gy, 0, gx, gy, gr)              # a broad, soft, waxy light: matte, not a gloss
+    g.add_color_stop_rgba(0, 1, 1, 1, 0.2 * rd); g.add_color_stop_rgba(1, 1, 1, 1, 0)
+    ctx.set_source(g); ctx.paint()
+    ctx.restore()
+    pk = opt('prints', 0.5) * (0.4 if face else 1.0)
+    if pk and small > 24:
+        cnt = int(C.clamp(w * h * k * k / (70 * 70) * pk, 1, 6))
+        _prints(ctx, shape, fill, (x0, y0, x1, y1), cnt, sd + 3, C.clamp(small / 90, 0.6, 1.2))
+
+
+def _clay_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """a clay face: smoother than the clothes (fewer prints, smaller lumps), its own soft light and contact shadow"""
+    return _clay_block(ctx, path_fn, fill, shadow=shadow, outline=outline, lw=lw, shadow_k=shadow_k, face=True)
+
+
+def _clay_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """letters rolled out of plasticine: a soft contact shadow, the colour, the edge turning away, a waxy light"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 1.8:
+        col = st.primary if _style.contrast(st.primary, st.bg) >= 1.8 else st.ink
+    path = lambda: C.text_path(ctx, s, x, y, size, fname, align, track, per_char)
+    for i in range(3, 0, -1):
+        ctx.new_path(); ctx.save(); ctx.translate(size * 0.025, size * 0.06); path(); ctx.restore()
+        C.src(ctx, C.alpha(st.shadow_color, 0.12)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.set_line_width(size * 0.05 * i); ctx.stroke_preserve(); ctx.fill()
+    w = C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+    ctx.save(); ctx.new_path(); path(); ctx.clip()
+    e = size * 0.05
+    for i in range(1, 6):
+        ctx.save(); ctx.translate(-e * 0.3, -e * 0.5); ctx.new_path(); path()
+        C.stroke(ctx, C.alpha(C.shade(col, -0.5), 0.07), e * 2.4 * i / 5); ctx.restore()
+    g = cairo.LinearGradient(0, y - size, 0, y)
+    g.add_color_stop_rgba(0, 1, 1, 1, 0.22); g.add_color_stop_rgba(0.5, 1, 1, 1, 0)
+    ctx.set_source(g); ctx.paint()
+    ctx.restore()
+    return w
+
+
+def _clay_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a painted card behind a model set: lighter where the lamp falls, the paint a little mottled"""
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        r = C.rnd(73)
+        for i in range(9):
+            c = C.mixc(base, _W, 0.5) if i % 2 else C.shade(base, -0.3)
+            x, y, rr = r.uniform(0, C.W), r.uniform(0, C.H), r.uniform(200, 600)
+            g = cairo.RadialGradient(x, y, 0, x, y, rr)
+            g.add_color_stop_rgba(0, c[0], c[1], c[2], 0.09); g.add_color_stop_rgba(1, c[0], c[1], c[2], 0)
+            ctx.set_source(g); ctx.paint()
+        g = cairo.RadialGradient(C.W * 0.5, C.H * 0.38, 0, C.W * 0.5, C.H * 0.38, C.W * 0.62)
+        g.add_color_stop_rgba(0, 1, 0.97, 0.9, 0.16); g.add_color_stop_rgba(1, 0, 0, 0, 0.12)
+        ctx.set_source(g); ctx.paint()
+
+
 MANNERS = {
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
     'crayon': {'block': lambda *a, **k: _marker_block(*a, crayon=True, **k), 'ink': _marker_ink, 'title': _plain_title},
@@ -1949,6 +2202,9 @@ MANNERS = {
     'woodcut': {'block': _wood_block, 'ink': _wood_ink, 'title': _wood_title, 'backdrop': _wood_backdrop},
     'comic': {'block': _comic_block, 'title': _comic_title, 'backdrop': _comic_backdrop, 'skin': _comic_skin},
     'synth': {'block': _synth_block, 'title': _synth_title, 'backdrop': _synth_backdrop, 'skin': _synth_skin},
+    'charcoal': {'block': _charcoal_block, 'title': _charcoal_title, 'backdrop': _charcoal_backdrop,
+                 'skin': _charcoal_skin},
+    'clay': {'block': _clay_block, 'title': _clay_title, 'backdrop': _clay_backdrop, 'skin': _clay_skin},
 }
 
 

@@ -1,0 +1,16 @@
+{
+ "name": "Charcoal sketch",
+ "colors": {
+  "bg": "#B8AD9B", "ink": "#211F1D", "paper": "#ECE6D9", "chalk": "#F4F0E6",
+  "primary": "#9E4A33", "secondary": "#55626B", "accent": "#C28A43", "soft": "#8E8577", "muted": "#6D665D",
+  "wall": "#C6BCAB", "floor": "#8F8576", "wood": "#6E5240", "metal": "#7D8084", "screen": "#2A2826",
+  "night": "#3B3936", "sky": "#CFC8BA", "skin": "#C98D70", "alarm": "#9E4A33", "ok": "#55626B", "glow": "#F4F0E6",
+  "plant": "#5D6650"
+ },
+ "fonts": {"display": "fonts/CaveatBrush-Regular.ttf", "text": "fonts/Kalam-Bold.ttf", "text-medium": "fonts/Kalam-Regular.ttf"},
+ "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 10, "grain": 0.014, "pattern": "smudge",
+ "manner": "charcoal",
+ "manner_opts": {"smudge": 7, "hatch": 0.6, "line": 3.2, "chalk": 0.5},
+ "hand": {"wobble": 0, "boil": 0, "misreg": [0, 0], "text": 0, "paper": 0.0},
+ "finish": [["tooth", {"paper": "bg", "grain": 0.6}], ["vignette", {"strength": 0.22}]]
+}

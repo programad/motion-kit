@@ -1,0 +1,16 @@
+{
+ "name": "Claymation",
+ "colors": {
+  "bg": "#8FC3CB", "ink": "#2B2522", "paper": "#F6ECDD", "primary": "#E0533B", "secondary": "#3B78C4",
+  "accent": "#F3C14B", "soft": "#9CCB69", "muted": "#B7A898",
+  "wall": "#EAD9BF", "floor": "#C98F5A", "wood": "#A0663D", "metal": "#A9AFB5", "screen": "#2D3441",
+  "night": "#2C3A56", "sky": "#A6D5E2", "skin": "#E9B18B", "alarm": "#E0533B", "ok": "#4E9C4B", "glow": "#FFE6A3",
+  "plant": "#4E9C4B"
+ },
+ "fonts": {"display": "fonts/TitanOne-Regular.ttf", "text": "fonts/Poppins-SemiBold.ttf", "text-medium": "fonts/Poppins-SemiBold.ttf"},
+ "outline": 0, "shadow": [0, 0], "shadow_color": "ink", "radius": 30, "grain": 0.012, "pattern": "set",
+ "manner": "clay",
+ "manner_opts": {"lump": 2.2, "round": 0.6, "prints": 0.5, "lift": 7},
+ "hand": {"wobble": 0, "boil": 12, "misreg": [0, 0], "text": 0, "paper": 0.0},
+ "finish": [["macro", {"blur": 5, "reach": 0.45, "flicker": 0.012}], ["vignette", {"strength": 0.2}]]
+}
