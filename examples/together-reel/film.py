@@ -73,8 +73,8 @@ def tall(build, ph):
     return ph * F.height_of(build) / F.height_of('pop-sam')
 
 
-def spark(ctx, t, hit, pt, col='accent', r=60.0):
-    """a ring of rays from a contact as it lands, gone in a third of a second"""
+def spark(ctx, t, hit, pt, r, col='accent'):
+    """a ring of rays from a contact as it lands, gone in a third of a second (r: its reach, px)"""
     u = (t - hit) / 0.32
     if pt is None or not 0.0 <= u <= 1.0:
         return
@@ -82,10 +82,11 @@ def spark(ctx, t, hit, pt, col='accent', r=60.0):
     C.group(ctx, lambda: look.burst(ctx, pt[0], pt[1], r * (0.3 + 0.7 * k), r * (0.75 + 0.9 * k), 10, col, rot=0.2), 1 - u)
 
 
-def pair(ctx, kind, x, y, ph, t, hit, a, b, view_=0.0, **kw):
-    """the two at (x, y), pop-sam ph tall, the move's t0 at `hit`; a spark where they touch"""
+def pair(ctx, kind, x, y, ph, t, hit, a, b, view_=0.0, flash=True, **kw):
+    """the two at (x, y), pop-sam ph tall, the move's t0 at `hit`; a small spark where two hands meet (flash)"""
     res = TG.play(ctx, kind, x, y, tall(a, ph), t, hit, a, b, view_, **kw)
-    spark(ctx, t, hit, res['contact'])
+    if flash:
+        spark(ctx, t, hit, res['contact'], ph * 0.07)
     return res
 
 
@@ -100,8 +101,9 @@ def street(ctx, t, t0):
     sc = place('city-street')
     A = sc.layout()
     x, y = A['walker'][0] + 120, A['walker'][1]
-    with view(ctx, 1.75 + 0.08 * C.smooth(C.clamp((t - t0) / 5.0)), x, y - A['person_h'] * 0.5):
-        scenes.draw(ctx, t, sc, 0.0, lambda c: pair(c, 'walk_up', x, y, A['person_h'], t, H1, 'pop-sam', 'pop-iris', 10.0))
+    with view(ctx, 2.2 + 0.4 * C.out_cubic(C.clamp((t - t0) / 2.2)), x, y - A['person_h'] * 0.55):    # the hook: a push in
+        scenes.draw(ctx, t, sc, 0.0, lambda c: pair(c, 'walk_up', x, y, A['person_h'], t, H1, 'pop-sam', 'pop-iris', 10.0),
+                    traffic=0.0)
 
 
 CUES += [(H1, 'pop'), (H1 + 0.27, 'tick'), (H1 + 0.63, 'tick')]
@@ -211,8 +213,8 @@ def street_pat(ctx, t, t0):
     sc = place('city-street')
     A = sc.layout()
     x, y = A['wait'][0], A['wait'][1]
-    with view(ctx, 2.2, x - A['person_h'] * 0.15, y - A['person_h'] * 0.5):
-        scenes.draw(ctx, t, sc, 0.55, lambda c: pair(c, 'back_pat', x, y, A['person_h'], t, H6, 'pop-max', 'pop-rui', 0.0))
+    with view(ctx, 3.0, x - A['person_h'] * 0.2, y - A['person_h'] * 0.55):
+        scenes.draw(ctx, t, sc, 0.55, lambda c: pair(c, 'back_pat', x, y, A['person_h'], t, H6, 'pop-max', 'pop-rui', 0.0, flash=False))
 
 
 CUES += [(H6, 'tick'), (H6 + 0.3, 'tick'), (H6 + 0.6, 'tick')]
@@ -230,7 +232,7 @@ def platform(ctx, t, t0):
     A = sc.layout()
     x, y = A['wait'][0] + 80, A['wait'][1]
     with view(ctx, 1.6 + 0.08 * C.smooth(C.clamp((t - t0) / 3.75)), x, y - A['person_h'] * 0.55):
-        scenes.draw(ctx, t, sc, 0.3, lambda c: pair(c, 'hug', x, y, A['person_h'], t, H7, 'pop-bruno', 'pop-nana', 25.0))
+        scenes.draw(ctx, t, sc, 0.3, lambda c: pair(c, 'hug', x, y, A['person_h'], t, H7, 'pop-bruno', 'pop-nana', 25.0, flash=False))
 
 
 CUES += [(H7, 'thud')]
