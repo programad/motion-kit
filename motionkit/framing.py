@@ -534,11 +534,28 @@ def _over(near, far, size, W, H, zoom_k, fix=None):
     _, f, x, top, sz = best
     fw = f * aspect
     f0 = f
+    top = _lift(far, hb, sz, top, f, x - fw / 2, fw)
     top, f = _clear((far,), top, f, min(fw, f), sz, far, (x - fw / 2, fw))
     if fix:
         f = f0
     x = far.x + (x - far.x) * f / f0
     return W / (f * aspect), x, top + f / 2, sz
+
+
+def _lift(far, hb, size, top, f, left, fw, want=.36):
+    """a frame's top raised, inside the far person's headroom and eye bands, until `want` of a taller near head is
+    in (over the shoulder of someone taller, whose head the frame's top would otherwise cut away)"""
+    if _near_head(hb, (left, top, fw, f))[1] >= want:
+        return top
+    u = _unit(size, fw, f)
+    hi = HEADROOM.get(size, (0.0, 1.0))[1] - .01
+    ehi = EYES.get(size, (0.0, 1.0))[1] - .01
+    tp = top
+    while (far.a['top'] - (tp - .004 * f)) / u <= hi and (far.a['eyes'] - (tp - .004 * f)) / f <= ehi:
+        tp -= .004 * f
+        if _near_head(hb, (left, tp, fw, f))[1] >= want:
+            break
+    return tp
 
 
 def _near_head(hb, rect):
@@ -791,6 +808,25 @@ def report(shots, quiet=True):
     return lines
 
 
+class _Expect:
+    """the framing rules as one entry of a film's EXPECT list (motionkit/expect.py): judged by render --check"""
+
+    def __init__(self, shots):
+        self.shots = list(shots)
+        self.what = f'framing: {len(self.shots)} shots and their cuts'
+
+    def judge(self, tr=None):
+        """None when every shot and cut keeps the rules, else the findings in one line"""
+        lines = report(self.shots)
+        return None if not lines else '; '.join(lines)
+
+
+def expect(shots):
+    """put the framing rules into a film's --check: EXPECT = [framing.expect([wide, two, ots_b, ots_a, ...])], the
+    shots in the order they are cut (a Framed, or move(a, b)); a finding of report() fails the check"""
+    return _Expect(shots)
+
+
 def describe(fr):
     """one short line of what a framing does, for a caption: 'MCU  eyes .33  head +.02  lead 1.9'"""
     if fr.kind == 'insert':
@@ -799,7 +835,7 @@ def describe(fr):
     m = measure(fr)
     lead = m['front'] / max(m['back'], 1e-6)
     s = f"{SHORT[fr.kind]}  eyes {m['eyes']:.2f}  head {m['headroom']:+.2f}"
-    if abs(fr.subject().gaze) >= TOL['looking'] and fr.kind not in ('two-shot', 'extreme-close'):
+    if abs(fr.subject().gaze) >= TOL['looking'] and fr.kind not in ('two-shot', 'extreme-close', 'wide'):
         s += f'  lead {lead:.1f}'
     return s
 
