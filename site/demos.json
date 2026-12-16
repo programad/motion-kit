@@ -775,6 +775,102 @@
    "image": "img/docs/mascots-moves.jpg",
    "blurb": "A walk that sinks and rises, a jump with a wind-up and a settle, a scoot that stretches and piles up, a breath, a blink and a look round.",
    "source": "motionkit/mascots.py"
+  },
+  {
+   "id": "people-in-styles-sheet",
+   "title": "People in every style",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/people-in-styles.jpg",
+   "blurb": "The same three people drawn in every built style by look.character: each look's own line, grain and inks.",
+   "source": "motionkit/styled.py"
+  },
+  {
+   "id": "liquid-reel-sheet",
+   "title": "Liquid reel, drips, pours and splashes",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/liquid-reel.jpg",
+   "blurb": "A dripping tap, a pour that fills a glass, a slosh that settles, ice into soda, steam, rain on a puddle, the sea and a spill.",
+   "source": "examples/liquid-reel"
+  },
+  {
+   "id": "together-reel-sheet",
+   "title": "Together reel, two people who touch",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/together-reel.jpg",
+   "blurb": "A walk-up and a handshake, a high five, a fist bump, a toast, pointing at a thing, a pat on the back, a hug and a walk off together.",
+   "source": "examples/together-reel"
+  },
+  {
+   "id": "vehicles-angles-sheet",
+   "title": "Vehicles from any angle",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "places"
+   ],
+   "image": "img/docs/vehicles-angles.jpg",
+   "blurb": "Five cars, a bus and a truck from any angle and from above, one size in every view, with doors and springs.",
+   "source": "motionkit/vehicles.py"
+  },
+  {
+   "id": "robots-together-sheet",
+   "title": "Robots with people",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-together.jpg",
+   "blurb": "A robot hands a parcel to a person and back, points at a screen while the person looks, and meets a high five.",
+   "source": "motionkit/robots.py"
+  },
+  {
+   "id": "props-animated-sheet",
+   "title": "Things that move",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/props-animated.jpg",
+   "blurb": "A door and a fridge that swing open, a lamp that switches on, a kettle that boils, a tap that runs, drawers, curtains and a page that turns.",
+   "source": "motionkit/props.py"
+  },
+  {
+   "id": "widgets-sheet",
+   "title": "App-screen pieces",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/widgets.jpg",
+   "blurb": "A sign-up form, switches, a stepper, a calendar, a map card, a player, a call tile, notifications, search results, a checkout and a loading card.",
+   "source": "motionkit/widgets.py"
+  },
+  {
+   "id": "figure-weight-sheet",
+   "title": "Moves with weight",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/figure-weight.jpg",
+   "blurb": "A pick-up, a squat lift that strains, a one-sided carry, a push and a pull, sitting with the hands on the knees or arm rests, kneeling down and up.",
+   "source": "motionkit/figure.py"
   }
  ]
 }

@@ -2,6 +2,39 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-16 · Claude Code cloud thread, Opus 5.5 (lead plus eight sub-agents) · Kit round 2: characters in every look, weight, liquids, vehicles from any angle, six places
+- No film: the second open-ended pass on the kit. Each area by one sub-agent on its own files, checkpointed to main as
+  it went (59 commits marked "round 2, partial"); the lead merged README, RULES, the scene list and `site/demos.json`.
+- New `motionkit/styled.py` and `look.character(ctx, draw, at=)`: any person, animal, mascot, robot or prop drawn in
+  the brand's manner (traced into flat colour areas, inked from the brand, redrawn by the manner's own block; faces
+  stay readable, inks hold over a walk). `python -m motionkit.styled`: 69 styles, 0 problems.
+- Figure: a whole flight of stairs up or down with a rail, moves with weight (pick up, squat lift, one-sided carry,
+  push and pull, sit with hands on knees or arm rests, kneel), seven everyday poses and six everyday moves, `arm_to`,
+  a side bend, `action_report`. Existing figure sheets are pixel-identical.
+- Together: face cover and hands-that-meet checks, eased reach arcs, `toast`, `point_at`, `back_pat`,
+  `stroll(start=, stop=)`, `walk_up(then=)`; `examples/together-reel` (30 s). 15 interactions, 0 failures.
+- Robots: distinct heads with a silhouette check, servo moves and gestures, a groove that loops, jointed android hands,
+  `route()` along waypoints, `GEAR` tools, `handover`/`point_show`/`high_five` with a person, three-quarter side planes.
+- Props and widgets: about thirty new things, things that move with one number (doors, fridge, lamp, kettle, tap,
+  drawers, curtains, a page), four older props fixed (desk panel, chair back, bin lid, sofa back); fourteen app-screen
+  pieces with states; a stand check and a words-in-card check.
+- Vehicles: one 3D body per vehicle, `car_angle`/`bus_angle`/`truck_angle` at any yaw, top views of everything,
+  doors, `springs()`, traffic that queues at a light (`Lane`); junction-above runs on it. `--check`: 0 findings.
+- New `motionkit/liquid.py` (fill from the vessel's shape, slosh, pour, drips, splash, rain, sea, fizz, steam, spill;
+  seven checks) and `examples/liquid-reel` (32.5 s).
+- Six new places, ready: waiting-room, bus-ride, classroom, dinner-for-two, park, beach. 44 ready, 0 problems.
+- History: one old commit on main carried a personal name and email; with the owner's approval main was rewritten so
+  it carries the no-reply identity (and three commits' -0300 zone shown as UTC, same instants) and force-pushed.
+  Any other clone must `git fetch origin && git reset --hard origin/main` once. `tools/check_history.py` now accepts a
+  coding tool's own no-reply identity (as AGENTS.md allows) and says clean.
+- Stands: every check named above passes; stills, strips and numbers only, nothing watched at speed. The two new reels
+  have previews but no web copy in the README yet (the owner watches first). The docs/REVIEW.md outside review of the
+  two reels has not been run.
+- Weak, said plainly: four planned two-person moves were not built (carry together, help up, dance turn, pass across
+  a table); no cross-legged sitting or lying pose (the rig has no leg twist or body roll); the android's handover
+  elbow rises like a wing; scene extras are plain shapes; `look.character` costs about 0.1 s a character a frame.
+- Next: round 3 in the same thread.
+
 ## 2026-12-15 20:00 UTC · Claude Code cloud thread, Fable 5.2 (lead plus seven sub-agents) · Kit round 1: people who touch, light, six scenes, five looks, animals, mascots
 - No film: an open-ended pass on the kit, each area by one sub-agent on its own files, reviewed and merged by the lead.
   New `motionkit/together.py` (two people of the figure rig who touch: handshake, high five, fist bump, hug, hand on

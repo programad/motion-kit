@@ -5,7 +5,7 @@ The places a film can happen in, one folder each, and a guide to which place car
 
 A scene is **ready** when `scenes/<name>/scene.py` draws it, and a **recipe** when only its `scene.md` is written:
 the first film that needs it builds it, and it is ready for every film after (the same way a recipe style becomes
-ready). All 38 scenes here are ready; a new idea starts as a recipe.
+ready). All 44 scenes here are ready; a new idea starts as a recipe.
 
 ![Every ready scene, wide at dial 0 and at dial 1](../docs/img/scenes.jpg)
 
@@ -79,11 +79,17 @@ def late(ctx, t):
 | [city-street](city-street/scene.md) | ready | downtown, rush hour, the shop on the corner, waiting for the bus |
 | [train-station](train-station/scene.md) | ready | the commute, a delay, the train that leaves without you; the train arrives and departs |
 | [airport-apron](airport-apron/scene.md) | ready | a launch, a trip, a release that takes off; the plane rolls and climbs away |
-| [junction-above](junction-above/scene.md) | ready | traffic as a system, queues, taking turns; a crossroads from the sky |
+| [junction-above](junction-above/scene.md) | ready | traffic as a system, queues, taking turns, a jam; a crossroads from the sky where every kind of vehicle queues at its light |
 | [living-room](living-room/scene.md) | ready | the couch, a binge, the news on TV |
 | [doorstep](doorstep/scene.md) | ready | the consequence arrives: the order that went wrong |
 | [shop-shelf](shop-shelf/scene.md) | ready | prices, Black Friday, the queue |
 | [service-counter](service-counter/scene.md) | ready | paperwork, approval, the stamp, waiting in line |
+| [waiting-room](waiting-room/scene.md) | ready | a clinic, waiting for news, "take a number"; an empty room to every seat taken, the door that opens |
+| [bus-ride](bus-ride/scene.md) | ready | the commute, strangers side by side, the stop you miss; the street slides past, morning to rush hour |
+| [classroom](classroom/scene.md) | ready | a lesson, the explainer at the board, the hand that goes up; chairs up at dawn to a full board |
+| [dinner-for-two](dinner-for-two/scene.md) | ready | a date, a proposal, two people talking it over; three courses and the bill, the room empties |
+| [park](park/scene.md) | ready | two strangers on a bench, a break, the weather turning; a sunny afternoon to dusk in the rain |
+| [beach](beach/scene.md) | ready | a holiday, a slow day, watching the sunset; the tide comes in and takes the sandcastle |
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
 | [timeline](timeline/scene.md) | ready | history, then and now; a ribbon of years that draws on behind a marker |
 | [document](document/scene.md) | ready | terms of service, the fine print; one clause under the highlight, then the stamp |

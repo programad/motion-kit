@@ -75,6 +75,12 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Light comes up and goes down, it does not switch.** A lamp turns on with `light.warm_up`, fails with
   `light.dying`, breathes with `light.flicker` and pulses on hits with `light.beat`; the hour moves with
   `light.day(k)` eased over the shot. A flare fades as its light is covered (`light.covered`) or leaves the frame.
+- **A liquid's level comes from its vessel's shape**, never a straight scale of height: use `liquid.Fill`, so a pour
+  raises it by exactly what landed and a narrow neck rises faster. When a vessel tilts or moves, its surface stays
+  level with the world, lags the move and settles; it never turns with the glass. A spill stops at the table's edge and
+  drips off it, never runs past the edge into the air. Put drips and splashes on the beat with `liquid.drip_times` and
+  `Pour.starts()`, not by eye. `python -m motionkit.liquid` checks the volume, the level, a drop's area, the slosh, the
+  loops and the spill, each with its self-test. **check**
 
 ## Timing
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
@@ -207,6 +213,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   its pill). Lay a card out from its padding: a pill, then the title after a gap, then the body (owner, 14 Dec, on a PR
   card whose pill ran over its title: "make sure the texts inside containers ... are not invading other contents of
   the container, and they are not touching the borders. They have some padding."). **check**
+- **An app-screen piece holds its words**: in every state of its move, `python -m motionkit.widgets --check` reports
+  words that poke out of their card, crowd its edge or overlap other words, and anything drawn outside the box the
+  piece returns. A new piece joins the `APP` table with its states and strip. **check**
 
 ## Characters
 
@@ -551,6 +560,17 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   same `dist` a film adds to the x of the things on it. One number drives both, so nothing slips. **check**
 - **A robot switches on and off in steps**: `robots.robot(..., **robots.boot_at(t, t0))` (dark screen, loading, the
   face; the slumped body straightens) and `shutdown_at`. Never cut from an off robot to an on one inside a shot.
+- **A robot that goes round a corner goes by `robots.route()`**: never move x and y along a path by hand (the feet
+  slide and the view snaps). Corners are rounded and taken slower, and it stops with a settle. **check**
+- **A robot moves like a machine**: `robots.servo_at()` and `robots.gesture()` (quick, a hair past, a dead stop, a held
+  beat). Use `organic=True` only for a robot meant to feel soft. A robot dance is `robots.groove(t, beat, count)` with
+  its `loop=` passed on, so the loop's first frame equals its last and the hits land on the beat. **check**
+- **An android points with `aim=` and holds with `held=`** (`robots.holding(name)` for a tool); a prop is drawn from
+  the `grip_` anchor, never at a guessed hand point. Elbows bend at most 150 degrees and, seen from the side, only
+  forwards. A person's hand meets a robot's thing through `robots.person_reach()` (`handover`, `high_five`), never by
+  a guessed reach. **check**
+- **Every robot kind reads as a black silhouette**: a new kind gets its own head style (`check_silhouettes`). A robot
+  seen at three-quarters shows the side of its box-like parts; ease every turn over at least 0.3 s. **check**
 - **A held thing is drawn under the claws that hold it** and the claws end on its sides: `robot(hold=)` draws the prop
   first, then the arms. Drawn on top, the box hid both hands and looked glued to the chest (first pose sheet).
 - **A character that faces left is the mirror image, drawn with a real mirror** (`ctx.scale(-u, u)`), not with
@@ -698,6 +718,15 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **The order of two people's parts comes from depth** (`together.paint`), never from drawing one person and then
   the other. A touching hand is a traced 3D hand and costs about half a second a frame: review a touch on a strip
   of frames, not on a full preview.
+- **A face the lens sees stays readable.** A forearm, a hand or a held thing covers at most a quarter of a face,
+  except for a sweep of 3 frames or less, and while a face is turned to the lens the better seen of the two shows at
+  least 40% (`together.face_facts`, checked at views 0 and ±35). A hug through a camera move that crosses view 12
+  passes `heads=` so the heads do not switch sides. **check**
+- **Hands that meet, meet**: on every frame of the contact, palm to palm, fist to fist or rim to rim, at most 3 px of
+  air and at most .05 overlap, and a 3D hand stays on its wrist. A hand reaching for a contact travels on an arc (a bow
+  of at least 5% of the way) and starts slowly (at most 45% of its top speed at first). A head meant to be on a thing
+  points within 10 degrees of it (`together.gaze`). **check**
+- **Chain moves with `together.walk_up(then=...)`**, not by cutting between two moves that place the pair differently.
 - **A person who turns on the spot steps round, one foot at a time.** A yaw that changes under two planted feet
   slides both feet sideways (the body spins like a sign). `figure.turn_step(style, u, a, b)` pivots on one planted
   foot while the other lifts and comes round, then on that one; draw it with `yaw=p['_yaw']` and `person()` moves
@@ -722,6 +751,29 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   stand off the trunk and reach a little short of an aimed point, so the wheel follows the hands). The film uses
   the same `press` and `steer` for the car's speed and its turn. `drive_report` fails a hand off the rim, an arm or
   a leg past its reach and a joint past its limit over every press and steer on every build.
+- **A move starts and ends on the pose it joins, and what it touches is placed from its own numbers.** A move from
+  standing starts at `'stand'`, a kneel ends at `'kneel'`, sitting starts as `sit_down` starts
+  (`figure.action_report(start=, end=)`). Planted feet are listed in `'_planted'` and must not slide; held things are
+  in `'_touch'` and must be within `TOUCH_TOL`. A prop is drawn from `'_obj'`, `'_box'`, `arm_rests`, `wall_at` and
+  `rail_h`, never placed by eye. **check**
+- **Weight shows in the body.** A heavier push leans in more and a heavier pull sits back more; a heavier box leans
+  the body further back at the end of the lift; a load in one hand bends the trunk the other way, more for more, and
+  does not bob (`weight_report`). A lift from the floor keeps the hips above the knees, the chest over the box and the
+  arms straight down to it (at a 46 degree trunk the hips sank below the knees: a squat, not a lift). Hands pushing on
+  arm rests keep the back upright and the elbows back (leaning forward raised them like wings, 74 degrees; the check
+  fails over 55). Effort faces (`'strain'`, `'yawn'`) are mixed in with `figure.face_mix` and stay out of `EXPR`.
+  **check**
+- **An arm solved every frame keeps one elbow direction for the whole move**: choose the pole once per build and solve
+  with `figure.arm_to(..., fallback=False)`; a pole that only nearly reached flipped to another elbow frame by frame.
+- **Stairs: one tread a step.** A foot lands on the middle of a tread (flat going up, toe first going down) and stays
+  until it pushes off; the swing foot clears every edge; going down, the weight drops onto each step
+  (`figure.flight`, `flight_report`). **check**
+- **A character is drawn by the same hand as the room.** In a film whose brand has a manner (or a finish that redraws
+  the frame), draw every character with `look.character(ctx, draw, at=(x, y))`, `at` being the point it stands on. A
+  colour keeps one ink in every frame (an ink is chosen from the colour, never from what touches a part in one frame);
+  a face keeps its eyes readable in every brand's inks (`FEATURE_MIN`) and is only ever given a skin ink; a garment
+  never prints in an ink that reads as skin when another is nearly as near, and two parts in one ink that touch keep a
+  thin seam of the page between them. `python -m motionkit.styled` checks every built style. **check**
 
 ## Physical sense (owner, 11 Dec: "we need to check semantics and physical sense")
 - **Leave open space under a parasol.** Match the ribs to the pole’s material and color. Join them to the pole
@@ -900,6 +952,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   keyboard like a raised palm.
 - **The camera is the same for people and props**: the people are drawn orthographic with a yaw and a pitch, so are
   the props; a picture on a turned screen is one affine map (`workdesk.on_face`), exact, and never shimmers.
+- **A thing stands on its line, hangs from its top, or lies flat, and nothing in it floats**: a part that is held (a
+  lid, a backrest, a lamp arm, a spring) touches what holds it. `python -m motionkit.props --check` measures every new
+  prop in every state it lists (no part more than 1.5 px off the floor or into it, nothing outside the box it returns).
+  A thing that opens shows what was behind it and keeps what was in it: the hinge under a lid, the bowl in an opened
+  microwave, the clothes in a pulled drawer. **check**
 
 ## Places (scenes)
 - **A person at a computer can use it** (owner: "the monitor is facing us ... and the user is beside the monitor. It
@@ -969,6 +1026,17 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Traffic keeps right**: seen from across a road, the near lane runs to the right and the far lane to the left;
   a bus on the far side shows the camera its side without doors (`bus(side='street')`), and the driver of a car that
   points left is on the camera's side.
+- **One vehicle, one size in every view**: the side, front, rear, three-quarter and top views come from the same
+  numbers. Draw `car_front` and `car_rear` at `vehicles.width(kind, L)`, and use `car_angle`, `bus_angle` and
+  `truck_angle` for anything between. **check**
+- **Wheels roll as far as they travel**: pass the distance travelled as `roll`; an angle view moves by
+  `d * anchors['ahead']` with `roll=d`, so its tyres neither skate nor spin. Every wheel touches the ground line.
+  **check**
+- **Traffic queues like traffic**: cars at a light come from `vehicles.Lane`, never from a block of cars moved as one.
+  They stop at the line with a gap, move off one after another, never stop in the junction box and never overlap
+  (`vehicles --check` QUEUE; `junction-above`). **check**
+- **A sign on a vehicle reads the right way**: write on a truck seen at an angle under `ctx.transform(a['sign'])`.
+  Never mirror a side view that carries words.
 - **Nothing in a crowd of things is half there**: a vehicle or a guest that the dial brings in is fully in or fully
   out when the dial rests, and eases in only while the dial moves (`road-trip`, `city-street`: thresholds in steps).
 - **A moving road moves everything by one number**: the distance travelled turns the wheels, runs the dashes and
@@ -978,6 +1046,16 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   needs goes into `A['_']`, which the check and the films leave alone.
 - **A dark room is lit, not dimmed**: draw the room in its colours, lay the night over it, then open it with the
   light that the story switches on (`on-call-bedroom`: the phone's glow reaches the whole room).
+- **A seat is anchored at its top, and people sit with the scene's `sit()`**: a scene with seats gives the middle of
+  each seat's top as the anchor and `sit(name, build)`, which returns the point and height for
+  `figure.person(..., 'sit-chair')` so the hips rest on it whatever the build.
+- **Only the cast has faces**: the people a scene draws on its own are seen from behind, bowed over a phone or a
+  magazine, under a cap or an umbrella, turned away, or too far off for a face. A standing extra never stands in front
+  of an anchor where the cast sits or stands.
+- **Someone further back is smaller**: a person on an anchor behind the main one is drawn at that spot's own height
+  (`beach` `shore_h`, `classroom` `pupil_h`), never at `person_h`; walkers on a path shrink toward the eye's level.
+- **What is in front of the cast hides only what is behind it**: a tablecloth over the knees, a chair's back over a
+  seated back, nothing over a face.
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)
