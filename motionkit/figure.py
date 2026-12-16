@@ -8217,6 +8217,8 @@ LIE = dict(prop=24.0, hand_rest=.06, nod=(-30.0, 40.0), tilt=30.0)   # lying dow
 # up (degrees) to reach a high pillow or a sofa's arm, how far over the surface a resting hand's palm lies (hu), the
 # head's nod back and forward and its tilt to the side it lies on (degrees: the neck's own limits)
 LYING = ('lie-back', 'lie-side')
+LIE_LEGS = dict(R=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-28.0, twist=0.0, sag=1.0),     # lying on the back: the
+                L=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-24.0, twist=0.0, sag=1.0))     # legs long, the feet fallen
 
 
 def _solve1(fn, lo, hi, want, n=24):
@@ -8263,7 +8265,7 @@ def lie_pose(style, on='back', pillow=0.0, knee=False):
     if on == 'back':
         n = (-1.0, 0.0, 0.0)
         p = pose(lean=0.0, drop=0.0, head3d=True, handR='flat', handL='flat',
-                 legR=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-28.0), legL=dict(flex=0.0, abd=4.0, knee=4.0, ankle=-24.0))
+                 legR=dict(LIE_LEGS['R']), legL=dict(LIE_LEGS['L']))
     else:
         n = (0.0, 1.0, 0.0)
         p = pose(lean=8.0, drop=0.0, head3d=True, handR='flat', handL='flat')
@@ -8497,8 +8499,15 @@ def _sit_floor_keys(style):
             return sum(v_len(v_add(r_.J[j + nm], v_scale(r0.J[j + nm], -1))) for j in ('toe', 'heel'))
         a0 = q0['leg' + nm]['ankle']
         ankle_c[nm] = min((a0 + .25 * i for i in range(-60, 61)), key=miss)
-    return dict(stand=stand, feet=feet, heels=heels, end=end, ankle_c=ankle_c, fwd_b=fwd_b, drop_a=drop_a, fwd_a=fwd_a, hands=hands,
+    qa = pose(drop=drop_a, lean=SIT_FLOOR['lean'])
+    _set_arms(qa, {nm: dict(SIT_FLOOR_ARMS) for nm in 'RL'})
+    ra = Rig(style, qa, 1.0)
+    bal = {nm: (ra.J['hand' + nm][0] + fwd_a, ra.J['hand' + nm][1], ra.J['hand' + nm][2]) for nm in 'RL'}
+    return dict(stand=stand, feet=feet, heels=heels, end=end, ankle_c=ankle_c, bal=bal, fwd_b=fwd_b, drop_a=drop_a, fwd_a=fwd_a, hands=hands,
                 hand0={nm: world_of(stand, r0.J['hand' + nm]) for nm in 'RL'}, arms0=_arms_of(style, stand))
+
+
+SIT_FLOOR_ARMS = dict(flex=55.0, abd=12.0, elbow=35.0, twist=20.0)    # sit_floor: the arms forward in the squat
 
 
 def _sf_feet(style, K, p, fwd):
@@ -8570,13 +8579,15 @@ def sit_floor(style, u):
     rr = Rig(style, p, 1.0)
     for nm, sd in (('R', 1), ('L', -1)):
         h0, hf = K['hand0'][nm], K['hands'][nm]
-        bal = (fwd + B['upper'] + .25, sd * B['shW'], -(B['ankle'] + B['thigh'] + B['shin']) + bd['drop'] - .5 * B['torso'])
-        if u < ua:
+        if u < ua:                      # forward for balance: by the arm's angles (a target path flipped the elbow)
             e = smooth(u / ua)
-            tgt = tuple(lerp(h0[i], bal[i], e) for i in range(3))
+            a0 = K['arms0'][nm]
+            p['arm' + nm] = {**p['arm' + nm], **{kk: lerp(a0[kk], SIT_FLOOR_ARMS[kk], e) for kk in a0}}
+            p['reach' + nm] = None
+            continue
         elif u < pl:
             e = smooth((u - ua) / (pl - ua))
-            tgt = tuple(lerp(bal[i], hf[i], e) for i in range(3))
+            tgt = tuple(lerp(K['bal'][nm][i], hf[i], e) for i in range(3))
         elif u < lf:
             tgt = hf
         else:
@@ -8585,15 +8596,13 @@ def sit_floor(style, u):
             kt = (Kn[0] - .05 + fwd, Kn[1] * .92, Kn[2] - B['wKnee'] * .5 - .06)
             tgt = tuple(lerp(hf[i], kt[i], e) for i in range(3))
         arm_to(style, p, nm, (tgt[0] - fwd, tgt[1], tgt[2]), pole=(-.4, .9, .3), fallback=False)
+        if ua <= u < ua + .1:           # out of the balancing arms without a jump
+            e = smooth((u - ua) / .1)
+            got = _arms_of(style, p)[nm]
+            p['arm' + nm] = {**p['arm' + nm], **{kk: lerp(SIT_FLOOR_ARMS[kk], got[kk], e) for kk in SIT_FLOOR_ARMS}}
+            p['reach' + nm] = None
         if pl <= u < lf:
             p['_planted'].append((f'hand {nm}', 'hand' + nm, None))
-    if u < .15:                         # out of the standing arms without a jump
-        e = smooth(u / .15)
-        for nm in 'RL':
-            a0 = K['arms0'][nm]
-            got = _arms_of(style, p)[nm]
-            p['arm' + nm] = {**p['arm' + nm], **{kk: lerp(a0[kk], got[kk], e) for kk in a0}}
-            p['reach' + nm] = None
     for nm in 'RL':
         p['hand' + nm] = 'flat' if u > ua else None
     if u >= 1.0:
@@ -8601,6 +8610,191 @@ def sit_floor(style, u):
         p['_planted'] = []
     p['_fwd'] = fwd
     return p
+
+
+LIE_BACK = dict(unfold=.3, hands=.5, nod=18.0)    # lie_back: the share of the move that stretches the legs out, the
+# share by which the hands have left the floor, the chin's tuck while rolling back (degrees)
+
+
+def _down(th):
+    """the world's down in the frame of a body turned back by th degrees (lying back: 0 sitting up, 90 flat)"""
+    t = rad(th)
+    return (-math.sin(t), 0.0, math.cos(t))
+
+
+def _rest_pivot(style, p, th):
+    """the point of the floor under the hips of pose p turned back by th degrees, in its own frame: the trunk's
+    lowest reach along the world's down, straight under the hip joints"""
+    n = _down(th)
+    r = Rig(style, p, 1.0)
+    reach = max(_dot(q, n) for q in trunk_points(r))
+    h = r.hipC
+    return v_add(h, v_scale(n, reach - _dot(h, n)))
+
+
+def _to_body(p, w):
+    """a world point of a turned pose back into its own frame (the inverse of world_of)"""
+    a, pv = rad(p.get('_roll', 0.0)), p.get('_pivot', (0.0, 0.0, 0.0))
+    x, y = w[0] - p.get('_fwd', 0.0), w[2]
+    return (pv[0] + x * math.cos(a) + y * math.sin(a), w[1] + pv[1], pv[2] - x * math.sin(a) + y * math.cos(a))
+
+
+def _lie_back_keys(style):
+    """the key places of lie_back for a build (worked out once)"""
+    B = style['build']
+    sit = named('sit-cross', style)
+    end = lie_at(style, 'back', True)
+    # the legs stretched out on the floor (sitting up): the lying legs turned up a quarter, the heels on the floor
+    out = pose(lean=0.0, drop=sit['drop'], head3d=True, legR=dict(LIE_LEGS['R']), legL=dict(LIE_LEGS['L']))
+    n = _down(0.0)
+    plane = max(_dot(q, n) for q in trunk_points(Rig(style, out, 1.0)))
+    def heel_reach(fl):
+        q = dict(out, legR=dict(out['legR'], flex=fl), legL=dict(out['legL'], flex=fl))
+        return max(_dot(x, n) for x in shoe_points(Rig(style, q, 1.0), 'R'))
+    fl0 = _solve1(heel_reach, 70.0, 110.0, plane)
+    side_w = max(abs(q[1]) for q in trunk_points(Rig(style, sit, 1.0)) if abs(q[2] - sit['drop'] + B['ankle'] + B['thigh'] + B['shin']) < .3)
+    r_s = Rig(style, sit, 1.0)
+    arm = B['upper'] + B['fore'] + .5 * B['hand']
+    hands = {}
+    for nm, sd in (('R', 1), ('L', -1)):        # behind and out, within reach of the sitting shoulder
+        sh = r_s.J['sh' + nm]
+        out = side_w + B['hand'] * .45
+        dy = -B['wWrist'] * .35 - sh[2]
+        back = math.sqrt(max((.8 * arm) ** 2 - dy * dy - (out - abs(sh[1])) ** 2, 0.0))
+        hands[nm] = (sh[0] - min(back, B['upper'] * .55), sd * out, -B['wWrist'] * .35)
+    # a body whose arms do not reach the floor from sitting (a big seat, short arms) leans back on nothing: the
+    # hands stay on the thighs until they settle lying down
+    plant = all(v_len(v_add(hands[nm], v_scale(r_s.J['sh' + nm], -1))) < .93 * arm for nm in 'RL')
+    if not plant:
+        r_o = Rig(style, _lie_back_frame(style, None, 0.0, 0.0, 4.0, sit['drop']), 1.0)
+        hands = {nm: (r_o.J['knee' + nm][0] - .05, r_o.J['knee' + nm][1] * .92, r_o.J['knee' + nm][2] - B['wKnee'] * .5 - .06)
+                 for nm in 'RL'}
+    re_ = Rig(style, end, 1.0)
+    lie_hands = {nm: world_of(dict(end, _fwd=0.0), re_.J['hand' + nm]) for nm in 'RL'}
+    return dict(sit=sit, end=end, fl0=fl0, hands=hands, lie_hands=lie_hands, plane0=plane, plant=plant,
+                arms_sit=_arms_of(style, sit), arms_end=_arms_of(style, end))
+
+
+def _lie_back_frame(style, K, th, fl_bias, nod, drop):
+    """lie_back's body turned back by th degrees: the legs' angle solved so the heels stay on the floor"""
+    B = style['build']
+    n = _down(th)
+    p = pose(lean=0.0, drop=drop, head3d=True, nod=nod, handR='flat', handL='flat',
+             legR=dict(LIE_LEGS['R']), legL=dict(LIE_LEGS['L']))
+    plane = max(_dot(q, n) for q in trunk_points(Rig(style, p, 1.0)))
+    def heel_reach(fl):
+        q = dict(p, legR=dict(p['legR'], flex=fl), legL=dict(p['legL'], flex=fl))
+        return max(_dot(x, n) for x in shoe_points(Rig(style, q, 1.0), 'R'))
+    fl = _solve1(heel_reach, -25.0 + 0 * th, 115.0, plane)
+    for nm in 'RL':
+        p['leg' + nm] = dict(p['leg' + nm], flex=fl)
+    return p
+
+
+def lie_back(style, u):
+    """Lying back on the floor from sitting cross-legged, u = 0 ('sit-cross') .. 1 (lying on the back, as lie()
+    draws it with the head behind), about 2 s; sitting up is the same run backward (1 - u). The legs stretch out
+    along the floor and the hands go back to it; the body rolls back on its seat, the heels staying where they came
+    to rest and the chin tucked, the hands holding it until the shoulders are low, then the back and the head come
+    down and the hands settle (one on the belly). The body is turned on the screen ('_roll' about '_pivot'), so the
+    roll is exact seen side-on (yaw 0 or 180); hold lie_back(st, 1.0) afterwards."""
+    B = style['build']
+    K = _memo(('lie-back', _bkey(style)), lambda: _lie_back_keys(style))
+    u = clamp(u)
+    sit, end = K['sit'], K['end']
+    uf = LIE_BACK['unfold']
+    if u <= 0.0:
+        p = copy.deepcopy(sit)
+        p['_planted'] = []
+        return p
+    if u < uf:                          # the legs stretch out, the hands go back to the floor
+        w = smooth(u / uf)
+        p = pose(lean=lerp(sit['lean'], 0.0, w), drop=sit['drop'], head3d=True, nod=lerp(sit['nod'], 4.0, w),
+                 handR='flat', handL='flat')
+        q1 = _lie_back_frame(style, K, 0.0, 0.0, 4.0, sit['drop'])
+        r0, r1 = Rig(style, sit, 1.0), Rig(style, q1, 1.0)
+        for nm, sd in (('R', 1), ('L', -1)):
+            H = r1.J['hip' + nm]
+            v0, v1 = v_add(r0.J['knee' + nm], v_scale(H, -1)), v_add(r1.J['knee' + nm], v_scale(H, -1))
+            kv = v_add(v_add(v_scale(v0, 1 - w), v_scale(v1, w)), (0.0, 0.0, -.08 * math.sin(math.pi * w)))
+            knee = v_add(H, v_scale(kv, B['thigh'] / max(v_len(kv), 1e-9)))
+            a0, a1 = r0.J['ankle' + nm], r1.J['ankle' + nm]
+            ank = tuple(lerp(a0[i], a1[i], w) for i in range(3))
+            ank = (ank[0], ank[1], ank[2] - .15 * math.sin(math.pi * w))         # the feet lift a little as they pass
+            leg_to(style, p, nm, knee, ank, ankle=lerp(sit['leg' + nm]['ankle'], q1['leg' + nm]['ankle'], w))
+            p['leg' + nm]['sag'] = w
+        rr = Rig(style, p, 1.0)
+        for nm in 'RL':
+            Kn = Rig(style, sit, 1.0).J['knee' + nm]
+            kt = (Kn[0] - .05, Kn[1] * .92, Kn[2] - B['wKnee'] * .5 - .06)
+            if not K['plant']:              # the hands ride on the knees as the legs stretch out
+                Kn = rr.J['knee' + nm]
+                arm_to(style, p, nm, (Kn[0] - .05, Kn[1] * .92, Kn[2] - B['wKnee'] * .5 - .06), pole=(-.4, .9, .3), fallback=False)
+                continue
+            e = smooth(clamp(u / (uf * .9)))
+            tgt = tuple(lerp(kt[i], K['hands'][nm][i], e) for i in range(3))
+            sd = 1 if nm == 'R' else -1         # round by the side, not through the body
+            tgt = (tgt[0], tgt[1] + sd * .35 * B['upper'] * math.sin(math.pi * e), tgt[2] - .3 * math.sin(math.pi * e))
+            arm_to(style, p, nm, tgt, pole=(-.4, .9, .3), fallback=False)
+        if u < .1:
+            e = smooth(u / .1)
+            for nm in 'RL':
+                a0, got = K['arms_sit'][nm], _arms_of(style, p)[nm]
+                p['arm' + nm] = {**p['arm' + nm], **{kk: lerp(a0[kk], got[kk], e) for kk in a0}}
+                p['reach' + nm] = None
+        p['_floor'] = True
+        p['_planted'] = []
+        return p
+    # rolling back: the body turned by th about the floor under the hips, the heels where they came to rest
+    s_ = (u - uf) / (1 - uf)
+    th = 90.0 * smooth(s_)
+    nod = lerp(4.0, end['nod'], smooth(s_)) + LIE_BACK['nod'] * math.sin(math.pi * s_)
+    p = _lie_back_frame(style, K, th, 0.0, nod, lerp(sit['drop'], end['drop'], smooth(s_)))
+    p['_roll'] = -th
+    p['_pivot'] = _rest_pivot(style, p, th)
+    r = Rig(style, p, 1.0)
+    heel = world_of(dict(p, _fwd=0.0), r.J['heelR'])
+    q1 = _lie_back_frame(style, K, 0.0, 0.0, 4.0, sit['drop'])
+    q1['_roll'], q1['_pivot'] = 1e-9, _rest_pivot(style, q1, 0.0)
+    heel0 = world_of(dict(q1, _fwd=0.0), Rig(style, q1, 1.0).J['heelR'])
+    p['_fwd'] = heel0[0] - heel[0]
+    # the hands: on the floor until the shoulders are low, then to where they rest lying down
+    uh = LIE_BACK['hands']
+    for nm in 'RL':
+        if u < uh:
+            tgt = K['hands'][nm]
+        else:
+            e = smooth((u - uh) / (1 - uh))
+            lh = v_add(K['lie_hands'][nm], (end.get('_fwd', 0.0), 0.0, 0.0))
+            tgt = tuple(lerp(K['hands'][nm][i], lh[i] + p['_fwd'] * 0, e) for i in range(3))
+            tgt = (tgt[0], tgt[1], tgt[2] - .4 * math.sin(math.pi * e))
+        arm_to(style, p, nm, _to_body(p, tgt), pole=(-.4, .9, .3), fallback=False)
+    if u > .9:                          # into the lying arms exactly
+        e = smooth((u - .9) / .1)
+        for nm in 'RL':
+            got, a1 = _arms_of(style, p)[nm], K['arms_end'][nm]
+            p['arm' + nm] = {**p['arm' + nm], **{kk: lerp(got[kk], a1[kk], e) for kk in a1}}
+            p['reach' + nm] = None
+            if 'wrist' in end['arm' + nm]:
+                p['arm' + nm]['wrist'] = lerp(p['arm' + nm].get('wrist', 0.0), end['arm' + nm]['wrist'], e)
+    p['_clip'] = True
+    p['_planted'] = [('heel R', 'heelR', None), ('heel L', 'heelL', None)]
+    if u < uh and K['plant']:
+        p['_planted'] += [(f'hand {nm}', 'hand' + nm, None) for nm in 'RL']
+    return p
+
+
+def get_up(style, u):
+    """Getting up off the floor from lying on the back, u = 0 (lie_back's end) .. 1 (standing where sit_floor
+    started): sitting up (lie_back run backward), then standing up (sit_floor run backward), about 4 s. The film
+    keeps one ground point, the standing one."""
+    st = style
+    if u < .5:
+        K = _memo(('sit-floor', _bkey(st)), lambda: _sit_floor_keys(st))
+        p = lie_back(st, 1 - 2 * u)
+        p['_fwd'] = p.get('_fwd', 0.0) + K['fwd_b']
+        return p
+    return sit_floor(st, 2 - 2 * u)
 
 if __name__ == '__main__':
     import sys
