@@ -362,6 +362,7 @@ class Rig:
         legLen = B['thigh'] + B['shin']
         hipY = -(B['ankle'] + legLen) + p['drop']
         self.hipC = (0.0, 0.0, hipY)
+        self.ffrm = {}            # round 3: the frame (forward, up, across) of a foot on a twisted leg (_leg3)
         lean = L.lim('lean', p['lean'])
         self.lean = lean
         sd = p.get('side', 0.0)
@@ -403,7 +404,7 @@ class Rig:
                 # round 3: a leg that rolls on its own axis (or crosses over): the knee folds as a hinge square to
                 # the thigh and the thigh's roll carries the shin and the foot round it (_leg3)
                 _leg3(J, nm, side, H, flex, abd, knee, L.lim('ankle' + nm, ankle, 'ankle'),
-                      L.lim('legTwist' + nm, leg.get('twist', 0.0), 'legTwist'), B)
+                      L.lim('legTwist' + nm, leg.get('twist', 0.0), 'legTwist'), B, self.ffrm, leg.get('sag', 0.0))
         # upper body, leaning about the hip centre
         shY = hipY - B['torso']
         neckB = (0.0, 0.0, shY - B['neckBase'])
@@ -591,11 +592,13 @@ def _leg_frame(flex, abd, side):
     return u, v_scale(n, 1.0 / max(v_len(n), 1e-9))
 
 
-def _leg3(J, nm, side, H, flex, abd, knee, ankle, tw, B):
+def _leg3(J, nm, side, H, flex, abd, knee, ankle, tw, B, frames, sag=0.0):
     """Rig.solve's round-3 leg (a leg with 'twist' or 'add'): the knee a hinge square to the thigh (a fold of `knee`
     degrees, whatever the spread), the shin and the foot then turned about the thigh's own axis by tw (+ outward: the
     toes and the fold of the knee turn away from the other leg). Sets the knee, ankle, heel, toe, pitch and the
-    foot's frame J['ffrm'] = (forward, up, across)."""
+    foot's frame frames[nm] = (forward, up, across) (the rig's ffrm). sag 0..1 eases the foot's frame toward the
+    plain leg's (a foot that points straight ahead at its pitch, whatever the spread), so a move can hand a planted
+    foot over from the plain leg to this one without the toes jumping sideways."""
     u, n = _leg_frame(flex, abd, side)
     kk, a = rad(knee), rad(ankle)
     sd = v_add(v_scale(u, math.cos(kk)), v_scale(n, math.sin(kk)))          # down the shin
@@ -605,13 +608,22 @@ def _leg3(J, nm, side, H, flex, abd, knee, ankle, tw, B):
     across = cross(down, fwd) if side > 0 else cross(fwd, down)
     r = rad(side * tw)
     sd, fwd, down, across = (_rodrigues(v, u, r) for v in (sd, fwd, down, across))
+    if sag:
+        P = rad((flex - knee) + ankle)
+        fo, do = (math.cos(P), 0.0, -math.sin(P)), (math.sin(P), 0.0, math.cos(P))
+        fwd = v_add(v_scale(fwd, 1 - sag), v_scale(fo, sag))
+        fwd = v_scale(fwd, 1.0 / max(v_len(fwd), 1e-9))
+        down = v_add(v_scale(down, 1 - sag), v_scale(do, sag))
+        down = v_add(down, v_scale(fwd, -_dot(down, fwd)))
+        down = v_scale(down, 1.0 / max(v_len(down), 1e-9))
+        across = cross(down, fwd) if side > 0 else cross(fwd, down)
     K = v_add(H, v_scale(u, B['thigh']))
     A = v_add(K, v_scale(sd, B['shin']))
     J['knee' + nm], J['ankle' + nm] = K, A
     J['heel' + nm] = v_add(A, v_add(v_scale(fwd, -B['heel']), v_scale(down, B['ankle'])))
     J['toe' + nm] = v_add(A, v_add(v_scale(fwd, B['foot'] - B['heel']), v_scale(down, B['ankle'])))
     J['pitch' + nm] = math.degrees(math.atan2(-fwd[2], math.hypot(fwd[0], fwd[1])))
-    J['ffrm' + nm] = (fwd, v_scale(down, -1), across)
+    frames[nm] = (fwd, v_scale(down, -1), across)
     J['angles' + 'leg' + nm] = (flex, knee, ankle)
 
 
@@ -1058,7 +1070,7 @@ def draw(cr, rig, face=None, debug=False, only=None):
                     return
                 limb(cr, kn, hem, B['wKnee'] * k, B['wAnkle'] * 1.12 * k, S['belly'] * .7 * k, (tone(T, kn, ref), tone(T, hem, ref)),
                      ends=(True, False))
-        if 'ffrm' + nm in J:
+        if nm in rig.ffrm:
             # round 3: a twisted leg (crossed shins, a knee turned out) sorts its thigh and its shin apart, so one shin
             # crosses in front of the other while its own thigh stays behind
             parts.append(((hip[2] + kn[2]) / 2, 1, lambda cr, f=leg_fn: f(cr, part='thigh')))
@@ -1920,8 +1932,8 @@ def shoe_shape(cr, rig, nm, lo=0.0):
     fwd = (math.cos(pitch), 0.0, -math.sin(pitch))
     up = (-math.sin(pitch), 0.0, -math.cos(pitch))
     across = (0.0, 1.0, 0.0)
-    if 'ffrm' + nm in J:          # round 3: a twisted leg turns the foot with it
-        fwd, up, across = J['ffrm' + nm]
+    if nm in getattr(rig, 'ffrm', {}):          # round 3: a twisted leg turns the foot with it
+        fwd, up, across = rig.ffrm[nm]
     heel = J['heel' + nm]
     side = 1 if nm == 'R' else -1
     Lf, Wd, Ht = B['foot'], B['shoeW'], B['shoeH']
@@ -5967,6 +5979,10 @@ def clear_arms(style, p, sides='RL'):
 def world_of(p, q):
     """a body-frame point of a moving pose (f, s, y) in the world of the move: the travel ('_dist' or '_fwd' along
     the facing) and the lift added (y down, the floor of the move's start 0)"""
+    if p.get('_roll'):          # round 3: a body turned over (lying back): about its pivot, which is on the floor
+        a, pv = rad(p['_roll']), p.get('_pivot', (0.0, 0.0, 0.0))
+        df, dy = q[0] - pv[0], q[2] - pv[2]
+        return (df * math.cos(a) - dy * math.sin(a) + p.get('_fwd', 0.0), q[1] - pv[1], df * math.sin(a) + dy * math.cos(a))
     return (q[0] + p.get('_fwd', 0.0) + p.get('_dist', 0.0), q[1], q[2] - p.get('_lift', 0.0))
 
 
@@ -7984,8 +8000,8 @@ def shoe_points(rig, nm, lo=0.0):
     fwd = (math.cos(pitch), 0.0, -math.sin(pitch))
     up = (-math.sin(pitch), 0.0, -math.cos(pitch))
     across = (0.0, 1.0, 0.0)
-    if 'ffrm' + nm in J:
-        fwd, up, across = J['ffrm' + nm]
+    if nm in rig.ffrm:
+        fwd, up, across = rig.ffrm[nm]
     heel = J['heel' + nm]
     Lf, Wd, Ht = B['foot'], B['shoeW'], B['shoeH']
     out = []
@@ -8035,25 +8051,28 @@ def trunk_points(rig, n=16):
     return out
 
 
-CROSS = dict(spread=40.0, knee_up=.9, ankle_in=.72, front=.18, lean=5.0, nod=10.0, point=12.0)   # a cross-legged
+CROSS = dict(spread=40.0, knee_up=.9, ankle_in=.72, front=.18, lean=5.0, nod=10.0, point=12.0,
+             knee_ups=(.9, 1.1, 1.3, 1.5, 1.8, 2.1, 2.4), ankle_ins=(.72, .9, 1.1), spreads=(40.0, 34.0, 28.0))   # a cross-legged
 # sit: the knees spread (degrees), how high a knee rides (shoe widths over the floor: the other foot lies under it),
 # how far forward the ankles are (a share of the knee's reach), how much further forward the front shin is, the
-# trunk's lean and the head's nod, the slope (degrees) a foot pointed along its shin may lie at
+# trunk's lean and the head's nod, the slope (degrees) a foot pointed along its shin may lie at; the knee heights,
+# ankle shares and spreads _fit_cross tries in turn (the first that keeps every joint inside its limits)
 
 
-def _cross_legs(style, p, front='R', ankle_in=None):
+def _cross_legs(style, p, front='R', ankle_in=None, spread=None, knee_up=None):
     """the legs of a cross-legged sit on pose p (its drop and lean set): the knees out to the sides, each shin across
     to the middle in front of the body, the `front` one in front; each foot rests on its outer edge on the floor
     (its angle the one that lays it flattest, its lowest point on y = 0)"""
     B = style['build']
     T, S = B['thigh'], B['shin']
     hip_y = Rig(style, dict(p, footR=None, footL=None), 1.0).hipC[2]
-    ky = -(B['shoeW'] * CROSS['knee_up'] + B['wKnee'] * .5)
+    ky = -(B['shoeW'] * (CROSS['knee_up'] if knee_up is None else knee_up) + B['wKnee'] * .5)
     ai = CROSS['ankle_in'] if ankle_in is None else ankle_in
+    spread = CROSS['spread'] if spread is None else spread
     for nm, sd in (('R', 1), ('L', -1)):
         dy = ky - hip_y
         hz = math.sqrt(max(T * T - dy * dy, 1e-6))
-        knee = (hz * math.cos(rad(CROSS['spread'])), sd * (B['hipW'] + hz * math.sin(rad(CROSS['spread']))), ky)
+        knee = (hz * math.cos(rad(spread)), sd * (B['hipW'] + hz * math.sin(rad(spread))), ky)
         fa = knee[0] * (ai + (CROSS['front'] if nm == front else 0.0))
         ay, best = -B['shoeW'] * .5, None
         for _ in range(3):            # the ankle's height and angle that lay the foot on the floor
@@ -8078,7 +8097,30 @@ def _cross_legs(style, p, front='R', ankle_in=None):
 def _fit_cross(p, style, yaw):
     """named('sit-cross'): the seat on the floor, the legs crossed (_cross_legs), the hands resting on the knees"""
     p['drop'] = seat_drop(style, p['lean'])
-    _cross_legs(style, p)
+    # the lowest knees, the ankles least far in and the widest spread that the hips and knees allow (a long leg
+    # crosses with its knees higher: its shin would have to roll past what a thigh turns)
+    best = None
+    for ku in CROSS['knee_ups']:
+        for ai in CROSS['ankle_ins']:
+            for sp in CROSS['spreads']:
+                q = copy.deepcopy(p)
+                _cross_legs(style, q, ankle_in=ai, spread=sp, knee_up=ku)
+                log = Log()
+                Rig(style, q, 1.0, log)
+                room = all(q['leg' + nm]['twist'] <= LIMITS['legTwist'][1] - 4 and q['leg' + nm]['knee'] <= LIMITS['knee'][1] - 3
+                           and q['leg' + nm]['flex'] <= LIMITS['hip'][1] - 3 for nm in 'RL')
+                if not log.clamped and room:
+                    best = q
+                    break
+                if best is None:
+                    best = q
+            else:
+                continue
+            break
+        else:
+            continue
+        break
+    p.update(best)
     r = Rig(style, p, 1.0)
     B = style['build']
     for nm in 'RL':
@@ -8087,7 +8129,7 @@ def _fit_cross(p, style, yaw):
     return p
 
 
-POSES['sit-cross'] = dict(lean=CROSS['lean'], nod=CROSS['nod'], handR='flat', handL='flat', _floor=True)
+POSES['sit-cross'] = dict(lean=CROSS['lean'], nod=CROSS['nod'], head3d=True, handR='flat', handL='flat', _floor=True)
 DAILY_FIT['sit-cross'] = _fit_cross
 
 
@@ -8320,14 +8362,17 @@ def roll_pt(roll, pt):
 
 
 def _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light):
-    """person() for a pose with '_roll' (degrees, + clockwise on the screen): the upright figure drawn turned about
-    (x, y), its body point '_pivot' (f, s, y; the ground point when not given) placed there. '_clip' cuts the drawing
-    at the screen line through (x, y) (the surface a lying body rests on: a level camera only)"""
+    """person() for a pose with '_roll' (degrees: the body turned over toward its front, + , or its back, -, as the
+    person faces; on the screen + is clockwise for a person facing right): the upright figure drawn turned about
+    (x, y), its body point '_pivot' (f, s, y; the ground point when not given) placed there, moved along its facing
+    by '_fwd'. '_clip' cuts the drawing at the screen line through (x, y) (the surface a lying body rests on: a level
+    camera only)"""
     q = dict(p)
-    a = rad(q.pop('_roll'))
+    th = rad(yaw)
+    a = rad(q.pop('_roll')) * (-1.0 if math.cos(th) < -1e-9 else 1.0)
     pv = q.get('_pivot', (0.0, 0.0, 0.0))
     k = height / stature(st)
-    th = rad(yaw)
+    x += q.pop('_fwd', 0.0) * math.cos(th) * k
     ox, oy = -(pv[0] * math.cos(th) - pv[1] * math.sin(th)) * k, -pv[2] * k
     ctx.save()
     try:
@@ -8380,6 +8425,8 @@ def lie(ctx, x, y, height, build='pop', on='back', head='left', view=0.0, pillow
     else:
         yaw = 90.0 + view if hl else 90.0 - view
     p['_clip'] = not view
+    if math.cos(rad(yaw)) < -1e-9:           # '_roll' is kept as the person faces (_person_rolled turns it back)
+        p['_roll'] = -p['_roll']
     r = person(ctx, x, y, height, st, p, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light)
     hc = r.screen('headC')
     r.rest = dict(surface=y, pillow=(hc[0], y - pillow))
@@ -8396,6 +8443,163 @@ def lie_at(style, on='back', left=True, pillow=0.0, knee=False):
     hip_y = Rig(style, p, 1.0).hipC[2]
     p['_pivot'] = (n[0] * plane, n[1] * plane, hip_y)
     p['_roll'] = -90.0 if left else 90.0
+    return p
+
+
+# ---------------------------------------------------------------- moves to the floor and onto the back
+SIT_FLOOR = dict(squat=.38, seat=.66, plant=.66, lift=.82, back=35.0, reach=.86, lean=24.0, knee=62.0)   # sit_floor:
+# the share of the move that squats, the share at which the seat reaches the floor, when the hands land behind and when
+# they lift for the knees, how far round behind the shoulder they land (degrees from straight out) and how far out
+# (a share of the arm's reach), the lean in the squat, the knees' fold when the seat lands
+
+
+def _sit_floor_keys(style):
+    """the key places of sit_floor for a build (worked out once): the feet where they stood, the hips' path, the
+    hands' landing spots, the cross-legged end"""
+    B = style['build']
+    stand, r0 = _stand_rig(style)
+    end = named('sit-cross', style)
+    re_ = Rig(style, end, 1.0)
+    feet = {nm: (r0.J['ankle' + nm][0], r0.J['ankle' + nm][2], r0.J['pitch' + nm]) for nm in 'RL'}
+    heels = {nm: (r0.J['heel' + nm][0], r0.J['heel' + nm][2]) for nm in 'RL'}
+    hip_h = -re_.hipC[2]
+    t, s_ = B['thigh'], B['shin']
+    d = math.sqrt(t * t + s_ * s_ - 2 * t * s_ * math.cos(rad(180 - SIT_FLOOR['knee'])))
+    horiz = math.sqrt(max(d * d - (hip_h - B['ankle']) ** 2, 0.0))
+    fwd_b = .5 * (feet['R'][0] + feet['L'][0]) - horiz         # where the seat lands (and stays)
+    drop_a = .42 * (t + s_)
+    fwd_a = min(_hip_back(style, feet['R'], drop_a), lerp(0.0, fwd_b, .45))
+    # the hands land behind and out to the side, as far as the arm reaches from the seated shoulder (with room)
+    side_w = max(abs(q[1]) for q in trunk_points(re_) if abs(q[2] - re_.hipC[2]) < .3)
+    arm = B['upper'] + B['fore'] + .5 * B['hand']
+    hands = {}
+    for nm, sd in (('R', 1), ('L', -1)):
+        sh = re_.J['sh' + nm]
+        dy = -B['wWrist'] * .35 - sh[2]
+        h = math.sqrt(max((SIT_FLOOR['reach'] * arm) ** 2 - dy * dy, 0.0))
+        a = rad(SIT_FLOOR['back'])
+        out = max(abs(sh[1]) + h * math.cos(a), side_w + B['hand'] * .45)        # clear of the seat's side
+        back = math.sqrt(max(h * h - (out - abs(sh[1])) ** 2, 0.0))
+        hands[nm] = (fwd_b + sh[0] - back, sd * out, -B['wWrist'] * .35)
+    # where the legs start to fold, the foot's angle that keeps its toe and heel where the planted foot had them (a
+    # leg that starts to roll turns its foot with the spread of the thigh: without this the toe jumped)
+    q0 = pose(drop=end['drop'], lean=10.0)
+    K_ = dict(feet=feet, heels=heels)
+    _sf_feet(style, K_, q0, fwd_b)
+    r0 = Rig(style, q0, 1.0)
+    ankle_c = {}
+    for nm in 'RL':
+        def miss(a, nm=nm):
+            q = copy.deepcopy(q0)
+            leg_to(style, q, nm, r0.J['knee' + nm], r0.J['ankle' + nm], ankle=a)
+            q['leg' + nm]['sag'] = 1.0
+            r_ = Rig(style, q, 1.0)
+            return sum(v_len(v_add(r_.J[j + nm], v_scale(r0.J[j + nm], -1))) for j in ('toe', 'heel'))
+        a0 = q0['leg' + nm]['ankle']
+        ankle_c[nm] = min((a0 + .25 * i for i in range(-60, 61)), key=miss)
+    return dict(stand=stand, feet=feet, heels=heels, end=end, ankle_c=ankle_c, fwd_b=fwd_b, drop_a=drop_a, fwd_a=fwd_a, hands=hands,
+                hand0={nm: world_of(stand, r0.J['hand' + nm]) for nm in 'RL'}, arms0=_arms_of(style, stand))
+
+
+def _sf_feet(style, K, p, fwd):
+    """sit_floor's feet planted where they stood, the legs solved over them (p changed); as the legs reach out the
+    toes come up and the foot rocks on its heel, so the ankle stays inside its limit. True when a foot rocks"""
+    B = style['build']
+    up = False
+    for nm in 'RL':
+        af, ay, pt = K['feet'][nm]
+        _put_foot(style, p, nm, af - fwd, ay, pt)
+        pitch = pt
+        hf, hy = K['heels'][nm]
+        for _ in range(8):
+            over = LIMITS['ankle'][0] + 2 - p['leg' + nm]['ankle']
+            if over <= 1e-6:
+                break
+            pitch += over
+            pa = rad(pitch)            # the ankle round the heel's spot, the foot at this pitch
+            a_f = hf + B['heel'] * math.cos(pa) - B['ankle'] * math.sin(pa)
+            a_y = hy - B['heel'] * math.sin(pa) - B['ankle'] * math.cos(pa)
+            _put_foot(style, p, nm, a_f - fwd, a_y, pitch)
+        up = up or pitch > pt + 1e-9
+    return up
+
+
+def sit_floor(style, u):
+    """Sitting down on the floor from standing, u = 0 ('stand') .. 1 ('sit-cross', the body moved back by '_fwd'),
+    about 2 s; getting up is the same run backward (1 - u). The feet stay where they stood while the hips go down and
+    back into a squat, the arms forward for balance; the hands reach back and land on the floor behind, the seat comes
+    down between them; then the knees fall out to the sides and the feet slide in and cross, the hands come to the
+    knees. Hold sit_floor(st, 1.0) (the named pose drawn at the moved point)."""
+    B = style['build']
+    K = _memo(('sit-floor', _bkey(style)), lambda: _sit_floor_keys(style))
+    end = K['end']
+    ua, ub = SIT_FLOOR['squat'], SIT_FLOOR['seat']
+    u = clamp(u)
+    bd = _track(u, [(0.0, dict(drop=K['stand']['drop'], lean=0.0, nod=0.0, fwd=0.0)),
+                    (ua, dict(drop=K['drop_a'], lean=SIT_FLOOR['lean'], nod=6.0, fwd=K['fwd_a'])),
+                    (ub, dict(drop=end['drop'], lean=10.0, nod=4.0, fwd=K['fwd_b'])),
+                    (SIT_FLOOR['lift'], dict(lean=10.0, nod=4.0)),
+                    (1.0, dict(drop=end['drop'], lean=end['lean'], nod=end['nod'], fwd=K['fwd_b']))])
+    fwd = bd.pop('fwd')
+    p = pose(**bd)
+    p['head3d'] = True
+    p['_planted'] = []
+    if u <= ub:                         # the feet planted where they stood, the legs solved over them
+        up = _sf_feet(style, K, p, fwd)
+        p['_planted'] += [x for x in _feet_planted(Rig(style, K['stand'], 1.0)) if 'heel' in x[0] or not up]
+    else:                               # the legs fold from knees-up to crossed: knee and ankle each on its own path
+        w = smooth((u - ub) / (1 - ub))
+        q0 = dict(p, drop=end['drop'], lean=10.0)
+        _sf_feet(style, K, q0, fwd)
+        r0, r1 = Rig(style, q0, 1.0), Rig(style, end, 1.0)
+        for nm, sd in (('R', 1), ('L', -1)):
+            k0, k1 = r0.J['knee' + nm], r1.J['knee' + nm]
+            a0, a1 = r0.J['ankle' + nm], r1.J['ankle' + nm]
+            H = r1.J['hip' + nm]
+            # the knee swings out round the hip (it keeps the thigh's length), the ankle slides in along the floor
+            v0, v1 = v_add(k0, v_scale(H, -1)), v_add(k1, v_scale(H, -1))
+            kv = v_add(v_scale(v0, 1 - w), v_scale(v1, w))
+            kv = v_add(kv, (0.0, sd * .25 * math.sin(math.pi * w) * B['thigh'], 0.0))
+            knee = v_add(H, v_scale(kv, B['thigh'] / max(v_len(kv), 1e-9)))
+            ank = tuple(lerp(a0[i], a1[i], w) for i in range(3))
+            leg_to(style, p, nm, knee, ank, ankle=lerp(K['ankle_c'][nm], end['leg' + nm]['ankle'], w))
+            p['leg' + nm]['sag'] = 1 - smooth(clamp(w / .5))
+        p['_floor'] = True
+    # the arms: forward for balance in the squat, back to the floor for the seat, then onto the knees
+    pl, lf = SIT_FLOOR['plant'], SIT_FLOOR['lift']
+    rr = Rig(style, p, 1.0)
+    for nm, sd in (('R', 1), ('L', -1)):
+        h0, hf = K['hand0'][nm], K['hands'][nm]
+        bal = (fwd + B['upper'] + .25, sd * B['shW'], -(B['ankle'] + B['thigh'] + B['shin']) + bd['drop'] - .5 * B['torso'])
+        if u < ua:
+            e = smooth(u / ua)
+            tgt = tuple(lerp(h0[i], bal[i], e) for i in range(3))
+        elif u < pl:
+            e = smooth((u - ua) / (pl - ua))
+            tgt = tuple(lerp(bal[i], hf[i], e) for i in range(3))
+        elif u < lf:
+            tgt = hf
+        else:
+            e = smooth((u - lf) / (1 - lf))
+            Kn = rr.J['knee' + nm]
+            kt = (Kn[0] - .05 + fwd, Kn[1] * .92, Kn[2] - B['wKnee'] * .5 - .06)
+            tgt = tuple(lerp(hf[i], kt[i], e) for i in range(3))
+        arm_to(style, p, nm, (tgt[0] - fwd, tgt[1], tgt[2]), pole=(-.4, .9, .3), fallback=False)
+        if pl <= u < lf:
+            p['_planted'].append((f'hand {nm}', 'hand' + nm, None))
+    if u < .15:                         # out of the standing arms without a jump
+        e = smooth(u / .15)
+        for nm in 'RL':
+            a0 = K['arms0'][nm]
+            got = _arms_of(style, p)[nm]
+            p['arm' + nm] = {**p['arm' + nm], **{kk: lerp(a0[kk], got[kk], e) for kk in a0}}
+            p['reach' + nm] = None
+    for nm in 'RL':
+        p['hand' + nm] = 'flat' if u > ua else None
+    if u >= 1.0:
+        p = copy.deepcopy(end)
+        p['_planted'] = []
+    p['_fwd'] = fwd
     return p
 
 if __name__ == '__main__':
