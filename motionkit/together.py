@@ -3303,6 +3303,268 @@ def help_up(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0):
     return play(ctx, 'help_up', x, y, height, t, t0, a, b, view)
 
 
+# ---------------------------------------------------------------------------------------------- carried between two
+CARRY_CADENCE = 1.6        # steps a second of two who carry a thing between them (slower than a stroll)
+CARRY_STEP = .8            # their shared step: this share of the shorter one's own (figure.STEP of the leg)
+CARRY_TILT = 35.0          # the hands on the box's sides point this far below level (degrees)
+CARRY_LEAN = {'a': 3.0, 'b': 1.0}       # the trunks while they walk: the one going forward leans in a little
+CARRY_SQUATS = [(lean, drop, back) for drop in (.22, .3, .38, .45) for lean in (40.0, 50.0, 30.0, 58.0)
+                for back in (.3, .45, .15)]   # how they bend to the box on the floor: (trunk, hips down, hips back)
+CARRY_GRIP = .25          # the palms hold the box's sides this share of its height above its middle
+
+
+def _carry_box(A, B, size):
+    """the box two carry between them: (length along the pair, width across, height) in head units"""
+    if size is not None:
+        return tuple(float(x) for x in size)
+    return (3.2, A.B['shW'] + B.B['shW'], min(A.B['torso'], B.B['torso']))
+
+
+def _bend_to(P, p, s, sq):
+    """pose p bent down toward the floor by s = 0..1 of the squat sq = (trunk lean, hips down as a share of the
+    leg, hips back as a share of the thigh): the knees bend, the trunk leans in, the hips go back over the heels and
+    the feet stay where they are. Returns (pose, how far back the hips went)"""
+    if s <= 0.0:
+        return p, 0.0
+    lean, drop, back = sq
+    B = P.B
+    q = dict(p)
+    q['lean'] = p['lean'] + lean * s
+    q['drop'] = p['drop'] + drop * (B['thigh'] + B['shin']) * s
+    fb = back * B['thigh'] * s
+    for nm in 'RL':
+        f, y, pitch = p['foot' + nm]
+        q['foot' + nm] = (f + fb, y, pitch)
+    return q, fb
+
+
+@_move('carry')
+def _carry(sc, tau, steps=4, size=None, thing=None, follow=False, _plan=None):
+    """a and b carry a box between them, each holding an end by its two sides (palms in, fingers down): the box
+    stands on the floor between them; both bend down to it together, take it, and stand up with it, the box level;
+    then they walk it along +X in step, a forwards and b backwards (one shared step, a footfall together every
+    1 / CARRY_CADENCE s, the first at t0), stop, bend and set it down together, let go and stand up. size =
+    (length, width, height) in head units (default from their shoulders); thing(ctx, info) draws it (default a
+    parcel, see hand_over). follow=True keeps the pair where it is on the screen (the ground moves)."""
+    A, B = sc.A, sc.B
+    bl, bw, bh = _carry_box(A, B, size)
+    dims = {'w': bw}                      # the width the plan settles on (wider for a body the arms must go round)
+    legs = {P.key: P.B['thigh'] + P.B['shin'] for P in (A, B)}
+    step = CARRY_STEP * F.STEP * min(legs.values())
+    T = 1.0 / CARRY_CADENCE
+    v = step / T
+    Ts = .75 * T
+    t_w0, t_w1 = -Ts, steps * T + Ts
+    t_l1 = t_w0 - .1                      # standing, the box at its height
+    t_l0 = t_l1 - 1.3                     # the box leaves the floor
+    t_g = t_l0 - .25                      # the hands are on it
+    t_b0 = t_g - 1.4                      # they bend down to it
+    start = t_b0 - .3
+    t_s0 = t_w1 + .1                      # down again
+    t_s1 = t_s0 + 1.3                     # the box is on the floor
+    t_r = t_s1 + .25                      # the hands come off
+    t_u = t_r + 1.2                       # standing
+    sc.start, sc.end = start, t_u + .2
+    sc.hits = [(t_l0, 'lift')] + [(i * T, 'step') for i in range(steps + 1)] + [(t_s1, 'down')]
+    _phase(sc, tau, [(t_b0, 'stand'), (t_g, 'bend'), (t_l0, 'take hold'), (t_w0, 'lift'), (t_w1, 'walk'), (t_s1, 'set down'),
+                     (t_r, 'let go'), (t_u, 'stand up'), (0, 'stand')])
+    La, Lb = A.hand_len(), B.hand_len()
+    tilt = math.radians(CARRY_TILT)
+
+    def lift_u(tt):
+        """the box: 0 on the floor .. 1 carried"""
+        return _ramp(tt, t_l0, t_l1) * (1 - _ramp(tt, t_s0, t_s1))
+
+    def bend_s(tt):
+        """how far down both are: 0 standing .. 1 at the box on the floor"""
+        if tt < t_l0:
+            return _ramp(tt, t_b0, t_g - .1)
+        if tt < t_s1:
+            return 1.0 - lift_u(tt)
+        return 1.0 - _ramp(tt, t_r, t_u)
+
+    def walked(tt):
+        """how far the two (and the box) have come at tt, and how much they walk: (distance, weight 0..1)"""
+        return _walk_on(min(max(tt, t_w0), t_w1), v, T, steps, True, True)
+
+    def body(P, tt, plan):
+        """P's pose at tt, set in the world"""
+        dist, w = walked(tt)
+        ld = dist if P is A else -dist
+        g = _gait(P, ld, step, CARRY_LEAN[P.key] + plan['stoop'][P.key])
+        c = (ld / (2 * step)) % 1.0
+        p = _blend_stand(P, g, w, 'R' if c >= .5 else 'L')
+        p['lean'] += plan['stoop'][P.key] * (1 - w) * _ramp(tt, t_l0, t_l1) * (1 - _ramp(tt, t_s0, t_s1))
+        p, fb = _bend_to(P, p, bend_s(tt), plan['sq'][P.key])
+        sgn = 1.0 if P is A else -1.0
+        P.x, P.z, P.heading = dist - sgn * (bl / 2 + plan['gap'][P.key] + fb), 0.0, (0.0 if P is A else 180.0)
+        return p
+
+    def centre(tt, plan):
+        """the box's middle (world) at tt"""
+        return np.array((walked(tt)[0], 0.0, _mix(-bh / 2, plan['H'], lift_u(tt))))
+
+    def frame(P, nm):
+        """hand nm of P on the box: its direction, thumb side and the palm's place about the box's middle"""
+        side = 1 if nm == 'R' else -1
+        fw, rt = P.fwd(), P.right()
+        d = _unit(fw * math.cos(tilt) + DOWN * math.sin(tilt))
+        n = -side * rt
+        t = _thumb_side(d, n, side)
+        inset = .32 * P.hand_len() + .06
+        return d, t, -fw * (bl / 2 - inset) + side * rt * (dims['w'] / 2) + UP * CARRY_GRIP * bh
+
+    def wrist(P, nm, c):
+        d, t, off = frame(P, nm)
+        return _wrist_for(c + off, d, t, 1 if nm == 'R' else -1, P.hand_len())
+
+    def plan_one(P, plan):
+        """P's gap to the box's end and squat, and the arm keys: the first that work, else the least bad"""
+        front = max(r[2] + r[3] for r in P.st['torso'][2:])
+        inset = .32 * P.hand_len() + .06
+        sgn = 1.0 if P is A else -1.0
+        best = None
+        for stoop, sq in ((st_, sq_) for st_ in (0.0, 10.0, 18.0) for sq_ in CARRY_SQUATS):
+            for gk in (1.0, 1.25, 1.5):
+                gap = max(front + .08, gk * .42 * P.reach() - inset)
+                trial = dict(plan, gap=dict(plan['gap'], **{P.key: gap}), sq=dict(plan['sq'], **{P.key: sq}),
+                             stoop=dict(plan['stoop'], **{P.key: stoop}))
+                pose_dn = body(P, t_g, trial)
+                c_dn = centre(t_g, trial)
+                knee = max(sgn * _joint_at(P, pose_dn, 'knee' + f)[0] for f in 'RL')
+                pen = knee + .5 * P.B['wKnee'] + .04 - sgn * (c_dn[0] - sgn * bl / 2)
+                if pen > 0:                          # stand back so far that the knees stay out of the box's end
+                    gap += pen
+                    trial['gap'][P.key] = gap
+                    pose_dn = body(P, t_g, trial)
+                lg = F.Log()
+                F.Rig(P.st, dict(pose_dn), 1.0, lg)
+                if lg.clamped:
+                    break
+                bad, keys = 0.0, {}
+                c_up = centre(t_w0, trial)
+                pose_up = body(P, t_w0, trial)
+                for nm in 'RL':                       # (body() sets P where it stands at that moment)
+                    body(P, t_g, trial)
+                    Kd, swd, g1, ok1 = _ik_key(P, pose_dn, nm, wrist(P, nm, c_dn), prefer=35.0, hand=frame(P, nm)[0])
+                    body(P, t_w0, trial)
+                    Ku, swu, g2, ok2 = _ik_key(P, pose_up, nm, wrist(P, nm, c_up), prefer=swd, hand=frame(P, nm)[0])
+                    bad += (0 if ok1 else 1) + (0 if ok2 else 1) + g1 + g2
+                    keys[nm] = (Kd, swd, swu)
+                if bad <= 0:                 # on the way up, and walking: the swivel eased from the one to the other
+                    for tt in ([_mix(t_l0, t_l1, k / 16) for k in range(1, 17)] + [.5 * T, 1.5 * T]
+                               + [_mix(t_s0, t_s1, k / 16) for k in range(17)]):
+                        pose_ = body(P, tt, trial)
+                        c_ = centre(tt, trial)
+                        u = lift_u(tt)
+                        for nm in 'RL':
+                            sw_ = _mix(keys[nm][1], keys[nm][2], u)
+                            bad += 0 if _ik_key(P, pose_, nm, wrist(P, nm, c_), swivel=sw_)[3] else .5
+                if best is None or bad < best[0]:
+                    best = (bad, gap, sq, keys, stoop)
+                if bad <= 0:
+                    return best
+        return best
+
+    def make_plan():
+        # the box at a height between the two: each would carry it on straight arms a little forward
+        hs = []
+        for P in (A, B):
+            S = _joint_at(P, _stance(P), 'shR')
+            hs.append(S[2] + .9 * P.reach() * math.cos(math.radians(28.0)) - .1 * P.hand_len())
+        widths = [bw] if size is not None else [bw, 1.15 * bw, 1.3 * bw, max(bw, F.lift_box(A.st)[0], F.lift_box(B.st)[0])]
+        best = None
+        for w_ in widths:                 # as narrow as both can hold it: wider where an arm must go round a belly
+            dims['w'] = w_
+            plan = dict(H=sum(hs) / 2, w=w_, gap={'a': 0.0, 'b': 0.0}, sq={'a': CARRY_SQUATS[0], 'b': CARRY_SQUATS[0]}, keys={},
+                        stoop={'a': 0.0, 'b': 0.0})
+            bad = 0.0
+            for P in (A, B):
+                r = plan_one(P, plan)
+                bad += r[0]
+                plan['gap'][P.key], plan['sq'][P.key], plan['keys'][P.key], plan['stoop'][P.key] = r[1], r[2], r[3], r[4]
+            plan['ok'] = bad <= 0
+            if best is None or bad < best[0]:
+                best = (bad, plan)
+            if bad <= 0:
+                break
+        return best[1]
+    plan = _plan or _memo(sc, ('carry', round(bl, 4), round(bw, 4), round(bh, 4), steps), make_plan)
+    sc.planned = plan['ok']
+    dims['w'] = bw = plan['w']
+    c = centre(tau, plan)
+    holding = t_g - .1 <= tau <= t_r + .05
+    for P in (A, B):
+        P.pose = body(P, tau, plan)
+    near_w = lambda P, nm, c_: wrist(P, nm, c_ + (1 if nm == 'R' else -1) * P.right() * .18 + UP * .12)
+    for P in (A, B):
+        for nm in 'RL':
+            Kd, swd, swu = plan['keys'][P.key][nm]
+            sw = _mix(swd, swu, lift_u(tau))
+            if holding:
+                P.arms[nm] = {'at': wrist(P, nm, c), 'swivel': sw}
+                continue
+            tk = t_g - .1 if tau < t_g else t_r + .05
+            pose_k = body(P, tk, plan)
+            ck = centre(tk, plan)
+            Kn = _ik_key(P, pose_k, nm, near_w(P, nm, ck), swivel=swd)[0]
+            Kh = _ik_key(P, pose_k, nm, wrist(P, nm, ck), swivel=swd)[0]
+            if tau < t_g:
+                P.arms[nm] = {'ang': _track([(t_b0, REST_ARM, None), (t_g - .35, Kn, F.smooth), (t_g - .1, Kh, F.smooth)], tau)}
+            else:
+                P.arms[nm] = {'ang': _track([(t_r + .05, Kh, None), (t_r + .3, Kn, F.smooth), (t_u, REST_ARM, _settle)], tau)}
+    for P in (A, B):
+        P.pose = body(P, tau, plan)            # again: the keys above moved P about
+    # the hands: open as they come, flat on the sides while they hold, soft again after
+    w_in = _ramp(tau, t_b0 + .2, t_g - .2)
+    w_out = _ramp(tau, t_r, t_r + .35)
+    aim = _ramp(tau, t_b0 + .3, t_g - .1) * (1 - _ramp(tau, t_r + .1, t_r + .5))
+    for P in (A, B):
+        for nm in 'RL':
+            d, t_, _ = frame(P, nm)
+            P.hand3[nm] = _hand3(_fmix(_fmix(SOFT, FLAT, w_in), SOFT, w_out), d, t_, aim)
+    # heads: each to the other's face; down to the box as they bend
+    for P, Q in ((A, B), (B, A)):
+        tn, nd = _aim(P, P.pose, _joint_at(Q, Q.pose, 'headC'))
+        dn = bend_s(tau)
+        P.pose['nod'] = _mix(nd, 28.0, dn)
+        P.pose['turn'] = 0.0
+    effort = _bump(tau, t_g - .1, t_l1 + .1) + _bump(tau, t_s0 - .1, t_s1 + .1)
+    for P in (A, B):
+        P.face = _face(_face('neutral', 'happy', .5), F.EFFORT['strain'], .45 * effort)
+    draw = thing or _parcel
+    hx, hz, hy = bl / 2, bw / 2, bh / 2
+    info = dict(size=(bl, bw, bh))
+
+    def late():
+        info.update(c=c, held_by='both' if holding else None, box=(c[0] - hx, c[0] + hx, c[1] - hz, c[1] + hz, c[2] - hy, c[2] + hy))
+        sc.thing = info
+        o = (c[0] - hx, c[1] - hz, c[2] - hy)
+        holders = ['a.handR', 'a.handL', 'b.handR', 'b.handL'] if holding else []
+        sc.things = [dict(draw=lambda ctx, cam: draw(ctx, dict(info, cam=cam, k=sc.k, screen=sc.screen)),
+                          vols=[O.Box(o, (2 * hx, 0, 0), (0, 2 * hz, 0), (0, 0, 2 * hy))],
+                          shapes=[HD.Box(c, ((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)), (hx, hz, hy), .012)], after=holders)]
+    sc.late = [late]
+    sc.point = c + UP * hy
+    on_side = lambda P, nm: (lambda: centre(tau, plan) + frame(P, nm)[2])
+    sc.contacts = [('%s %s palm on the box' % (P.key, nm), (lambda P=P, nm=nm: _palm(P.hands[nm])), on_side(P, nm), holding)
+                   for P in (A, B) for nm in 'RL']
+    floor = lift_u(tau) <= 0.0
+    sc.contacts.append(('the box on the floor', lambda: c + DOWN * hy, lambda: c * np.array((1.0, 1.0, 0.0)), floor))
+    sc.level = ('a', 'b') if holding and not floor else None
+    sc.moved = walked(tau)[0]
+    sc.follow = follow
+
+
+def carry(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, steps=4, size=None, thing=None, follow=False):
+    """a and b carry a box between them: both bend to it on the floor and take it by its sides, stand up with it
+    level, walk it `steps` steps along the pair's +X in step (a forwards, b backwards; the first footfall at t0, a
+    step every 1 / CARRY_CADENCE s), then set it down together, let go and stand. The result's 'hits' are the
+    lift, the footfalls and the box down; 'moved' says how far they came (px); 'thing' where the box is (see
+    hand_over for thing and its info); follow=True keeps the pair at (x, y) (move the ground by 'moved'). See
+    play()."""
+    return play(ctx, 'carry', x, y, height, t, t0, a, b, view, steps=steps, size=size, thing=thing, follow=follow)
+
 # ---------------------------------------------------------------------------------------------- faces that stay readable
 # A face is a patch of the head's front, from the brow to the chin, turned with the head's turn and nod. A point of
 # it is seen when it faces the lens and the ray from it toward the lens passes through no part of the other person,
@@ -3410,6 +3672,7 @@ TOL = dict(
     head_jerk=.025,   # the same for a head (a hit excepted: a slap stops a hand dead)
     thing_jerk=.05,   # the same for a held thing
     wrist=80.0,       # a wrist bends no further than this from its forearm (degrees)
+    level=3.0,        # a thing two carry between them stays this level (degrees between the two ends' hands)
     pull=4.0,         # someone who pulls another up leans back at least this far from upright (degrees): the weight
     meet=.03,         # two hands that meet have no more air than this between their skins (3 px), at every frame of it
     press=.05,        # ... and run no deeper than this into each other (skin gives a little)
@@ -3430,7 +3693,8 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}),
                 ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}), ('walk up', 'walk_up', {}),
                 ('walk up, hug', 'walk_up', {'then': 'hug'}),
-                ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}))
+                ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}),
+                ('carry', 'carry', {}))
 CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
 WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
@@ -3497,6 +3761,12 @@ def _facts(sc, t):
         nm = pull[1]
         u, w = P.J('elbow' + nm) - P.J('sh' + nm), P.J('wrist' + nm) - P.J('elbow' + nm)
         f['pull'] = (back, math.degrees(math.acos(C.clamp(float(np.dot(_unit(u), _unit(w))), -1, 1))))
+    f['level'] = None                              # a thing carried between two: how far its ends' hands differ (degrees)
+    lv = getattr(sc, 'level', None)
+    if lv:
+        ends = [np.mean([_palm(by[k].hands[nm]) for nm in 'RL' if nm in by[k].hands], axis=0) for k in lv]
+        dv = ends[1] - ends[0]
+        f['level'] = math.degrees(math.atan2(abs(float(dv[2])), max(math.hypot(float(dv[0]), float(dv[1])), 1e-9)))
     f['meets'] = []
     for name, ra, rb, on in getattr(sc, 'meets', ()):
         if not on:
@@ -3664,6 +3934,10 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
                     fails.append(('pop', "%s's head or trunk turned %.1f degrees in one frame at %.2f s" % (key, da, t)))
         if f['pull'] is not None:
             pulled = (max(pulled[0], f['pull'][0]), min(pulled[1], f['pull'][1])) if pulled else f['pull']
+        if f['level'] is not None:
+            m['level'] = max(m.get('level', 0.0), f['level'])
+            if f['level'] > TOL['level']:
+                fails.append(('level', 'the thing carried tips %.1f degrees between their hands at %.2f s' % (f['level'], t)))
         if order_every and (i - n0) % order_every == 0:
             units = []
             for P in sc.people():
@@ -3973,6 +4247,17 @@ def selftest(out=None):
         missed.append('a pull with no weight behind it was not caught by the pull check (it reported %s)' % sorted({c for c, _ in m['failures']}))
     if out:
         out('  self-test %-28s -> %s' % ('a pull with no weight', 'caught by pull' if ok else 'NOT CAUGHT'))
+    def tipped(sc, i, t):                      # one end's hands carry it a hand higher than the other's
+        for nm in 'RL':
+            spec = sc.B.arms[nm]
+            if spec and 'at' in spec:
+                spec['at'] = np.asarray(spec['at'], float) + UP * .3
+    m = measure('carry', a, b, tamper=tipped, order_every=0, steps=1)
+    ok = 'level' in {c for c, _ in m['failures']} and measure('carry', a, b, order_every=0, steps=1).get('level', 9.0) < 1.0
+    if not ok:
+        missed.append('a box carried with one end high was not caught by the level check (it reported %s)' % sorted({c for c, _ in m['failures']}))
+    if out:
+        out('  self-test %-28s -> %s' % ('a carried box that tips', 'caught by level' if ok else 'NOT CAUGHT'))
     m = measure('shoulder', 'pop-leo', 'pop-sam', order_every=0)
     ok = any(c == 'reach' for c, _ in m['failures'])
     if not ok:
@@ -4065,11 +4350,18 @@ STRIPS3 = (
         ('help up', 'help_up', {}, 'pop-sam', 'pop-iris', 0.0, (-1.2, -.5, 0.0, .3, .62, .95, 1.3, 2.3)),
         ('help up', 'help_up', {}, 'pop-max', 'pop-rui', 35.0, (-1.2, -.5, 0.0, .3, .62, .95, 1.3, 2.3)),
         ('help up', 'help_up', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.2, -.5, 0.0, .3, .62, .95, 1.3, 2.3)))),
+    ('carry', 'TOGETHER: a box carried between two (bend to it together, lift it level, walk in step: one forwards, one '
+              'backwards; set it down together)', (
+        ('carry', 'carry', {'follow': True}, 'pop-sam', 'pop-iris', 0.0, (-3.0, -2.1, -1.2, -.3, .6, 2.0, 3.7, 5.0)),
+        ('carry', 'carry', {'follow': True}, 'pop-max', 'pop-rui', 35.0, (-3.0, -2.1, -1.2, -.3, .6, 2.0, 3.7, 5.0)),
+        ('carry', 'carry', {'follow': True}, 'pop-bruno', 'pop-nana', -35.0, (-3.0, -2.1, -1.2, -.3, .6, 2.0, 3.7, 5.0)))),
 )
 CLOSE3_TITLE = 'TOGETHER, round 3: the new contacts close up'
 CLOSE3 = (
     ('the grip', 'help_up', {}, 'pop-sam', 'pop-iris', 0.0, .2, 0), ('the pull', 'help_up', {}, 'pop-max', 'pop-rui', 35.0, .62, 0),
     ('the pull, big with short', 'help_up', {}, 'pop-bruno', 'pop-nana', -35.0, .62, 0),
+    ('hands on the box', 'carry', {}, 'pop-max', 'pop-rui', 35.0, .6, 0), ('the far end', 'carry', {}, 'pop-max', 'pop-rui', 35.0, .6, 2),
+    ('taking hold', 'carry', {}, 'pop-sam', 'pop-iris', 0.0, -2.0, 1), ('down together', 'carry', {}, 'pop-bruno', 'pop-nana', -35.0, 4.4, 4),
 )
 
 
