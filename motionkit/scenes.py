@@ -127,18 +127,45 @@ def draw(ctx, t, scene, dial=0.0, between=None, **o):
     scene.front(ctx, t, dial, **o)
 
 
+SEATED_LEG = 0.2214            # a seated stand-in's seat top above its feet, in standing heights (pop-sam's 'sit-chair')
+
+
 def standin(ctx, x, y, h, kind='bust'):
-    """a grey stand-in person for review sheets: x, y = the chest bottom (bust) or the feet (stand); h = its height"""
+    """a grey stand-in person for review sheets: x, y = the chest bottom (bust), the feet (stand) or the seat top the
+    hips rest on (seated: facing the camera or from behind; seated-l, seated-r: from the side, facing left or right);
+    h = its standing height"""
     from . import look
     col = C.alpha(C.mixc(look.S().muted, look.S().paper, 0.3), 0.85)
     if kind == 'stand':
         hr = h * 0.11
         look.block(ctx, lambda: C.rrect(ctx, x - h * 0.13, y - h * 0.78, h * 0.26, h * 0.78, h * 0.1), col, shadow=False)
         look.block(ctx, lambda: ctx.arc(x, y - h + hr, hr, 0, C.TAU), col, shadow=False)
+    elif kind in ('seated', 'seated-l', 'seated-r'):
+        _seated(ctx, x, y, h, kind, col)
     else:
         hr = h * 0.2
         look.block(ctx, lambda: C.rrect(ctx, x - h * 0.36, y - h * 0.52, h * 0.72, h * 0.6, h * 0.24), col, shadow=False)
         look.block(ctx, lambda: ctx.arc(x, y - h + hr, hr, 0, C.TAU), col, shadow=False)
+
+
+def _seated(ctx, x, y, h, kind, col):
+    """the seated stand-in: the hips on the seat top (x, y), the trunk and head over them, the thighs along the seat
+    (toward the camera: a short lap; from the side: level, toward the way it faces) and the shins down to its feet"""
+    from . import look
+    leg, hr = h * SEATED_LEG, h * 0.1
+    top = y - h * 0.37                                      # the shoulders
+    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.12, top, h * 0.24, h * 0.39, h * 0.09), col, shadow=False)
+    look.block(ctx, lambda: ctx.arc(x, top - hr * 1.1, hr, 0, C.TAU), col, shadow=False)
+    if kind == 'seated':                                    # the knees toward the camera: a lap, two shins
+        look.block(ctx, lambda: C.rrect(ctx, x - h * 0.12, y - h * 0.035, h * 0.24, h * 0.08, h * 0.035), col, shadow=False)
+        for q in (-1, 1):
+            look.block(ctx, lambda q=q: C.rrect(ctx, x + q * h * 0.06 - h * 0.042, y + h * 0.01, h * 0.084, leg - h * 0.01, h * 0.035), col, shadow=False)
+        return
+    f = 1 if kind == 'seated-r' else -1
+    kx = x + f * h * 0.26                                   # the knee
+    look.block(ctx, lambda: C.rrect(ctx, min(x, kx) - h * 0.04, y - h * 0.07, abs(kx - x) + h * 0.08, h * 0.085, h * 0.04), col, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, kx - h * 0.045, y - h * 0.03, h * 0.08, leg + h * 0.03, h * 0.035), col, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, kx - h * 0.045 + f * h * 0.02, y + leg - h * 0.03, h * 0.1, h * 0.03, h * 0.015), col, shadow=False)
 
 
 def standins(ctx, scene):
