@@ -9275,6 +9275,208 @@ def floor_selftest():
     return bool(_cross_problems(st, up, 'up') and _cross_problems(st, down, 'down') and _kneel_problems(st, kn, 'kn', spread)
                 and _lie_problems(st, fl, 'float') and _cross_problems(st, tw, 'twist'))
 
+
+# ---------------------------------------------------------------- round 3 review sheets
+def _sheet_parts(path, parts):
+    """one sheet from several drawn parts stacked top to bottom: each part a cairo surface or a function(path) that
+    writes a png (a _strips sheet); written to path (png)"""
+    import os
+    surfs = []
+    for i, part in enumerate(parts):
+        if callable(part):
+            tmp = f'{path}.part{i}.png'
+            part(tmp)
+            surfs.append(cairo.ImageSurface.create_from_png(tmp))
+            os.remove(tmp)
+        else:
+            surfs.append(part)
+    out = cairo.ImageSurface(cairo.FORMAT_ARGB32, max(q.get_width() for q in surfs), sum(q.get_height() for q in surfs))
+    c = cairo.Context(out)
+    c.set_source_rgb(*SHEET_BG); c.paint()
+    y = 0
+    for q in surfs:
+        c.set_source_surface(q, 0, y); c.paint()
+        y += q.get_height()
+    out.write_to_png(path)
+    return path
+
+
+def _sheet_title(c, x, y, title, sub):
+    """a row's title and its lines under it, at the left of a review sheet"""
+    c.set_source_rgb(.1, .1, .12); c.set_font_size(13)
+    c.move_to(x, y - 8); c.show_text(title)
+    c.set_font_size(11); c.set_source_rgb(.35, .34, .32)
+    for q, line in enumerate(sub.split('\n')):
+        c.move_to(x, y + 8 + 14 * q); c.show_text(line)
+
+
+def gaze_sheet(path, n='pop-sam', yaws=(90, 45, 0, 135)):
+    """the head review sheet (round 3), drawn close (head and shoulders): look_at in four views, the head aimed at a
+    mark round it (eight on the screen, one toward the lens drawn large, one away drawn small); then head_yes and
+    head_no with rotate=True (the head turned and nodded as a body) and the shrug (both shoulders, then one), twelve
+    moments a row. gaze_report() and head_report() check them."""
+    st = STYLES[n]
+    lw, H, d = 104, 440.0, 58.0
+    k = H / stature(st)
+    marks = [(math.cos(rad(a)), -math.sin(rad(a)), 0.0, lab) for a, lab in
+             ((0, 'right'), (45, 'up right'), (90, 'up'), (135, 'up left'), (180, 'left'), (225, 'down left'),
+              (270, 'down'), (315, 'down right'))] + [(1.0, .75, 5.0, 'to the lens'), (-1.0, -.6, -5.0, 'away')]
+    us = [i / 11 for i in range(12)]
+    moves = [('head_yes', 'rotate=True', 60, H, [head_yes(named('stand', st), u, rotate=True) for u in us]),
+             ('head_no', 'rotate=True', 90, H, [head_no(named('stand', st), u, rotate=True) for u in us]),
+             ('head_no', 'rotate=True', 20, H, [head_no(named('stand', st), u, rotate=True) for u in us]),
+             ('shrug', 'both shoulders', 90, H * .48, [shrug(st, u) for u in us]),
+             ('shrug', "one: nm='R'", 45, H * .62, [shrug(st, u, 'R') for u in us])]
+    ch1, ch2 = 200, 250
+    s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1904, 6 + ch1 * len(yaws) + ch2 * len(moves))
+    c = cairo.Context(s_)
+    c.set_source_rgb(*SHEET_BG); c.paint()
+    c.select_font_face('sans-serif')
+    views = {90: 'front', 45: 'three-quarter', 0: 'side', 135: 'back three-quarter', 20: 'near side', 60: 'three-quarter'}
+
+    def cell(x0, y0, cw, ch, hy, p, yaw, note, look_at=None, mark=None, h=H):
+        x = x0 + cw / 2
+        gy = hy + (stature(st) - st['build']['headRy']) * h / stature(st)
+        c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+        tg = look_at(x, gy) if look_at else None
+        person(c, x, gy, h, n, p, yaw=yaw, look_at=tg)
+        if mark:
+            mark(tg)
+        c.set_source_rgb(.35, .34, .32); c.set_font_size(11)
+        c.move_to(x0 + 5, y0 + 14); c.show_text(note)
+        c.restore()
+
+    def ring(dd):
+        def draw(tg):
+            c.set_source_rgba(*SHEET_DARK)
+            if dd > 0:                                  # toward the lens: a large ring
+                c.set_line_width(3); c.arc(tg[0], tg[1], 11, 0, 2 * math.pi); c.stroke()
+            elif dd < 0:                                # away: a small ring
+                c.set_line_width(1.5); c.arc(tg[0], tg[1], 4, 0, 2 * math.pi); c.stroke()
+            else:
+                c.arc(tg[0], tg[1], 5, 0, 2 * math.pi); c.fill()
+        return draw
+
+    y0 = 6
+    cw = (1904 - lw) / len(marks)
+    for yaw in yaws:
+        c.set_source_rgb(.84, .82, .77); c.rectangle(0, y0 + ch1 - 1, 1904, 1); c.fill()
+        for j, (dx, dy, dd, lab) in enumerate(marks):
+            def aim(x, gy, dx=dx, dy=dy, dd=dd, yaw=yaw):
+                r0 = Rig(st, dict(named('stand', st), x=x, y=gy, yaw=float(yaw)), k)
+                h = r0.proj(r0.J['headC'])
+                return (h[0] + dx * d, h[1] + dy * d) + ((h[2] * k + dd * k,) if dd else ())
+            cell(lw + j * cw, y0, cw, ch1, y0 + ch1 * .55, 'stand', yaw, lab, aim, ring(dd))
+        _sheet_title(c, 6, y0 + ch1 / 2, 'look_at', f'{views.get(yaw, "")}\nyaw {yaw}')
+        y0 += ch1
+    cw = (1904 - lw) / len(us)
+    for title, sub, yaw, h, poses in moves:
+        c.set_source_rgb(.84, .82, .77); c.rectangle(0, y0 + ch2 - 1, 1904, 1); c.fill()
+        for j, (u, p) in enumerate(zip(us, poses)):
+            cell(lw + j * cw, y0, cw, ch2, y0 + 72 * h / H, p, yaw, f'u {u:.2f}', h=h)
+        _sheet_title(c, 6, y0 + ch2 / 2, title, f'{sub}\n{views.get(yaw, "")}\nyaw {yaw}')
+        y0 += ch2
+    s_.write_to_png(path)
+    return path
+
+
+def floor_sheet(path):
+    """the floor review sheet (round 3): sitting cross-legged in six views and the short kneel beside the long one on
+    three builds; lying down in places (on a towel, on a bed's pillow, propped on a sofa's arm with a knee up, on the
+    side, seen from a little above); the moves sit_floor, lie_back, get_up and kneel_down(short=True), twelve
+    moments a row. floor_report() checks them."""
+    import os
+    from . import props, style
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    style.load(os.path.join(root, 'examples', 'blank', 'brand.json'))
+    rows = []
+    for n in ('pop-sam', 'pop-iris', 'cute'):
+        st = STYLES[n]
+        fr = [(dict(named('sit-cross', st), _yaw=float(y)), None, None, f'sit yaw {y}') for y in (0, 45, 90, 135, -90, 180)]
+        for y in (0, 45, 90):
+            fr.append((dict(named('kneel-short', st), _yaw=float(y)), None, None, f'short kneel {y}'))
+        for y in (0, 45, 90):
+            fr.append((dict(named('kneel', st), _yaw=float(y)), None, None, f'kneel {y}'))
+        rows.append(('sit-cross', f'{n[4:] or n}\nthen kneel-short\nand kneel', n, 0, fr))
+    poses = lambda p_: _strips(p_, rows, ch=250, H=170)
+    # lying down in places
+    cw, ch, cols = 476, 250, 4
+    s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1904, 2 * ch + 6)
+    c = cairo.Context(s_)
+    c.set_source_rgb(*SHEET_BG); c.paint()
+    c.select_font_face('sans-serif')
+
+    def at(i):
+        return (i % cols) * cw, 6 + (i // cols) * ch
+
+    def place(i, label, n, H, draw_under, **kw):
+        x0, y0 = at(i)
+        c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
+        st = STYLES[n]
+        gy = y0 + ch - 34
+        surf_y, pillow = draw_under(c, x0 + cw / 2, gy, H)
+        # place the hips so the head lands where draw_under asked (a dry run on a scratch surface)
+        probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 4, 4))
+        hx = lie(probe, 0.0, surf_y, H, n, pillow=pillow, **kw).screen('headC')[0]
+        want = draw_under.head_x if getattr(draw_under, 'head_x', None) is not None else x0 + cw / 2 + hx
+        lie(c, want - hx, surf_y, H, n, pillow=pillow, **kw)
+        c.set_source_rgb(.35, .34, .32); c.set_font_size(12)
+        c.move_to(x0 + 6, y0 + 16); c.show_text(label)
+        c.restore()
+        c.set_source_rgb(.84, .82, .77); c.rectangle(x0 + cw - 1, y0, 1, ch); c.fill()
+
+    def floor_line(cc, x, gy, w):
+        cc.set_source_rgba(*SHEET_GROUND); cc.set_line_width(2); cc.move_to(x - w, gy + 1); cc.line_to(x + w, gy + 1); cc.stroke()
+
+    def towel(view):
+        def under(cc, x, gy, H):
+            floor_line(cc, x, gy, 240)
+            props.rug(cc, x, gy + (H * .02 if view else 2), H * 1.1, H * (.12 if view else .02), col='accent')
+            under.head_x = None
+            return gy, 0.0
+        return under
+
+    def bed_(cc, x, gy, H):
+        floor_line(cc, x, gy, 240)
+        a = props.bed(cc, x, gy, H * 1.18, head=-1)
+        bed_.head_x = a['pillow'][0]
+        return a['top'], a['top'] - a['pillow'][1]
+
+    def sofa_(cc, x, gy, H):
+        floor_line(cc, x, gy, 240)
+        a = props.sofa(cc, x, gy, H * 1.3, seats=3, cushion=None)
+        sy = a['seats'][0][1]
+        sofa_.head_x = a['arm_l'][0] + H * .03
+        return sy, sy - a['arm_l'][1]
+
+    def ground(cc, x, gy, H):
+        floor_line(cc, x, gy, 240)
+        ground.head_x = None
+        return gy, 0.0
+
+    place(0, 'on a towel, on the back', 'pop-sam', 300, towel(0), on='back', head='left')
+    place(1, "on a bed, the head on the pillow", 'pop-iris', 300, bed_, on='back', head='left')
+    place(2, 'on a sofa, propped on its arm, a knee up', 'pop-max', 300, sofa_, on='back', head='left', knee=True)
+    place(3, 'on the side, on the floor', 'pop-iris', 300, ground, on='side', head='left')
+    place(4, 'on the other side, head right', 'pop-sam', 300, ground, on='side', head='right')
+    place(5, 'on the back, head right', 'chunky', 300, ground, on='back', head='right')
+    place(6, 'on a towel, seen from a little above', 'pop-iris', 300, towel(30), on='back', head='left', view=30.0)
+    place(7, 'a child on the side', 'cute', 220, ground, on='side', head='left')
+    # the moves
+    us = [i / 11 for i in range(12)]
+    n = 'pop-sam'
+    st = STYLES[n]
+    mv = lambda fn, yaw, nn=n, dx=0.0: [(dict(fn(STYLES[nn], u), _yaw=float(yaw), _sheet_dx=dx), None, None, f'u {u:.2f}') for u in us]
+    sit = [('sit_floor', 'stand to\ncross-legged\nyaw 0', n, 0, mv(sit_floor, 0)),
+           ('sit_floor', 'yaw 45', 'pop-iris', 45, mv(sit_floor, 45, 'pop-iris'))]
+    lying = [('lie_back', 'cross-legged\nonto the back\nyaw 0', n, 0, mv(lie_back, 0)),     # drawn smaller: a body
+             ('get_up', 'from the back\nto standing\nyaw 180', 'pop-iris', 180, mv(get_up, 180, 'pop-iris', -32.0))]   # lying fits
+    kneel = [('kneel_down', 'short=True\nyaw 0', n, 0, mv(lambda s, u: kneel_down(s, u, short=True), 0)),
+             ('kneel_down', 'short=True\nyaw 45', 'cute', 45, mv(lambda s, u: kneel_down(s, u, short=True), 45, 'cute'))]
+    return _sheet_parts(path, [poses, s_, lambda p_: _strips(p_, sit, ch=250, H=150),
+                               lambda p_: _strips(p_, lying, ch=190, H=112), lambda p_: _strips(p_, kneel, ch=250, H=150)])
+
+
 if __name__ == '__main__':
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/figures.png'
@@ -9335,4 +9537,16 @@ if __name__ == '__main__':
             print(f'ACTION CHECK {nm_} self-test: a broken case is no longer caught')
     print(stem + '-flight.png', stem + '-weight.png', stem + '-daily.png', stem + '-daily-moves.png',
           f'{acts} action check failure{"s" if acts != 1 else ""}')
-    sys.exit(1 if n or m or q or o or hands or g or fronts or acts else 0)
+    # round 3: the head turned as a body (look_at, a turning nod and shake), the shrug; sitting cross-legged, a short
+    # kneel and lying down, and the moves to and from the floor
+    gaze_sheet(stem + '-gaze.png')
+    floor_sheet(stem + '-floor.png')
+    r3 = [('HEAD', b) for b in gaze_report() + head_report()] + [('FLOOR', b) for b in floor_report(quick=True)]
+    for kind, b in r3[:30]:
+        print(f'{kind} CHECK', b)
+    for kind, nm_, ok in (('HEAD', 'gaze', gaze_selftest()), ('HEAD', 'head', head_selftest()), ('FLOOR', 'floor', floor_selftest())):
+        if not ok:
+            r3.append((kind, nm_))
+            print(f'{kind} CHECK {nm_} self-test: a broken case is no longer caught')
+    print(stem + '-gaze.png', stem + '-floor.png', f'{len(r3)} head and floor check failure{"s" if len(r3) != 1 else ""}')
+    sys.exit(1 if n or m or q or o or hands or g or fronts or acts or r3 else 0)
