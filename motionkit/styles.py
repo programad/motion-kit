@@ -179,7 +179,8 @@ def overview(path, cols=8, tw=640, pad=8, width=1920):
 
 
 def check():
-    """every style that has a brand.json: it loads, names a known manner and known finish steps, draws and finishes"""
+    """every style that has a brand.json: it loads, names a known manner and known finish steps, draws and finishes;
+    and the finish self-test (finish.selftest) catches every fault it is for"""
     from . import manners, finish, style
     bad = []
     for slug, f, _ in all_styles():
@@ -207,6 +208,7 @@ def check():
                 render.frame(t0 + 0.5, 0.25)
         except Exception as e:                                  # noqa: BLE001 (report any failure)
             bad.append(f'{slug}: {type(e).__name__}: {e}')
+    bad += [f'finish self-test: {m}' for m in finish.selftest()]   # the grid floor, offset print, tooth and macro
     print('\n'.join(bad) if bad else 'styles: every brand loads, draws and finishes')
     return len(bad)
 

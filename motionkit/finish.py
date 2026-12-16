@@ -962,6 +962,72 @@ def macro(fr, t=0.0, blur=5.0, reach=0.45, flicker=0.012, fps=12, seed=9):
     return out
 
 
+def _test_frame(h=270, w=480):
+    """a small BGRA frame for the self-test: a grey wall, a floor below the middle half in an indigo 'floor' colour and
+    half in brown, a black bar and a red block, a checkerboard in one corner"""
+    fr = np.zeros((h, w, 4), np.uint8)
+    fr[..., 3] = 255
+    fr[:, :, :3] = (128, 128, 128)
+    fr[h // 2:, : w // 2, :3] = (56, 11, 23)                   # BGR of the floor colour (0.09, 0.043, 0.22)
+    fr[h // 2:, w // 2:, :3] = (40, 70, 110)
+    fr[40:60, 60:300, :3] = (0, 0, 0)
+    fr[70:110, 60:200, :3] = (40, 40, 220)
+    yy, xx = np.mgrid[0:60, 0:80]
+    fr[:60, w - 80:, :3] = (((yy // 4 + xx // 4) % 2) * 255)[..., None].astype(np.uint8)
+    return fr
+
+
+def selftest():
+    """the new steps do only what they say on a test frame, and a broken copy of each is caught: the grid floor draws
+    only on its key colour and only below the horizon, the offset print keeps its black plate where it was drawn,
+    the tooth leaves the bare sheet alone and keeps a heavy mark, the macro lens keeps the middle sharp and softens
+    the corners. Returns the faults found or missed (empty when every step and every check works)."""
+    out = []
+    fr = _test_frame()
+    h, w = fr.shape[:2]
+    floor = (0.09, 0.043, 0.22)
+    on = np.zeros((h, w), bool); on[h // 2:, : w // 2] = True
+
+    def grid_bad(g):
+        moved = np.abs(g.astype(np.int16) - fr.astype(np.int16)).max(-1) > 0
+        return bool(moved[~on].any()) or moved[on].mean() < 0.05
+    if grid_bad(fx.grid_floor(fr, 0.3, horizon=0.5, key=floor)):
+        out.append('grid_floor drew off its key colour, or hardly at all on it')
+    if not grid_bad(fx.grid_floor(fr, 0.3, horizon=0.5, key=None)):
+        out.append('grid_floor: a grid laid on everything was not caught')
+
+    black = _lum(fr) < 0.05
+
+    def plate_bad(g):
+        return not np.array_equal(g[black], fr[black])
+    if plate_bad(offset_print(fr, 0.0, paper=(0.98, 0.95, 0.87))):
+        out.append('offset_print moved the black plate')
+    if not plate_bad(np.roll(offset_print(fr, 0.0, paper=(0.98, 0.95, 0.87)), 3, 1)):
+        out.append('offset_print: a black plate printed off register was not caught')
+
+    sheet = np.zeros((h, w, 4), np.uint8); sheet[..., 3] = 255; sheet[..., :3] = (128, 128, 128)
+
+    def tooth_bad(g, src):
+        return not np.array_equal(g, src) if src is sheet else \
+            float(np.abs(g[black].astype(np.int16) - src[black].astype(np.int16)).mean()) > 40
+    paper = (128 / 255,) * 3
+    if tooth_bad(tooth(sheet, 0.0, paper=paper), sheet) or tooth_bad(tooth(fr, 0.0, paper=paper), fr):
+        out.append('tooth marked the bare sheet, or broke up a heavy mark')
+    if not tooth_bad(tooth(sheet, 0.0, paper=(0.4, 0.4, 0.4)), sheet):
+        out.append('tooth: a sheet in the wrong colour was not caught')
+
+    def lens_bad(g):
+        d = np.abs(g[..., :3].astype(np.int16) - fr[..., :3].astype(np.int16))
+        mid = d[h * 2 // 5: h * 3 // 5, w * 2 // 5: w * 3 // 5].max()
+        corner = d[:60, w - 80:].mean()
+        return mid > 6 or corner < 20
+    if lens_bad(macro(fr, 0.0)):
+        out.append('macro blurred the middle, or left the corners sharp')
+    if not lens_bad(fx.blur(fr, 5.0)):
+        out.append('macro: a lens soft all over was not caught')
+    return out
+
+
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,

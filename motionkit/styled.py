@@ -1642,7 +1642,7 @@ def check(slugs=None, verbose=True):
 
 def selftest():
     """each check catches the fault it is for, on a broken copy of a good person: a lost piece, a foreign ink, a
-    shirt printed in skin, a person the colour of the wall, a stray mark, a texture nailed to the screen, a mark that changes every frame.
+    shirt printed in skin, a face found on a shoe or on the back of a head, a person the colour of the wall, a stray mark, a texture nailed to the screen, a mark that changes every frame.
     Returns the faults that were NOT caught (empty when every check works)."""
     missed = []
     load('linocut')
@@ -1666,6 +1666,20 @@ def selftest():
     shirt = dict(plan, pieces=[p[:3] + ((tan[0], tan[1], False),) + p[4:] for p in plan['pieces']])
     if bare(shirt) <= FLOORS['bare']:
         missed.append('bare: a red shirt printed in a skin ink was not caught')
+    # faces: a tan face is found by its features, the brown shoes in a skin colour below it are not, and a head seen
+    # from behind has no face at all
+    for yaw, front in ((90, True), (270, False)):
+        sf, cf = _surface(C.W, C.H)
+        lab_f, cols_f = materials(capture(cf, _person(('pop-bruno', 'shrug', 'worried', yaw), height=0.5)[0])[1])[:2]
+        fc = faces_of(lab_f, cols_f)
+        rows = np.nonzero((lab_f >= 0).any(1))[0]
+        pos = {m: (np.nonzero(lab_f == m)[0].mean() - rows[0]) / max(1, rows[-1] - rows[0])
+               for m in range(len(cols_f)) if (lab_f == m).sum() >= 50}
+        shoes = {m for m in pos if pos[m] > 0.85 and is_skin(cols_f[m])}
+        if front and (not fc or not shoes or fc & shoes):
+            missed.append(f'faces: the face was not found, or a brown shoe was taken for one ({sorted(fc)}, shoes {sorted(shoes)})')
+        if not front and fc:
+            missed.append('faces: a head seen from behind was given a face')
     s1, c1 = _surface(C.W, C.H); room(c1, 0.5, plant=False)
     behind = _arr(s1)
     A = np.zeros(behind.shape[:2], bool); A[org[1]:org[1] + flat.shape[0], org[0]:org[0] + flat.shape[1]] = flat
