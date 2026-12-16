@@ -213,7 +213,7 @@ CUES += [(T2 + BEAT * (1 + i * 0.5), 'tick') for i in range(4)] + [(T2 + 3 * BEA
 # ---------------------------------------------------------------------------------------------- 3 down the aisle
 T3 = T2 + 4 * BEAT
 HZ = 570.0                                  # the server room's horizon (its floor's lines meet at the frame's middle)
-PATH3 = [(840, 1032), (960, 960), (960, 835), (800, 820)]
+PATH3 = [(840, 1032), (960, 960), (960, 835), (790, 835)]
 
 
 def walk3(t, t0):
