@@ -15,6 +15,11 @@ gait, pose and expression works on all of them, and a new animal is a new entry 
     animals.bird(ctx, x0 + d, y, 80, 'chicken', mode='walk', dist=d, t=t)       # its wattle swings after the head
     animals.upright(ctx, x + dx, y + dy, 120, 'penguin', dist=d, yaw=60, t=t)   # it waddles; 'owl' turns its head: turn=170
     animals.frog(ctx, x, y, 40, jump=u, t=t)                                    # crouch, push, one parabola, land at x + reach
+    animals.on_lap(ctx, x, y, 44, 'cat', u=u, t=t)                              # a person on a sofa; the cat leaps onto the lap
+    animals.leap(ctx, x, y, 44, 'cat', u=u, to=props.sofa(ctx, ...)['seats'][1], flip=True)   # onto a sofa (or any point)
+    animals.rub(ctx, x, y, 46, 'cat', u=u, t=t)                                 # in front of one shin, behind the other
+    animals.walk_dog(ctx, x, y, 74, d, 'dog', t=t, pull=1.0)                    # a taut lead, the person leaning back
+    look.character(ctx, lambda c: animals.animal(c, x, y, 150, 'cat'), at=(x, y))   # in a look: the eyes keep their glint
 
 x, y is the ground under the middle of the body; `size` is the height at the withers (the top of the shoulders)
 in px. `SCALE` holds real heights, so a cast is drawn to scale: size = px_per_metre * SCALE[kind] (for the birds
@@ -668,6 +673,12 @@ def _leaf(ctx, base, a, ln, w, sharp):
     ctx.close_path()
 
 
+def _traced():
+    """True while look.character traces the drawing into a look (styled.capture draws it plain): small marks are
+    drawn a little bolder and apart there, so the tracing keeps an eye an eye and whiskers whiskers"""
+    return look._PLAIN > 0
+
+
 def _eye(ctx, exy, er, kind, brow, lw, fink, look_at=(0.0, 0.0), t=0.0, seed=0, heart='primary'):
     """one eye from the side, by kind (dot, wide, arc, closed, line, heart), with its brow; it blinks by itself"""
     s = look.S()
@@ -675,8 +686,14 @@ def _eye(ctx, exy, er, kind, brow, lw, fink, look_at=(0.0, 0.0), t=0.0, seed=0, 
     if kind in ('dot', 'wide') and faces.blink(t, seed) < 0.35:
         kind = 'line'
     if kind == 'dot':
-        C.circle(ctx, exy[0] + gx, exy[1] + gy, er, fink)
-        C.circle(ctx, exy[0] + gx + er * 0.3, exy[1] + gy - er * 0.35, er * 0.3, s.paper if fink == s.ink else s.ink)
+        if _traced():                                           # a look traces it: a bigger eye with a bigger glint, which survives
+            dev = math.hypot(*ctx.user_to_device_distance(0.0, er))   # (at least 6.4 px across at 1080p: smaller prints as a blot)
+            er_ = er * C.clamp(6.4 * max(C.RS, 0.05) / max(dev, 1e-6), 1.25, 2.2)
+            C.circle(ctx, exy[0] + gx, exy[1] + gy, er_, fink)
+            C.circle(ctx, exy[0] + gx + er_ * 0.28, exy[1] + gy - er_ * 0.3, er_ * 0.45, s.paper if fink == s.ink else s.ink)
+        else:
+            C.circle(ctx, exy[0] + gx, exy[1] + gy, er, fink)
+            C.circle(ctx, exy[0] + gx + er * 0.3, exy[1] + gy - er * 0.35, er * 0.3, s.paper if fink == s.ink else s.ink)
     elif kind == 'wide':
         look.block(ctx, lambda: C.oval(ctx, exy[0], exy[1], er * 1.75, er * 1.75), 'paper', shadow=False, lw=3)
         C.circle(ctx, exy[0] + gx * 1.6, exy[1] + gy * 1.6, er * 0.8, s.ink)
@@ -953,11 +970,17 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     if p.get('whiskers'):                                         # from the pad beside the nose: three sweep back over the cheek,
         pad = (hr * 0.5 + ml * 0.7, my + mr * 0.12)               # two of the far side show past the nose (they hung under the chin as a scribble)
         wl, ww = hr * 0.95, max(lw * 0.4, 1.0 / k)
-        for a in (-0.38, -0.08, 0.24):
+        if _traced():                                             # traced into a look: two, bolder, and clear of the nose and the mouth
+            for a in (-0.3, 0.12):
+                _line(ctx, lambda: (ctx.move_to(pad[0] - wl * 0.3 * math.cos(a), pad[1] + wl * 0.3 * math.sin(a)),
+                                    ctx.curve_to(pad[0] - wl * 0.55 * math.cos(a), pad[1] + wl * 0.55 * math.sin(a) - wl * 0.03,
+                                                 pad[0] - wl * 0.8 * math.cos(a), pad[1] + wl * 0.8 * math.sin(a),
+                                                 pad[0] - wl * 1.05 * math.cos(a), pad[1] + wl * 1.05 * math.sin(a) + wl * 0.06)), ww * 1.6, fink)
+        for a in (() if _traced() else (-0.38, -0.08, 0.24)):
             _line(ctx, lambda: (ctx.move_to(*pad), ctx.curve_to(pad[0] - wl * 0.4, pad[1] + wl * 0.4 * math.sin(a) - wl * 0.05,
                                                                 pad[0] - wl * 0.75 * math.cos(a), pad[1] + wl * 0.75 * math.sin(a),
                                                                 pad[0] - wl * math.cos(a), pad[1] + wl * math.sin(a) + wl * 0.06)), ww, fink)
-        for a in (0.2, 0.55):
+        for a in (() if _traced() else (0.2, 0.55)):
             _line(ctx, lambda: (ctx.move_to(pad[0] + mr * 0.3, pad[1] + mr * 0.25),
                                 ctx.line_to(pad[0] + mr * 0.3 + wl * 0.5 * math.cos(a), pad[1] + mr * 0.25 + wl * 0.5 * math.sin(a))), ww, fink)
     er = L(p['eye'])
@@ -1360,8 +1383,9 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
                             ctx.line_to(*rim1[j][0])
                         ctx.close_path(); C.fill(ctx, C.shade(coat, -0.16))
                     run = []
-            hi_ = dome(scx - A_ * 0.1, -Wz * 0.15)[0]           # light on the top of the dome
-            ctx.new_path(); C.oval(ctx, hi_[0], hi_[1] - L(0.02), A_ * 0.42 * max(abs(c), 0.5), Hs * 0.22); C.fill(ctx, C.alpha(C.mixc(coat, s.paper, 0.35), 0.7))
+            hi_ = dome(scx - A_ * 0.1, -Wz * 0.15)[0]           # light on the top of the dome (a look that traces it shades it its own way)
+            if not _traced():
+                ctx.new_path(); C.oval(ctx, hi_[0], hi_[1] - L(0.02), A_ * 0.42 * max(abs(c), 0.5), Hs * 0.22); C.fill(ctx, C.alpha(C.mixc(coat, s.paper, 0.35), 0.7))
             ctx.set_line_width(max(L(0.016), 1.2 / k)); ctx.set_line_cap(1); ctx.set_line_join(1)
             sc = C.shade(coat, -0.3)
             for zz in (-0.32, 0.32):                              # the row down the spine and the rows on each side
@@ -1375,7 +1399,8 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
                 for sg in (-1, 1):
                     seam([(scx + A_ * xx, sg * Wz * kz * (0.32 + (KM - 0.32) * j / 8)) for j in range(9)]); C.src(ctx, sc); ctx.stroke()
             seam([(scx + A_ * KM * math.cos(i * TAU / 64), Wz * KM * math.sin(i * TAU / 64)) for i in range(65)]); C.src(ctx, sc); ctx.stroke()
-            for i in range(24):                                   # the edges between the marginal plates
+            nm_ = 0 if _traced() else 24                          # (traced into a look they would print as a fringe along the rim)
+            for i in range(nm_):                                  # the edges between the marginal plates
                 a_ = (i + 0.5) * TAU / 24
                 seam([(scx + A_ * kk * math.cos(a_), Wz * kk * math.sin(a_)) for kk in (KM, 1.0, 1.03)]); C.src(ctx, sc); ctx.stroke()
             ctx.restore()
@@ -2488,6 +2513,13 @@ def selftest():
                 bad.append(f'selftest: the back check passed a plain back of the {kind} (round 1\'s drawing)')
     finally:
         _BACK = keep
+    global _traced
+    keep_t, _traced = _traced, (lambda: False)
+    try:
+        if len(trace_report(('linocut', 'marker-whiteboard'))) < 2:
+            bad.append('selftest: the trace check passed eyes drawn the old way, which print as blots')
+    finally:
+        _traced = keep_t
     for kw, what in ((dict(nudge=3.0), ('surface', 'flank', 'length')), (dict(drift=0.8), ('slides',)), (dict(what=('rub',), weave=False), ('behind that leg',))):
         fails = meet_report(**kw)
         for w in what:
@@ -3371,13 +3403,15 @@ def front(ctx, x, y, size, kind='dog', expr='neutral', t=0.0, look_at=(0.0, 0.0)
         for sx in (-1, 1):
             C.circle(ctx, sx * mrx * 0.38, mcy - mry * 0.25, r * 0.05, dark)
     else:
-        ctx.new_path(); C.oval(ctx, 0, mcy - mry * 0.55, r * 0.13, r * 0.09); C.fill(ctx, s.ink)       # the nose
+        tr_ = _traced()                                           # traced into a look: a little higher and smaller, clear of the mouth
+        ctx.new_path(); C.oval(ctx, 0, mcy - mry * (0.78 if tr_ else 0.55), r * (0.11 if tr_ else 0.13), r * (0.075 if tr_ else 0.09)); C.fill(ctx, s.ink)       # the nose
     faces.face(ctx, 0, fy, r * 0.95, expr if expr in faces.EXPRESSIONS else 'neutral', t=t, seed=seed, look_at=look_at,
                ink=fink if not (fink == 'paper') else 'paper', white='paper' if fink == 'ink' else 'ink', talk=talk)
     if p.get('whiskers'):
+        w0 = mrx * (1.18 if _traced() else 0.8)                   # traced into a look, they start clear of the muzzle's edge
         for sx in (-1, 1):
             for a in (-0.2, 0.1):
-                _line(ctx, lambda: (ctx.move_to(sx * mrx * 0.8, mcy), ctx.line_to(sx * (mrx * 0.8 + r * 0.55), mcy + r * 0.55 * a)), 2.2)
+                _line(ctx, lambda: (ctx.move_to(sx * w0, mcy), ctx.line_to(sx * (w0 + r * 0.55), mcy + r * 0.55 * a)), 2.2)
     if p.get('beard'):
         look.block(ctx, lambda: _leaf(ctx, (0, mcy + mry * 0.8), math.pi, 34, 22, True), C.shade(skin, -0.18), shadow=False)
     if et == 'flop':
@@ -3473,7 +3507,7 @@ def _leap_state(kind, x, y, size, to, u, flip, endp, rise):
         k1 = C.clamp(u / J['crouch'][1])
         pr = C.clamp((u - J['push'][0]) / (J['push'][1] - J['push'][0]))
         pose = blend('stand', _CROUCH, k1) if u < J['push'][0] else blend(_CROUCH, _PUSH, pr)
-        return dict(pose=pose, at=(x, y), pitch=p0 * pr * pr, pivot=hind0, phase='push', surface=y, pr=pr)
+        return dict(pose=pose, at=(x, y), pitch=p0 * pr * pr, pivot=hind0, phase='push' if u >= J['push'][0] else 'crouch', surface=y, pr=pr)
     if u < J['fly'][1]:                                         # one arc, the middle along it, the body turning with the path
         s_ = (u - J['fly'][0]) / (J['fly'][1] - J['fly'][0])
         m = arc(s_)
@@ -3505,7 +3539,7 @@ def leap(ctx, x, y, size, kind='cat', u=0.0, to=None, t=0.0, flip=False, end='li
     rise = 0.3 * size if rise is None else rise
     S = _leap_state(kind, x, y, size, to, u, flip, endp, rise)
     look_to = None
-    if S['phase'] == 'push':                                    # eyes on the spot until it goes
+    if S['phase'] in ('crouch', 'push'):                        # eyes on the spot until it goes
         look_to = (to[0] + dr * 0.2 * size, to[1] - 0.25 * size, C.smooth(C.clamp(u / 0.15)) * (1 - S['pr']))
     gx, gy = S['at']
     piv, pitch = S['pivot'], S['pitch']
@@ -3671,6 +3705,38 @@ def walk_dog(ctx, x, y, size, dist, kind='dog', height=None, build='pop', t=0.0,
                 miss=miss, target=span, arm=nm, shoulder=shoulder, lean=wp['lean'], dog_at=(gx, y))
 
 
+def trace_report(slugs=('linocut', 'marker-whiteboard', 'neon-sign', 'stained-glass', 'crayon', 'pixel-art'), verbose=False):
+    """eyes survive a look: an animal drawn through look.character keeps a dark pupil and a light glint in each eye
+    (a small eye used to print as one dark blot). Returns failures."""
+    import numpy as np
+    from . import style as style_, styled
+    bad = []
+    keep = style_.CURRENT, C.T, C.RS
+    try:
+        for slug in slugs:
+            styled.load(slug)
+            C.T, C.RS = 0.5, 1.0
+            worst = 1.0
+            for kind, size in (('cat', 130.0), ('rabbit', 110.0), ('fox', 120.0)):
+                sf_, c = styled._surface(560, 400)
+                c.set_source_rgb(*look.S().col('bg')[:3]); c.paint()
+                g = look.character(c, lambda c_: animal(c_, 280, 350, size, kind, t=0.5, seed=1), at=(280, 350))
+                a = styled._arr(sf_)[:, :, :3].astype(float) / 255
+                lum = a @ np.array([0.0722, 0.7152, 0.2126])
+                ex, ey = anchor(g, 'eye')
+                yy, xx = np.mgrid[0:400, 0:560]
+                m = np.hypot(xx - ex, yy - ey) <= KINDS[kind]['eye'] * size * 1.6
+                lo, hi = float(lum[m].min()), float(lum[m].max())
+                worst = min(worst, hi - lo)
+                if lo > 0.4 or hi < 0.85:
+                    bad.append(f'{slug}: the {kind}\'s eye prints as one blot (darkest {lo:.2f}, lightest {hi:.2f}; a pupil under .4 and a glint over .85)')
+            if verbose:
+                print(f'  {slug}: the cat\'s, the rabbit\'s and the fox\'s eyes keep a pupil and a glint (the least contrast in an eye {worst:.2f})')
+    finally:
+        style_.CURRENT, C.T, C.RS = keep
+    return bad
+
+
 def _feet_seen(g, x, y, size, yaw=0.0, pitch=0.0, flip=False):
     """the feet of a rig drawn at (x, y) as the screen shows them: [(x, y, on the ground)]"""
     k = size / U
@@ -3730,7 +3796,7 @@ def meet_report(what=('lap', 'sofa', 'rub', 'leash'), nudge=0.0, drift=0.0, weav
                 r = get(mk(dry(), i / n))
                 frames.append(dict(u=i / n, phase=r['phase'], feet=[(f_[0] + drift * i, f_[1] + nudge) for f_ in r['feet']],
                                    mid=(r['middle'][0] + drift * i, r['middle'][1]), nose=r['nose'],
-                                   floor=500.0 if r['phase'] in ('push', 'fly') else top))
+                                   floor=500.0 if r['phase'] in ('crouch', 'push', 'fly') else top))
             slide = 0.0                                         # a foot on the floor or the surface in two frames stays on its spot
             for a_, b_ in zip(frames, frames[1:]):
                 for fa, fb in zip(a_['feet'], b_['feet']):
@@ -4638,6 +4704,122 @@ def _sheets(out):
                     look.label(ctx, f't = {t_:g}', x, gy + 24, 14)
                 look.label(ctx, "land_on(ctx, rig, t, t0=0, dur=1.2): the bird glides to anchor(rig, 'perch'), then rides there", 12, gy + 52, 14, align='l')
     s.write_to_png(base + '-pairs.png'); made.append(base + '-pairs.png')
+    # round 3: the new animals, each at the size a film would use, and how each one moves
+    W = 1920
+    rows_h = (360, 240, 240, 300, 240, 300, 290)
+    s, ctx = _page(W, sum(rows_h) * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        y0 = bi * sum(rows_h)
+        hs = iter(rows_h)
+        h = next(hs); gy = y0 + h - 70                      # the line-up
+        _band(ctx, 0, y0, W, h, gy)
+        for x, nm, draw in ((150, 'rabbit', lambda: animal(ctx, 150, gy, 110, 'rabbit', t=0.4, seed=1)),
+                            (400, 'squirrel', lambda: animal(ctx, 420, gy, 90, 'squirrel', t=0.8, seed=2)),
+                            (650, 'turtle', lambda: animal(ctx, 650, gy, 95, 'turtle', yaw=25.0, pitch=10.0, t=0.3)),
+                            (840, 'frog', lambda: frog(ctx, 840, gy, 130, t=0.6)),
+                            (1020, 'chicken', lambda: bird(ctx, 1020, gy, 200, 'chicken', t=0.5)),
+                            (1225, 'penguin', lambda: upright(ctx, 1225, gy, 230, 'penguin', yaw=20.0, t=0.4)),
+                            (1420, 'owl', lambda: upright(ctx, 1420, gy, 200, 'owl', yaw=15.0, t=0.7)),
+                            (1710, 'elephant', lambda: animal(ctx, 1710, gy, 190, 'elephant', yaw=20.0, pitch=8.0, t=0.5, seed=3))):
+            draw()
+            look.label(ctx, f'{nm} ({SCALE[nm]:g} m)', x, gy + 30, 15)
+        look.label(ctx, "animal(ctx, x, y, size, 'rabbit' | 'squirrel' | 'turtle' | 'elephant'), frog(...), bird(..., 'chicken'), upright(..., 'penguin' | 'owl'); SCALE in metres",
+                   12, gy + 56, 14, align='l')
+        y0 += h
+        for kd in ('rabbit', 'squirrel'):                     # a bound: the hind feet land ahead of where the forefeet were
+            h = next(hs); gy = y0 + h - 52
+            _band(ctx, 0, y0, W, h, gy)
+            size = 84 if kd == 'rabbit' else 70
+            Ls = stride_of(kd, size, 'hop')
+            for i in range(8):
+                animal(ctx, i * 240 + 130, gy, size, kd, dist=Ls * i / 8, gait='hop', t=i / 8, seed=1)
+                look.label(ctx, f'{i}/8', i * 240 + 130, gy + 22, 13)
+            look.label(ctx, f"{kd} gait='hop': one bound of {Ls:.0f} px in 8 steps; every foot leaves the ground, the stance feet stay planted", 12, gy + 42, 14, align='l')
+            y0 += h
+        h = next(hs); gy = y0 + h - 52                      # the elephant: the trunk swings after the head
+        _band(ctx, 0, y0, W, h, gy)
+        Ls = stride_of('elephant', 150, 'walk')
+        for i in range(6):
+            animal(ctx, i * 320 + 150, gy, 150, 'elephant', dist=Ls * i / 6, gait='walk', yaw=15.0, pitch=6.0, t=i / 6, seed=3)
+        look.label(ctx, f"elephant walking at yaw 15: the trunk swings late, after the head, and the ears flap; {Ls:.0f} px a stride", 12, gy + 42, 14, align='l')
+        y0 += h
+        h = next(hs); gy = y0 + h - 52                      # the turtle: a walk, its head drawn in, from behind
+        _band(ctx, 0, y0, W, h, gy)
+        Ls = stride_of('turtle', 100, 'walk')
+        for i, (lab_, kw) in enumerate((('walk 0/3', dict(dist=0.0)), ('walk 1/3', dict(dist=Ls / 3)), ('walk 2/3', dict(dist=Ls * 2 / 3)),
+                                        ("pose 'shy' .5", dict(pose=dict(shy=0.5))), ("pose 'shy' 1", dict(pose=dict(shy=1.0))),
+                                        ('yaw 90', dict(yaw=90.0)), ('yaw 150', dict(yaw=150.0)), ('yaw -90', dict(yaw=-90.0)))):
+            kw = dict(kw); kw.setdefault('yaw', 20.0)
+            animal(ctx, i * 240 + 120, gy, 100, 'turtle', pitch=10.0, gait='walk', t=0.3 + i * 0.2, **kw)
+            look.label(ctx, lab_, i * 240 + 120, gy + 22, 13)
+        look.label(ctx, "turtle: the shell from any angle; pose=dict(shy=1) draws the head in under it", 12, gy + 42, 14, align='l')
+        y0 += h
+        h = next(hs); gy = y0 + h - 52                      # the penguin waddles; the owl turns its head
+        _band(ctx, 0, y0, W, h, gy)
+        Ls = upright_stride('penguin', 180)
+        for i in range(4):
+            upright(ctx, i * 240 + 120, gy, 180, 'penguin', dist=Ls * i / 4, yaw=30.0, t=i / 4)
+            look.label(ctx, f'{i}/4', i * 240 + 120, gy + 22, 13)
+        for i, tn in enumerate((0.0, 60.0, 120.0, 180.0)):
+            upright(ctx, 960 + i * 240 + 120, gy, 180, 'owl', yaw=10.0, turn=tn, t=0.4)
+            look.label(ctx, f'turn {tn:g}', 960 + i * 240 + 120, gy + 22, 13)
+        look.label(ctx, "upright(..., 'penguin', dist=d): it rolls over the foot that carries it;  upright(..., 'owl', turn=0..180): the head goes round, the back of it marked", 12, gy + 42, 14, align='l')
+        y0 += h
+        h = next(hs); gy = y0 + h - 52                      # the frog's jump, every moment in one picture; a hen walks
+        _band(ctx, 0, y0, W, h, gy)
+        for u in (0.0, 0.3, 0.42, 0.55, 0.68, 0.82, 1.0):
+            frog(ctx, 110, gy, 74, jump=u, reach=74 * 4.2, height=74 * 1.5, t=0.3)
+        for i in range(4):
+            bird(ctx, 900 + i * 260, gy, 170, 'chicken', mode='walk', dist=i * 34.0, t=i * 0.3)
+        look.label(ctx, "frog(..., jump=u) at u = 0, .3, .42, .55, .68, .82, 1: crouch, push, one parabola, land, settle;  "
+                        "bird(..., 'chicken', mode='walk', dist=0, 34, 68, 102): the wattle swings after the head", 12, gy + 42, 14, align='l')
+    s.write_to_png(base + '-new.png'); made.append(base + '-new.png')
+    # round 3: an animal and a person or a sofa: onto a lap, onto a sofa, a cat at the legs, a dog that pulls
+    from . import props
+    rows_h = (420, 290, 400, 360)
+    s, ctx = _page(W, sum(rows_h) * 2)
+    for bi, b in enumerate(brands):
+        style.load(b)
+        y0 = bi * sum(rows_h)
+        h = rows_h[0]; gy = y0 + h - 50
+        for i, u in enumerate((0.15, 0.28, 0.45, 0.7, 1.0)):
+            x0 = i * 384
+            ctx.save(); ctx.rectangle(x0, y0, 384, h); ctx.clip()
+            _band(ctx, x0, y0, 384, h, gy)
+            res = on_lap(ctx, x0 + 165, gy, 44, 'cat', u=u, t=u * 1.5)
+            ctx.restore()
+            look.label(ctx, f"u = {u:g}: {res['leap']['phase']}", x0 + 192, gy + 24, 13)
+        y0 += h
+        h = rows_h[1]; gy = y0 + h - 50
+        for i, u in enumerate((0.12, 0.27, 0.42, 0.58, 0.7, 1.0)):
+            x0 = i * 320
+            ctx.save(); ctx.rectangle(x0, y0, 320, h); ctx.clip()
+            _band(ctx, x0, y0, 320, h, gy)
+            seats = props.sofa(ctx, x0 + 120, gy, 200)
+            res = leap(ctx, x0 + 285, gy, 44, 'cat', u=u, to=seats['seats'][1], t=u * 1.5, flip=True)
+            ctx.restore()
+            look.label(ctx, f"u = {u:g}: {res['phase']}", x0 + 160, gy + 24, 13)
+        y0 += h
+        h = rows_h[2]; gy = y0 + h - 50
+        for i, u in enumerate((0.15, 0.35, 0.47, 0.62, 0.8, 0.95)):
+            x0 = i * 320
+            ctx.save(); ctx.rectangle(x0, y0, 320, h); ctx.clip()
+            _band(ctx, x0, y0, 320, h, gy)
+            res = rub(ctx, x0 + 160, gy - 8, 46, 'cat', u=u, t=u * 3.0)
+            ctx.restore()
+            look.label(ctx, f'u = {u:g}', x0 + 160, gy + 24, 13)
+        y0 += h
+        h = rows_h[3]; gy = y0 + h - 50
+        for i, (d, pull) in enumerate(((0.0, 1.0), (60.0, 1.0), (120.0, 1.0), (180.0, 1.0), (60.0, 0.3))):
+            x0 = i * 384
+            ctx.save(); ctx.rectangle(x0, y0, 384, h); ctx.clip()
+            _band(ctx, x0, y0, 384, h, gy)
+            ctx.translate(-d, 0)
+            res = walk_dog(ctx, x0 + 60, gy, 74, d, 'dog', height=240, t=d / 150.0, pull=pull)
+            ctx.restore()
+            look.label(ctx, f'{d:g} px, pull {pull:g}: the lead {res["lead"]:.0f} of {res["target"]:.0f} px', x0 + 192, gy + 24, 13)
+    s.write_to_png(base + '-contact.png'); made.append(base + '-contact.png')
     # 1. the family to scale, on a hand-drawn style too (drawn last: that style brings its own label font)
     W_, H_ = 1920, 560
     s, ctx = _page(W_, H_ * 3)
@@ -4665,7 +4847,45 @@ def _sheets(out):
             look.label(ctx, kd + (' (60 px)' if size == 60 else ''), x + wd * 0.42, gy + 36, 17)
             x += wd + 26
     s.write_to_png(base + '-family.png'); made.append(base + '-family.png')
+    made.append(_looks_sheet(base + '-looks.png'))
     return made
+
+
+LOOKS = ('linocut', 'marker-whiteboard', 'neon-sign', 'stained-glass', 'pixel-art')
+
+
+def _looks_sheet(path, slugs=LOOKS):
+    """two animals (a cat from the side and from in front, a turtle three-quarter and going) drawn through
+    look.character in five looks, each in its own room"""
+    import cairo
+    from . import styled, finish as fin
+    keep = C.T, C.RS
+    rows = []
+    try:
+        for slug in slugs:
+            styled.load(slug)
+            C.T, C.RS = 0.5, 1.0
+            sf_, c = styled._surface(C.W, C.H)
+            styled.room(c, 0.5, plant=False)
+            y = C.H * 0.88
+            for x, draw in ((260, lambda c_: animal(c_, 260, y, 150, 'cat', t=0.5, seed=1, dist=40.0)),
+                            (620, lambda c_: front(c_, 620, y, 220, 'cat', t=0.5, expr='happy')),
+                            (1000, lambda c_: animal(c_, 1000, y, 150, 'turtle', yaw=30.0, pitch=10.0, t=0.4)),
+                            (1380, lambda c_: animal(c_, 1380, y, 150, 'turtle', yaw=-150.0, pitch=10.0, t=0.4, pose=dict(shy=0.4))),
+                            (1700, lambda c_: animal(c_, 1700, y, 150, 'cat', yaw=-60.0, pitch=10.0, t=0.9, seed=2, pose=dict(tail=0.6)))):
+                look.character(c, draw, at=(x, y))
+            rows.append((slug, styled._to_surface(fin.apply(styled._arr(sf_), 0.5))))
+    finally:
+        C.T, C.RS = keep
+    top, bot, lab = 600, 1000, 26
+    o, c = _page(C.W, len(rows) * (bot - top + lab))
+    c.set_source_rgb(0.1, 0.1, 0.12); c.paint()
+    for i, (slug, srf) in enumerate(rows):
+        y_ = i * (bot - top + lab)
+        c.save(); c.rectangle(0, y_ + lab, C.W, bot - top); c.clip(); c.set_source_surface(srf, 0, y_ + lab - top); c.paint(); c.restore()
+        styled._caption(c, f'{slug}: look.character(ctx, lambda c: animals.animal(c, ...), at=(x, y))', 10, y_ + 18)
+    o.write_to_png(path)
+    return path
 
 
 if __name__ == '__main__':
@@ -4676,11 +4896,11 @@ if __name__ == '__main__':
     fails = check()
     from . import style
     style.load(os.path.join(os.path.dirname(C.KIT), 'examples', 'blank', 'brand.json'))      # the checks that draw need a style
-    fails += hop_report(verbose=True) + upright_report(verbose=True) + wattle_report() + frog_report(verbose=True) + meet_report(verbose=True)
+    fails += hop_report(verbose=True) + upright_report(verbose=True) + wattle_report() + frog_report(verbose=True) + meet_report(verbose=True) + trace_report(verbose=True)
     fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
     for f in fails:
         print('FAIL', f)
     if fails:
         sys.exit(1)
-    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails, trunks and wattles follow late, hops leave the ground and land planted, a waddle rolls over the foot that carries it, an owl turns its head without a pop, a frog flies one parabola, a leap lands on the lap or the sofa, a cat rubs in front of one shin and behind the other, a pulled lead keeps its length, looks aimed, contacts meet; every new check refuses its broken case.')
+    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails, trunks and wattles follow late, hops leave the ground and land planted, a waddle rolls over the foot that carries it, an owl turns its head without a pop, a frog flies one parabola, a leap lands on the lap or the sofa, a cat rubs in front of one shin and behind the other, a pulled lead keeps its length, eyes keep their glint in a look, looks aimed, contacts meet; every new check refuses its broken case.')
     print('animals: feet planted, cycles loop, legs inside the body, poses grounded.')
