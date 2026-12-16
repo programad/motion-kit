@@ -889,6 +889,31 @@ def sunprint(fr, t=0.0, blue=(0.04, 0.17, 0.4), paper=(0.96, 0.96, 0.93), edge=0
     return _done(sf, out, fr)
 
 
+
+def offset_print(fr, t=0.0, dx=3.0, dy=2.0, key=0.1, paper=(0.98, 0.95, 0.87), age=0.06):
+    """a cheap comic printed with its colour plates off register: the black key stays where it was drawn, the colours
+    land (dx, dy) px away (at 1080p), so a sliver of paper shows on one side of a line and the colour runs under it
+    on the other; age yellows the paper a little. key: the darkness 0..1 under which a pixel is the black plate"""
+    h, w = fr.shape[:2]
+    s = h / 1080
+    ox, oy = int(round(dx * s)), int(round(dy * s))
+    lum = _lum(fr)
+    k = np.clip((key + 0.03 - lum) / 0.06, 0, 1)[..., None]                 # the black plate, soft at its edge
+    pap = _bgr(paper)
+    col = fr[..., :3].astype(np.float32) * (1 - k) + pap * k               # the colour plates: the key is bare paper
+    sh = np.empty_like(col)
+    sh[...] = pap
+    ys, yd = (slice(0, h - oy), slice(oy, h)) if oy >= 0 else (slice(-oy, h), slice(0, h + oy))
+    xs, xd = (slice(0, w - ox), slice(ox, w)) if ox >= 0 else (slice(-ox, w), slice(0, w + ox))
+    sh[yd, xd] = col[ys, xs]
+    if age:
+        sh = sh * (1 - age) + sh * (pap / 255) * age
+    ink = fr[..., :3].astype(np.float32)
+    out = fr.copy()
+    out[..., :3] = np.clip(sh * (1 - k) + ink * k, 0, 255).astype(np.uint8)
+    return out
+
+
 STEPS = {
     'pixelate': pixelate, 'one_bit': one_bit, 'duotone': duotone, 'engrave': engrave, 'dust': dust, 'crt': crt,
     'gloss': gloss, 'tint': tint, 'ascii_art': ascii_art, 'stitch': stitch, 'old_film': old_film,
@@ -896,7 +921,8 @@ STEPS = {
     'facets': facets, 'knit': knit, 'studs': studs, 'felt': felt,
     'stipple': stipple, 'glitch': glitch, 'instant': instant,
     'relief': relief, 'fibres': fibres, 'sidelight': sidelight, 'airbrush': airbrush, 'bristle': bristle,
-    'sunprint': sunprint,
+    'sunprint': sunprint, 'offset_print': offset_print,
+    'grid_floor': lambda fr, t=0.0, **k: fx.grid_floor(fr, t, **k),
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
     'glow': lambda fr, t=0.0, **k: fx.glow(fr, **k),

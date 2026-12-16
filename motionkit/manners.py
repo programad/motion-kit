@@ -30,6 +30,10 @@ card, prop, scene and character that draws with look.* changes with it. No film 
     chrome     airbrushed chrome: mirror bands with a horizon in every shape, bevel light, star glints
     gouache    opaque paint: brush streaks in every fill, a second tone on the far side, ends that run dry
     woodcut    a woodblock print: the board's grain in every colour, colour graded from the top, a swelling key line
+    comic      a comic page: a heavy ink line pressed harder on the shadow side, Ben-Day dots away from the light,
+               cover lettering with a drop and a knock-out, a page of big dots
+    synth      80s synthwave: fills sinking to the night at their foot under a thin neon edge, chrome titles, a night
+               sky with a striped sun and neon mountains over a floor the finish lays a grid on
 
 A manner is a dict of functions with the signatures of look.block, look.title, look.backdrop and look.ink; a part
 it leaves out is drawn the kit's default way. Add one: write the functions, put them in MANNERS, add a style folder.
@@ -1751,6 +1755,171 @@ def _wood_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
         _wood_grain(ctx, sheet, C.mixc(base, s.paper, 0.7), (-40, -40, C.W + 40, C.H + 40), 3, 9.0, 0.42)
 
 
+
+# ---------- comic (a comic book page) ----------
+def _comic_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: dots (0..1 strength of the Ben-Day shade on the side away from the light, 0.55), cell (px between dots,
+    11), weight (0..1 how much heavier the ink line runs on the shadow side, 0.6)"""
+    from . import comic
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    w, h = x1 - x0, y1 - y0
+    small = min(w, h) * k
+    lw_ = look.line_w(ctx, lw) if (outline and s.outline) else 0.0
+    if lw_ > 0:
+        ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, 2 * lw_)
+        wt = opt('weight', 0.6) * lw_ * C.clamp(small / 40, 0.3, 1.0)
+        if wt > 0.3 * u and share < 0.6:           # the brush presses harder on the side away from the light
+            ctx.save()
+            ctx.new_path(); ctx.rectangle(x0 - w - 99 * u, y0 - h - 99 * u, 3 * w + 198 * u, 3 * h + 198 * u); path_fn()
+            ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD); ctx.clip(); ctx.set_fill_rule(cairo.FILL_RULE_WINDING)
+            ctx.translate(wt, wt); ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, 2 * lw_)
+            ctx.restore()
+    ctx.new_path(); path_fn(); C.fill(ctx, fill)
+    dots = opt('dots', 0.55)
+    if dots and small > 24 and share < 0.5:
+        dc = C.shade(fill, -0.5) if _lum(fill) > 0.22 else C.mixc(fill, _W, 0.3)
+        r = max(w, h)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        comic.dots(ctx, path_fn, dc, opt('cell', 11.0) * u, 0.0, grad=((cx - r * 0.05, cy - r * 0.05, 0.0),
+                                                                     (x1, y1, 0.36 * dots)), a=0.9)
+
+
+def _comic_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """skin in a comic: flat, with a few fine dots only along the far edge (a face full of dots reads as stubble)"""
+    from . import comic
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u = _px(ctx)
+    ctx.new_path(); path_fn(); C.fill(ctx, fill)
+    r = max(x1 - x0, y1 - y0)
+    if r / u > 30:
+        comic.dots(ctx, path_fn, C.shade(fill, -0.35), opt('cell', 11.0) * 0.75 * u, 0.0,
+                   grad=((x0 + (x1 - x0) * 0.62, y0 + (y1 - y0) * 0.62, 0.0), (x1, y1, 0.3 * opt('dots', 0.55))), a=0.8)
+
+
+def _comic_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """cover lettering: the colour in a heavy ink outline over a hard ink drop to the lower right, all of it in a
+    paper knock-out border, leaning forward a little"""
+    st = S()
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 1.6 and col != st.ink:
+        col = st.primary if _style.contrast(st.primary, st.bg) >= 1.6 else st.ink
+    if col == st.ink or size < 34:
+        return C.text(ctx, s, x, y, size, col, fname, align, track, per_char)
+    o = max(3.0, size * 0.06)
+    d = size * 0.07
+    ctx.save()
+    ctx.translate(x, y); ctx.transform(cairo.Matrix(1, 0, -0.12, 1, 0, 0)); ctx.translate(-x, -y)
+    for ox, oy, wd, c in ((0, 0, o * 3.6, st.paper), (d, d, o * 3.6, st.paper), (d, d, o * 1.6, st.ink)):
+        ctx.new_path(); C.text_path(ctx, s, x + ox, y + oy, size, fname, align, track, per_char)
+        ctx.set_line_width(wd); ctx.set_line_join(cairo.LINE_JOIN_ROUND); C.src(ctx, c); ctx.stroke_preserve()
+        if c == st.ink:
+            ctx.fill()
+        ctx.new_path()
+    w = C.text(ctx, s, x, y, size, col, fname, align, track, per_char, outline=(o * 1.6, st.ink))
+    ctx.restore()
+    return w
+
+
+def _comic_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """a printed page: the flat colour, and a field of big Ben-Day dots that swell from one corner to the other"""
+    from . import comic
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if (s.pattern if pattern is None else pattern) == 'none':
+            return
+        dc = s.col(tint) if tint is not None else (C.mixc(base, s.primary, 0.42) if _lum(base) > 0.45 else C.mixc(base, _W, 0.12))
+        comic.dots(ctx, lambda: ctx.rectangle(-80, -80, C.W + 160, C.H + 160), dc, 26.0, 0.0,
+                   grad=((C.W * 0.25, C.H * 0.1, 0.0), (C.W * 1.02, C.H * 1.02, 0.4)), a=0.55)
+
+
+# ---------- synth (80s synthwave) ----------
+def _synth_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: tube (px of the neon edge, 2.6), fade (0..1 how far a fill sinks toward the night at its foot, 0.45).
+    A shape in the brand's 'floor' colour stays flat: the finish lays the grid floor on it"""
+    from . import neon
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    if 'floor' in s.colors and _far(fill, s.colors['floor']) < 0.004:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    u = _px(ctx)
+    night = s.colors.get('night', s.bg)
+    deep = C.mixc(fill, night, opt('fade', 0.45) * (0.5 if _plate(fill) else 1.0))
+    g = cairo.LinearGradient(0, y0, 0, y1)
+    g.add_color_stop_rgba(0, *fill); g.add_color_stop_rgba(1, *deep)
+    ctx.new_path(); path_fn(); ctx.set_source(g); ctx.fill()
+    if not outline or share > 0.6:
+        return
+    col = C.mixc(fill, _W, 0.3)
+    if _style.contrast(col, s.bg) < 2.0:
+        col = s.secondary
+    neon.line(ctx, path_fn, col, w=(opt('tube', 2.6) if lw is None else min(lw, 3.5)) * u, glow=1.6, core=0.45,
+              a=0.85 if share < 0.3 else 0.5)
+
+
+def _synth_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """skin under neon: lit cyan from one side and magenta from the other, plain in the middle; no tube and no rim
+    (a line round the eyes and the mouth reads as make-up)"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    g = cairo.LinearGradient(x0, 0, x1, 0)
+    for p, c in ((0, C.mixc(fill, s.secondary, 0.22)), (0.3, fill), (0.7, fill), (1, C.mixc(fill, s.primary, 0.22))):
+        g.add_color_stop_rgba(p, *c)
+    ctx.new_path(); path_fn(); ctx.set_source(g); ctx.fill()
+
+
+def _synth_title(ctx, s, x, y, size, fill='paper', fname='display', align='c', shadow=True, per_char=None, lw=None, track=0.0):
+    """big type in chrome with a neon edge (neon.chrome, the 'title' font); smaller type as a lit tube of its colour"""
+    from . import neon
+    st = S()
+    if size >= 70:
+        neon.chrome(ctx, s, x, y, size, fname='title' if 'title' in C.FONTS else fname, align=align,
+                    edge='primary' if fill in ('paper', 'chrome') else fill, track=max(track, 0.04))
+        return C.text_w(s, size, 'title' if 'title' in C.FONTS else fname, max(track, 0.04))
+    col = st.col(fill)
+    if _style.contrast(col, st.bg) < 2.2:
+        col = st.paper
+    for wd, a in ((size * 0.18, 0.12), (size * 0.08, 0.22)):
+        ctx.new_path(); C.text_path(ctx, s, x, y, size, fname, align, track, per_char)
+        C.src(ctx, C.alpha(col, a)); ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.set_line_width(wd); ctx.stroke()
+    return C.text(ctx, s, x, y, size, C.mixc(col, _W, 0.35), fname, align, track, per_char)
+
+
+def _synth_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
+    """opts: horizon (share of the height, 0.6), sun (px radius, 250). A night sky over a floor: stars, a striped sun
+    sitting on the horizon, a neon mountain range, and the floor left flat in the brand's 'floor' colour, where the
+    finish's grid_floor lays its glowing lines (so whatever stands on the floor hides the grid)"""
+    from . import neon
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if col != 'bg' or (s.pattern if pattern is None else pattern) == 'none':
+            return
+        hz = C.H * opt('horizon', 0.6)
+        neon.sky(ctx, t, 0.0, horizon=hz)
+        r = opt('sun', 250.0)
+        neon.sun(ctx, C.W / 2, hz - r * 0.62, r, t)            # high enough that its cut bands clear the peaks
+        neon.mountains(ctx, hz + 2, t, seed=2, amp=r * 0.5, drift=4.0)
+        C.rect(ctx, -600, hz, C.W + 1200, C.H - hz + 600, s.colors.get('floor', s.ink))
+        neon.line(ctx, lambda: (ctx.move_to(-600, hz), ctx.line_to(C.W + 600, hz)), 'primary', 2.5, glow=2.4, a=0.9)
+
+
 MANNERS = {
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
     'crayon': {'block': lambda *a, **k: _marker_block(*a, crayon=True, **k), 'ink': _marker_ink, 'title': _plain_title},
@@ -1778,12 +1947,15 @@ MANNERS = {
     'chrome': {'block': _chrome_block, 'title': _chrome_title, 'backdrop': _chrome_backdrop},
     'gouache': {'block': _gouache_block, 'title': _gouache_title, 'backdrop': _gouache_backdrop},
     'woodcut': {'block': _wood_block, 'ink': _wood_ink, 'title': _wood_title, 'backdrop': _wood_backdrop},
+    'comic': {'block': _comic_block, 'title': _comic_title, 'backdrop': _comic_backdrop, 'skin': _comic_skin},
+    'synth': {'block': _synth_block, 'title': _synth_title, 'backdrop': _synth_backdrop, 'skin': _synth_skin},
 }
 
 
 # ---------- skin: how a manner draws a character's skin (a face, a hand), read by motionkit/styled.py ----------
 # A manner may add a 'skin' function (the signature of look.block) for the skin of a person it draws: a block's
 # full treatment (a comb of cuts, a chrome mirror) reads as a bruise or a mask on a face. Without one, skin is a block.
+# A manner may also add a 'cloth' function, used for every other part of a character (clothes, hair, shoes).
 def _lino_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
     """a face cut in lino: the colour printed a little off its knife-cut key line, no comb across it"""
     s = S()
@@ -1841,6 +2013,88 @@ def _soft3d_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_
     ctx.fill()
 
 
+def _gouache_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """a face painted in gouache: one opaque coat with the same soft brush edge, a gentle second tone down the far
+    side and a whisper of the brush, but no dry ends and no streaks across the eyes (they read as a scar)"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u, k = _px(ctx), look._k(ctx)
+    w, h = x1 - x0, y1 - y0
+    small = min(w, h) * k
+    sd = _seed(x0, y0, x1, y1)
+
+    def shape():
+        ctx.new_path(); path_fn()
+        if small > 14:
+            _rough(ctx, 1.5 * C.clamp(small / 80, 0.4, 1.0), wave=70, step=12, seed=sd)
+    shape(); C.fill(ctx, fill)
+    st = opt('streak', 0.5)
+    if small > 12 and st:
+        hatch(ctx, shape, C.mixc(fill, _W, 0.12), gap=17, lw=3.0, angle=0.02, a=0.28 * st, wander=1.0, seed=sd + 13,
+              box=(x0, y0, x1, y1))
+    tn = opt('tone', 0.5)
+    if tn and small > 30:
+        d = C.clamp(small * 0.14, 5, 22) * u
+        deep = C.shade(fill, -0.16)
+        _rim(ctx, shape, lambda: (ctx.new_path(), ctx.rectangle(x0 - 9, y0 - 9, w + 18, h + 18), C.fill(ctx, deep)),
+             d, -d * 0.8, a=tn * 0.9, rough=(d / u * 0.3, 7.0, sd + 21))
+
+
+def _wash_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """a face in watercolour: a thinner, even wash with a light pool at its edge and a short bleed, no dark blooms
+    (a bloom on a cheek reads as a bruise, a pooled rim round the eyes as dirt)"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u = _px(ctx)
+    sd = (round(x0 / 9) * 13 + round(y0 / 9) * 7) % 97
+    body = C.mixc(fill, s.paper, min(0.6, opt('thin', 0.2) + 0.1))
+    with C.hand(wobble=max(C.HAND['wobble'], 2.4) * 1.2, boil=0, misreg=(0, 0), text=0):
+        ctx.new_path(); path_fn(); C.wobble_path(ctx, step=22, seed=sd + 9)
+        C.src(ctx, C.alpha(body, 0.22)); ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.set_line_width(opt('bleed', 6.0) * u); ctx.stroke_preserve(); ctx.fill()
+    with C.hand(wobble=max(C.HAND['wobble'], 1.4), boil=0, misreg=(0, 0), text=0):
+        ctx.new_path(); path_fn(); C.wobble_path(ctx, seed=sd)
+        C.fill(ctx, body)
+        ctx.save(); ctx.new_path(); path_fn(); C.wobble_path(ctx, seed=sd); ctx.clip()
+        ctx.new_path(); path_fn(); C.wobble_path(ctx, seed=sd)
+        C.stroke(ctx, C.alpha(C.shade(fill, -0.22), 0.32 * opt('pool', 0.5) * 2), 2.6 * 2 * u)
+        ctx.restore()
+
+
+def _soft3d_cloth(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """cloth on a toy figure: lit from the top left and shaded on the far side like any solid, but its edge turns
+    away in a soft fall-off of faint strokes, not the bevel band that reads as a seam on a sleeve or a trouser leg"""
+    s = S()
+    fill = s.col(fill)
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u = _px(ctx)
+    rd = opt('round', 0.5)
+    lit, dk = C.mixc(fill, _W, 0.24 * rd), C.shade(fill, -0.28 * rd)
+    g = cairo.LinearGradient(x0, y0, x0 + (x1 - x0) * 0.7, y1)
+    g.add_color_stop_rgba(0, *lit); g.add_color_stop_rgba(0.45, *fill); g.add_color_stop_rgba(1, *dk)
+    ctx.new_path(); path_fn(); ctx.set_source(g); ctx.fill()
+    m = min(x1 - x0, y1 - y0)
+    e = min(m * 0.1, 7 * u)
+    if e < 1.5 * u:
+        return
+    ctx.save(); ctx.new_path(); path_fn(); ctx.clip()
+    n = 6
+    shade, light = C.shade(fill, -0.55), _W
+    for i in range(1, n + 1):                   # widening, faint strokes: a ramp, darkest at the far edge
+        ctx.save(); ctx.translate(-e * 0.45, -e * 0.45); ctx.new_path(); path_fn()
+        C.stroke(ctx, C.alpha(shade, 0.11 * rd * 2 / n * 2.2), e * 2.6 * i / n); ctx.restore()
+    for i in range(1, n + 1):                   # and the near edge catching the light, softer still
+        ctx.save(); ctx.translate(e * 0.4, e * 0.4); ctx.new_path(); path_fn()
+        C.stroke(ctx, C.alpha(light, 0.08 * rd * 2 / n * 2.2), e * 1.8 * i / n); ctx.restore()
+    ctx.restore()
+
+
 MANNERS['lino']['skin'] = _lino_skin
 MANNERS['chrome']['skin'] = _chrome_skin
 MANNERS['soft3d']['skin'] = _soft3d_skin
+MANNERS['gouache']['skin'] = _gouache_skin
+MANNERS['wash']['skin'] = _wash_skin
+# ---------- cloth: how a manner draws a character's clothes and hair, where its block suits a room but not a body
+MANNERS['soft3d']['cloth'] = _soft3d_cloth

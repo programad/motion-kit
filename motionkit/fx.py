@@ -525,3 +525,55 @@ def negative(fr, k):
     x = fr[..., :3].astype(np.float32)
     out[..., :3] = (x + (255 - 2 * x) * min(1.0, k)).astype(np.uint8)
     return out
+
+
+_gridf = {}
+
+def grid_floor(fr, t=0.0, horizon=0.6, color=(1.0, 0.18, 0.6), key=None, tol=0.015, row=110.0, col=260.0, width=2.2,
+               glow=0.55, speed=0.5, vx=0.5, fade=0.3):
+    """a perspective grid floor running to the horizon (synthwave): glowing lines `width` px wide near the camera,
+    thinner and fainter toward the horizon, its rows sliding toward the camera `speed` rows a second (it loops every
+    1/speed s). horizon, vx: the vanishing point as shares of the height and width; row, col: a cell's height and
+    width in px at the bottom of a 1080p frame. key: a colour (0..1 rgb); the grid is laid only where the frame shows
+    that colour (the floor), so whatever stands on the floor hides it. Without key, everything under the horizon."""
+    h, w = fr.shape[:2]
+    s = h / 1080
+    yh = horizon * h
+    y0 = int(np.floor(yh)) + 1
+    if y0 >= h:
+        return fr
+    gk = (h, w, horizon, vx)
+    if gk not in _gridf:
+        ys, xs = np.mgrid[y0:h, 0:w].astype(np.float32)
+        _gridf[gk] = (ys - yh, xs - vx * w)
+    dy, dx = _gridf[gk]
+    db = h - yh                                              # depth of the frame's bottom row below the horizon
+    K = db * db / (row * s)                                  # row index = K / dy: rows `row` px apart at the bottom
+    du = col * s / db                                        # column index = (dx / dy) / du
+    near = dy / db                                           # 0 at the horizon, 1 at the bottom
+    lw = width * s * (0.35 + 0.65 * near)
+    r = K / dy + speed * t
+    dr = np.abs(r - np.round(r)) * dy * dy / K               # px to the nearest row line
+    c = dx / dy / du
+    tilt = 1 / np.sqrt(1 + (dx / dy) ** 2)                   # a column leaning out to the side is nearer across
+    dc = np.abs(c - np.round(c)) * du * dy * tilt            # px to the nearest column line, across it
+    gap_r, gap_c = dy * dy / K, du * dy * tilt                # px between two lines here: where they crowd, they fade
+    a = np.zeros_like(dy)
+    for d, gap in ((dr, gap_r), (dc, gap_c)):
+        crowd = np.clip((gap - 2.5 * lw) / (4 * lw), 0, 1)
+        core = np.clip(lw / 2 + 0.5 - d, 0, 1)
+        halo = np.exp(-d / (lw * 2.5)) * glow
+        a = np.maximum(a, np.clip(core + halo * (1 - core), 0, 1) * crowd)
+    a *= np.clip(near / max(fade, 1e-3), 0, 1) ** 1.5
+    if key is not None:
+        px = fr[y0:h, :, :3].astype(np.float32)
+        kc = np.array(key[:3], np.float32)[::-1] * 255
+        dist = np.abs(px - kc).max(-1) / 255
+        a *= np.clip(1 - (dist - tol) / tol, 0, 1)
+    out = fr.copy()
+    seg = out[y0:h, :, :3].astype(np.float32)
+    cc = np.array(color[:3], np.float32)[::-1] * 255
+    hot = cc + (255 - cc) * 0.45                             # the line's core runs hotter than its glow
+    seg += (np.where((a > 0.85)[..., None], hot, cc) - seg) * a[..., None]
+    out[y0:h, :, :3] = np.clip(seg, 0, 255).astype(np.uint8)
+    return out

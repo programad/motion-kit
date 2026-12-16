@@ -64,6 +64,8 @@ TREAT = {
     'chrome': dict(inks='toward', pull=0.5, base=None),
     'gouache': dict(inks='toward', pull=0.45, base=None),
     'woodcut': dict(inks='brand', base='paper'),
+    'comic': dict(inks='toward', pull=0.4, base=None),
+    'synth': dict(inks='toward', pull=0.45, base=None, soft_shadow=8.0),
 }
 DETAIL = 7.0          # px at 1080p: a part thinner than this keeps its own drawing (in the mapped ink)
 CACHE = {}
@@ -545,6 +547,46 @@ def _mode(lab):
     return out
 
 
+def _last_on(m, axis, rev=False):
+    """for every pixel, how far back along an axis the nearest pixel of the mask is (itself included; large if none)"""
+    n = m.shape[axis]
+    idx = np.arange(n, dtype=np.float32).reshape((-1, 1) if axis == 0 else (1, -1))
+    if rev:
+        m = np.flip(m, axis)
+    last = np.maximum.accumulate(np.where(m, idx, -1e9), axis=axis)
+    d = idx - last
+    return np.flip(d, axis) if rev else d
+
+
+def faces_of(lab, cols, reach=None):
+    """the materials that hold a face: a skin-coloured material round small darker marks (eyes, a mouth) on all four
+    sides. A brown shoe or brown trousers have the colour of a skin but no face, so only the face's own material and
+    its tones are drawn as skin. Returns a set of material indices (empty when no face shows: a head seen from behind)"""
+    k = len(cols)
+    on = lab >= 0
+    if not on.any():
+        return set()
+    ys = np.nonzero(on.any(1))[0]
+    r = reach or max(6.0, 0.06 * (ys[-1] - ys[0] + 1))
+    L = oklab(cols)[:, 0]
+    out = set()
+    for m in range(k):
+        if not is_skin(cols[m]):
+            continue
+        M = lab == m
+        if M.sum() < 50:
+            continue
+        enc = ~M & on
+        for axis in (0, 1):
+            enc &= (_last_on(M, axis) <= r) & (_last_on(M, axis, rev=True) <= r)
+        dark = np.zeros(k + 1, bool)
+        dark[:k] = L < L[m] - 0.15
+        marks = enc & dark[lab]
+        if marks.sum() >= max(12, 0.004 * M.sum()):
+            out.add(m)
+    return out
+
+
 def rim_share(lab, k):
     """for each label, the share of its border pixels that look out of the silhouette"""
     h, w = lab.shape
@@ -685,14 +727,16 @@ def _skin_pick(L, ramp):
     return ramp[int(round(t * (len(ramp) - 1)))]
 
 
-def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, border=None):
+def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, border=None, faces=None, keyed=False):
     """the colour each material is drawn in: [(name, rgba, skin?)]. 'brand': the nearest ink of the brand, where near
     black is kept for the darkest things and the paper for the lightest, a skin takes the brand's skin of its depth,
     the tones of one colour (family) share one ink, and no part prints in the ink of a big part (PUSH: the hair, the
     skin, the top, the trousers) of another colour when an ink nearly as near is free; 'toward': its own colour pulled
     `pull` of the way to that ink (name None); 'one': all in the ink (a silhouette). rim: the share of each
     material's edge on the silhouette; a material that is mostly edge and would sink into the page takes the nearest
-    ink that stands out from it (a dark coat on a dark board). adj and border are not used (kept for callers)."""
+    ink that stands out from it (a dark coat on a dark board). faces: the materials that hold a face (faces_of);
+    when given, only they and their tones are skin. keyed: every part gets a key line that stands out from the page
+    (a print on paper), so a part in the page's own colour still reads. adj and border are not used (kept for callers)."""
     s = S()
     k = len(cols)
     if mode == 'one':
@@ -713,9 +757,14 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     for i in range(k):
         fams.setdefault(family[i], []).append(i)
     head = {f: _head(m, areas, L) for f, m in fams.items()}     # a family's ink is its own colour's (not a shade's)
-    skin = [is_skin(cols[head[family[i]]]) and exact[i] is None for i in range(k)]
-    d[L[:, 0] > 0.36, darkest] += 10                # the darkest ink only for what is near black
-    d[L[:, 0] < 0.78, lightest] += 10               # the lightest only for what is near white
+    face = _face_tones(cols, family, faces)
+    skin = [is_skin(cols[head[family[i]]]) and exact[i] is None and face[i] for i in range(k)]
+    # a colour that must leave its own lightness (it would sink into the page) keeps its hue first: navy trousers on
+    # a navy page go the brand's blue-grey, not its olive, which is nearer in lightness only
+    dh = (((L[:, None, :] - PL[None]) * np.array([0.35, 1.6, 1.6], np.float32)) ** 2).sum(-1)
+    for dd in (d, dh):
+        dd[L[:, 0] > 0.36, darkest] += 10           # the darkest ink only for what is near black
+        dd[L[:, 0] < 0.78, lightest] += 10          # the lightest only for what is near white
     sinks = np.array([_style.contrast(c, s.bg) < SINK for _, c in pal])
     choice = [None] * k
     for i in range(k):                              # exact colours and skins first: the rest keep clear of them
@@ -733,12 +782,16 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     tot = float(sum(areas)) or 1.0
     big = {f for f, ms in fams.items() if sum(areas[m] for m in ms) >= PUSH * tot}
 
-    skinlike = np.array([is_skin(c) for _, c in pal]) if any(skin) else np.zeros(len(pal), bool)
+    # the inks this character's skin is printed in (and any ink close to one): a garment keeps off them
+    worn = [oklab(np.array(choice[i][1][:3], np.float32)) for i in range(k) if skin[i] and choice[i] is not None]
+    skinlike = np.array([is_skin(pal[j][1]) and any(np.linalg.norm(PL[j] - q) < 0.1 for q in worn)
+                         for j in range(len(pal))]) if worn else np.zeros(len(pal), bool)
 
     def pick(i, f, edge):
         # a garment keeps off an ink that reads as skin, where the character has skin (a red shirt on a red wall
         # must not turn the colour of an arm)
-        di = d[i] + (sinks * 10 if edge else 0) + (skinlike * SKINLIKE if not skin[i] else 0)
+        base = dh[i] if edge and sinks[int(np.argmin(d[i]))] else d[i]
+        di = base + (sinks * 10 if edge else 0) + (skinlike * SKINLIKE if not skin[i] else 0)
         ranked = np.argsort(di)
         j0 = ranked[0]
         got = names[j0], pal[j0][1]
@@ -755,13 +808,14 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     # frame of a walk does not repaint them (where two parts in one ink touch, the plan cuts a seam between them)
     for f in sorted(fams, key=lambda f: (f not in big, float(np.sqrt(d[head[f]].min())))):
         i = head[f]
-        edge = rim is not None and max(rim[m] for m in fams[f]) > RIM
+        edge = rim is not None and max(rim[m] for m in fams[f]) > RIM and not keyed
         if choice[i] is None:
             choice[i] = pick(i, f, edge)
         for m in fams[f]:                           # mixed toward: each tone toward its own ink, so a shade seen
             if choice[m] is None:                   # without its colour (the far sole) is the same as with it
-                choice[m] = choice[i] if mode == 'brand' else pick(m, f, edge)
-    looks = [skin[i] or is_skin(cols[head[family[i]]]) for i in range(k)]     # drawn as skin (an exact 'skin' too)
+                # a deep tone of a face's colour that is no face (a brown shoe under a tan face) has an ink of its own
+                choice[m] = choice[i] if mode == 'brand' and face[m] == face[i] else pick(m, f, edge)
+    looks = [skin[i] or (is_skin(cols[head[family[i]]]) and face[i]) for i in range(k)]   # drawn as skin (an exact 'skin' too)
     if mode == 'brand':
         return [(n, c, looks[i]) for i, (n, c) in enumerate(choice)]
     out = []
@@ -786,6 +840,21 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
             elif nb is not None:
                 mixed = tuple(float(cols[i][j] * 0.25 + pal[nb][1][j] * 0.75) for j in range(3)) + (1.0,)
         out.append((None, legible(mixed) if skin[i] else mixed, skin[i]))
+    return out
+
+
+def _face_tones(cols, family, faces):
+    """for each material: may it be skin? Every one when no face was found; else a face's material, a colour within
+    a hair of it, and its light shades (the far hand, the shadow under the chin), never a deep one (a brown shoe)"""
+    k = len(cols)
+    if not faces:
+        return [True] * k
+    L = oklab(cols)
+    out = []
+    for i in range(k):
+        near = min(float(np.linalg.norm(L[f] - L[i])) for f in faces)
+        shade = min((abs(float(L[f, 0] - L[i, 0])) for f in faces if family[f] == family[i]), default=1.0)
+        out.append(i in faces or near < 0.05 or shade < 0.1)
     return out
 
 
@@ -1002,7 +1071,8 @@ def _plan(ctx, lay, org, tr, at):
     adj = adjacency(lab, k)
     ob = opened(lab)
     blen = np.bincount(ob[_border(ob) & (ob >= 0)], minlength=k)
-    ink = inks(cols, areas, adjacency(ob, k), tr['inks'], tr.get('pull', 0.35), family, rim_share(lab, k), blen)
+    ink = inks(cols, areas, adjacency(ob, k), tr['inks'], tr.get('pull', 0.35), family, rim_share(lab, k), blen,
+               faces=faces_of(lab, cols), keyed=keyed(tr))
     m = ctx.get_matrix()
     inv = cairo.Matrix(*m); inv.invert()
     ax, ay = (0.0, 0.0) if at is None else at
@@ -1051,6 +1121,12 @@ def _plan(ctx, lay, org, tr, at):
     return plan
 
 
+def keyed(tr):
+    """does the treatment print every part on the paper inside a key line that stands out from the page (a linocut, a
+    woodcut)? Then a part may take the page's own colour: white shoes stay the paper, not a tan of the floor"""
+    return tr.get('base') == 'paper' and _style.contrast(line_colour(), S().bg) >= 3.0
+
+
 def _separate(col):
     """the colour of a gap between two parts printed in one ink: the drawn line's colour, or else the page's, or the
     paper's, whichever stands out from the ink"""
@@ -1076,10 +1152,12 @@ def _paint(ctx, plan, tr, at):
     lc = line_colour()
     lc_seen = _style.contrast(lc, S().bg) >= SINK
     order = {'block': 0, 'detail': 1, 'line': 2, 'seam': 3}
-    skin_fn = None
+    skin_fn = cloth_fn = None
     if tr['manner']:
         from . import manners
         skin_fn = manners.MANNERS.get(tr['manner'], {}).get('skin')
+        cloth_fn = manners.MANNERS.get(tr['manner'], {}).get('cloth')
+    cut = screened()
     for role, a, i, (name, col, skin), loops in sorted(plan['pieces'], key=lambda p: (order[p[0]], -p[1])):
         if role == 'block':
             # each piece in a frame of its own, from its own corner: the manner's grain, hatching and rough edge are
@@ -1089,13 +1167,92 @@ def _paint(ctx, plan, tr, at):
             path = _path_of(ctx, [lp - (bx, by) for lp in loops])
             if tr.get('solid'):                     # a see-through manner: the body is solid under its glass
                 ctx.new_path(); path(); C.fill(ctx, C.mixc(S().bg, col, tr['solid']))
-            with _pinned(zlib.crc32(bytes(int(v * 255 + 0.5) for v in col[:3])) % 97):
-                (skin_fn if skin and skin_fn else look.block)(ctx, path, col, shadow=tr['manner'] is not None and
-                                                              tr.get('parts_shadow', True))
+            fn = skin_fn if skin and skin_fn else cloth_fn if not skin and cloth_fn else look.block
+            cov = None if cut is None else _coverage(plan['cols'][i], cut)
+            with _pinned(zlib.crc32(bytes(int(v * 255 + 0.5) for v in col[:3])) % 97), _no_brackets():
+                fn(ctx, path, S().paper if cov else col, shadow=tr['manner'] is not None and tr.get('parts_shadow', True))
+            if cov:                                 # a grey a threshold would turn to noise: a screen of toner instead
+                _screen(ctx, path, cov, 'dots' if skin else 'lines')
             ctx.restore()
         else:
             lcol = lc if lc_seen else C.mixc(col, S().bg, 0.45)    # a line the page would swallow: the part's own, dim
             ctx.new_path(); _path_of(ctx, loops)(); C.fill(ctx, lcol if role == 'line' else col)
+    ctx.restore()
+
+
+@contextlib.contextmanager
+def _no_brackets():
+    """a line manner's corner brackets mark a box on a screen; on a trouser leg they are a stray mark"""
+    o = S().manner_opts
+    had = 'brackets' in o
+    keep = o.get('brackets')
+    o['brackets'] = 0
+    try:
+        yield
+    finally:
+        if had:
+            o['brackets'] = keep
+        else:
+            o.pop('brackets', None)
+
+
+def screened():
+    """the cut of the brand's finish where it turns every pixel to toner or bare paper (a photocopy), or None. A
+    character's greys are then printed as a screen (dots on skin, lines on cloth) that the cut keeps, not as a grey
+    it would turn into speckle"""
+    for st in S().finish:
+        if not isinstance(st, str) and st[0] == 'photocopy':
+            return float(st[1].get('cut', 0.52)) if len(st) > 1 else 0.52
+        if st == 'photocopy':
+            return 0.52
+    return None
+
+
+SCREEN = dict(band=0.3, cell=7.0, most=(0.42, 0.55))   # the greys screened (either side of the cut), the screen's
+                                                        # pitch in px at 1080p, the most toner on skin and on cloth
+
+
+def _coverage(rgb, cut):
+    """how much toner a screen for this colour lays (0 = paper), or None when the cut already makes it clearly
+    black or clearly white"""
+    lum = float(rgb[0]) * 0.299 + float(rgb[1]) * 0.587 + float(rgb[2]) * 0.114
+    if abs(lum - cut) >= SCREEN['band']:
+        return None
+    return C.clamp((cut + SCREEN['band'] - lum) / (2 * SCREEN['band']), 0.12, 1.0)
+
+
+def _screen(ctx, path_fn, cov, kind='dots'):
+    """a screen of the darkest ink over a part, laid from the part's own corner (so it rides along): dots for skin,
+    diagonal lines for cloth; cov 0..1 of toner, capped so the features drawn over it still read"""
+    s = S()
+    col = min((c for _, c in palette()), key=lambda c: _style.luminance(c))
+    u = 1.0 / look._k(ctx)
+    p = SCREEN['cell'] * u
+    ctx.save(); ctx.new_path(); path_fn()
+    x0, y0, x1, y1 = ctx.path_extents()
+    ctx.clip(); ctx.new_path()
+    if kind == 'dots':
+        c = min(cov, SCREEN['most'][0])
+        r = p * math.sqrt(c / math.pi)
+        for j in range(int((y1 + 2 * p) / p) + 1):                  # rows from the part's own origin (0, 0)
+            yy = j * p
+            if yy < y0 - p:
+                continue
+            off = p / 2 if j % 2 else 0.0
+            for i in range(int((x1 + 2 * p) / p) + 1):
+                xx = i * p + off
+                if xx < x0 - p:
+                    continue
+                ctx.move_to(xx + r, yy); ctx.arc(xx, yy, r, 0, C.TAU)
+    else:
+        c = min(cov, SCREEN['most'][1])
+        w = p * c
+        n0, n1 = int((x0 + y0) / p) - 2, int((x1 + y1) / p) + 2         # lines x + y = n * p (45 degrees)
+        for n in range(n0, n1 + 1):
+            q = n * p
+            ctx.move_to(q - y0 + w, y0 - 1); ctx.line_to(q - y1 + w, y1 + 1); ctx.line_to(q - y1, y1 + 1); ctx.line_to(q - y0, y0 - 1)
+            ctx.close_path()
+    C.fill(ctx, col)
     ctx.restore()
 
 

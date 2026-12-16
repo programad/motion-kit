@@ -45,6 +45,9 @@ def all_styles():
     return sorted(out, key=lambda s: (order.get(s[1].get('status', '').split()[0] if s[1].get('status') else '', 2), s[0]))
 
 
+PEOPLE = (('pop-ana', 'wave', 'happy', 0.14), ('pop-bruno', 'shrug', 'worried', 0.375), ('pop-kofi', 'cheer', 'happy', 0.595),
+          ('pop-mei', 'point', 'smug', 0.875))          # the people shot of every sample sheet: who, pose, face, x (a
+                                                        # share of the width: the pointing hand stops short of Kofi)
 SHEET_SCENES = (('late-night-desk', 0.0), ('terminal', 0.6), ('pitch-stage', 0.3), ('phone-screen', 0.2),
                 ('server-room', 1.0), ('standup-circle', 0.2))
 
@@ -84,12 +87,14 @@ def _sample_film(brand):
         C.text_box(ctx, 'hello there', W * 0.62, H * 0.66, W * 0.3, H * 0.15, 54, S.col(S.on('paper')), 'text')
         look.pill(ctx, 'a pill', W * 0.77, H * 0.16, 36, 'primary', S.on('primary'))
     def people(ctx, t):
+        # the people in the look's own manner (look.character): its line, its inks, its texture, not pasted on flat
         from . import figure
         look.backdrop(ctx, t, 'bg')
         look.block(ctx, lambda: ctx.rectangle(-40, H * 0.86, W + 80, H * 0.2), scenes.tone('floor'), shadow=False)
-        for i, (who, pose, ex) in enumerate((('pop-ana', 'wave', 'happy'), ('pop-bruno', 'shrug', 'worried'),
-                                              ('pop-kofi', 'cheer', 'happy'), ('pop-mei', 'point', 'smug'))):
-            figure.person(ctx, W * (0.14 + 0.24 * i), H * 0.88, H * 0.62, who, pose, expr=ex, t=t, seed=i, rim='auto')
+        for i, (who, pose, ex, fx) in enumerate(PEOPLE):
+            x, y = W * fx, H * 0.88
+            look.character(ctx, lambda c, who=who, pose=pose, ex=ex, x=x, y=y, i=i: figure.person(
+                c, x, y, H * 0.62, who, pose, expr=ex, t=t, seed=i), at=(x, y))
     shots, t = [(0.0, 1.0, title), (1.0, 2.0, card), (2.0, 3.0, people)], 3.0
     for slug, dial in SHEET_SCENES:
         sc = scenes.load(slug)
