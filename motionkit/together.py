@@ -1260,7 +1260,7 @@ def result(sc, t0=0.0):
     v = math.radians(sc.view)
     moved = (getattr(sc, 'moved', 0.0) * math.cos(v) * sc.k, 0.0)
     return dict(a=sc.A.rig, b=sc.B.rig, boxes=boxes(sc), contact=pt, touching=touching, gap=gap, thing=thing, planned=sc.planned,
-                speaker=getattr(sc, 'speaker', None), moved=moved,
+                speaker=getattr(sc, 'speaker', None), moved=moved, wide=getattr(sc, 'wide', None),
                 hits=[(t0 + dt, nm) for dt, nm in sc.hits], phase=sc.phase, start=t0 + sc.start, end=t0 + sc.end,
                 heads=tuple(P.rig.screen('headC') for P in sc.people()), order=getattr(sc, 'order', None), scene=sc)
 
@@ -1281,9 +1281,13 @@ def _fast_in(x):
     return C.clamp(x) ** 1.7
 
 
-def _strike(sc, tau, fist):
+def _strike(sc, tau, fist, _plan=None, views=None):
     """a high five (open right hands slap above the shoulders) or a fist bump (right fists meet at the chest): the
-    hand rises and cocks back, drives in and lands at t0, stays pressed two frames, bounces back, comes home"""
+    hand rises and cocks back, drives in and lands at t0, stays pressed two frames, bounces back, comes home. Of the
+    places the high five's hands can meet (and its wind-up straight back or out to the side), the plan takes the
+    first that passes the face checks frame by frame from the views 0 and ±35 and also from ±60 (where the two stand
+    nearly in line with the lens and a slap at face height covered a face); when no place clears all five, the first
+    that clears the three. views=(...) asks for a plan that clears exactly those views (a film's own camera)."""
     A, B = sc.A, sc.B
     ra, rb = A.reach(), B.reach()
     t_cock, stick = (-.15, .05) if fist else (-.17, .05)
@@ -1310,17 +1314,18 @@ def _strike(sc, tau, fist):
     lean_keys = [(start, 0.0, None), (t_cock, -3.0, F.smooth), (0.0, 4.5, _fast_in), (rec, 2.5, C.out_cubic), (home, 0.0, F.smooth)]
     down_keys = [(start, 0.0, None), (t_cock, 1.0, F.smooth), (hang, 1.0, None), (home, 0.0, F.smooth)]
 
-    def geo(P, Q, Cc):
+    def geo(P, Q, Cc, out=0.0):
         L = P.hand_len()
         to = _unit(np.array((Q.x - P.x, 0.0, 0.0)))
         sz = P.reach() / 1.81
+        wide = P.right() * out * sz                # a wind-up and a recoil out to the side, clear of the own face
         if fist:
             hd_, ht_, at = to, UP, FIST_AT
             back, bounce = Cc - to * .5 * sz + DOWN * .07 * sz, Cc - to * .17 * sz + UP * .02
             closed, prefer = FIST, 26.0
         else:
             hd_, ht_, at = UP, _thumb_side(UP, to, 1), (PALM_AT, 0.0, PALM_N)
-            back, bounce = Cc - to * .52 * sz + UP * .06 * sz, Cc - to * .24 * sz + UP * .1 * sz
+            back, bounce = Cc - to * .52 * sz + UP * .06 * sz + wide, Cc - to * .24 * sz + UP * .1 * sz + .6 * wide
             closed, prefer = OPEN, 30.0
         wr = lambda q: _wrist_for(q, hd_, ht_, 1, L, at, P.hand_w())
         body = lambda tt: _stance(P, lean=_num(lean_keys, tt), nod=_look_at(P, Q) - (0 if fist else 4) * _bump(tt, start, rec),
@@ -1328,30 +1333,42 @@ def _strike(sc, tau, fist):
         return hd_, ht_, wr, body, back, bounce, closed, prefer
 
     def attempt(c):
-        (zc, off), dy, df = c
+        (zc, off), dy, df, out = c
         d = df * (ra + rb)
         _place(sc, d, -off, off)
         xc, yc = middle(d)
         Cc = np.array((xc, zc, yc + dy))
         keys, bad = {}, 0.0
         for P, Q in ((A, B), (B, A)):
-            hd_, ht_, wr, body, back, bounce, closed, prefer = geo(P, Q, Cc)
+            hd_, ht_, wr, body, back, bounce, closed, prefer = geo(P, Q, Cc, out)
             K, sw, gap, ok = _ik_key(P, body(0.0), 'R', wr(Cc), prefer=prefer, also=[wr(bounce), wr(back)], hand=hd_)
             Kc, _, g1, ok1 = _ik_key(P, body(t_cock), 'R', wr(back), swivel=sw)
             Kr, _, g2, ok2 = _ik_key(P, body(rec), 'R', wr(bounce), swivel=sw)
             keys[P.key] = (K, sw, Kc, Kr)
             bad += (0 if ok else 1) + (0 if ok1 else .5) + (0 if ok2 else .5) + gap + g1 + g2
-        return dict(Cc=Cc, off=off, d=d, keys=keys, ok=bad <= 0), bad
+            if not fist and bad <= 0:                # the hand stays on the slap while the body moves on (to stick)
+                ok3 = all(_ik_key(P, body(tt), 'R', wr(Cc), swivel=sw)[3] for tt in (stick / 2, stick))
+                bad += 0 if ok3 else .5
+        return dict(Cc=Cc, off=off, d=d, keys=keys, ok=bad <= 0, out=out), bad
     drops = (0.0, .12, -.12) if fist else (0.0, .14, .28, -.14)
     dfs = (.80, .72, .64) if fist else (.74, .66, .58, .5)
-    plan = _memo(sc, fist, lambda: _search([(c, dy, df) for df in dfs for dy in drops for c in _cands_z((A.B['shW'] - B.B['shW']) * .5)],
-                                           attempt))
+    outs = (0.0,) if fist else (0.0, .3)
+    cands = [(c, dy, df, out) for df in dfs for dy in drops for c in _cands_z((A.B['shW'] - B.B['shW']) * .5) for out in outs]
+    if fist:
+        plan = _plan or _memo(sc, fist, lambda: _search(cands, attempt))
+    else:
+        # standing further to their own left takes the slap out of the line between the heads (for a wide view)
+        cands += [((zc, off), dy, df, out) for off in (.75, .9, 1.05) for (zc, _), dy, df, out in cands if _ == 0.0]
+        need, want = (tuple(views), ()) if views else (STRIKE_FACE_VIEWS[2:], STRIKE_FACE_VIEWS[:2])
+        judge = lambda pl, vs: _face_runs(sc, 'high_five', dict(views=views), pl, start + .1, home, vs)
+        plan = _plan or _memo(sc, (fist, views), lambda: _tiered(cands, attempt, judge, need, want))
     sc.planned = plan['ok']
+    sc.wide, sc.plan = plan.get('wide'), plan
     _place(sc, plan['d'], -plan['off'], plan['off'])
     Cc = plan['Cc']
     sc.point = Cc
     for P, Q in ((A, B), (B, A)):
-        hd_, ht_, wr, body, back, bounce, closed, prefer = geo(P, Q, Cc)
+        hd_, ht_, wr, body, back, bounce, closed, prefer = geo(P, Q, Cc, plan.get('out', 0.0))
         K, sw, Kc, Kr = plan['keys'][P.key]
         P.pose = body(tau)
         if 0.0 <= tau <= stick:
@@ -1380,10 +1397,40 @@ def _strike(sc, tau, fist):
     sc.meets = [('fists' if fist else 'palms', ('a', 'R'), ('b', 'R'), 0.0 <= tau <= stick)]
 
 
+STRIKE_FACE_VIEWS = (60.0, -60.0, 35.0, -35.0, 0.0)      # the views a high five's plan is judged from for the faces
+WIDE_TRIES = 24            # how many places that clear the faces at 0 and ±35 a plan tries for ±60 before it settles
+
+
+def _tiered(cands, attempt, judge, need, want, tries=WIDE_TRIES):
+    """a plan from candidates in order: the first that both people can reach and whose faces pass from every view of
+    `need` and of `want` (judge(plan, views) -> 0 when they pass); when none of the first `tries` that pass `need`
+    passes `want` too, the first that passes `need`; else the least bad (the checks then report the pair)"""
+    first, best = None, None
+    for c in cands:
+        plan, bad = attempt(c)
+        if bad <= 0 and first is not None:         # the fallback is known: only a plan that clears `want` (seldom) is
+            if not judge(plan, want) and not judge(plan, need):        # worth checking against `need` too
+                return dict(plan, wide=True)
+            tries -= 1
+            if tries <= 0:
+                break
+            continue
+        if bad <= 0:
+            bad = .9 * judge(plan, need)
+        if bad > 0:
+            if best is None or bad < best[0]:
+                best = (bad, plan)
+            continue
+        if not want or judge(plan, want) <= 0:
+            return dict(plan, wide=True)
+        first = dict(plan, wide=False)
+    return first or best[1]
+
+
 @_move('high_five')
-def _high_five(sc, tau):
+def _high_five(sc, tau, _plan=None, views=None):
     """the right hands rise and cock back, slap above the shoulders at t0, bounce apart and come down"""
-    _strike(sc, tau, False)
+    _strike(sc, tau, False, _plan, views)
 
 
 @_move('fist_bump')
@@ -1392,10 +1439,12 @@ def _fist_bump(sc, tau):
     _strike(sc, tau, True)
 
 
-def high_five(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0):
+def high_five(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, views=None):
     """Two people slap right palms above their shoulders: the hand rises and cocks back (the wind-up), drives in,
-    lands at t0, bounces back and comes home. The slap is no higher than the shorter one reaches. See play()."""
-    return play(ctx, 'high_five', x, y, height, t, t0, a, b, view)
+    lands at t0, bounces back and comes home. The slap is no higher than the shorter one reaches. The plan keeps the
+    arms off the faces from the views 0, ±35 and, where the pair allows, ±60 (the scene's 'wide'); views=(60,) or
+    another camera range asks for a plan that clears those views. See play()."""
+    return play(ctx, 'high_five', x, y, height, t, t0, a, b, view, views=views)
 
 
 def fist_bump(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0):
@@ -1686,9 +1735,10 @@ HUG_FACE_VIEWS = {1: (0.0, -35.0, -60.0), -1: (35.0, 60.0)}     # the views a pl
 SHOULDER_FACE_VIEWS = (0.0, 35.0, -35.0)
 
 
-def _face_cost(sc, kind, kw, plan, times, views=SHOULDER_FACE_VIEWS):
+def _face_cost(sc, kind, kw, plan, times, views=SHOULDER_FACE_VIEWS, early=False):
     """0 when the move `kind` planned as `plan` keeps every arm off both faces (TOL 'face_arm') from each of `views`
-    at each of `times`, else how far over it goes (0..1): the plans weigh it among the places a hand can go"""
+    at each of `times`, else how far over it goes (0..1): the plans weigh it among the places a hand can go.
+    early=True stops at the first moment over (the cost is then at least what it returns)"""
     worst = 0.0
     who = lambda P: P.uid if isinstance(P.uid, str) else P.st
     for view in views:
@@ -1699,7 +1749,31 @@ def _face_cost(sc, kind, kw, plan, times, views=SHOULDER_FACE_VIEWS):
             s2.solve(1.0)
             arm, best = face_facts(s2)
             worst = max(worst, (arm - TOL['face_arm']) / TOL['face_arm'])
+            if early and worst > 0:
+                return C.clamp(worst)
     return C.clamp(worst)
+
+
+def _face_runs(sc, kind, kw, plan, t0, t1, views, fps=FPS):
+    """0 when the move `kind` planned as `plan` passes the face checks from each of `views` at every frame from t0
+    to t1 (an arm over a face for FACE_PASS frames in a row at most, the better face TOL 'face' in sight), else how
+    far it falls short (0..1); stops at the first view that fails. Frame by frame, as the check runs, so a sweep
+    the check allows is allowed here too"""
+    who = lambda P: P.uid if isinstance(P.uid, str) else P.st
+    for every, most in ((3, 1), (1, FACE_PASS)):         # a quick look every third frame first, then every frame
+        for view in views:
+            run = 0
+            for i in range(int(math.floor(t0 * fps)), int(math.ceil(t1 * fps)) + 1, every):
+                s2 = Scene(who(sc.A), who(sc.B), view)
+                s2.kind = kind
+                MOVES[kind](s2, i / fps, _plan=plan, **kw)
+                s2.solve(1.0)
+                arm, best = face_facts(s2)
+                run = run + 1 if arm > TOL['face_arm'] + 1e-9 else 0
+                short = 0.0 if best is None else (TOL['face'] - best) / TOL['face']
+                if run > most or short > 0:
+                    return C.clamp(max((arm - TOL['face_arm']) / TOL['face_arm'], short, .05))
+    return 0.0
 
 
 def _hug_face_cost(sc, hold, side, plan):
@@ -3046,7 +3120,10 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('steady hand', 'shoulder', {'how': 'steady'}), ('hug', 'hug', {}), ('talk', 'talk', {}), ('stroll', 'stroll', {}),
                 ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}),
                 ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}), ('walk up', 'walk_up', {}),
-                ('walk up, hug', 'walk_up', {'then': 'hug'}))
+                ('walk up, hug', 'walk_up', {'then': 'hug'}),
+                ('high five, wide', 'high_five', {'views': (60.0, -60.0)}))
+CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
+WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
 
 def _hand_points(P, nm):
@@ -3329,7 +3406,10 @@ def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
         worst = {}
         n = 0
         for a, b in pairs:
-            for iv, view in enumerate(views):
+            vs = CHECK_VIEWS.get(label, views) if views is VIEWS else views
+            if label in WIDE_VIEWS and solve(kind, 0.0, 0.0, a, b, vs[0], **kw).wide:
+                vs = tuple(vs) + WIDE_VIEWS[label]
+            for iv, view in enumerate(vs):
                 m = measure(kind, a, b, view, order_every=6, **kw) if iv == 0 else _measure_view(kind, a, b, view, kw)
                 n += 1
                 for kk, val in m.items():
@@ -3550,6 +3630,16 @@ def selftest(out=None):
         missed.append('a head that looks past the thing was not caught by the look check (it reported %s)' % sorted({c for c, _ in m['failures']}))
     if out:
         out('  self-test %-28s -> %s' % ('a head that looks past it', 'caught by look' if ok else 'NOT CAUGHT'))
+    # the high five's plan judges the faces frame by frame from each view: the slap a broad and a slim pair plans for
+    # the views 0 and ±35 covers a face at 60, which the judge must see; the plan asked for ±60 must clear it
+    a2, b2 = 'pop-max', 'pop-rui'
+    usual, wide = (solve('high_five', 0.0, 0.0, a2, b2, 0.0, views=v).plan for v in (None, (60.0, -60.0)))
+    judge = lambda pl, v: _face_runs(Scene(a2, b2, 0.0), 'high_five', {}, pl, -.85, 1.2, v)
+    ok = judge(usual, (60.0,)) > 0 and judge(wide, (60.0, -60.0)) == 0
+    if not ok:
+        missed.append('a slap in front of a face at view 60 was not caught by the face judge of the plan')
+    if out:
+        out('  self-test %-28s -> %s' % ('a slap before a face at 60', 'caught by the plan' if ok else 'NOT CAUGHT'))
     m = measure('shoulder', 'pop-leo', 'pop-sam', order_every=0)
     ok = any(c == 'reach' for c, _ in m['failures'])
     if not ok:
