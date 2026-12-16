@@ -285,10 +285,10 @@ NAMES = ['walk_up', 'high_five', 'toast', 'dance_turn', 'back_pat', 'hug', 'help
 
 @shot('motionkit.together', 4, 0)
 def end(ctx, t, t0):
-    """the names of the moves land one a half beat, then the title"""
+    """the names of the moves land one a quarter beat, then the title"""
     look.backdrop(ctx, t, 'ink')
     for i, n in enumerate(NAMES):
-        k = C.enter(t, t0 + 0.1 + i * BEAT / 2)
+        k = C.enter(t, t0 + 0.1 + i * BEAT / 4)
         if k > 0.01:
             with C.at(ctx, 315 + (i % 4) * 430, 640 + (i // 4) * 120, scale=k):
                 look.pill(ctx, n + '()', 0, 0, 34, fill='paper', col='ink', fname='mono', shadow=False, tag='name %d' % i)
