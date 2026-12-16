@@ -7,10 +7,11 @@ screen. A demo and review film.
     python -m motionkit.render examples/together-reel/film.py --sheet out/together-reel/sheet.png
     python -m motionkit.preview examples/together-reel/film.py --out out/together-reel
 
-Two walk up to each other and shake hands in the street; a high five in the park; a fist bump on a plain field; a
-toast on the beach at sunset; one points at a balloon and the other follows the arm; a pat on the back in the
-street; a hug on the platform; the first two walk off together through the park at dusk. A tally in the corner
-counts the moments. Every contact lands on a beat of the music bed.
+Two walk up to each other and shake hands in the street; a high five in the park; a toast on the beach at sunset;
+one points at a balloon and the other follows the arm; a pat on the back in the street; a hug on the platform; a
+hand up on the park path; a book passed across a table; a box carried out of the hall on moving day; the first two
+walk off together through the park at dusk. A tally in the corner counts the moments. Every contact lands on a
+beat of the music bed.
 """
 import math, os, sys
 from contextlib import contextmanager
@@ -127,30 +128,12 @@ def park_five(ctx, t, t0):
 CUES += [(H2, 'pop')]
 
 
-# ---------------------------------------------------------------------------------------------- 3 a fist bump
-T3 = T2 + 4 * BEAT
-H3 = T3 + BEAT
-
-
-@shot('fist bump', 4, 3)
-def field(ctx, t, t0):
-    """a fist bump on a plain field of colour, the rays turning behind them: the bump on the second beat"""
-    look.backdrop(ctx, t, 'accent')
-    with C.bleed():
-        C.group(ctx, lambda: look.burst(ctx, C.W / 2, C.H * 0.55, 0, 1500, 16, 'paper', rot=0.15 * (t - t0)), 0.25)
-    C.rect(ctx, -60, C.H * 0.86, C.W + 120, C.H * 0.2, S.col('sand'))
-    pair(ctx, 'fist_bump', C.W / 2, C.H * 0.88, C.H * 0.62, t, H3, 'pop-sam', 'pop-nana', -20.0)
-
-
-CUES += [(H3, 'thud')]
-
-
-# ---------------------------------------------------------------------------------------------- 4 a toast
-T4 = T3 + 4 * BEAT
+# ---------------------------------------------------------------------------------------------- 3 a toast
+T4 = T2 + 4 * BEAT
 H4 = T4 + 2 * BEAT
 
 
-@shot('toast', 6, 4)
+@shot('toast', 6, 3)
 def beach(ctx, t, t0):
     """a toast at the water's edge at sunset: the glasses meet on the third beat, then each drinks"""
     sc = place('beach')
@@ -165,7 +148,7 @@ def beach(ctx, t, t0):
 CUES += [(H4, 'ding')]
 
 
-# ---------------------------------------------------------------------------------------------- 5 look at that
+# ---------------------------------------------------------------------------------------------- 4 look at that
 T5 = T4 + 6 * BEAT
 H5 = T5 + 2 * BEAT
 
@@ -186,7 +169,7 @@ def balloon(ctx, t, pt, h):
     ctx.restore()
 
 
-@shot('point at it', 6, 5)
+@shot('point at it', 6, 4)
 def park_look(ctx, t, t0):
     """one sees a balloon and points; the other follows the arm: the arm is out on the third beat, both heads on it"""
     sc = place('park')
@@ -202,12 +185,12 @@ def park_look(ctx, t, t0):
 CUES += [(H5, 'blip')]
 
 
-# ---------------------------------------------------------------------------------------------- 6 a pat on the back
+# ---------------------------------------------------------------------------------------------- 5 a pat on the back
 T6 = T5 + 6 * BEAT
 H6 = T6 + BEAT
 
 
-@shot('pat on the back', 4, 6)
+@shot('pat on the back', 4, 5)
 def street_pat(ctx, t, t0):
     """a pat on the back on the pavement: three pats from the second beat, the one patted looks round"""
     sc = place('city-street')
@@ -220,12 +203,12 @@ def street_pat(ctx, t, t0):
 CUES += [(H6, 'tick'), (H6 + 0.3, 'tick'), (H6 + 0.6, 'tick')]
 
 
-# ---------------------------------------------------------------------------------------------- 7 a hug
+# ---------------------------------------------------------------------------------------------- 6 a hug
 T7 = T6 + 4 * BEAT
 H7 = T7 + 2 * BEAT
 
 
-@shot('hug', 6, 7)
+@shot('hug', 6, 6)
 def platform(ctx, t, t0):
     """a hug on the platform: they step in on the beat before, the squeeze on the third beat"""
     sc = place('train-station')
@@ -238,12 +221,68 @@ def platform(ctx, t, t0):
 CUES += [(H7, 'thud')]
 
 
-# ---------------------------------------------------------------------------------------------- 8 walk off together
-T8 = T7 + 6 * BEAT
+# ---------------------------------------------------------------------------------------------- 7 a hand up
+T_UP = T7 + 6 * BEAT
+H_UP = T_UP + 2 * BEAT
+
+
+@shot('a hand up', 6, 7)
+def park_up(ctx, t, t0):
+    """one has slipped on the park path and kneels; the other braces a foot back and pulls them up: the grip on the
+    second beat"""
+    sc = place('park')
+    A = sc.layout()
+    x, y = A['path'][0] - 330, A['path'][1]
+    with view(ctx, 1.7 + 0.08 * C.smooth(C.clamp((t - t0) / 3.75)), x, y - A['person_h'] * 0.5):
+        scenes.draw(ctx, t, sc, 0.25, lambda c: pair(c, 'help_up', x, y, A['person_h'], t, H_UP, 'pop-max', 'pop-rui', 20.0))
+
+
+CUES += [(H_UP, 'pop')]
+
+
+# ---------------------------------------------------------------------------------------------- 8 across the table
+T_TABLE = T_UP + 6 * BEAT
+H_TABLE = T_TABLE + 2 * BEAT
+
+
+@shot('across the table', 6, 8)
+def table(ctx, t, t0):
+    """both seated at a table drawn from their own builds: a book slides across, the other's hand lands on it on the
+    second beat, and draws it home"""
+    look.backdrop(ctx, t, 'soft')
+    C.rect(ctx, -60, C.H * 0.88, C.W + 120, C.H * 0.2, S.col('floor'))
+    with view(ctx, 1.0 + 0.05 * C.smooth(C.clamp((t - t0) / 3.75)), C.W / 2, C.H * 0.6):
+        pair(ctx, 'pass_across', C.W / 2, C.H * 0.9, C.H * 0.92, t, H_TABLE, 'pop-bruno', 'pop-nana', 20.0)
+
+
+CUES += [(H_TABLE, 'blip')]
+
+
+# ---------------------------------------------------------------------------------------------- 9 carry it together
+T_CARRY = T_TABLE + 6 * BEAT
+H_CARRY = T_CARRY + 4 * BEAT                         # the first step; the lift three beats before, the box down five after
+
+
+@shot('carry it together', 10, 9)
+def moving_day(ctx, t, t0):
+    """moving day in the hall: both bend to the box, lift it level, walk it out in step and set it down together"""
+    sc = place('hallway')
+    A = sc.layout()
+    x, y = A['hall'][0] - 330, A['hall'][1] - 40
+    with view(ctx, 1.35, x + 200, y - A['person_h'] * 0.45):
+        scenes.draw(ctx, t, sc, 0.5, lambda c: pair(c, 'carry', x, y, A['person_h'], t, H_CARRY, 'pop-sam', 'pop-iris', 30.0,
+                                                    flash=False, steps=2))
+
+
+CUES += [(H_CARRY - 3 * BEAT, 'thud'), (H_CARRY + 5 * BEAT, 'thud')]
+
+
+# ---------------------------------------------------------------------------------------------- 10 walk off together
+T8 = T_CARRY + 10 * BEAT
 H8 = T8 + BEAT
 
 
-@shot('walk off together', 6, 8)
+@shot('walk off together', 4, 10)
 def dusk(ctx, t, t0):
     """the first two walk off together through the park at dusk, in step from the first heel strike"""
     sc = place('park')
@@ -256,9 +295,9 @@ def dusk(ctx, t, t0):
 CUES += [(H8, 'whoosh')]
 
 
-# ---------------------------------------------------------------------------------------------- 9 the end title
-T9 = T8 + 6 * BEAT
-NAMES = ['walk_up', 'high_five', 'fist_bump', 'toast', 'point_at', 'back_pat', 'hug', 'stroll']
+# ---------------------------------------------------------------------------------------------- 11 the end title
+T9 = T8 + 4 * BEAT
+NAMES = ['walk_up', 'high_five', 'toast', 'point_at', 'back_pat', 'hug', 'help_up', 'pass_across', 'carry', 'stroll']
 
 
 @shot('motionkit.together', 4, 0)
@@ -276,15 +315,15 @@ def end(ctx, t, t0):
             look.title(ctx, 'TOGETHER', 0, 50, 150, 'accent')
 
 
-CUES += [(T9 + 0.1 + i * BEAT / 2, 'blip') for i in range(len(NAMES))] + [(T9 + 3 * BEAT, 'ding')]
+CUES += [(T9 + 0.1 + i * BEAT / 4, 'blip') for i in range(0, len(NAMES), 2)] + [(T9 + 3 * BEAT, 'ding')]
 
 DUR = SHOTS[-1][1]
 TRACK = Track(**music.grid(DUR, 'bright', BPM))
 SEAMS = {
-    T3: tr.wipe(angle=0),
     T4: tr.iris(x=C.W / 2, y=C.H * 0.6),
     T6: tr.push(x=C.W / 2, y=C.H / 2),
     T7: tr.dissolve(0.5),
+    T_TABLE: tr.wipe(angle=0),
     T9: tr.flash(),
 }
 
