@@ -129,12 +129,14 @@ def people(t, view):
     return FR.pair(scene_at(t, view))
 
 
-def park(ctx, t, view):
-    """the park and the two in it at t; the rain's streaks are drawn by the overlay, at the screen's own scale"""
+def park(ctx, t, view, close=False, crowd=True):
+    """the park and the two in it at t; the rain's streaks are drawn by the overlay, at the screen's own scale.
+    close=True for a close-up: the leaves the wind carries past are left out (ten times their size they would
+    flash across a face as blobs); crowd=False leaves out the people strolling far off"""
     d = dial_at(t)
-    PARK.back(ctx, t, d)
+    PARK.back(ctx, t, d, crowd=crowd)
     TG.paint(ctx, scene_at(t, view))
-    PARK.front(ctx, t, d, rain=False)
+    PARK.front(ctx, t, min(d, 0.35) if close else d, rain=False)
 
 
 # ---------------------------------------------------------------------------------------------- the shots
@@ -175,8 +177,8 @@ TWO = FR.shot('two-shot', people(5.5, 0.0), label='two-shot')
 
 @shot(T[1], T[2], 'TWO-SHOT', 0.0, TWO)
 def two_shot(ctx, t):
-    """both of them, balanced: she will go if it is sunny"""
-    park(ctx, t, 0.0)
+    """both of them, balanced: she will go if it is sunny (no strollers: one would stand cut in half at the edge)"""
+    park(ctx, t, 0.0, crowd=False)
 
 
 CUES += [(LINES[1][0], 'pop')]
@@ -256,7 +258,7 @@ PUSH = FR.move(FR.shot('medium-close', _p6, on=SAM, label='push in'), FR.shot('c
 @shot(T[5], T[6], 'PUSH IN ON THE TURN', 40.0, PUSH)
 def push_in(ctx, t):
     """back on him, still smug; ninety per cent, she says, and his face falls as the camera pushes in"""
-    park(ctx, t, 40.0)
+    park(ctx, t, 40.0, close=True)
 
 
 CUES += [(T[5], 'thud'), (LINES[4][0], 'pop'), (16.875, 'sad')]
@@ -268,14 +270,15 @@ CU_IRIS = FR.shot('close', people(20.0, -40.0), on=IRIS, zoom=PUSH[1].zoom, labe
 @shot(T[6], T[7], 'CLOSE-UP, REVERSE', -40.0, CU_IRIS)
 def tease(ctx, t):
     """her close-up, the same size as his: always sunny?"""
-    park(ctx, t, -40.0)
+    park(ctx, t, -40.0, close=True)
 
 
 CUES += [(LINES[5][0], 'pop')]
 
 # 8 out wide: from the two-shot back to the whole park as the rain comes down
 _p8 = people(22.5, 0.0)
-OUT = FR.move(FR.shot('two-shot', _p8, label='out wide'), FR.shot('wide', _p8, zoom=1.0, label='out wide'))
+OUT = FR.move(FR.shot('two-shot', _p8, zoom_k=0.9, label='out wide'),       # a little wider than shot 2: a
+              FR.shot('wide', _p8, zoom=1.0, label='out wide'))           # stroller stays whole, not cut at the edge
 THUNDER = 22.5
 
 
@@ -300,6 +303,7 @@ DUR = T[-1]
 TRACK = Track(**music.grid(DUR, 'bright', BPM))
 SEAMS = {T[4]: tr.push(x=C.W * 0.5, y=C.H * 0.9)}      # down into her phone, on the bar line
 HOLDS = []
+FADES = (0.0, 1.0)                                      # the delivered file closes to black in the rain
 EXPECT = [FR.expect([fr for *_, fr in PLAN])]           # the cut, checked by the framing rules
 
 
