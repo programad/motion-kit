@@ -5,8 +5,8 @@ lists them. A style is **ready** when a film made in it was approved, **built** 
 tokens, its drawing manner, its finish and a sample sheet are in the repo) but no film in it was approved yet, and
 a **recipe** when it is written down and the first film in it still has to build its manner and finish.
 
-Every built style has a sample sheet: the same two style frames, four people and six ready scenes, drawn at full size with the
-style's manner and finish (`python -m motionkit.styles --sheet out/sheet.jpg <name>`; `--frame out/one.png <name>
+Every built style has a sample sheet: the same two style frames, four people (drawn in the look by `look.character`)
+and six ready scenes, drawn at full size with the style's manner and finish (`python -m motionkit.styles --sheet out/sheet.jpg <name>`; `--frame out/one.png <name>
 --shot 3` for one picture at 1920x1080; `python -m motionkit.styles --check` checks every brand). All the sheets on one
 page: [docs/STYLES.md](../docs/STYLES.md) (`python -m motionkit.styles --gallery docs/STYLES.md` writes it). Its style page
 says palette, line, type, texture, motion and what to watch for.
@@ -85,8 +85,10 @@ says palette, line, type, texture, motion and what to watch for.
 | [isometric-blocks](isometric-blocks/style.md) | built | how a system works, architecture, infrastructure |
 | [airbrush-chrome](airbrush-chrome/style.md) | built | cars, arcade nostalgia, rock and synth music, a loud title |
 | [gouache-storybook](gouache-storybook/style.md) | built | children's stories, fables, gentle brand stories |
-| [synthwave-80s](synthwave-80s/style.md) | recipe | music, retro launches, anything that wants neon |
-| [comic-panel](comic-panel/style.md) | recipe | music videos with a story, a chain of disasters, a reveal |
+| [synthwave-80s](synthwave-80s/style.md) | built | music, retro launches, night drives, anything that wants neon |
+| [comic-panel](comic-panel/style.md) | built | music videos with a story, a chain of disasters, a reveal |
+| [charcoal-sketch](charcoal-sketch/style.md) | built | history and biography, a quiet personal story, a memory |
+| [claymation](claymation/style.md) | built | children and families, food, a friendly how-to, a greeting |
 
 ## Add a style
 

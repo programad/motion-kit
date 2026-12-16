@@ -13,4 +13,5 @@ Fine gold lines on deep navy: every shape is a thin gilded outline with a faint 
 - **Type**: Playfair Display SC Bold for titles, Rajdhani SemiBold for text (both OFL). Titles are drawn as lines of light: keep them short and centred.
 - **Texture**: a soft glow and a vignette; light grain.
 - **Motion**: symmetrical: things open from the centre like a fan or a curtain (`transitions.iris`, staggered from the middle out), slow shimmer.
+- **People**: People drawn with `look.character` take the brand's inks; a dark part that has to lift off the night keeps its hue (navy trousers go blue-grey, never olive).
 - **Watch for**: symmetry is the look: centre the subject. Fine lines get thin on a phone, so do not go under line 2.4.

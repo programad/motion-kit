@@ -13,4 +13,5 @@ Shapes that look moulded: each one lit from the top left, shaded on the far side
 - **Type**: Titan One for display, Poppins SemiBold for text (both OFL).
 - **Texture**: `finish`: a faint vignette, almost no grain: the surfaces are smooth.
 - **Motion**: squash and stretch (`core.squash`), springy arrivals (`out_back`), slow turns of the whole picture with `fx.tilt`, layers at their own depth (`depth.py`).
+- **People**: People drawn with `look.character` are modelled softly: clothes in a smooth ramp of faint strokes (no bevel band), faces in their own soft skin light.
 - **Watch for**: the kit draws in 2D, so the light is the same on every shape and nothing casts a shadow on a neighbour; large walls and floors are only graded, not rounded.

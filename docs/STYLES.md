@@ -1,7 +1,8 @@
 # Style gallery
 
-Every look the kit draws today, with its sample sheet: the same title frame, card frame, four people and six
-ready scenes, drawn through the style's tokens, drawing manner and finish. This page is written by
+Every look the kit draws today, with its sample sheet: the same title frame, card frame, four people (drawn in
+the look by `look.character`) and six ready scenes, drawn through the style's tokens, drawing manner and
+finish. This page is written by
 `python -m motionkit.styles --gallery docs/STYLES.md`; a style's own page says palette, line, type, texture,
 motion and what to watch for. To use one: copy its `brand.json` beside your film (with its `fonts/`), and end
 the film with `def post(fr, t): return finish.apply(fr, t)`.
@@ -100,6 +101,26 @@ Good for: lessons, recipes, menus, origin stories, anything explained step by st
 
 ![Chalkboard](img/style-chalkboard.jpg)
 
+## Charcoal sketch
+
+`charcoal-sketch` · built · [style page](../styles/charcoal-sketch/style.md)
+
+A life drawing on mid-tone paper: every shape is laid in with a stick of charcoal, rubbed a little past its line with a finger, hatched on the side away from the light and lifted with white chalk on the lit side; skin is drawn in red chalk. The paper's tooth breaks every light mark into specks.
+
+Good for: history and biography, a quiet personal story, a museum or a craft, a slow explainer, a memory.
+
+![Charcoal sketch](img/style-charcoal-sketch.jpg)
+
+## Claymation
+
+`claymation` · built · [style page](../styles/claymation/style.md)
+
+A stop-motion set: every shape is modelled in plasticine, lumpy at its edge, rounded away from the lamp, matte with a broad waxy light, pressed with thumbprints and tool marks, and standing a little off a painted card on its own soft shadow. The lens is a macro: sharp in the middle, soft toward the corners, and the light breathes from frame to frame.
+
+Good for: children and families, food, a friendly product story, a funny how-to, a seasonal greeting.
+
+![Claymation](img/style-claymation.jpg)
+
 ## Code terminal
 
 `code-terminal` · built · [style page](../styles/code-terminal/style.md)
@@ -109,6 +130,16 @@ A text screen in a dark room: phosphor green on near-black, amber for what matte
 Good for: developer tools, release notes, error stories, songs about code.
 
 ![Code terminal](img/style-code-terminal.jpg)
+
+## Comic panel
+
+`comic-panel` · built · [style page](../styles/comic-panel/style.md)
+
+A comic book: flat colours in a heavy ink line that presses harder on the side away from the light, Ben-Day dots where a shape turns into shadow, cover lettering with a hard drop and a paper knock-out, and the whole page printed cheaply, its colour plates a little off the black.
+
+Good for: music videos with a story, a chain of disasters, a reveal, anything that reads like a strip.
+
+![Comic panel](img/style-comic-panel.jpg)
 
 ## Crayon
 
@@ -599,6 +630,16 @@ Black, white and one red on a visible grid: flat rectangles, flush-left type, lo
 Good for: corporate statements, reports, typography-led films, serious explainers.
 
 ![Swiss poster](img/style-swiss-poster.jpg)
+
+## 80s synthwave
+
+`synthwave-80s` · built · [style page](../styles/synthwave-80s/style.md)
+
+Neon on near-black: a night sky with a striped sun on the horizon and a neon mountain range, a glowing perspective grid floor that runs toward the camera, every shape sinking toward the night at its foot under a thin neon edge, chrome titles.
+
+Good for: music, retro launches, night drives, anything that wants neon.
+
+![80s synthwave](img/style-synthwave-80s.jpg)
 
 ## Teletext
 

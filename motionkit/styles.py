@@ -151,8 +151,9 @@ def sheet(slug, path, cols=3, tw=640):
     return _save(s, path)
 
 
-def overview(path, cols=4, tw=640, pad=8):
-    """every built style on one picture, one title frame each, by name: the picture at the top of the gallery"""
+def overview(path, cols=8, tw=640, pad=8, width=1920):
+    """every built style on one picture, one title frame each, by name: the picture at the top of the gallery, laid out
+    `cols` across and scaled down to `width` px (a docs picture stays under 1920 px and about 500 KB)"""
     import cairo
     from . import core as C
     slugs = sorted(s for s, f, _ in all_styles() if (f.get('status') or '').split()[:1] == ['built']
@@ -167,6 +168,12 @@ def overview(path, cols=4, tw=640, pad=8):
         img = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
         ctx.save(); ctx.translate(pad + (i % cols) * (tw + pad), pad + (i // cols) * (th + pad)); ctx.scale(tw / C.W, tw / C.W)
         ctx.set_source_surface(img, 0, 0); ctx.get_source().set_filter(cairo.FILTER_BEST); ctx.paint(); ctx.restore()
+    if width and s.get_width() > width:
+        k = width / s.get_width()
+        small = cairo.ImageSurface(cairo.FORMAT_RGB24, width, round(s.get_height() * k))
+        c2 = cairo.Context(small); c2.scale(k, k)
+        c2.set_source_surface(s, 0, 0); c2.get_source().set_filter(cairo.FILTER_BEST); c2.paint()
+        s = small
     _save(s, path)
     return f'{path}: {len(slugs)} built styles'
 
@@ -219,8 +226,9 @@ def _contrast_bad(S):
 def gallery(path):
     """write the picture book of every built and ready style: name, what it is for, its first line and its sample sheet"""
     lines = ['# Style gallery', '',
-             'Every look the kit draws today, with its sample sheet: the same title frame, card frame, four people and six',
-             'ready scenes, drawn through the style\'s tokens, drawing manner and finish. This page is written by',
+             'Every look the kit draws today, with its sample sheet: the same title frame, card frame, four people (drawn in',
+             'the look by `look.character`) and six ready scenes, drawn through the style\'s tokens, drawing manner and',
+             'finish. This page is written by',
              '`python -m motionkit.styles --gallery docs/STYLES.md`; a style\'s own page says palette, line, type, texture,',
              'motion and what to watch for. To use one: copy its `brand.json` beside your film (with its `fonts/`), and end',
              'the film with `def post(fr, t): return finish.apply(fr, t)`.', '']

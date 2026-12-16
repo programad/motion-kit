@@ -654,6 +654,7 @@ TOUCH = 12            # px at 1080p of shared edge before two parts in one ink g
 PUSH = 0.05           # a part this big a share of the character keeps other colours off its ink (smaller ones never
                       # do: a sole that shows in some frames of a walk must not repaint the trousers in those frames)
 SKINLIKE = 0.3        # how much further a garment's ink may be, to keep off an ink that reads as skin
+VIVID = 0.12          # OKLab chroma from which a part is a vivid garment, kept off every ink that reads as skin
 SEAM = 1.6            # px at 1080p: where two parts printed in one ink touch, a gap of the page this wide between them
 
 
@@ -788,12 +789,17 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     worn = [oklab(np.array(choice[i][1][:3], np.float32)) for i in range(k) if skin[i] and choice[i] is not None]
     skinlike = np.array([is_skin(pal[j][1]) and any(np.linalg.norm(PL[j] - q) < 0.1 for q in worn)
                          for j in range(len(pal))]) if worn else np.zeros(len(pal), bool)
+    # and a vivid garment (a red or pink shirt) keeps off every ink that reads as skin, so it never prints as a bare
+    # torso; hair, browns and greys may still take a brown ink
+    skinish = np.array([is_skin(c) for _, c in pal]) if worn else np.zeros(len(pal), bool)
+    vivid = np.hypot(L[:, 1], L[:, 2]) >= VIVID
 
     def pick(i, f, edge):
         # a garment keeps off an ink that reads as skin, where the character has skin (a red shirt on a red wall
         # must not turn the colour of an arm)
         base = dh[i] if edge and sinks[int(np.argmin(d[i]))] else d[i]
-        di = base + (sinks * 10 if edge else 0) + (skinlike * SKINLIKE if not skin[i] else 0)
+        keep = skinlike | (skinish & bool(vivid[i]))
+        di = base + (sinks * 10 if edge else 0) + (keep * SKINLIKE if not skin[i] else 0)
         ranked = np.argsort(di)
         j0 = ranked[0]
         got = names[j0], pal[j0][1]
@@ -1443,7 +1449,7 @@ def kinds_sheet(path, slugs=KIND_STYLES, cols=2, cw=940, crop=(60, 330, 1840, 10
 
 
 # ---------------------------------------------------------------- checks
-FLOORS = dict(trace=0.96, edge=0.6, holes=0.03, stray=0.01, ride=0.97, still=0, flips=0)
+FLOORS = dict(trace=0.96, edge=0.6, holes=0.03, stray=0.01, ride=0.97, still=0, flips=0, bare=0.05)
 SEE_THROUGH = ('hud', 'deco', 'outline', 'neon', 'terminal')     # manners whose fills are a faint tint: holes allowed
 
 
@@ -1507,6 +1513,15 @@ def _lin(v):
     return np.where(v <= 0.03928, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
 
 
+def bare(plan):
+    """the share of a person's vivid garments (a red or pink shirt) printed in an ink that reads as skin: a bare torso"""
+    L = oklab(plan['cols'])
+    viv = np.hypot(L[:, 1], L[:, 2]) >= VIVID
+    parts = [p for p in plan['pieces'] if p[0] != 'seam' and viv[p[2]] and p[3][1] is not None]
+    tot = float(sum(p[1] for p in parts)) or 1.0
+    return float(sum(p[1] for p in parts if is_skin(p[3][1]))) / tot
+
+
 def palette_bad(plan, tr):
     """the inks of a plan that are not the brand's, for a manner that prints in the brand's inks only"""
     if tr['inks'] not in ('brand', 'one'):
@@ -1516,7 +1531,7 @@ def palette_bad(plan, tr):
 
 
 def measure(slug, who=CAST[0], height=0.62, steps=8):
-    """the numbers of one styled person in a style (see check): trace, palette, holes, stray, edge, ride, still, ms"""
+    """the numbers of one styled person in a style (see check): trace, palette, bare, holes, stray, edge, ride, still, ms"""
     load(slug)
     C.RS, C.T = 1.0, 0.5
     tr = treatment()
@@ -1529,6 +1544,7 @@ def measure(slug, who=CAST[0], height=0.62, steps=8):
     out = dict(slug=slug, manner=tr['manner'], inks=tr['inks'])
     out['trace'] = float((pm & flat).sum() / max(1, (pm | flat).sum()))
     out['palette'] = palette_bad(plan, tr)
+    out['bare'] = bare(plan)
     # alone, on nothing: what the treatment covers
     s1, c1 = _surface(C.W, C.H)
     t0 = time.perf_counter()
@@ -1598,6 +1614,8 @@ def problems(m):
         bad.append(f"moved by whole pixels, only {m['ride']:.2f} of it is the same picture moved (floor {FLOORS['ride']})")
     if m['still'] > FLOORS['still']:
         bad.append(f"standing still it changed {m['still']} times between two boils of its line (floor {FLOORS['still']})")
+    if m.get('bare', 0) > FLOORS['bare']:
+        bad.append(f"{m['bare']:.2f} of its vivid clothes is printed in an ink that reads as skin (floor {FLOORS['bare']})")
     if m.get('flips', 0) > FLOORS['flips']:
         bad.append(f"walking, {m['flips']} of its colours change ink from frame to frame (floor {FLOORS['flips']})")
     return bad
@@ -1605,7 +1623,7 @@ def problems(m):
 
 def check(slugs=None, verbose=True):
     """every built style: one styled person keeps its silhouette, prints only the brand's inks where the manner has
-    few, leaves no bare body and no stray marks, stands out from its room, rides along when moved and holds still.
+    few, never prints a vivid shirt in a skin ink, leaves no bare body and no stray marks, stands out from its room, rides along when moved and holds still.
     Returns (problems, rows)."""
     slugs = built() if slugs is None else slugs
     rows, bad = [], []
@@ -1615,7 +1633,7 @@ def check(slugs=None, verbose=True):
         for b in problems(m):
             bad.append(f'{slug}: {b}')
         if verbose:
-            print(f"{slug:20s} {str(m['manner'] or 'flat'):10s} trace {m['trace']:.3f}  edge {m['edge']:.2f}  holes {m['holes']:.3f}  "
+            print(f"{slug:20s} {str(m['manner'] or 'flat'):10s} trace {m['trace']:.3f}  edge {m['edge']:.2f}  holes {m['holes']:.3f}  bare {m['bare']:.2f}  "
                   f"stray {m['stray']:.4f}  ride {m['ride']:.2f}  still {m['still']}/{m['still_ok']}  flips {m['flips']}  "
                   f"{m['ms']:.0f} ms")
     _style.use(_style.Style(_style.DEFAULTS))
@@ -1624,7 +1642,7 @@ def check(slugs=None, verbose=True):
 
 def selftest():
     """each check catches the fault it is for, on a broken copy of a good person: a lost piece, a foreign ink, a
-    person the colour of the wall, a stray mark, a texture nailed to the screen, a mark that changes every frame.
+    shirt printed in skin, a person the colour of the wall, a stray mark, a texture nailed to the screen, a mark that changes every frame.
     Returns the faults that were NOT caught (empty when every check works)."""
     missed = []
     load('linocut')
@@ -1642,6 +1660,12 @@ def selftest():
     broken = dict(plan, pieces=[p[:3] + (('primary', (0.2, 0.9, 0.3, 1.0), False),) + p[4:] for p in plan['pieces'][:1]] + plan['pieces'][1:])
     if not palette_bad(broken, tr):
         missed.append('palette: a foreign ink was not caught')
+    tan = skin_ramp()[len(skin_ramp()) // 2]
+    if bare(plan) > FLOORS['bare']:
+        missed.append(f'bare: a good person was reported bare ({bare(plan):.2f})')
+    shirt = dict(plan, pieces=[p[:3] + ((tan[0], tan[1], False),) + p[4:] for p in plan['pieces']])
+    if bare(shirt) <= FLOORS['bare']:
+        missed.append('bare: a red shirt printed in a skin ink was not caught')
     s1, c1 = _surface(C.W, C.H); room(c1, 0.5, plant=False)
     behind = _arr(s1)
     A = np.zeros(behind.shape[:2], bool); A[org[1]:org[1] + flat.shape[0], org[0]:org[0] + flat.shape[1]] = flat
@@ -1692,7 +1716,7 @@ def selftest():
         g['inks'] = keep
     if n <= FLOORS['flips']:
         missed.append('flips: an ink that changes every frame was not caught')
-    for key, val in (('flips', 2),):
+    for key, val in (('flips', 2), ('bare', 0.5)):
         if not problems(dict(m, **{key: val})):
             missed.append(f'{key}: a broken value was not reported')
     _style.use(_style.Style(_style.DEFAULTS))

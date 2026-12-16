@@ -13,4 +13,4 @@ A print pulled from carved boards: the grain of the wood shows in every colour, 
 - **Type**: Crimson Text Bold (OFL). Display type is graded toward its foot and carries the grain; text sizes are printed plain.
 - **Texture**: `fibres` 0.45 (long paper fibres, still), paper 0.05, grain 0.012. The grain of the wood is drawn by the manner and holds on to each shape.
 - **Motion**: very little: slow pans across a wide picture, weather (snow, rain, mist) drifting over it. Nothing boils.
-- **Watch for**: the indigo band is deepest in the top tenth of the frame: keep small dark type out of it. The manner grades every colour, so do not add gradients or glow of your own. People keep their flat colours (a kit limit).
+- **Watch for**: the indigo band is deepest in the top tenth of the frame: keep small dark type out of it. The manner grades every colour, so do not add gradients or glow of your own. People drawn with `look.character` take the grain and the inks of the blocks; a bare `figure.person` keeps its flat colours.

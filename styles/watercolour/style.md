@@ -13,4 +13,5 @@ Washes of colour on rough paper: each shape pools darker at its edge, blooms lig
 - **Type**: Caveat Brush for display, Kalam for text (both OFL).
 - **Texture**: `finish`: paper tooth (0.1), a faint vignette, light grain. The wash holds still (no boil): wet paint does not shimmer.
 - **Motion**: washes grow from a point (`core.grow_from`) or fade up; slow dissolves between places; the camera drifts.
+- **People**: People drawn with `look.character` are washed: clothes with a hard pooled edge, faces and hands in a skin of their own (a thinner, even wash with a light pool at its edge, no dark blooms), so the features stay clean.
 - **Watch for**: light washes on the light sheet are low in contrast; keep words in the `ink` colour on `paper`.

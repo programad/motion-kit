@@ -13,4 +13,4 @@ Black ink thinned with water on warm paper: grey washes that pool dark at their 
 - **Type**: Crimson Text Bold for display and text (OFL).
 - **Texture**: `finish`: paper tooth, a vignette, light grain.
 - **Motion**: washes spread from a point (`core.grow_from`), slow dissolves, long holds; leave space empty.
-- **Watch for**: the default cast keeps its own colours; recolour people to greys (`palette=`) or keep them out of this look.
+- **Watch for**: people drawn with `look.character` are washed halfway toward the brand's greys and its seal red, faces in a skin wash of their own; a bare `figure.person` keeps its own colours, so recolour it (`palette=`) or draw it through `look.character`.

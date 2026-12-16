@@ -13,4 +13,5 @@ Opaque paint laid with a flat brush: every fill shows its strokes, a second, dar
 - **Type**: DM Serif Display for display, DM Sans Bold for text (both OFL).
 - **Texture**: `finish`: `bristle` 0.5 (fine level streaks and pigment grain over the whole frame, still, so flat-coloured people sit in the same paint), paper 0.06, grain 0.015. Nothing boils; a film that wants painted frames that breathe can set `hand.boil` to 4.
 - **Motion**: gentle and on twos: things drift, bob and settle; a scene can be painted in (wipe each shape along its stroke). Slow pans across a wide picture.
+- **People**: People drawn with `look.character` are painted: clothes in the manner's opaque strokes, faces and hands in a skin of their own (one opaque coat, a gentle second tone down the far side, no dry ends and no streaks across the eyes).
 - **Watch for**: a card and a wall of nearly the same value merge, since nothing has an outline: keep `paper` away from pale walls (this brand's `wall` is sage for that reason). The dry end eats up to 20 px of a shape's right edge: keep words that far in on small pills.

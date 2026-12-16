@@ -22,7 +22,7 @@
   "floor": "#170B38"
  },
  "fonts": {
-  "display": "fonts/RussoOne-Regular.ttf",
+  "display": "fonts/RussoOne-Regular.ttf", "text": "fonts/Rajdhani-SemiBold.ttf",
   "title": "fonts/Audiowide-Regular.ttf",
   "neon": "fonts/Monoton-Regular.ttf",
   "script": "fonts/MrDafoe-Regular.ttf"
