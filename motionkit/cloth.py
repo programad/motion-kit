@@ -150,6 +150,12 @@ def _bump(x):
     return y
 
 
+def gust(t, at, length=1.5, base=0.0, peak=1500.0):
+    """a wind speed for Wind(speed=...): base, rising quickly to base + peak in a gust that starts at `at` and lasts
+    `length` s, then falling back slowly (a scalar t gives a float)"""
+    return base + peak * float(_bump((t - at) / length))
+
+
 CALM = Wind(0.0)
 
 
@@ -1198,6 +1204,45 @@ class Banner:
         return P
 
 
+class Washing:
+    """a washing line from a to b with things pegged on it: items = [(first, cells, h, design), ...], each hanging
+    from cells + 1 neighbouring points of the line from point `first`, h px long. The line sags and swings, the wind
+    lifts and fills what hangs on it, a peg holds each top corner."""
+
+    def __init__(self, a, b, items=(), n=40, sag=0.05, wind=None, t0=0.0, warm=2.0, loop=None, press=2.2, drag=0.5,
+                 bend=0.25):
+        pa, pb = _fn(a)(0.0), _fn(b)(0.0)
+        length = float(np.linalg.norm(pb - pa)) * (1 + sag)
+        self.line = Rope(a, b, length, n=n, t0=t0, warm=warm, wind=wind, drag=0.3, loop=loop, damp=1.2)
+        seg = length / n
+        X0 = self.line.X0
+        self.items = []
+        for first, cells, h, design in items:
+            nu = int(cells) + 1
+            nv = max(4, int(round(h / seg))) + 1
+            U, V = np.meshgrid(np.arange(nu) * seg, np.linspace(0, h, nv))
+            rest = np.stack([U, V, np.zeros_like(U)], -1)
+            top = X0[first:first + nu]
+            start = np.stack([top[None, :, 0] + 0 * V, top[None, :, 1] + V, top[None, :, 2] + 0 * V], -1)
+            line = self.line
+            sh = Sheet(rest, (np.arange(nu), lambda t, f=first, k=nu: line.at(t)[f:f + k]), start=start, wind=wind,
+                       press=press, drag=drag, bend=bend, t0=t0, warm=warm, loop=loop)
+            sh._column_tethers(rest, nu, nv)
+            self.items.append((sh, Design(design) if isinstance(design, str) else design, first, nu, cells * seg / h))
+
+    def draw(self, ctx, t, line_col=None, peg='accent'):
+        """the line, then each thing on it with a peg at its two top corners"""
+        s = _S()
+        X = self.line.at(t)
+        draw_strand(ctx, X, 'string', 3.0, line_col or C.mixc(s.paper, s.muted, 0.35))
+        for sh, design, first, nu, aspect in self.items:
+            draw_sheet(ctx, sh.grid(t), design, aspect)
+            for i in (first, first + nu - 1):
+                x, y = X[i][0], X[i][1]
+                look.block(ctx, lambda x=x, y=y: C.rrect(ctx, x - 5, y - 12, 10, 26, 4), tone(peg), shadow=False)
+        return X
+
+
 # ---------------------------------------------------------------------------------------------------- bunting
 class Bunting(Sim):
     """a string of pennants between a and b (points or functions of t): n triangles, each hinged on the string, that
@@ -2217,21 +2262,27 @@ def _cell(draw, t, view, cw, ch):
     return s_, out
 
 
-def _walker(build, x0, x1, y, height, yaw, t_go, t_stop, run=False):
-    """a person who starts at t_go, crosses from x0 to x1 and stops at t_stop: (x(t), pose(t))"""
+def walker(build, x0, x1, y, height, yaw, t_go, t_stop, run=False, ramp=None):
+    """a person who starts at t_go, crosses from x0 to x1 and stops at t_stop: (x(t), pose(t)). ramp=None eases the
+    whole way in and out; ramp=s gets up to speed in s seconds, keeps it, and pulls up in the last s (a real stop)"""
     F = _fig()
     st = F.STYLES[build]
     k = height / F.stature(st)
     dur = t_stop - t_go
 
-    def x(t):
-        u = C.clamp((t - t_go) / dur)
-        e = u * u * (3 - 2 * u) if run else (u * u * (2 - u) if u < 1 else 1.0)    # a run eases in and out
-        return x0 + (x1 - x0) * C.smooth(u) if run else x0 + (x1 - x0) * u ** 1.0
-
     def xs(t):
-        u = C.clamp((t - t_go) / dur)
-        return x0 + (x1 - x0) * C.inout(u)
+        if ramp is None:
+            return x0 + (x1 - x0) * C.inout(C.clamp((t - t_go) / dur))
+        r = min(ramp, dur / 2)
+        v = (x1 - x0) / (dur - r)
+        a = min(max(t - t_go, 0.0), dur)
+        if a < r:
+            d = v * a * a / (2 * r)
+        elif a <= dur - r:
+            d = v * (a - r / 2)
+        else:
+            d = (x1 - x0) - v * (dur - a) ** 2 / (2 * r)
+        return x0 + d
 
     def pose(t):
         d = abs(xs(t) - x0) / k
@@ -2330,7 +2381,7 @@ def _strips():
                 (60, 180, 720, 560), (0.2, 0.45, 0.7, 0.95, 1.2, 1.4, 1.65, 1.9, 2.4, 3.4), chain))
 
     # 7 a cape on a runner
-    xs7, ps7 = _walker('pop-sam', 120, 760, 900, 520, 30, 0.2, 1.8, run=True)
+    xs7, ps7 = walker('pop-sam', 120, 760, 900, 520, 30, 0.2, 1.8, run=True)
     rf7 = lambda t: rig('pop-sam', xs7(t), 900, 520, pose=ps7(t), yaw=30)
     cape = Cape(rf7)
 
@@ -2343,7 +2394,7 @@ def _strips():
                 (0, 280, 660, 680), (0.2, 0.5, 0.8, 1.1, 1.4, 1.7, 1.95, 2.2, 2.6, 3.3), lambda ctx, t: cape_(ctx, t)))
 
     # 8 a scarf
-    xs8, ps8 = _walker('pop-iris', 120, 760, 900, 520, -30, 0.2, 1.8, run=True)
+    xs8, ps8 = walker('pop-iris', 120, 760, 900, 520, -30, 0.2, 1.8, run=True)
     rf8 = lambda t: rig('pop-iris', xs8(t), 900, 520, pose=ps8(t), yaw=-30)
     sc = Scarf(rf8)
 
@@ -2458,6 +2509,21 @@ def _strips():
         return f'wind {w15.speed(t):.0f}'
     out.append(('A BANNER IN A GUST', 'Banner(x, y, w, h, wind, design): it swings out in the gust and falls back, rippling',
                 (200, 180, 400, 560), (0.2, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.5, 3.0, 3.8), banner))
+
+    # 16 the washing on a line in a gust
+    w16 = Wind(lambda t: gust(t, 0.5, 1.6, 500, 1300), gusts=0.3, seed=12, z=0.7)
+    wl = Washing((140, 320), (620, 330), n=24, wind=w16, items=[
+        (3, 5, 150, Stripes(('alarm', 'paper', 'alarm'), axis='h', widths=(0.7, 0.1, 0.2))), (11, 4, 120, 'soft'),
+        (17, 4, 140, Stripes(('primary', 'paper', 'primary')))])
+
+    def washing(ctx, t):
+        _ground(ctx, (100, 220, 560, 420), 600, 'wall')
+        for x in (140, 620):
+            pole(ctx, x, 600, 300, 6, 'wood', finial=False, base=False)
+        wl.draw(ctx, t)
+        return f'wind {w16.speed(t):.0f}'
+    out.append(('THE WASHING IN A GUST', 'Washing(a, b, items=[(first, cells, h, design)], wind): the gust lifts and fills each thing, the line swings',
+                (100, 220, 560, 420), (0.2, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.5, 3.0, 3.8), washing))
     return out
 
 
@@ -2513,7 +2579,7 @@ def _cases():
     out['sign'] = (sg, sg, 0.0, 6.5)
     b = Bunting((40, 300), (720, 330), n=8, wind=Wind(1100, gusts=0.8, seed=8, loop=3.0), loop=3.0)
     out['bunting'] = (b, b, 0.0, 3.0)
-    xs, ps = _walker('pop-sam', 120, 760, 900, 520, 30, 0.2, 1.8, run=True)
+    xs, ps = walker('pop-sam', 120, 760, 900, 520, 30, 0.2, 1.8, run=True)
     cape = Cape(lambda t: rig('pop-sam', xs(t), 900, 520, pose=ps(t), yaw=30))
     out['cape'] = (cape, cape, 0.0, 6.0)
     lp = Pendant((430, 120), 300, 90, knocks=[(0.4, (380, 0, 120))])

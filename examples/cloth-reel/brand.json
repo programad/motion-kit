@@ -1,0 +1,32 @@
+{
+  "name": "Cloth Reel",
+  "colors": {
+    "bg": "#F4EEE4",
+    "ink": "#1C2340",
+    "paper": "#FFFFFF",
+    "primary": "#2F6DF2",
+    "secondary": "#16A38F",
+    "accent": "#FFB627",
+    "soft": "#C9B8FF",
+    "muted": "#7E879B",
+    "alarm": "#F0543F",
+    "wall": "#F3D9C3",
+    "floor": "#DEC8A6",
+    "wood": "#BE8350",
+    "metal": "#AEB8C6",
+    "sky": "#93D4F5",
+    "night": "#1D2849",
+    "plant": "#4DBB7A",
+    "grass": "#7CCB6B",
+    "road": "#3B4359",
+    "lamp": "#FFD27A",
+    "sun": "#FFE6A6"
+  },
+  "fonts": {},
+  "outline": 0,
+  "shadow": [0, 0],
+  "shadow_color": "ink",
+  "radius": 28,
+  "grain": 0.0,
+  "pattern": "dots"
+}
