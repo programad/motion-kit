@@ -5148,7 +5148,7 @@ CLOSE3 = (
     ('taking hold', 'carry', {}, 'pop-sam', 'pop-iris', 0.0, -2.0, 1), ('down together', 'carry', {}, 'pop-bruno', 'pop-nana', -35.0, 4.4, 4),
     ('a hand slides it', 'pass_across', {}, 'pop-sam', 'pop-iris', 0.0, -.4, 0), ('both hands on it', 'pass_across', {}, 'pop-max', 'pop-rui', 35.0, 0.0, 1),
     ('her hand taken', 'dance_turn', {}, 'pop-max', 'pop-rui', 35.0, -2.35, 0), ('palm on palm, she turns', 'dance_turn', {}, 'pop-sam', 'pop-iris', 0.0, -.75, 0),
-    ('the hands come down', 'dance_turn', {}, 'pop-bruno', 'pop-nana', -35.0, .45, 0),
+    ('the hands come down', 'dance_turn', {}, 'pop-bruno', 'pop-nana', 0.0, .45, 0),
 )
 
 

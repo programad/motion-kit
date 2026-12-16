@@ -8,7 +8,7 @@ screen. A demo and review film.
     python -m motionkit.preview examples/together-reel/film.py --out out/together-reel
 
 Two walk up to each other and shake hands in the street; a high five in the park; a toast on the beach at sunset;
-one points at a balloon and the other follows the arm; a pat on the back in the street; a hug on the platform; a
+a dance turn in the living room at night; a pat on the back in the street; a hug on the platform; a
 hand up on the park path; a book passed across a table; a box carried out of the hall on moving day; the first two
 walk off together through the park at dusk. A tally in the corner counts the moments. Every contact lands on a
 beat of the music bed.
@@ -148,41 +148,24 @@ def beach(ctx, t, t0):
 CUES += [(H4, 'ding')]
 
 
-# ---------------------------------------------------------------------------------------------- 4 look at that
+# ---------------------------------------------------------------------------------------------- 4 a dance turn
 T5 = T4 + 6 * BEAT
-H5 = T5 + 2 * BEAT
+H5 = T5 + 4 * BEAT                           # she lands; he takes her hand just after the cut
 
 
-def balloon(ctx, t, pt, h):
-    """a balloon drifting in the sky where the two look (its string swings)"""
-    if pt is None:
-        return
-    x, y = pt[0] + 14 * math.sin(t * 1.9), pt[1] + 8 * math.sin(t * 1.4 + 1.0)
-    r = h * 0.07
-    look.block(ctx, lambda: ctx.arc(x, y, r, 0, C.TAU), 'primary', shadow=False)
-    ctx.save()
-    C.src(ctx, S.ink)
-    ctx.set_line_width(2.0)
-    ctx.move_to(x, y + r)
-    ctx.curve_to(x + r * 0.4, y + r * 2, x - r * 0.4, y + r * 3, x + r * 0.2 * math.sin(t * 3.1), y + r * 4)
-    ctx.stroke()
-    ctx.restore()
-
-
-@shot('point at it', 6, 4)
-def park_look(ctx, t, t0):
-    """one sees a balloon and points; the other follows the arm: the arm is out on the third beat, both heads on it"""
-    sc = place('park')
+@shot('dance turn', 6, 4)
+def living_room(ctx, t, t0):
+    """a dance in the living room at night: he lifts her hand over her head, she comes up on one foot, spins once
+    round under it and lands on the fifth beat; the hands come down"""
+    sc = place('living-room')
     A = sc.layout()
-    x, y = A['path'][0] - 260, A['path'][1]
-
-    def cast(c):
-        res = TG.play(c, 'point', x, y, tall('pop-sam', A['person_h']), t, H5, 'pop-sam', 'pop-iris', 0.0)
-        balloon(c, t, res['contact'], A['person_h'])
-    scenes.draw(ctx, t, sc, 0.45, cast)
+    x, y = A['table'][0] + 330, A['floor'] + 140
+    ph = A['person_h'] * 1.15
+    with view(ctx, 1.12 + 0.06 * C.smooth(C.clamp((t - t0) / 3.75)), x, y - ph * 0.55):
+        scenes.draw(ctx, t, sc, 0.85, lambda c: pair(c, 'dance_turn', x, y, ph, t, H5, 'pop-sam', 'pop-iris', 10.0, flash=False))
 
 
-CUES += [(H5, 'blip')]
+CUES += [(H5 - 2 * BEAT, 'whoosh'), (H5, 'blip')]
 
 
 # ---------------------------------------------------------------------------------------------- 5 a pat on the back
@@ -297,7 +280,7 @@ CUES += [(H8, 'whoosh')]
 
 # ---------------------------------------------------------------------------------------------- 11 the end title
 T9 = T8 + 4 * BEAT
-NAMES = ['walk_up', 'high_five', 'toast', 'point_at', 'back_pat', 'hug', 'help_up', 'pass_across', 'carry', 'stroll']
+NAMES = ['walk_up', 'high_five', 'toast', 'dance_turn', 'back_pat', 'hug', 'help_up', 'pass_across', 'carry', 'stroll']
 
 
 @shot('motionkit.together', 4, 0)
