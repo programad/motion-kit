@@ -268,7 +268,7 @@ def end(ctx, t, t0):
     for i, n in enumerate(NAMES):
         k = C.enter(t, t0 + 0.1 + i * BEAT / 2)
         if k > 0.01:
-            with C.at(ctx, 360 + (i % 4) * 400, 640 + (i // 4) * 120, scale=k):
+            with C.at(ctx, 315 + (i % 4) * 430, 640 + (i // 4) * 120, scale=k):
                 look.pill(ctx, n + '()', 0, 0, 34, fill='paper', col='ink', fname='mono', shadow=False, tag='name %d' % i)
     k = C.land(t, t0 + 3 * BEAT)
     if k > 0.01:
