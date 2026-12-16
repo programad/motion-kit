@@ -351,9 +351,9 @@ def _extras(ctx, P, s, t, S, d):
             continue
         Z = Z0 + 0.6 + (u - Z0 - 0.6 + t * 0.06 * (1 + 0.2 * i)) % (Z1 - Z0 - 1.2)     # strolling away down the aisle
         spots.append((Z, side, i, a))
-    if S['early'] > 0.01 and o_crowd(S):                        # opening: someone in the shop's colours filling a shelf
+    if S['early'] > 0.01 and _crowd(S):                        # opening: someone in the shop's colours filling a shelf
         spots.append((4.2, 0.62, 'stock', S['early']))
-    if S['sign'] > 0.5 and o_crowd(S):                          # closing: mopping the floor by the sign
+    if S['sign'] > 0.5 and _crowd(S):                          # closing: mopping the floor by the sign
         spots.append((3.7, -0.05, 'mop', 1.0))
     for Z, side, i, a in sorted(spots, key=lambda q: -q[0]):
         if isinstance(i, str):
@@ -365,7 +365,7 @@ def _extras(ctx, P, s, t, S, d):
         C.group(ctx, lambda x=x, y=y, h=h, i=i, Z=Z: _shopper(ctx, x, y, h, tones_[i % 4], t, i), a)
 
 
-def o_crowd(S):
+def _crowd(S):
     """are there extras at all (the crowd option)"""
     return S.get('crowd', True)
 
