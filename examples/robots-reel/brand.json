@@ -1,0 +1,38 @@
+{
+  "name": "Robots Reel",
+  "colors": {
+    "bg": "#F2EEE6",
+    "ink": "#1B2130",
+    "paper": "#FFFFFF",
+    "primary": "#3E6FDC",
+    "secondary": "#22A585",
+    "accent": "#FFB22C",
+    "soft": "#C7B6F4",
+    "muted": "#838B9E",
+    "wall": "#EEDDD0",
+    "tile": "#D6ECEE",
+    "wood": "#C48B59",
+    "metal": "#B6C0CD",
+    "floor": "#DCC6A6",
+    "sky": "#96D2F2",
+    "night": "#1D2649",
+    "panel": "#2C3960",
+    "road": "#3A4256",
+    "lamp": "#FFD37C",
+    "sun": "#FFE6A4",
+    "alarm": "#F0584A",
+    "plant": "#6BAA5B",
+    "glow": "#FFE2A0",
+    "sand": "#E9D2A7"
+  },
+  "fonts": {},
+  "outline": 0,
+  "shadow": [
+    0,
+    0
+  ],
+  "shadow_color": "ink",
+  "radius": 28,
+  "grain": 0.0,
+  "pattern": "dots"
+}
