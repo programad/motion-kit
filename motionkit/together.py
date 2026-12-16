@@ -140,6 +140,30 @@ def _num(keys, t):
     return keys[-1][1]
 
 
+def _curve(keys, t):
+    """a number from keys [(time, value)] on a smooth curve through them (cubic, the slope at a key from its two
+    neighbours, flat at the ends); held before the first key and after the last"""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    if t >= keys[-1][0]:
+        return keys[-1][1]
+    n = len(keys)
+
+    def slope(i):
+        if i == 0 or i == n - 1:
+            return 0.0
+        return (keys[i + 1][1] - keys[i - 1][1]) / max(keys[i + 1][0] - keys[i - 1][0], 1e-9)
+    for i in range(n - 1):
+        (t0, v0), (t1, v1) = keys[i], keys[i + 1]
+        if t <= t1:
+            h = max(t1 - t0, 1e-9)
+            u = (t - t0) / h
+            m0, m1 = slope(i) * h, slope(i + 1) * h
+            return ((2 * u ** 3 - 3 * u * u + 1) * v0 + (u ** 3 - 2 * u * u + u) * m0 + (-2 * u ** 3 + 3 * u * u) * v1
+                    + (u ** 3 - u * u) * m1)
+    return keys[-1][1]
+
+
 def _fpose(name):
     """a named finger pose of motionkit.hands as (fingers, thumb)"""
     p = HD.POSES[name]
@@ -2995,6 +3019,290 @@ def back_pat(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, 
     front). See play()."""
     return play(ctx, 'back_pat', x, y, height, t, t0, a, b, view, pats=pats, spot=spot)
 
+# ---------------------------------------------------------------------------------------------- a hand up
+def _planted_of(p):
+    """Who.planted from a figure move's '_planted' list (heel, toe or both of each foot)"""
+    parts = {'R': set(), 'L': set()}
+    for _, q, _h in p.get('_planted', ()):
+        parts[q[-1]].add(q[:-1])
+    return {nm: ('flat' if len(v) == 2 else v.pop() if v else False) for nm, v in parts.items()}
+
+
+def _sphere_meet(S, T, ra, rb, drop=None):
+    """where two arms from the shoulders S and T hold one hand between them, as straight as ra and rb (each its
+    shoulder's distance to it) allow: on the circle where the two spheres meet, straight below the line between the
+    shoulders; when they stand so near that this hangs more than `drop` below that line, `drop` below it (the elbows
+    bend instead). None when the two cannot reach"""
+    S, T = np.asarray(S, float), np.asarray(T, float)
+    v = T - S
+    D = float(np.linalg.norm(v))
+    if D < 1e-6 or ra + rb < D or abs(ra - rb) > D:
+        return None
+    u = v / D
+    a = (D * D + ra * ra - rb * rb) / (2 * D)
+    h = math.sqrt(max(ra * ra - a * a, 0.0))
+    if drop is not None and h > drop:
+        a, h = D * ra / (ra + rb), drop
+    n = DOWN - np.dot(DOWN, u) * u
+    n = _unit(n) if float(np.linalg.norm(n)) > 1e-6 else np.array((0.0, 1.0, 0.0))
+    return S + u * a + n * h
+
+
+def _toe_up(P, p, nm):
+    """lift the swinging foot nm of pose p (its leg given by angles) so its toe stays out of the floor: figure's
+    kneel_down swings the back foot through it as the foot tips onto its ball (by up to a tenth of a head)"""
+    r = F.Rig(P.st, p, 1.0)
+    pen = max(float(r.J['toe' + nm][2]), float(r.J['heel' + nm][2]))
+    if pen <= 0.0:
+        return p
+    ank = r.J['ankle' + nm]
+    leg = p['leg' + nm]
+    F._put_foot(P.st, p, nm, float(ank[0]), float(ank[2]) - pen, leg['ankle'] + leg['flex'] - leg['knee'])
+    return p
+
+
+HELP_PULL = -6.0           # the helper's trunk leans this far back (degrees) at the height of the pull
+HELP_STEP = .22             # the helper's brace: a step back of this share of the leg, half before the pull
+HELP_STRAIGHT = (.975, .8)  # how far the two arms reach (a share of each one's reach) while it pulls, and once up
+
+
+@_move('help_up')
+def _help_up(sc, tau, _plan=None):
+    """b kneels on one knee; a stands before b, leans in and offers the right hand; b's right hand comes up off the
+    knee and the palms meet at t0, the fingers close; a sets the feet (the knees give), then leans back and pulls,
+    the arms straight with the weight, while b rises over the front foot and steps up beside it (figure.kneel_down
+    run backward); both settle, a little rock back, the hands let go and come home"""
+    A, B = sc.A, sc.B
+    t_a0, t_b0 = -1.2, -.85
+    t_set, t_r0, t_r1, t_s1 = .15, .32, .92, 1.38
+    t_rel, home = 1.85, 2.55
+    t_f0, t_f1, t_g0, t_g1 = -.02, t_r0, t_s1 + .05, t_rel + .1    # a's brace: the left foot back, the right beside it
+    start = -1.35
+    sc.start, sc.end = start, home + .1
+    sc.hits = [(0.0, 'clasp'), (t_r0, 'pull'), (t_s1, 'up')]
+    _phase(sc, tau, [(t_a0, 'kneels'), (-.3, 'offer'), (0.0, 'reach'), (t_r0, 'grip'), (t_r1, 'pull'), (t_s1, 'step up'),
+                     (t_rel, 'settle'), (home, 'let go'), (0, 'stand')])
+    ts = F.KNEEL_STEP
+    La, Lb = A.hand_len(), B.hand_len()
+    ra, rb = A.reach() + PALM_AT * La, B.reach() + PALM_AT * Lb
+
+    def kneel_u(tt):
+        """figure.kneel_down's u for b at tt: 1 kneeling, ts with the hips up over the front foot, 0 standing"""
+        if tt <= t_r0:
+            return 1.0
+        if tt <= t_r1:
+            return _mix(1.0, ts, (tt - t_r0) / (t_r1 - t_r0))
+        return _mix(ts, 0.0, C.clamp((tt - t_r1) / (t_s1 - t_r1)))
+
+    def up(tt):
+        """how far b is up, 0 kneeling .. 1 standing"""
+        return 1.0 - kneel_u(tt)
+
+    def lean_a(tt):
+        """a's trunk: in over b to reach, a little lower as the feet set, back with the weight, a rock and home"""
+        return _num([(start, 0.0, None), (t_a0 + .15, 0.0, None), (-.1, 16.0, F.smooth), (t_set, 13.0, F.smooth),
+                     (t_r0 + .05, 9.0, F.smooth), ((t_r0 + t_r1) / 2 + .05, HELP_PULL, F.smooth), (t_s1, -1.5, F.smooth),
+                     (t_s1 + .25, -3.0, F.smooth), (t_rel, 0.0, F.smooth)], tt)
+
+    def knees_a(tt):
+        """how far a's knees give (the set before the pull, once the braced foot is down), 0..1"""
+        return _num([(t_f1 - .06, 0.0, None), (t_r0 + .16, 1.0, F.smooth), (t_r1, .6, F.smooth), (t_s1 + .2, 0.0, F.smooth)], tt)
+
+    La_leg = A.B['thigh'] + A.B['shin']
+
+    def body_b(tt, plan):
+        """b's pose at tt, set in the world: kneeling, then getting up (figure.kneel_down run backward)"""
+        p = F.kneel_down(B.st, kneel_u(tt))
+        planted = _planted_of(p)
+        fwd = p['_fwd']
+        B.x, B.z, B.heading = plan['d'] / 2 - fwd, plan['off'], 180.0
+        q = {kk: v for kk, v in p.items() if not kk.startswith('_')}
+        if not planted['L']:
+            _toe_up(B, q, 'L')
+        q['lean'] = q['lean'] + 6.0 * _bump(tt, t_r0, t_s1)                # into the rise, over the front foot
+        B.planted = planted
+        return q
+
+    sd = HELP_STEP * La_leg
+
+    def body_a(tt, plan):
+        """a's pose at tt, set in the world: the left foot steps back to brace (half a step, the hips between the
+        feet), held through the pull, and the right foot comes back beside it once b is up"""
+        k = knees_a(tt)
+        lean = lean_a(tt)
+        if tt <= t_f0:
+            p, x = _stance(A, lean=lean, drop=STAND_DROP * La_leg + .045 * La_leg * k), 0.0
+        else:
+            u = .5 * _ramp(tt, t_f0, t_f1) + .5 * _ramp(tt, t_g0, t_g1)
+            p, x = _step(A, u, -sd, 'L', lean)
+            p['drop'] = max(p['drop'], STAND_DROP * La_leg + .045 * La_leg * k)
+        A.x, A.z, A.heading = -plan['d'] / 2 + x, -plan['off'], 0.0
+        return p
+
+    def clasp_at(tt, plan, pa, pb):
+        """where the palms meet at tt (world), the arms as straight as they pull"""
+        Sa, Sb = _joint_at(A, pa, 'shR'), _joint_at(B, pb, 'shR')
+        k = _mix(HELP_STRAIGHT[0], HELP_STRAIGHT[1], F.smooth(C.clamp((tt - (t_r1 + t_s1) / 2) / (t_rel - (t_r1 + t_s1) / 2))))
+        k = _mix(plan['k0'], k, _ramp(tt, t_set, t_r0 + .2))
+        k = max(k, 1.002 * float(np.linalg.norm(Sb - Sa)) / (ra + rb))     # never shorter than the two can stretch
+        return None if k > .995 else _sphere_meet(Sa, Sb, k * ra, k * rb, .75 * min(A.B['upper'], B.B['upper']))
+
+    def frames_at(pa, pb):
+        """the clasp's two hands, tipped along the line between the two shoulders (a's points down to b kneeling)"""
+        v = _joint_at(B, pb, 'shR') - _joint_at(A, pa, 'shR')
+        rise = C.clamp(-math.degrees(math.atan2(v[2], abs(v[0]))) * .8, -50.0, 30.0)
+        return _clasp_frames(rise=rise)
+
+    def wrists(tt, plan):
+        pa, pb = body_a(tt, plan), body_b(tt, plan)
+        Cc = clasp_at(tt, plan, pa, pb)
+        if Cc is None:
+            return None
+        fr = frames_at(pa, pb)
+        return pa, pb, Cc, fr, _wrist_for(Cc, fr[0][0], fr[0][1], 1, La), _wrist_for(Cc, fr[1][0], fr[1][1], 1, Lb)
+
+    def stretch(tt, plan):
+        """the two right shoulders' distance at tt over what the two arms reach"""
+        pa, pb = body_a(tt, plan), body_b(tt, plan)
+        return float(np.linalg.norm(_joint_at(B, pb, 'shR') - _joint_at(A, pa, 'shR'))) / (ra + rb)
+
+    def attempt(c):
+        kp, off, k0 = c
+        plan = dict(d=.5 * (ra + rb), off=off, k0=k0)
+        for _ in range(5):                 # stand so far apart that the arms are nearly straight at the height of the pull
+            tt = max(HELP_PEAK, key=lambda t_: stretch(t_, plan))
+            pa, pb = body_a(tt, plan), body_b(tt, plan)
+            v = _joint_at(B, pb, 'shR') - _joint_at(A, pa, 'shR')
+            want = kp * (ra + rb)
+            dx = math.sqrt(max(want * want - v[1] ** 2 - v[2] ** 2, 0.0))
+            plan['d'] += dx - abs(float(v[0]))
+        bad = 0.0
+        w0 = wrists(0.0, plan)
+        if w0 is None:
+            return dict(plan, ok=False, keys={}, sw={}), 9.0
+        pa, pb, Cc, fr, wa, wb = w0
+        Ka, swa, ga, oka = _ik_key(A, pa, 'R', wa, prefer=30.0, hand=fr[0][0])
+        Kb, swb, gb, okb = _ik_key(B, pb, 'R', wb, prefer=40.0, hand=fr[1][0])
+        bad += (0 if oka else 1) + (0 if okb else 1) + ga + gb
+        # the elbows' swivels, a key every few tenths of a second: each the one nearest the last that works there,
+        # a smooth curve through them (the elbow turns as the body under it moves, never in a jump), then checked
+        # between the keys
+        sws = {'a': [(0.0, swa)], 'b': [(0.0, swb)]}
+        for tk in HELP_KEYS[1:]:
+            w = wrists(tk, plan)
+            if w is None:
+                bad += 1
+                continue
+            for P, pose_, wr_, i in ((A, w[0], w[4], 0), (B, w[1], w[5], 1)):
+                _, sw_, g_, ok_ = _ik_key(P, pose_, 'R', wr_, prefer=sws[P.key][-1][1], hand=w[3][i][0])
+                sws[P.key].append((tk, sw_))
+                bad += (0 if ok_ else .5) + g_
+        plan['sw'] = sws
+        for t0_, t1_ in zip(HELP_KEYS, HELP_KEYS[1:]):
+            tt = (t0_ + t1_) / 2
+            w = wrists(tt, plan)
+            if w is None:
+                bad += 1
+                continue
+            pa_, pb_, _, _, wa_, wb_ = w
+            bad += sum(0 if _ik_key(P, pose_, 'R', wr_, swivel=swivel(P, tt, plan))[3] else .5
+                       for P, pose_, wr_ in ((A, pa_, wa_), (B, pb_, wb_)))
+        return dict(plan, ok=bad <= 0, keys=dict(a=(Ka, swa), b=(Kb, swb))), bad
+
+    def swivel(P, tt, plan):
+        """P's elbow swivel at tt, on a smooth curve through the plan's keys"""
+        return _curve(plan['sw'][P.key], tt)
+    HELP_PEAK = (t_r0 + .1, (t_r0 + t_r1) / 2, t_r1 - .1)
+    HELP_KEYS = (0.0, t_set, t_r0 + .1, (t_r0 + t_r1) / 2, t_r1, (t_r1 + t_s1) / 2, t_s1, (t_s1 + t_rel) / 2, t_rel)
+    sw_ = (A.B['shW'] + B.B['shW']) / 2               # each stands a little to the own left: the right hands meet straight
+    cands = [(kp, sw_ * o, k0) for kp in (.95, .93, .97, .9, .87, .84, .8) for o in (1.0, .8, 1.2, .6, 1.4, 1.6)
+             for k0 in (.93, .88, .97)]
+    plan = _plan or _memo(sc, 'help', lambda: _search(cands, attempt))
+    sc.planned = plan['ok']
+    pa, pb = body_a(tau, plan), body_b(tau, plan)
+    A.pose, B.pose = pa, pb
+    planted_b = dict(B.planted)
+    w = wrists(min(max(tau, 0.0), t_rel), plan)
+    Ka, swa = plan['keys'].get('a', (dict(REST_ARM), 30.0))
+    Kb, swb = plan['keys'].get('b', (dict(REST_ARM), 40.0))
+    knee = dict(F.kneel_down(B.st, 1.0)['armR'])
+    knee = {kk: knee[kk] for kk in ('flex', 'abd', 'elbow', 'twist')}
+    knee['flex'] += 8.0                         # the hand on top of the front knee (in the knee, from the far side the
+                                                # leg and the hand would hide each other in a ring)
+    if tau < 0.0:
+        A.arms['R'] = {'ang': _track([(t_a0, REST_ARM, None), (t_a0 + .3, dict(flex=-6, abd=9, elbow=24, twist=0), F.smooth),
+                                      (-.08, Ka, F.smooth), (0.0, Ka, None)], tau)}
+        B.arms['R'] = {'ang': _track([(t_b0, knee, None), (t_b0 + .25, _ang_mix(knee, dict(flex=10, abd=10, elbow=70, twist=0), .5), F.smooth),
+                                      (0.0, Kb, F.smooth)], tau)}
+    elif tau <= t_rel and w is not None:
+        A.arms['R'] = {'at': w[4], 'swivel': swivel(A, tau, plan)}
+        B.arms['R'] = {'at': w[5], 'swivel': swivel(B, tau, plan)}
+    else:
+        wr = wrists(t_rel, plan)
+        swa, swb = swivel(A, t_rel, plan), swivel(B, t_rel, plan)
+        if tau <= t_rel + .2 or wr is None:
+            A.arms['R'] = {'at': wr[4], 'swivel': swa} if wr else {'ang': dict(REST_ARM)}
+            B.arms['R'] = {'at': wr[5], 'swivel': swb} if wr else {'ang': dict(REST_ARM)}
+        else:
+            Ke_a = _ik_key(A, body_a(t_rel + .2, plan), 'R', wr[4], swivel=swa)[0]
+            Ke_b = _ik_key(B, body_b(t_rel + .2, plan), 'R', wr[5], swivel=swb)[0]
+            A.arms['R'] = {'ang': _track([(t_rel + .2, Ke_a, None), (home, REST_ARM, _settle)], tau)}
+            B.arms['R'] = {'ang': _track([(t_rel + .2, Ke_b, None), (home, REST_ARM, _settle)], tau)}
+    B.pose = body_b(tau, plan)                  # again: wrists() moved b about while it looked ahead
+    B.planted = planted_b
+    A.pose = body_a(tau, plan)
+    A.arms['L'] = {'ang': _ang_mix(REST_ARM, dict(flex=-8, abd=14, elbow=24, twist=0), _ramp(tau, t_a0, -.2) * (1 - _ramp(tau, t_s1, home)))}
+    B.arms['L'] = {'ang': {kk: B.pose['armL'].get(kk, 0.0) for kk in ('flex', 'abd', 'elbow', 'twist')}}
+    # heads: each looks at the other's face
+    ha, hb = _joint_at(A, A.pose, 'headC'), _joint_at(B, B.pose, 'headC')
+    ta, na = _aim(A, A.pose, hb)
+    tb, nb = _aim(B, B.pose, ha)
+    look = _ramp(tau, start, t_b0)
+    A.pose['nod'], A.pose['turn'] = na * look, 0.0
+    B.pose['nod'], B.pose['turn'] = nb * _ramp(tau, start, t_b0 + .3), 0.0
+    fing = _clasp_fingers(La, A.hand_w(), Lb, B.hand_w())
+    w_open_a = _ramp(tau, t_a0 + .3, -.25)
+    w_open_b = _ramp(tau, t_b0 + .2, -.15)
+    w_close = _ramp(tau, 0.0, .15) * (1 - _ramp(tau, t_rel, t_rel + .15))
+    w_back = _ramp(tau, t_rel + .15, t_rel + .5)
+    tw = min(max(tau, 0.0), t_rel)
+    fr = frames_at(body_a(tw, plan), body_b(tw, plan))
+    A.pose, B.pose = body_a(tau, plan), body_b(tau, plan)
+    B.planted = planted_b
+    for P, i, w_open, aim0 in ((A, 0, w_open_a, t_a0 + .4), (B, 1, w_open_b, t_b0 + .3)):
+        fp = _fmix(_fmix(_fmix(SOFT, FLAT, w_open), fing[i], w_close), SOFT, w_back)
+        aim = _ramp(tau, aim0, -.06) * (1 - _ramp(tau, t_rel + .1, t_rel + .45))
+        d, t_ = fr[i][0], fr[i][1]
+        if P is B:                              # b's hand lies on the knee, palm down, until it comes up to reach
+            s_ = _ramp(tau, t_b0, -.06)
+            d0 = _unit(B.wdir(np.array((1.0, 0.0, .9))))
+            t0_ = _thumb_side(d0, DOWN, 1)
+            d, t_ = _unit(_mix(d0, _unit(d), s_)), _unit(_mix(t0_, _unit(t_), s_))
+            aim = 1.0 - _ramp(tau, t_rel + .1, t_rel + .45)
+        P.hand3['R'] = _hand3(fp, d, t_, aim)
+    effort = _bump(tau, t_r0 - .05, t_s1)
+    A.face = _face(_face(_face('neutral', 'happy', .5 * look), F.EFFORT['strain'], .55 * effort), 'happy',
+                   .8 * _ramp(tau, t_s1, t_s1 + .4))
+    B.face = _face(_face(_face('neutral', 'sad', .3 * (1 - _ramp(tau, -.4, 0.0))), F.EFFORT['strain'], .7 * effort), 'laugh',
+                   .7 * _ramp(tau, t_s1 - .05, t_s1 + .35) * (1 - .4 * _ramp(tau, t_rel, home)))
+    sc.point = w[2] if w is not None else (_joint_at(A, A.pose, 'shR') + _joint_at(B, B.pose, 'shR')) / 2
+    on = 0.0 <= tau <= t_rel + .05
+    sc.contacts = [('palms', lambda: _palm(A.hands['R']), lambda: _palm(B.hands['R']), on)]
+    sc.meets = [('palms', ('a', 'R'), ('b', 'R'), on)]
+    if kneel_u(tau) > ts + 1e-6 or tau < t_r0:
+        sc.contacts.append(('knee on the floor', lambda: B.J('kneeL') + DOWN * .5 * B.B['wKnee'],
+                            lambda: B.J('kneeL') * np.array((1.0, 1.0, 0.0)), kneel_u(tau) > .999))
+    sc.pull = ('a', 'R', t_r0 + .1 <= tau <= t_r1)
+
+
+def help_up(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0):
+    """a helps b up off the floor: b kneels on one knee, a leans in and offers the right hand, the palms meet at t0
+    and close, a sets the feet and leans back to pull with the weight while b rises over the front foot and steps
+    up; both settle, let go and the arms come home. The result's 'hits' are the clasp, the pull and b standing.
+    See play()."""
+    return play(ctx, 'help_up', x, y, height, t, t0, a, b, view)
+
+
 # ---------------------------------------------------------------------------------------------- faces that stay readable
 # A face is a patch of the head's front, from the brow to the chin, turned with the head's turn and nod. A point of
 # it is seen when it faces the lens and the ray from it toward the lens passes through no part of the other person,
@@ -3102,6 +3410,7 @@ TOL = dict(
     head_jerk=.025,   # the same for a head (a hit excepted: a slap stops a hand dead)
     thing_jerk=.05,   # the same for a held thing
     wrist=80.0,       # a wrist bends no further than this from its forearm (degrees)
+    pull=4.0,         # someone who pulls another up leans back at least this far from upright (degrees): the weight
     meet=.03,         # two hands that meet have no more air than this between their skins (3 px), at every frame of it
     press=.05,        # ... and run no deeper than this into each other (skin gives a little)
     attach=.002,      # a 3D hand stays on its wrist and keeps its size
@@ -3121,7 +3430,7 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('toast', 'toast', {}), ('point', 'point', {}), ('back pat', 'back_pat', {}),
                 ('start and stop', 'stroll', {'start': True, 'stop': True, 'steps': 3}), ('walk up', 'walk_up', {}),
                 ('walk up, hug', 'walk_up', {'then': 'hug'}),
-                ('high five, wide', 'high_five', {'views': (60.0, -60.0)}))
+                ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}))
 CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
 WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
@@ -3179,6 +3488,15 @@ def _facts(sc, t):
             P = by[who]
             v = _unit(np.asarray(tgt, float) - P.J('headC'))
             f['looks'].append((who, math.degrees(math.acos(C.clamp(float(np.dot(gaze(P), v)), -1.0, 1.0)))))
+    f['pull'] = None                               # someone pulling the other up: (trunk back from upright, elbow bend)
+    pull = getattr(sc, 'pull', None)
+    if pull is not None and pull[2]:
+        P = by[pull[0]]
+        v = (P.J('shR') + P.J('shL')) / 2 - (P.J('hipR') + P.J('hipL')) / 2
+        back = -math.degrees(math.atan2(float(np.dot(v, P.fwd())), float(np.dot(v, UP))))
+        nm = pull[1]
+        u, w = P.J('elbow' + nm) - P.J('sh' + nm), P.J('wrist' + nm) - P.J('elbow' + nm)
+        f['pull'] = (back, math.degrees(math.acos(C.clamp(float(np.dot(_unit(u), _unit(w))), -1, 1))))
     f['meets'] = []
     for name, ra, rb, on in getattr(sc, 'meets', ()):
         if not on:
@@ -3242,6 +3560,7 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
     vv = np.array(probe.V())
     first = min([h for h, _ in probe.hits] or [None], key=lambda h: 9e9 if h is None else abs(h))
     reach, run = None, 0
+    pulled = None                                  # the pull's (most the puller leans back, straightest elbow)
     for i in range(n0, n1 + 1):
         t = i / fps
         sc = Scene(a, b, view)
@@ -3343,6 +3662,8 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
                 m['turn_step'] = max(m['turn_step'], da)
                 if da > TOL['turn_step']:
                     fails.append(('pop', "%s's head or trunk turned %.1f degrees in one frame at %.2f s" % (key, da, t)))
+        if f['pull'] is not None:
+            pulled = (max(pulled[0], f['pull'][0]), min(pulled[1], f['pull'][1])) if pulled else f['pull']
         if order_every and (i - n0) % order_every == 0:
             units = []
             for P in sc.people():
@@ -3364,6 +3685,10 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
                 fails.append(('arc', '%s travels %.2f to the contact on a straight line (bows %.1f%%)' % (key, r['way'], 100 * r['arc'])))
             if r['ease'] > TOL['ease']:
                 fails.append(('arc', '%s starts at %.0f%% of its top speed (no ease in)' % (key, 100 * r['ease'])))
+    if pulled is not None:
+        m['pull_back'], m['pull_elbow'] = pulled
+        if pulled[0] < TOL['pull']:
+            fails.append(('pull', 'no weight in the pull: the one who pulls leans back %.1f degrees at most' % pulled[0]))
     if not m['planned']:
         fails.append(('reach', 'this pair cannot do it: a contact is out of reach or past a joint'))
     m['failures'] = fails
@@ -3640,6 +3965,14 @@ def selftest(out=None):
         missed.append('a slap in front of a face at view 60 was not caught by the face judge of the plan')
     if out:
         out('  self-test %-28s -> %s' % ('a slap before a face at 60', 'caught by the plan' if ok else 'NOT CAUGHT'))
+    def upright(sc, i, t):                     # the helper pulls standing straight: arms only, no weight
+        sc.A.pose['lean'] = max(float(sc.A.pose.get('lean') or 0.0), 1.0)
+    m = measure('help_up', a, b, tamper=upright, order_every=0)
+    ok = 'pull' in {c for c, _ in m['failures']} and not measure('help_up', a, b, order_every=0)['failures']
+    if not ok:
+        missed.append('a pull with no weight behind it was not caught by the pull check (it reported %s)' % sorted({c for c, _ in m['failures']}))
+    if out:
+        out('  self-test %-28s -> %s' % ('a pull with no weight', 'caught by pull' if ok else 'NOT CAUGHT'))
     m = measure('shoulder', 'pop-leo', 'pop-sam', order_every=0)
     ok = any(c == 'reach' for c, _ in m['failures'])
     if not ok:
@@ -3726,6 +4059,19 @@ CLOSE2 = (
     ('the clink', 'toast', {}, 'pop-bruno', 'pop-nana', -35.0, 0.0, 0),
 )
 
+# round 3: more moves, a strip each, then their contacts close up
+STRIPS3 = (
+    ('help-up', 'TOGETHER: a hand up (one kneels, the other braces a foot back and leans back to pull; up, settle, let go)', (
+        ('help up', 'help_up', {}, 'pop-sam', 'pop-iris', 0.0, (-1.2, -.5, 0.0, .3, .62, .95, 1.3, 2.3)),
+        ('help up', 'help_up', {}, 'pop-max', 'pop-rui', 35.0, (-1.2, -.5, 0.0, .3, .62, .95, 1.3, 2.3)),
+        ('help up', 'help_up', {}, 'pop-bruno', 'pop-nana', -35.0, (-1.2, -.5, 0.0, .3, .62, .95, 1.3, 2.3)))),
+)
+CLOSE3_TITLE = 'TOGETHER, round 3: the new contacts close up'
+CLOSE3 = (
+    ('the grip', 'help_up', {}, 'pop-sam', 'pop-iris', 0.0, .2, 0), ('the pull', 'help_up', {}, 'pop-max', 'pop-rui', 35.0, .62, 0),
+    ('the pull, big with short', 'help_up', {}, 'pop-bruno', 'pop-nana', -35.0, .62, 0),
+)
+
 
 def _brand():
     """the plain brand the review sheets are drawn on"""
@@ -3756,14 +4102,14 @@ def _overlaps(boxes, people):
 def sheets(base, out=None, only=None):
     """Draw the review sheets next to `base` (out/together/together.png -> together-greetings.png, ...): every
     interaction as a strip of eight phases, for two pairs of builds and two views each, and every contact close up
-    (only: a set of sheet names, 'hands' and 'hands2' for the close-ups). Returns (paths, the captions that collide)."""
+    (only: a set of sheet names, 'hands', 'hands2' and 'hands3' for the close-ups). Returns (paths, the captions that collide)."""
     _brand()
     S = look.S()
     stem = base[:-4] if base.lower().endswith('.png') else base
     os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
     made, clash = [], []
     left, top = 32, 64
-    for name, title, rows in STRIPS + STRIPS2:
+    for name, title, rows in STRIPS + STRIPS2 + STRIPS3:
         if only is not None and name not in only:
             continue
         W, H = left * 2 + CELL_W * 8, top + ROW_H * len(rows) + 16
@@ -3802,7 +4148,8 @@ def sheets(base, out=None, only=None):
             out(path)
     # every contact close up
     for cells, title, suffix in ((CLOSE, 'TOGETHER: every contact close up (the hands are traced with what they touch; the order of the parts '
-                                  'comes from depth)', '-hands.png'), (CLOSE2, CLOSE2_TITLE, '-hands2.png')):
+                                  'comes from depth)', '-hands.png'), (CLOSE2, CLOSE2_TITLE, '-hands2.png'),
+                                 (CLOSE3, CLOSE3_TITLE, '-hands3.png')):
         if not cells or (only is not None and suffix[1:-4] not in only):
             continue
         clash += _close_sheet(stem + suffix, title, cells, made, out)
