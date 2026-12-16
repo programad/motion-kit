@@ -871,6 +871,114 @@
    "image": "img/docs/figure-weight.jpg",
    "blurb": "A pick-up, a squat lift that strains, a one-sided carry, a push and a pull, sitting with the hands on the knees or arm rests, kneeling down and up.",
    "source": "motionkit/figure.py"
+  },
+  {
+   "id": "framing-sheet",
+   "title": "Framing, every shot size",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/framing.jpg",
+   "blurb": "The same two people at every shot size, wide to extreme close-up, over the shoulder, two-shot and insert, in 16:9 and 9:16, worked out from their own head, eyes, chin and knees.",
+   "source": "motionkit/framing.py"
+  },
+  {
+   "id": "framing-reel-sheet",
+   "title": "Framing reel, a scene cut by the rules",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/framing-reel.jpg",
+   "blurb": "Two people talking in the park: an establishing wide, a two-shot, shot and reverse over the shoulder, an insert of a phone, a push-in on the turn, matched close-ups, out wide in the rain.",
+   "source": "examples/framing-reel"
+  },
+  {
+   "id": "cloth-reel-sheet",
+   "title": "Cloth reel, flags, capes and ropes in the wind",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "craft"
+   ],
+   "image": "img/docs/cloth-reel.jpg",
+   "blurb": "A lamp swung by a slammed door, a sign on chains, bunting, the washing, a flag, a runner's cape, a scarf, a windsock and a kite as the wind gets up.",
+   "source": "examples/cloth-reel"
+  },
+  {
+   "id": "robots-reel-sheet",
+   "title": "Robots reel, a house robot's day",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-reel.jpg",
+   "blurb": "A robot boots, reads its jobs off a tablet, walks away down a server aisle in perspective, fixes a rack, sweeps, shakes its head at a coffee, hands over a parcel and dances with its family.",
+   "source": "examples/robots-reel"
+  },
+  {
+   "id": "robots-holds-sheet",
+   "title": "Robots holding things in both hands",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/robots-holds.jpg",
+   "blurb": "Elbows that hang under a reach, and a box, a tablet and a broom held in both hands by every standing kind.",
+   "source": "motionkit/robots.py"
+  },
+  {
+   "id": "animals-new-sheet",
+   "title": "More animals",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-new.jpg",
+   "blurb": "A rabbit and a squirrel that bound, an elephant whose trunk swings late, a turtle, a hen, a penguin that waddles, an owl that turns its head, a frog that jumps one arc.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "animals-contact-sheet",
+   "title": "Animals with people",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "characters"
+   ],
+   "image": "img/docs/animals-contact.jpg",
+   "blurb": "A cat leaps onto a lap and rubs past a person's legs; a dog pulls on a taut lead.",
+   "source": "motionkit/animals.py"
+  },
+  {
+   "id": "figure-floor-sheet",
+   "title": "Sitting on the floor and lying down",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/figure-floor.jpg",
+   "blurb": "Cross-legged on the floor, a short kneel, lying on a towel, a bed and a sofa, on the back and on the side, and the moves down and up again.",
+   "source": "motionkit/figure.py"
+  },
+  {
+   "id": "together-dance-turn-sheet",
+   "title": "A dance turn",
+   "kind": "still",
+   "style": "plain",
+   "situations": [
+    "people"
+   ],
+   "image": "img/docs/together-dance-turn.jpg",
+   "blurb": "One lifts the other's hand over the head; the other spins once on the ball of one foot and lands on the beat. Nothing slides.",
+   "source": "motionkit/together.py"
   }
  ]
 }

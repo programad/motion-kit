@@ -5,7 +5,7 @@ The places a film can happen in, one folder each, and a guide to which place car
 
 A scene is **ready** when `scenes/<name>/scene.py` draws it, and a **recipe** when only its `scene.md` is written:
 the first film that needs it builds it, and it is ready for every film after (the same way a recipe style becomes
-ready). All 44 scenes here are ready; a new idea starts as a recipe.
+ready). All 50 scenes here are ready; a new idea starts as a recipe.
 
 ![Every ready scene, wide at dial 0 and at dial 1](../docs/img/scenes.jpg)
 
@@ -90,6 +90,12 @@ def late(ctx, t):
 | [dinner-for-two](dinner-for-two/scene.md) | ready | a date, a proposal, two people talking it over; three courses and the bill, the room empties |
 | [park](park/scene.md) | ready | two strangers on a bench, a break, the weather turning; a sunny afternoon to dusk in the rain |
 | [beach](beach/scene.md) | ready | a holiday, a slow day, watching the sunset; the tide comes in and takes the sandcastle |
+| [stairwell](stairwell/scene.md) | ready | moving day, coming home, the climb, the neighbour on the stairs; a three-quarter flight people really climb (`on_stairs`), boxes going up from morning to the evening light |
+| [hallway](hallway/scene.md) | ready | leaving home, coming home, the trip, the keys you cannot find; a suitcase by the door to a week away, the post piling on the mat |
+| [home-kitchen](home-kitchen/scene.md) | ready | breakfast, the morning rush, cooking, supper together; one day in one room, from the first kettle to supper for two |
+| [supermarket](supermarket/scene.md) | ready | the weekly shop, prices going up, the checkout, a long shift; full shelves at opening to bare ones and the mop at closing |
+| [laundromat](laundromat/scene.md) | ready | waiting, a Sunday chore, strangers side by side, time going round; the wash tumbling from opening to late night, one lost sock |
+| [library](library/scene.md) | ready | studying, exams, research, a quiet afternoon; a low winter sun across the reading room to the lamps alone at closing |
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
 | [timeline](timeline/scene.md) | ready | history, then and now; a ribbon of years that draws on behind a marker |
 | [document](document/scene.md) | ready | terms of service, the fine print; one clause under the highlight, then the stamp |
@@ -144,5 +150,5 @@ of performance, story and atmosphere); "one idea per scene" is the first rule of
 1. Write `scenes/<name>/scene.md` (copy one): what it is good for, its moments, its dial, its framings.
 2. To build it, write `scene.py` with `layout()`, `framings()`, `back()` and `front()`, each with a one-line
    docstring, drawn only with `look.*`, brand colour names and `scenes.tone()`. Lay it out for both screen shapes
-   (`scenes.landscape()`), and list where people go in `STANDINS` so the sheet shows them in grey.
+   (`scenes.landscape()`), and list where people go in `STANDINS` so the sheet shows them in grey (`'stand'` on the feet, `'bust'`, or `('seated', scale)` / `('seated-l', scale)` / `('seated-r', scale)` on a seat top); a scene with seats gives `sit(name, build)` for the real cast.
 3. Look at its sheet in two brands and both shapes, run `--check`, then set `status: ready` and add its row above.

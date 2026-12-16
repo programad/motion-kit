@@ -2,6 +2,38 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-16 (later) · Claude Code cloud thread, Opus 5.5 (lead plus nine sub-agents) · Kit round 3: looks with their people, floor and gaze, cloth, framing, three reels, six places
+- No film: the third pass on the kit, each area checkpointed to main as it went (44 commits "round 3, partial"); the
+  lead merged README, RULES, the scene list, `site/demos.json` and regenerated `docs/img/scenes.jpg`.
+- Styles: every sample sheet draws its people through `look.character`; photocopy, gouache, wash, soft-3d and
+  art-deco people fixed; comic-panel and synthwave-80s built (`comic` and `synth` manners, `fx.grid_floor`,
+  `offset_print`); two new looks, charcoal-sketch and claymation. 76 styles, no recipe left open.
+- Figure: `look_at=` (head first, eyes for the rest), nods and shakes that turn the whole head, a shrug that lifts the
+  shoulders, cross-legged on the floor, lying on the back or side (`figure.lie`), `sit_floor`, `lie_back`, `get_up`,
+  a short kneel; the old pop-ana hip failure fixed in the build, so `python -m motionkit.figure` exits 0.
+- Together: `help_up`, `carry`, `pass_across`, `dance_turn`, `walk_up` with a thing in hand, a high five planned off
+  the faces for any camera; the together reel is now 40 s with the new moves. 22 interactions, 0 failures.
+- Robots: `hold2` (two hands), `elbow='down'`, a back view and `route(horizon=)` in perspective, a visor that wraps so a
+  head shake reads; new `examples/robots-reel` (34 s).
+- New `motionkit/cloth.py` (seeded wind, ropes, flags, bunting, windsock, cape and scarf on a person, sign on chains,
+  pendant lamp, kite, washing line; six checks) and `examples/cloth-reel` (27.5 s).
+- New `motionkit/framing.py` (shot sizes from the people's own anchors in 16:9 and 9:16, 13 composition and cut rules
+  as numbers, `framing.expect` for a film's `--check`) and `examples/framing-reel` (29 s, two people talking).
+- Animals: rabbit, squirrel, elephant, turtle, hen, penguin, owl, frog; the back of the head; `leap` onto a lap or a
+  sofa, `rub`, `walk_dog`; eyes that survive any look.
+- Places: stairwell (people climb its real treads), hallway, home-kitchen, supermarket, laundromat, library; a seated
+  stand-in for scene sheets. 50 ready, 0 problems.
+- An outside review (docs/REVIEW.md) of three reels, by an agent that did not write them: light-reel 12/30,
+  liquid-reel 18/30, together-reel 18/30 (bar 22). Its findings are in the thread's round 4 brief: no thread
+  through the shots, endings too short, labels riding through seams, rings outside a glass, a faceless high five,
+  grey bystanders at the cast's size. Every kit check on those reels passes, so the review found what the checks miss.
+- Stands: every module command and check passes (figure, together, robots, animals, cloth, framing, styled, styles,
+  scenes, vehicles, props, widgets, catalog); stills, strips and numbers only, nothing watched at speed. The new reels
+  have previews but no web copy in the README (the owner watches first).
+- Weak: turning while walking together is not built; lying is exact only side-on; front-view robot walks bend the
+  knees sideways; laundromat end seats crowd broad builds; dark hair on a dark page lifts to grey in a few looks.
+- Next: round 4, the review's fixes to the three reels and a review of the four new ones.
+
 ## 2026-12-16 · Claude Code cloud thread, Opus 5.5 (lead plus eight sub-agents) · Kit round 2: characters in every look, weight, liquids, vehicles from any angle, six places
 - No film: the second open-ended pass on the kit. Each area by one sub-agent on its own files, checkpointed to main as
   it went (59 commits marked "round 2, partial"); the lead merged README, RULES, the scene list and `site/demos.json`.

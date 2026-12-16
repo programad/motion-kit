@@ -81,6 +81,22 @@ broken; the others are for whoever writes the film (you, or Claude).
   drips off it, never runs past the edge into the air. Put drips and splashes on the beat with `liquid.drip_times` and
   `Pour.starts()`, not by eye. `python -m motionkit.liquid` checks the volume, the level, a drop's area, the slosh, the
   loops and the spill, each with its self-test. **check**
+- **What hangs or blows is simulated, never keyed by eye**: a flag, a cape, a scarf, bunting, a rope, a sign on
+  chains, a lamp on its cord. Use `motionkit/cloth.py`, so it lags when its anchor starts, swings on past a stop and
+  settles, and never passes through its pole or the body that wears it. Wind comes from one seeded `cloth.Wind` per
+  shot, with gusts on its clock; put a gust, a knock or a stop on the beat (`knocks=[(t, dv)]`, `gust(t, at)`). A
+  looping thing takes `loop=L` and a wind with the same loop. `python -m motionkit.cloth` checks lengths, pins,
+  settling, loops, a fresh process and passing through, each with its self-test. **check**
+- **Frame people from their own anchors** (`framing.shot`), not from guessed numbers: headroom by size, the eyes on
+  the upper third, lead room on the side a person looks, and the frame's bottom edge never on a joint line (chin,
+  neck, waist, hem, knees, ankles). Keep the 180-degree line across a cut (cross it only with a shot that shows the
+  camera crossing, `cross=True`); a shot and its reverse match in size (`zoom=` the other's zoom) with eye-lines that
+  meet; a cut to the same person changes the size by a step or the angle by 30 degrees. Put the cut list in the
+  film's `EXPECT` with `framing.expect`. **check**
+- **A speech bubble never covers a face**: it sits beside the speaker on the side they look to, its tail stopping
+  short of the mouth; an off-screen speaker's bubble sits at the edge on their side.
+- **Effects drawn in the place swell with the camera**: rain or leaves drawn in the world are ten times their size
+  in a close-up. Draw rain at the screen's own scale, and leave blown leaves out of close-ups.
 
 ## Timing
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
@@ -562,6 +578,14 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   face; the slumped body straightens) and `shutdown_at`. Never cut from an off robot to an on one inside a shot.
 - **A robot that goes round a corner goes by `robots.route()`**: never move x and y along a path by hand (the feet
   slide and the view snaps). Corners are rounded and taken slower, and it stops with a settle. **check**
+- **A thing held in both hands goes by `robots.hold2()`**: the hands cup a box or a tablet at its lower corners with
+  the fingers over its front, and a broom crosses the body; never two `reach=` points and a box drawn between them
+  (the elbows splay and the box hides the hands). A robot hands a thing over with its elbow down (`elbow='down'`);
+  `'out'` is for reaching up or across. **check**
+- **A robot walking away is seen from behind** (`turn` 1 to 2, which `route()` gives by default), and on a floor in
+  perspective it shrinks with distance (`route(..., horizon=y)`): never scale a walker by hand along a path. A head
+  shake must move the face: a turn of -0.45 to +0.45 moves the screen at least 0.1 of its width (`check_shake`).
+  **check**
 - **A robot moves like a machine**: `robots.servo_at()` and `robots.gesture()` (quick, a hair past, a dead stop, a held
   beat). Use `organic=True` only for a robot meant to feel soft. A robot dance is `robots.groove(t, beat, count)` with
   its `loop=` passed on, so the loop's first frame equals its last and the hits land on the beat. **check**
@@ -727,6 +751,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   of at least 5% of the way) and starts slowly (at most 45% of its top speed at first). A head meant to be on a thing
   points within 10 degrees of it (`together.gaze`). **check**
 - **Chain moves with `together.walk_up(then=...)`**, not by cutting between two moves that place the pair differently.
+- **A thing carried into a move is in hand all the way**, and that arm stays still. Someone who pulls another up
+  leans back with the weight behind straight arms (`pull`); a thing two people carry stays level (`level`); arms at a
+  table are planned clear of its top. A turn spins on a planted ball: the ball does not move, every other foot lifts
+  to move, and the hands held over the head stay together on every frame. A move planned for a film's camera is
+  checked from that camera too (`views=`). **check**
 - **A person who turns on the spot steps round, one foot at a time.** A yaw that changes under two planted feet
   slides both feet sideways (the body spins like a sign). `figure.turn_step(style, u, a, b)` pivots on one planted
   foot while the other lifts and comes round, then on that one; draw it with `yaw=p['_yaw']` and `person()` moves
@@ -768,12 +797,32 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Stairs: one tread a step.** A foot lands on the middle of a tread (flat going up, toe first going down) and stays
   until it pushes off; the swing foot clears every edge; going down, the weight drops onto each step
   (`figure.flight`, `flight_report`). **check**
+- **A person looks at something with the head first and the eyes for the rest**: `person(..., look_at=(x, y))`
+  instead of setting `turn`, `nod`, `lookX` by eye; the head turns up to 65 degrees and nods from 30 up to 35 down,
+  the eyes take what is left. A nod and a shake turn the whole head (`rotate=True`) and a shrug lifts the shoulders
+  (`figure.shrug`). **check** (`gaze_report`, `head_report`)
+- **A person on the floor rests on it by the numbers.** Sitting cross-legged (`'sit-cross'`) puts the seat and both
+  soles on the floor; lying down is `figure.lie()`, never a standing figure rotated by hand: the seat, back and heels
+  (on the back), or the shoulder, hip, lower knee and forearm (on the side) rest on the surface, the head on it, a
+  pillow or a sofa's arm. Get there with `sit_floor`, `lie_back`, `get_up` and `kneel_down(short=True)`. **check**
+  (`floor_report`)
+- **Animals meet people on their anchors**: an animal that jumps onto something lands on that thing's own anchor
+  (`animals.lap_of(person)`, a sofa's seats) forefeet first through `animals.leap`; a cat at a person's legs passes
+  in front of one shin and behind the other (`animals.rub`); a dog on a lead keeps the lead's length
+  (`animals.walk_dog`). An animal drawn through `look.character` keeps a pupil and a glint in each eye. **check**
 - **A character is drawn by the same hand as the room.** In a film whose brand has a manner (or a finish that redraws
   the frame), draw every character with `look.character(ctx, draw, at=(x, y))`, `at` being the point it stands on. A
   colour keeps one ink in every frame (an ink is chosen from the colour, never from what touches a part in one frame);
   a face keeps its eyes readable in every brand's inks (`FEATURE_MIN`) and is only ever given a skin ink; a garment
   never prints in an ink that reads as skin when another is nearly as near, and two parts in one ink that touch keep a
   thin seam of the page between them. `python -m motionkit.styled` checks every built style. **check**
+- **A vivid garment never prints in an ink that reads as skin** (`styled` number `bare`, floor 0.05), and only a face
+  is drawn as skin: a face is found by its features (eyes or a mouth inside a skin-coloured part), so a brown shoe,
+  brown trousers or the back of a head keep a garment's ink. A dark part that must lift off a dark page keeps its
+  hue first (navy goes blue-grey, never olive). **check**
+- **A grid floor is laid only on its key colour** (`fx.grid_floor`): keep the brand's `floor` at least 0.03 away from
+  `bg`, `night` and `screen`, so people, props and screens hide it. A docs picture is at most 1920 px wide and about
+  500 KB (the scenes overview, one cell per scene and dial, is the one larger file).
 
 ## Physical sense (owner, 11 Dec: "we need to check semantics and physical sense")
 - **Leave open space under a parasol.** Match the ribs to the pole’s material and color. Join them to the pole
@@ -1056,6 +1105,9 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   (`beach` `shore_h`, `classroom` `pupil_h`), never at `person_h`; walkers on a path shrink toward the eye's level.
 - **What is in front of the cast hides only what is behind it**: a tablecloth over the knees, a chair's back over a
   seated back, nothing over a face.
+- **Put a person where the scene says**: on a seat with that scene's `sit(name, build)`, on the stairwell's flight
+  with `on_stairs()`, down the supermarket aisle with `aisle(u)`, never by eye. Seen from the side, a shorter build's
+  feet hang on chairs made for the default build: use the kitchen's `sitters=` with `sit(..., fitted=True)`.
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)
