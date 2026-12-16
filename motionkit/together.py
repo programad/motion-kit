@@ -2334,7 +2334,8 @@ def stroll(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=40.0, s
 # ---------------------------------------------------------------------------------------------- walk up, then a move
 def _start_of(kind, a, b, view=0.0, **kw):
     """where and how a move has the two at its start: (start time, {who: (x, z, heading, pose, face)})"""
-    key = ('start of', kind, a if isinstance(a, str) else id(a), b if isinstance(b, str) else id(b), repr(sorted(kw.items())))
+    key = ('start of', kind, a if isinstance(a, str) else id(a), b if isinstance(b, str) else id(b), round(float(view), 3),
+           repr(sorted(kw.items())))                    # the view too: a hug's heads go the side the lens sees
     if key not in _CACHE:
         probe = Scene(a, b, view)
         probe.kind = kind
