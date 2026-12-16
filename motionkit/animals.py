@@ -85,6 +85,7 @@ KINDS = {
 # (negative = it arches), wither / croup = they stand above the back, tuck = the belly rises toward the flank,
 # sag = the belly hangs, breast = the chest comes forward of the shoulder. A kind overrides what differs: `prof=`.
 _PROF = dict(dip=0.07, wither=0.05, croup=0.03, tuck=0.24, sag=0.0, breast=0.0)
+_BACK = True                                # draw the back of the head (form, mane, ruff, markings); False only for the self-test
 
 # the height at the withers in metres, to draw a cast to scale
 SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goat': 0.72, 'pig': 0.65, 'fox': 0.4, 'bear': 1.0,
@@ -1152,16 +1153,32 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
         look.block(ctx, body_path, coat)
         ctx.save(); ctx.new_path(); body_path(); ctx.clip()
         zs = a_c * 0.9                                            # the markings ride on the flank that faces us
+        rear = C.smooth(C.clamp(-sn / 0.35)) if _BACK else 0.0    # how far we see it from behind: the back and the rump face us
         if 'stripes' in markings:
             ctx.set_line_width(L(0.05)); ctx.set_line_cap(1)
             for i in range(7):
                 q_ = (hip[0] + (sh[0] - hip[0]) * (i + 0.3) / 7, hip[1] + (sh[1] - hip[1]) * (i + 0.3) / 7)
                 ctx.new_path(); ctx.move_to(*P((q_[0] - L(0.03), q_[1] - rc * 1.2), zs * 0.3)); ctx.line_to(*P((q_[0] + L(0.05), q_[1] + rc * 0.15), zs))
-                C.src(ctx, C.alpha(dark, 0.8)); ctx.stroke()
+                C.src(ctx, C.alpha(dark, 0.8 * (1 - rear))); ctx.stroke()
+                if rear > 0.001:                                  # from behind a stripe runs over the back from flank to flank, a chevron
+                    rr_ = C.mix(rr, rc, (i + 0.3) / 7)
+                    cp_ = math.cos(math.radians(pitch))
+                    ctx.set_line_width(L(0.036)); ctx.new_path()
+                    for j in range(25):                           # only where that part of the barrel faces the camera
+                        th_ = -1.9 + 3.8 * j / 24
+                        if sp * math.cos(th_) + c * cp_ * math.sin(th_) > 0.02:
+                            ctx.line_to(*P((q_[0] + L(0.04) * abs(th_) / 1.9, q_[1] - rr_ * 0.97 * math.cos(th_)), C.mix(a_r, a_c, (i + 0.3) / 7) * math.sin(th_)))
+                        else:
+                            ctx.new_sub_path()
+                    C.src(ctx, C.alpha(dark, 0.8 * rear)); ctx.stroke(); ctx.set_line_width(L(0.05))
         if (p.get('patches') or 'patches' in markings) and 'none' not in markings:
             for (fx, fy, rx, ry) in ((0.3, -0.75, 0.2, 0.13), (-0.25, -0.9, 0.24, 0.12), (-0.42, -0.42, 0.13, 0.16), (0.1, -0.38, 0.1, 0.07)):
                 q_ = P((L(fx) + mid[0], L(fy) * (-mid[1] / L(0.73))), zs)
                 ctx.new_path(); C.oval(ctx, q_[0], q_[1], max(L(rx) * abs(c), 1e-3), L(ry)); C.fill(ctx, dark)
+            if rear > 0.001:                                      # and from behind: patches on the rump and over the back
+                for (fx, fy, fz, rx, ry) in ((-0.85, -0.25, 0.4, 0.2, 0.22), (-0.8, 0.3, -0.45, 0.13, 0.15), (-0.2, -0.95, -0.2, 0.32, 0.2)):
+                    q_ = P((hip[0] + rr * fx, hip[1] + rr * fy), a_r * fz)
+                    ctx.new_path(); C.oval(ctx, q_[0], q_[1], max(rr * rx * 1.6 * abs(sn), 1e-3), rr * ry * 1.6); C.fill(ctx, C.alpha(dark, rear))
         elif not p.get('wool'):
             q_ = P((mid[0], max(sh[1], hip[1]) + rc * 1.05))
             ctx.new_path(); C.oval(ctx, q_[0], q_[1], L(p['body']) * 0.55 * abs(c) + a_c * 0.8 * abs(sn), rc * 0.55)
@@ -1216,6 +1233,7 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
     fink = s.ink if sum(head_col[:3]) / 3 > 0.38 else s.paper
     face = C.smooth(C.clamp((sf + 0.6) / 0.3))                    # 0 from behind: no nose, no mouth to see
     front = C.smooth(C.clamp((sf - 0.2) / 0.6))                   # how far the muzzle comes toward us
+    behind = C.smooth(C.clamp(-sf / 0.6)) if _BACK else 0.0       # how far the back of the head is turned to us (0 in profile and in front)
     jaw_open = max(jaw, talk) * 0.5 + chew * 0.12 * (0.5 + 0.5 * math.sin(t * 10.5 + seed))
     jx = chew * mr * 0.12 * math.sin(t * 10.5 + seed + 1.2)
     corner = (hr * 0.35 if not p.get('hoof') else hr * 0.5 + ml * 0.45, mr * 0.55 + hr * 0.12)
@@ -1236,6 +1254,29 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
     else:
         head_path = lambda: _cap(ctx, (0.0, 0.0), E, hr, mr)
 
+    def _back_of_head(ctx, hp, head_path, behind, head_col, hr):
+        """the head seen from behind: the skull lit, the part that turns under to the neck in shade, and what a kind
+        carries there (tabby stripes over the crown, the top of a mane between the ears, a lion's ruff over it all)"""
+        ctx.save(); ctx.new_path(); head_path(); ctx.clip()
+        ctx.push_group()
+        ctx.new_path(); head_path(); C.fill(ctx, C.shade(head_col, -0.11))
+        q_ = hp(-hr * 0.22, -hr * 0.24)                          # the skull is lit in the middle and turns into shade at its rims
+        ctx.new_path(); C.oval(ctx, q_[0], q_[1], hr * 0.66, hr * 0.74); C.fill(ctx, head_col)
+        if 'stripes' in markings:                                 # tabby: lines from the brow over the crown down to the nape
+            ctx.set_line_width(L(0.04)); ctx.set_line_cap(1)
+            for wq in (-0.42, 0.0, 0.42):
+                rw = hr * math.sqrt(1 - wq * wq) * 0.98
+                ctx.new_path()
+                for j in range(9):
+                    s_ = 0.35 + 1.0 * j / 8
+                    ctx.line_to(*hp(-rw * math.sin(s_), -rw * math.cos(s_), wq * hr * 0.98))
+                C.src(ctx, C.alpha(dark, 0.8)); ctx.stroke()
+        if p.get('mane'):                                         # the mane runs up the crest to the poll, between the ears
+            look.block(ctx, lambda: _chain(ctx, [hp(-hr * 1.05, -hr * 0.1), hp(-hr * 0.85, -hr * 0.6), hp(-hr * 0.4, -hr * 0.92)], [L(0.075), L(0.065), L(0.05)]),
+                       dark, shadow=False, outline=False)
+        ctx.pop_group_to_source(); ctx.paint_with_alpha(behind)
+        ctx.restore()
+
     def ear(sgn, front_pass):
         if sgn > 0 or et == 'flop':
             b2, a_, ln_ = ear_base, ea_now, L(eln)
@@ -1246,6 +1287,8 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
             return
         tone = C.clamp(0.5 - dep / (2 * wb))
         col = far if et == 'flop' else C.shade(ecol, -0.15 * tone)
+        if behind > 0.001 and p.get('dark_legs') and et != 'flop':  # the backs of a fox's ears are dark
+            col = C.mixc(col, C.shade(stock, -0.1 * tone), behind)
         base = hp(b2[0], b2[1], sgn * wb)
         tip = hp(b2[0] - math.sin(a_) * ln_, b2[1] - math.cos(a_) * ln_, sgn * (wb + 0.9 * ln_ * abs(math.sin(a_))))
         look.block(ctx, lambda: _leaf2(ctx, base, tip, L(ew), et == 'point'), col, shadow=False)
@@ -1284,7 +1327,14 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
             for sgn in ((-1, 1) if sf > 0.05 else (1,)):
                 look.block(ctx, lambda: _leaf2(ctx, hp(hr * 0.05, hr * 0.45, sgn * hr * 0.5), hp(hr * 0.05 - math.sin(2.25) * cl, hr * 0.45 - math.cos(2.25) * cl, sgn * (hr * 0.5 + cl * 0.75)),
                                                hr * 0.8, True), light if p.get('mask') else head_col, shadow=False)
+            if behind > 0.001 and sf <= 0.05:                     # from behind both cheeks stand out past the skull, not one
+                ctx.push_group()
+                look.block(ctx, lambda: _leaf2(ctx, hp(hr * 0.05, hr * 0.45, -hr * 0.5), hp(hr * 0.05 - math.sin(2.25) * cl, hr * 0.45 - math.cos(2.25) * cl, -(hr * 0.5 + cl * 0.75)),
+                                               hr * 0.8, True), light if p.get('mask') else head_col, shadow=False)
+                ctx.pop_group_to_source(); ctx.paint_with_alpha(behind)
         look.block(ctx, head_path, head_col, shadow=False)
+        if behind > 0.001:                                        # the back of the head: no face to see, so the form, the fur and the markings say it
+            _back_of_head(ctx, hp, head_path, behind, head_col, hr)
         ctx.save(); ctx.new_path(); head_path(); ctx.clip()
         if p.get('mask'):
             q_ = hp(hr * 0.5 + ml * 0.55, my + mr * 1.15)
@@ -1363,6 +1413,29 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
     if away > 0:                                                  # it has its back to us: the head is beyond the body
         marks = head()
     body()
+    if p.get('mane') and sn < 0 and _BACK:                        # from behind the mane lies along the top of the neck, over it
+        ux, uy = hd[0] - nb[0], hd[1] - nb[1]; d = math.hypot(ux, uy) or 1e-6; nx, ny = uy / d, -ux / d
+        crest = [(C.mix(nb[0], hd[0], u_) + nx * C.mix(r0, r1, u_) * 0.9, C.mix(nb[1], hd[1], u_) + ny * C.mix(r0, r1, u_) * 0.9) for u_ in (0.02, 0.35, 0.7, 1.0)]
+        ctx.push_group()
+        look.block(ctx, lambda: _chain(ctx, [P(q, zhd * u_ ** 2) for q, u_ in zip(crest, (0.02, 0.35, 0.7, 1.0))], [L(0.06), L(0.06), L(0.055), L(0.045)]),
+                   dark, shadow=False, outline=False)
+        ctx.pop_group_to_source(); ctx.paint_with_alpha(C.smooth(C.clamp(-sn / 0.35)))
+    if p.get('ruff') and sf < -0.45 and _BACK:                     # a lion from behind: the mane hides the back of the head and the neck
+        rf = C.smooth(C.clamp((-sf - 0.45) / 0.4))                # it sweeps in from the back of the skull as the face goes
+        hr_ = L(p['head'])
+        bk = hp(-hr_ * 0.85, -hr_ * 0.1)
+        q0 = (hc[0] + mir * bk[0], hc[1] + bk[1])
+        q_ = C_mid(q0, hc, rf)
+        sz = C.mix(0.45, 1.0, rf)
+        ctx.push_group()
+        for j in range(7):                                        # shaggy locks over the shoulders, then the mass of it
+            a_ = math.pi * (0.12 + 0.76 * j / 6)
+            b0 = (q_[0] + hr_ * 1.2 * sz * math.cos(a_), q_[1] + hr_ * 0.3 * sz + hr_ * 1.35 * sz * math.sin(a_))
+            ln_ = hr_ * (0.8 - 0.3 * abs(j - 3) / 3) * sz
+            look.block(ctx, lambda: _leaf2(ctx, b0, (b0[0] + ln_ * 0.55 * math.cos(a_), b0[1] + ln_ * math.sin(a_)), hr_ * 0.6 * sz, True),
+                       dark, shadow=False)
+        look.block(ctx, lambda: C.oval(ctx, q_[0], q_[1] + hr_ * 0.3 * sz, hr_ * 1.35 * sz, hr_ * 1.55 * sz), dark, shadow=False)
+        ctx.pop_group_to_source(); ctx.paint_with_alpha(C.smooth(C.clamp(rf * 4)))
     if sn < 0:                                                    # from behind the tail hangs in front of the rump
         tail(away)
     if away < 1:
@@ -1682,6 +1755,75 @@ def look_report(kinds=None, share=None):
     return bad
 
 
+def back_report(kinds=None, size=200.0, verbose=False):
+    """the back of the head and the back of the body are drawn, not left plain. Seen straight from behind (yaw -90,
+    pitch 10): a maned kind shows its mane down the crest, a lion its ruff over the head (no face-coloured disc that
+    reads as a face), a fox the dark backs of its ears, a patched coat its patches on the rump, and tabby stripes run
+    over the back from flank to flank (they piled up into one dark slab on the near side). Needs a style loaded.
+    Returns failures (empty = pass)."""
+    import cairo
+    import numpy as np
+    bad = []
+    s = look.S()
+    W_, H_ = int(size * 3.2), int(size * 2.4)
+    lum = lambda a: a[..., 0] * 0.3 + a[..., 1] * 0.59 + a[..., 2] * 0.11
+    yy, xx = np.mgrid[0:H_, 0:W_]
+    for kind in kinds or KINDS:
+        p = KINDS[kind]
+        mk = ('stripes',) if kind == 'cat' else ()
+        if not (p.get('ruff') or p.get('mane') or p.get('dark_legs') or p.get('patches') or mk):
+            continue
+        sf_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_); ctx = cairo.Context(sf_)
+        ctx.set_source_rgb(1, 1, 1); ctx.paint()
+        g = animal(ctx, W_ / 2, H_ - size * 0.3, size, kind, yaw=-90.0, pitch=10.0, t=0.6, seed=1, shadow=False, markings=mk)
+        sf_.flush()
+        img = np.frombuffer(sf_.get_data(), dtype=np.uint8).reshape(H_, W_, 4)[:, :, 2::-1].astype(float) / 255
+        coat = s.col(p['coat'])
+        if sum(coat[:3]) / 3 > 0.93:
+            coat = C.mixc(coat, s.col('muted'), 0.1)
+        head_col = C.mixc(s.col(p['skin']), coat, 0.12) if p.get('skin') else coat
+        L0 = lum(np.array(coat[:3]))
+        hr = p['head'] * size
+        dark = lambda m: float((lum(img[m]) < L0 * 0.6).mean()) if m.any() else 0.0
+        notes = []
+        if p.get('ruff'):
+            hx, hy = anchor(g, 'head')
+            disc = np.hypot(xx - hx, yy - hy) < hr * 0.8
+            face = float((np.abs(img[disc] - np.array(head_col[:3])).max(axis=1) < 0.04).mean())
+            notes.append(f'face colour on {face:.0%} of the head')
+            if face > 0.15:
+                bad.append(f'{kind} from behind: {face:.0%} of the head is the face colour (a disc that reads as a face; the ruff should cover it)')
+        if p.get('mane'):
+            cx, cy = anchor(g, 'collar')
+            m_ = dark((np.abs(xx - cx) < size * 0.05) & (np.abs(yy - cy) < size * 0.12))
+            notes.append(f'mane on {m_:.0%} of the crest')
+            if m_ < 0.2:
+                bad.append(f'{kind} from behind: no mane down the crest ({m_:.0%} of it)')
+        if p.get('dark_legs'):
+            cx, cy = anchor(g, 'crown')
+            m_ = dark((np.abs(xx - cx) < hr * 1.2) & (yy < cy + hr * 0.2) & (yy > cy - hr * 2.0) & (lum(img) < 0.97))
+            notes.append(f'dark ear backs on {m_:.0%} of the ears')
+            if m_ < 0.3:
+                bad.append(f'{kind} from behind: the backs of the ears are not dark ({m_:.0%})')
+        if p.get('patches'):
+            cx, cy = anchor(g, 'rump')
+            m_ = dark((np.abs(xx - cx) < size * 0.2) & (yy > cy) & (yy < cy + size * 0.45) & (lum(img) < 0.97))
+            notes.append(f'patches on {m_:.0%} of the rump')
+            if m_ < 0.08:
+                bad.append(f'{kind} from behind: no patches on the rump ({m_:.0%} of it)')
+        if mk:
+            bx, by = anchor(g, 'back')
+            band = (np.abs(yy - (by + size * 0.12)) < size * 0.05)
+            span = lambda m: (xx[m].max() - xx[m].min()) if m.any() else 0.0
+            sp_ = span(band & (lum(img) < L0 * 0.75)) / max(span(band & (lum(img) < 0.97)), 1e-6)
+            notes.append(f'stripes span {sp_:.0%} of the back')
+            if sp_ < 0.6:
+                bad.append(f'{kind} from behind: the stripes cover {sp_:.0%} of the back\'s width (they should run flank to flank)')
+        if verbose:
+            print(f'  {kind:8s} from behind: ' + ', '.join(notes))
+    return bad
+
+
 def _edge_gap(draw, pt, box=90):
     """how far a screen point is from the edge of what `draw(ctx)` paints, in px (negative: that deep inside it)"""
     import cairo
@@ -1831,6 +1973,15 @@ def selftest():
     for part in ('pet', 'feed', 'sniff', 'land', 'fetch'):
         if not contact_report((part,), nudge=(0.0, -14.0)):
             bad.append(f'selftest: the contact check passed a {part} that misses by 14 px')
+    global _BACK
+    keep, _BACK = _BACK, False
+    try:
+        fails = back_report()
+        for kind in ('cat', 'horse', 'cow', 'fox', 'lion'):
+            if not any(f.startswith(kind + ' ') for f in fails):
+                bad.append(f'selftest: the back check passed a plain back of the {kind} (round 1\'s drawing)')
+    finally:
+        _BACK = keep
     return bad
 
 
@@ -2976,7 +3127,7 @@ if __name__ == '__main__':
     fails = check()
     from . import style
     style.load(os.path.join(os.path.dirname(C.KIT), 'examples', 'blank', 'brand.json'))      # the checks that draw need a style
-    fails += view_report() + order_report() + turn_report(verbose=True) + follow_report() + look_report() + contact_report(verbose=True) + selftest()
+    fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
     for f in fails:
         print('FAIL', f)
     if fails:
