@@ -575,11 +575,13 @@ def _fingers(wd, hv, lat=1.0):
 GRIP_AT = 1.22      # where a held bar runs across a hand, in hand widths from the wrist
 
 
-def _hand(ctx, wd, hv, limb, joint, lat=1.0, grip=None):
+def _hand(ctx, wd, hv, limb, joint, lat=1.0, grip=None, later=None):
     """a robot hand in the wrist's own frame (x runs on along the hand): a dark palm, a thumb on the `lat` side
     (-1..1: which edge of the palm it is on; 0 in front of the palm) and three two-part fingers curled by hv (a
     HANDS vector). grip(gx, gy, angle) is called between the palm and the fingers, so the fingers close OVER a held
-    thing. Returns (the grip point, the index finger's tip), both in this frame."""
+    thing. later (a list): the fingers and thumb are not drawn now but added to it as a function, so a thing held in
+    both hands can be drawn between both palms and both sets of fingers. Returns (the grip point, the index finger's
+    tip), both in this frame."""
     th = hv[4]
     tl = 1.0 if lat >= 0 else -1.0
     fw = wd * 0.42
@@ -587,18 +589,29 @@ def _hand(ctx, wd, hv, limb, joint, lat=1.0, grip=None):
     gp = (wd * GRIP_AT, 0.0)                                    # where a held bar runs, under the curled fingers
     if grip:
         grip(gp[0], gp[1], math.pi / 2)
-    tips = {}
-    for j, (cj, (kx, ky), p1, p2) in enumerate(_fingers(wd, hv, lat)):
-        look.block(ctx, lambda: _cap(ctx, kx, ky, p1[0] + 1e-3, p1[1], fw), limb, shadow=False)
-        look.block(ctx, lambda: _cap(ctx, p1[0], p1[1], p2[0] + 1e-3, p2[1], fw * 0.92), C.shade(limb, -0.1) if cj > 0.5 else limb, shadow=False)
-        tips[j] = p2
+    fings = _fingers(wd, hv, lat)
     ta = lat * C.mix(-0.75, 0.95, th)                           # the thumb: across the palm when tucked, out to the side when not
     if th > 0.9 and hv[0] > 0.9:                                # a thumb up: square to the fist
         ta = tl * 1.5
     tb = (wd * 0.6, lat * wd * 0.58)
     tL = wd * 0.62 * (0.8 + 0.2 * abs(lat))
-    look.block(ctx, lambda: _cap(ctx, tb[0], tb[1], tb[0] + tL * math.cos(ta) + 1e-3, tb[1] + tL * math.sin(ta), wd * 0.44), limb, shadow=False)
-    return gp, tips[0]
+
+    def draw():
+        for j, (cj, (kx, ky), p1, p2) in enumerate(fings):
+            look.block(ctx, lambda: _cap(ctx, kx, ky, p1[0] + 1e-3, p1[1], fw), limb, shadow=False)
+            look.block(ctx, lambda: _cap(ctx, p1[0], p1[1], p2[0] + 1e-3, p2[1], fw * 0.92), C.shade(limb, -0.1) if cj > 0.5 else limb, shadow=False)
+        look.block(ctx, lambda: _cap(ctx, tb[0], tb[1], tb[0] + tL * math.cos(ta) + 1e-3, tb[1] + tL * math.sin(ta), wd * 0.44), limb, shadow=False)
+    if later is None:
+        draw()
+    else:
+        m_ = ctx.get_matrix()
+
+        def deferred():
+            ctx.save(); ctx.set_matrix(m_)
+            draw()
+            ctx.restore()
+        later.append(deferred)
+    return gp, fings[0][3]
 
 
 def _drops(ctx, x, y, t, seed, k, n=5, col='secondary', fall=60.0, r=3.0):
@@ -733,6 +746,152 @@ def holding(name, t=0.0, k=0.0, seed=0, lead=None, floor=None):
     return lambda c, x, y, ang, sz: gear(c, name, x, y, ang, sz, t, k, seed, lead, floor)
 
 
+HOLD2 = ('box', 'tablet', 'broom')      # hold2(): things held in both hands
+HOLD = dict(defer=True)                 # both=: the fingers are drawn after the held thing (off only for the self-test)
+HOLD2_SIZE = dict(box=(0.3, 0.22), tablet=(0.34, 0.24), broom=(0.86, 0.02))     # width, height (broom: length, handle) in robot heights
+HOLD2_TILT = 0.9                        # box, tablet: the hands point in and down by this much (radians), cupping the lower corners
+
+
+def _box2(ctx, gl, gr, w, h, col='accent'):
+    """a box held by its two side edges: its middle between the two grip points, tilted as they are, w x h"""
+    cx, cy = (gl[0] + gr[0]) / 2, (gl[1] + gr[1]) / 2
+    with C.at(ctx, cx, cy, rot=math.atan2(gr[1] - gl[1], gr[0] - gl[0])), C.at(ctx, 0, -h * 0.22):    # the grips near its lower corners
+        look.block(ctx, lambda: C.rrect(ctx, -w / 2, -h / 2, w, h, w * 0.07), col)
+        look.block(ctx, lambda: C.rrect(ctx, -w * 0.08, -h / 2, w * 0.16, h, 1), C.shade(look.S().col(col), -0.25), shadow=False)
+        look.ink(ctx, lambda: (ctx.move_to(-w / 2, -h * 0.22), ctx.line_to(w / 2, -h * 0.22)), lw=max(1.5, w * 0.03))
+
+
+def _tablet2(ctx, gl, gr, w, h, t=0.0, k=0.0, seed=0):
+    """a tablet held up by its two side edges, its screen to us; at work (k) the screen lights and a chart grows"""
+    S_ = look.S()
+    acc = S_.col('accent')
+    cx, cy = (gl[0] + gr[0]) / 2, (gl[1] + gr[1]) / 2
+    kk = C.smooth(C.clamp(k))
+    with C.at(ctx, cx, cy, rot=math.atan2(gr[1] - gl[1], gr[0] - gl[0])), C.at(ctx, 0, -h * 0.22):
+        look.block(ctx, lambda: C.rrect(ctx, -w / 2, -h / 2, w, h, h * 0.12), C.shade(S_.col('muted'), -0.35))
+        sw, sh_ = w * 0.84, h * 0.78
+        look.block(ctx, lambda: C.rrect(ctx, -sw / 2, -sh_ / 2, sw, sh_, h * 0.06), C.mixc(S_.col('ink'), acc, 0.12 * kk), shadow=False)
+        for i in range(4):                                  # bars that grow one after another as it lights
+            g = C.smooth(C.clamp(kk * 4 - i)) * (0.35 + 0.15 * ((i * 5 + seed) % 4))
+            if g > 0.01:
+                bh = sh_ * 0.8 * g
+                look.block(ctx, lambda: C.rrect(ctx, -sw * 0.27 + i * sw * 0.15, sh_ * 0.4 - bh, sw * 0.1, bh, 2), (acc, S_.col('secondary'), S_.col('paper'), acc)[i], shadow=False)
+        if kk > 0:
+            C.group(ctx, lambda: C.circle(ctx, sw * 0.25, -sh_ * 0.3, h * 0.05, acc), kk * (0.6 + 0.4 * math.sin(C.TAU * 1.5 * t + seed)))
+
+
+def _broom2(ctx, gl, gr, length, floor, t=0.0, k=0.0, seed=0, hand=10.0):
+    """a long broom held in both hands: its handle runs through both grip points, its head rests on the floor y and
+    its top stands past the upper hand; at work (k) it raises dust where the head is. Returns the y of the head's
+    lowest corner"""
+    S_ = look.S()
+    metal, dark, acc = C.shade(S_.col('muted'), 0.25), C.shade(S_.col('muted'), -0.35), S_.col('accent')
+    lo, hi = (gl, gr) if gl[1] > gr[1] else (gr, gl)
+    dx, dy = lo[0] - hi[0], lo[1] - hi[1]
+    n = max(math.hypot(dx, dy), 1e-6)
+    dx, dy = dx / n, dy / n                                 # down the handle, to the head
+    z = hand
+    hh = 2.2 * z                                            # the head's height along the handle
+    sk = (floor - hh * dy - 2.6 * z * abs(dx) - lo[1]) / max(dy, 0.2)    # from the lower hand down to the head: its lower corner on the floor
+    hx, hy = lo[0] + dx * sk, lo[1] + dy * sk
+    top = (hi[0] - dx * 0.11 * length, hi[1] - dy * 0.11 * length)
+    look.block(ctx, lambda: _cap(ctx, top[0], top[1], hx + 1e-3, hy, 0.42 * z), metal, shadow=False)
+    look.block(ctx, lambda: _cap(ctx, top[0], top[1], top[0] + dx * 0.5 * z + 1e-3, top[1] + dy * 0.5 * z, 0.55 * z), acc, shadow=False)
+    with C.at(ctx, hx, hy, rot=math.atan2(dy, dx)):        # x runs on down the handle
+        look.block(ctx, lambda: C.rrect(ctx, -0.6 * z, -0.45 * z, 0.8 * z, 0.9 * z, 0.25 * z), dark, shadow=False)
+        look.block(ctx, lambda: _rpoly(ctx, [(0.0, -1.1 * z), (hh, -2.6 * z), (hh, 2.6 * z), (0.0, 1.1 * z)], 0.25 * z), acc, shadow=False)
+        for j in range(-3, 4):
+            look.ink(ctx, lambda: (ctx.move_to(0.5 * z, j * 0.3 * z), ctx.line_to(hh * 0.97, j * 0.72 * z)), lw=max(1.0, 0.12 * z), col=C.shade(acc, -0.25))
+    if k > 0.05:
+        smoke(ctx, hx + dx * hh, floor - 0.2 * z, 2.6 * z, t, seed, C.smooth(C.clamp(k)) * 0.8, 'muted', 3)
+    return hy + hh * dy + 2.6 * z * abs(dx)                 # the lowest point of the head: on the floor
+
+
+def hold2(name, x, y, s, kind='android', at=None, t=0.0, k=0.0, seed=0, col='accent', side=1, turn=0.0, facing=1):
+    """a thing held in both hands, as keyword arguments for robot(): grip=, both=, hand= and elbow='down'. The robot
+    stands on x, y, s tall: robot(ctx, x, y, s, kind, **hold2('box', x, y, s)). 'box' and 'tablet' are held near
+    their lower corners, the hands cupping in and down, the fingers over the front (at: the grip line's middle; default
+    before the belly, low enough that the elbows hang; a wide body holds it wider). 'broom' leans across the body with
+    the hand on its `side` lower (at: where its head rests on the floor, default beside that foot; a wide body with
+    short arms holds it flatter) and at work (k 0..1) sweeps to and fro, more outward than in, the hands riding the
+    handle. tablet: k lights its screen. turn, facing: the robot's own (front to three-quarter, turn up to 0.5).
+    Standing kinds only: a drone bobs away from its grips"""
+    if name not in HOLD2:
+        raise ValueError('hold2: one of %s' % (HOLD2,))
+    K, u = KINDS[kind], s / 200.0
+    th = C.clamp(turn) * math.pi / 2
+    tc, ts = math.cos(th), math.sin(th) * facing
+    sho = {key: (x + sg * K['sho'][0] * u * tc, y + K['sho'][1] * u) for key, sg in (('l', -1), ('r', 1))}
+    w, h = (v * s for v in HOLD2_SIZE[name])
+    out = dict(hand={'l': 'grip', 'r': 'grip'} if K.get('hand') == 'hand' else None, elbow='down')
+    reach = K['arm'][0] + K['arm'][1] + 0.62 * K['limb']      # the arm's reach, in body units
+    if name in ('box', 'tablet'):
+        hw = max(w / 2 / u, K['sho'][0] - 0.45 * reach)         # a wide body holds it wider, so the claws come to its edges
+        dy = min(55.0, math.sqrt(max((0.85 * reach) ** 2 - (K['sho'][0] - hw) ** 2, (0.3 * reach) ** 2)))
+        w = 2 * hw * u
+        cx, cy = at if at is not None else (x + ts * 0.15 * s, y + (K['sho'][1] + dy) * u)    # in front of the belly: the elbows hang
+        wd = w * tc + 0.12 * w * abs(ts)                        # turned, its face is seen narrower
+        tl = HOLD2_TILT                                         # the hands cup its lower corners, pointing in and down
+        out['grip'] = {'l': (cx - wd / 2, cy, math.pi / 2 + tl), 'r': (cx + wd / 2, cy, 1.5 * math.pi - tl)}
+        if name == 'box':
+            out['both'] = lambda c, gl, gr, sz: _box2(c, gl, gr, wd, h, col)
+        else:
+            out['both'] = lambda c, gl, gr, sz: _tablet2(c, gl, gr, wd, h, t, k, seed)
+        return out
+    hx0, fl = at if at is not None else (x + side * (K['sho'][0] * u * tc + 0.07 * s), y)
+    sw = side * 0.1 * s * C.smooth(C.clamp(k)) * (math.sin(C.TAU * 0.9 * t + seed) + 0.25)    # the sweep, more outward than in: the head moves most, the top little
+    lean = max(0.03 * s, (K['sho'][0] - 0.6 * reach) * u * tc)                       # past the other shoulder, within its reach
+    lo_key, hi_key = ('r', 'l') if side > 0 else ('l', 'r')
+    arm_ = (K['arm'][0] + K['arm'][1]) * u
+
+    def ends(sw_, hx_=None, ln_=None):
+        """the broom's head and top for a sweep sw_"""
+        return ((hx0 if hx_ is None else hx_) + sw_, fl - 0.06 * s), (x - side * (lean if ln_ is None else ln_) + 0.25 * sw_, y + K['sho'][1] * u - 0.015 * s)
+
+    def on_handle(head_, top_, c, r, upper):
+        """where the handle passes r from c (the upper or lower crossing), as a share of the way from head to top"""
+        L0 = math.dist(head_, top_)
+        dx0, dy0 = (top_[0] - head_[0]) / L0, (top_[1] - head_[1]) / L0
+        ox, oy = head_[0] - c[0], head_[1] - c[1]
+        b_ = ox * dx0 + oy * dy0
+        disc = b_ * b_ - (ox * ox + oy * oy - r * r)
+        q = -b_ if disc < 0 else (-b_ + math.sqrt(disc) if upper else -b_ - math.sqrt(disc))
+        return C.clamp(q / L0, 0.3, 0.95)
+
+    def places(hx_, ln_):
+        """the hands' places on the handle, found standing still: they ride it as it sweeps"""
+        h0, t0_ = ends(0.0, hx_, ln_)
+        f_lo_ = on_handle(h0, t0_, sho[lo_key], 0.72 * arm_, False)      # each hand where its arm comes to the handle easily
+        return f_lo_, min(0.97, max(on_handle(h0, t0_, sho[hi_key], 0.55 * arm_, True), f_lo_ + 0.12 * s / math.dist(h0, t0_)))
+
+    def stretch(hx_, ln_):
+        """the most any arm must stretch, as a share of its reach, at either end of the sweep"""
+        fs = places(hx_, ln_)
+        worst_ = 0.0
+        for sw_ in (-0.075 * s * side, 0.0, 0.125 * s * side):
+            h_, t_ = ends(sw_, hx_, ln_)
+            for key_, f_ in zip((lo_key, hi_key), fs):
+                worst_ = max(worst_, math.dist(sho[key_], (C.mix(h_[0], t_[0], f_), C.mix(h_[1], t_[1], f_))) / (reach * u))
+        return worst_
+    if at is None:                                              # a wide body with short arms holds it flatter: the head further out, the top nearer
+        tries = [(stretch(hx0 + side * i * 0.04 * s, ln_), i, j) for i in range(16) for j, ln_ in enumerate((lean, (lean + 0.03 * s) / 2, 0.03 * s))]
+        ok_ = [tr for tr in tries if tr[0] <= 0.9]
+        _, i, j = ok_[0] if ok_ else min(tries)
+        hx0, lean = hx0 + side * i * 0.04 * s, (lean, (lean + 0.03 * s) / 2, 0.03 * s)[j]
+    f_lo, f_hi = places(hx0, lean)
+    head, top = ends(sw)
+    a = math.atan2(top[1] - head[1], top[0] - head[0])
+    out['grip'] = {}
+    for key, f_ in ((lo_key, f_lo), (hi_key, f_hi)):
+        gx, gy = C.mix(head[0], top[0], f_), C.mix(head[1], top[1], f_)
+        ang = a
+        if math.cos(ang - math.pi / 2) * (gx - sho[key][0]) + math.sin(ang - math.pi / 2) * (gy - sho[key][1]) < 0:
+            ang += math.pi                                      # the hand comes at the handle from its own shoulder
+        out['grip'][key] = (gx, gy, ang)
+    out['both'] = lambda c, gl, gr, sz: _broom2(c, gl, gr, math.dist(head, top), fl, t, k, seed, sz)
+    return out
+
+
 def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0, floor_dev=None):
     """draw what sits on a wrist, in the wrist's own frame (x runs on along the forearm); returns its working point
     in that frame: the weld tip, the bristles, the tray's top, the magnet's face, the point between the fingers"""
@@ -796,10 +955,12 @@ def _tool(ctx, name, wd, claw, limb, joint, t=0.0, seed=0, k=1.0, level=0.0, flo
     return wd * 0.9, 0.0
 
 
-def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0, level=0.0, hand=None, bend=0.0, lat=1.0, grip=None, info=None, floor_dev=None):
+def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0, level=0.0, hand=None, bend=0.0, lat=1.0, grip=None, info=None, floor_dev=None,
+         later=None):
     """draw a segmented arm through shoulder, elbow, wrist, with its hand or tool; returns the tool's working point.
     hand: a HANDS vector for a 'hand' (the jointed hand), bend: radians the hand turns at the wrist, lat: the thumb's
-    side, grip(device x, y, angle, size, hand angle): draws a held thing inside the hand; info gets the hand's device points"""
+    side, grip(device x, y, angle, size, hand angle): draws a held thing inside the hand; info gets the hand's device
+    points; later: a list that takes the hand's fingers to draw after a thing held in both hands"""
     (sx, sy), (ex, ey), (wx, wy) = pts
     look.block(ctx, lambda: _cap(ctx, sx, sy, ex, ey, wd), limb, shadow=False)
     look.block(ctx, lambda: _cap(ctx, ex, ey, wx, wy, wd * 0.86), limb, shadow=False)
@@ -810,7 +971,7 @@ def _arm(ctx, pts, wd, limb, joint, claw, tool='claw', t=0.0, seed=0, tool_k=1.0
                 d = ctx.user_to_device_distance(math.cos(ga), math.sin(ga))
                 e = ctx.user_to_device_distance(1.0, 0.0)
                 grip(ctx.user_to_device(gx, gy), math.atan2(d[1], d[0]), math.hypot(*ctx.user_to_device_distance(wd, 0)), math.atan2(e[1], e[0]))
-            gp, tp = _hand(ctx, wd, hand, limb, joint, lat, cb if grip else None)
+            gp, tp = _hand(ctx, wd, hand, limb, joint, lat, cb if grip else None, later)
             tip = ctx.user_to_device(*tp)
             if info is not None:
                 d = ctx.user_to_device_distance(1.0, 0.0)
@@ -1084,7 +1245,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
           look_at=None, talk=0.0, expr_mix=None, body='primary', trim='muted', screen='ink', led=None,
           antenna=True, panel=True, rivets=True, hold=None, shadow=True, state=None, state_k=1.0, turn=0.0, reach=None, reach_k=1.0, steps=None, alt=0.0, head_style=None, tool=None, tool_k=1.0, land=0.0,
           head_turn=0.0, nod=0.0, shrug=0.0, lean=0.0, crouch=0.0, loop=None, hand=None, wrist=None, aim=None, aim_k=1.0, held=None,
-          elbow=None):
+          elbow=None, grip=None, both=None):
     """an original robot standing on x, y (the ground point under it), s pixels tall. kind: 'desk' (a box on two
     legs), 'drone' (round, hovering), 'rover' (on a track), 'wheel' (balancing on one wheel), 'android' (tall,
     humanoid), 'chat' (a small companion).
@@ -1112,7 +1273,11 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     degrees; holding(name) gives one for a tool in GEAR). An android's elbow folds no
     more than ELBOW and, seen from the side, only forwards. elbow: how an arm solved to a reach= point bends, a name
     in ELBOWS or {'l': ..., 'r': ...}: 'out' (as before) or 'down' (the elbow hangs under the line to a point at or
-    below the shoulder, as a person's does handing a thing over, never out like a wing). Returns the
+    below the shoulder, as a person's does handing a thing over, never out like a wing). grip={'r': (x, y, angle)}
+    puts that hand on a bar (a broom's handle, a box's edge): its grip point on x, y and the hand square across the
+    bar's angle (it points along angle - 90 degrees; a claw clamps the bar between its fingers), eased in by reach_k;
+    both(ctx, grip_l, grip_r, hand width) draws the thing held in both hands between the palms and the fingers
+    (under claws). hold2() gives all of it for a box, a tablet or a broom. Returns the
     anchors (hand_l, hand_r, tool_l, tool_r, head, face, top, feet; grip_, palm_, tip_ and the angle dir_ of a
     jointed hand) in the caller's coordinates."""
     K = KINDS[kind]
@@ -1267,6 +1432,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             hands = {}
 
             arms = {}
+            gbend = {}                                                      # grip=: the wrist bend that squares a hand to its bar (ease, radians)
+            later = [] if both is not None and HOLD['defer'] else None      # both=: fingers drawn after the thing held in both hands
 
             def calc_arm(key, side):
                 sh, el = P[key]
@@ -1304,12 +1471,44 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     else:
                         a_, b_ = _reach_angles(tgu, side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9, fold if jointed else 0.0)
                     sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
+                elif (grip or {}).get(key) is not None and rk > 0:              # a hand on a bar: its grip point on it, the hand square across it
+                    gx_, gy_, gang = grip[key]
+                    G = ctx.device_to_user(*m0.transform_point(gx_, gy_))
+                    hd = math.atan2(*reversed(ctx.device_to_user_distance(*m0.transform_distance(math.cos(gang - math.pi / 2), math.sin(gang - math.pi / 2)))))
+                    f = rf if abs(rf) > 0.3 else (0.3 if rf >= 0 else -0.3)
+                    kk = C.smooth(rk)
+                    down = (elbow.get(key) if isinstance(elbow, dict) else elbow) == 'down'
+
+                    def solve(pt, tip_, dn):
+                        if dn:
+                            return _reach_down(pt, side * sxx * tc, syy, f, L1, L2, tip_, ELBOW)
+                        return _reach_angles(pt, side * sxx * tc, syy, f, L1, L2, tip_, fold if jointed else 0.0) + (1.0, 1.0)
+                    if (tools.get(key) or K.get('hand', 'claw')) == 'hand':
+                        best = None
+                        for dn in ((True, False) if down else (False,)):     # elbow down if the wrist can square the hand from there, else out
+                            W_ = (G[0] - GRIP_AT * K['limb'] * math.cos(hd), G[1] - GRIP_AT * K['limb'] * math.sin(hd))
+                            for _ in range(12):                             # the wrist bends the hand square to the bar, within WRIST
+                                sol = solve(W_, 0.0, dn)
+                                p_ = arm_points(side * sxx * tc, syy, f, sol[0], sol[1], L1 * sol[2], L2 * sol[3])
+                                fa = math.atan2(p_[2][1] - p_[1][1], p_[2][0] - p_[1][0])
+                                need = _wrap(hd - fa)
+                                cl = C.clamp(need, -math.radians(WRIST), math.radians(WRIST))
+                                W_ = C.mix(W_[0], G[0] - GRIP_AT * K['limb'] * math.cos(fa + cl), 0.6), C.mix(W_[1], G[1] - GRIP_AT * K['limb'] * math.sin(fa + cl), 0.6)    # damped: near the shoulder it would swing to and fro
+                            miss_ = math.dist((p_[2][0] + GRIP_AT * K['limb'] * math.cos(fa + cl), p_[2][1] + GRIP_AT * K['limb'] * math.sin(fa + cl)), G)
+                            if best is None or miss_ < best[0] - 0.5:
+                                best = (miss_, sol, cl)
+                        a_, b_, k1, k2 = best[1]
+                        gbend[key] = (kk, best[2])
+                    else:                                                   # a claw clamps it between its fingers
+                        a_, b_, k1, k2 = solve(G, K['limb'] * 0.62, down)
+                    l1, l2 = C.mix(1.0, k1, kk), C.mix(1.0, k2, kk)
+                    sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
                 pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1 * l1, L2 * l2)
                 a_ = math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0])
                 arms[key] = pts
                 hands[key] = (pts[2][0] + K['limb'] * 0.9 * math.cos(a_), pts[2][1] + K['limb'] * 0.9 * math.sin(a_))
 
-            def draw_arm(key, side):
+            def draw_arm(key, side, defer=None):
                 tl = tools.get(key) or K.get('hand', 'claw')
                 m_ = ctx.get_matrix()
                 lvl = math.atan2(m0.yx, m0.xx) - math.atan2(m_.yx, m_.xx)   # what turns a thing here back level
@@ -1327,6 +1526,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         wb *= 1 - C.smooth(aim_k)
                     sg = 1.0 if (side * (1 - turn) + facing * turn) >= 0 else -1.0
                     bend = -sg * math.radians(C.clamp(wb, -WRIST, WRIST))
+                    if key in gbend:
+                        bend = C.mix(bend, gbend[key][1], gbend[key][0])
                     ha_ = math.atan2(wy_ - ey_, wx_ - ex_) + bend
                     med = -1.0 if wx_ > 0 else 1.0                          # the thumb faces the body's middle, or forwards seen from the side
                     px_, py_ = med * (1 - turn) + facing * turn, -0.5
@@ -1346,7 +1547,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         hf(ctx, gx_, gy_, ba, abs(inv0.transform_distance(dsz, 0)[0]) or dsz)
                         ctx.restore()
                 tip = _arm(ctx, arms[key], K['limb'], limbc, jointc, P['claw'], tl, t, seed + (3 if key == 'l' else 0), tool_k, lvl,
-                           hand=hv, bend=bend or 0.0, lat=lat_, grip=cb, info=info, floor_dev=m0.transform_point(x, y)[1] if tl in GEAR else None)
+                           hand=hv, bend=bend or 0.0, lat=lat_, grip=cb, info=info, floor_dev=m0.transform_point(x, y)[1] if tl in GEAR else None,
+                           later=defer if (grip or {}).get(key) is not None else None)
                 mark('hand_' + key, *hands[key])
                 mark('tool_' + key, *tip)
                 mark('sho_' + key, *arms[key][0])
@@ -1491,8 +1693,29 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             # --- arms, always from the shoulder joint on the body
             if hold:                                                         # under the claws, so they are seen holding it
                 hold(ctx, (hands['l'][0] + hands['r'][0]) / 2, (hands['l'][1] + hands['r'][1]) / 2)
-            for key, side in (('l', -1), ('r', 1)):
-                if not (turn > 0.5 and side == facing):
+            near = [(key, side) for key, side in (('l', -1), ('r', 1)) if not (turn > 0.5 and side == facing)]
+            if both is not None:                                             # a thing in both hands: palms, the thing, then fingers
+                def claw_pt(key):
+                    (ex_, ey_), (wx_, wy_) = arms[key][1], arms[key][2]
+                    a_ = math.atan2(wy_ - ey_, wx_ - ex_)
+                    return inv.transform_point(*ctx.user_to_device(wx_ + K['limb'] * 0.62 * math.cos(a_), wy_ + K['limb'] * 0.62 * math.sin(a_)))
+                handed = [(tools.get(k_) or K.get('hand', 'claw')) == 'hand' for k_ in ('l', 'r')]
+                if not any(handed):                                          # claws close over it: it goes under them
+                    gl_, gr_ = claw_pt('l'), claw_pt('r')
+                    ctx.save(); ctx.set_matrix(m0)
+                    both(ctx, gl_, gr_, K['limb'] * u)
+                    ctx.restore()
+                for key, side in near:
+                    draw_arm(key, side, later)
+                if any(handed):
+                    gl_, gr_ = anchors.get('grip_l') or claw_pt('l'), anchors.get('grip_r') or claw_pt('r')
+                    ctx.save(); ctx.set_matrix(m0)
+                    both(ctx, gl_, gr_, K['limb'] * u)
+                    ctx.restore()
+                for fn_ in later or ():
+                    fn_()
+            else:
+                for key, side in near:
                     draw_arm(key, side)
             if state == 'damaged':
                 smoke(ctx, top[0] + 14, top[1] + 6, 46, t, seed, sk)
@@ -2577,6 +2800,81 @@ def check_elbows():
 
 
 CHECKS += [check_elbows]
+
+
+def _hold2_measure(fps=30):
+    """measures of things held in both hands: (worst grip miss, px; worst hand off square to its bar from the front
+    and turned 0.3, degrees; the android's finger tips on the box drawn in the finger's colour, share; the broom's head
+    off the floor, px; the fastest grip move a frame while sweeping, px)"""
+    import cairo
+    import numpy as np
+    miss = off = fast = 0.0
+    skew = [0.0, 0.0]
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64))
+    x, y, s = 400.0, 700.0, 300.0
+    for kind in ('android', 'desk', 'rover', 'wheel', 'chat'):
+        for name in HOLD2:
+            for turn in ((0.0, 0.3) if kind == 'android' else (0.0,)):
+                for tt in (0.0, 0.37, 0.81):
+                    kw = hold2(name, x, y, s, kind=kind, t=tt, k=1.0, turn=turn)
+                    got, low = [], []
+                    inner = kw['both']
+
+                    def rec(c, gl, gr, sz, inner=inner):
+                        got.append((gl, gr))
+                        low.append(inner(c, gl, gr, sz))
+                    kw['both'] = rec
+                    an = robot(ctx, x, y, s, kind, 'neutral', 'idle', t=tt, shadow=False, antenna=False, turn=turn, **kw)
+                    for key, g in zip(('l', 'r'), got[0]):
+                        miss = max(miss, math.dist(g, kw['grip'][key][:2]))
+                        if 'dir_' + key in an:
+                            skew[turn > 0] = max(skew[turn > 0], abs(math.degrees(_wrap(an['dir_' + key] - (kw['grip'][key][2] - math.pi / 2)))))
+                    if name == 'broom':
+                        off = max(off, abs(low[0] - y))
+        prev = None
+        for f in range(int(1.2 * fps) + 1):                           # a sweep: the hands ride the handle, frame by frame
+            kw = hold2('broom', x, y, s, kind=kind, t=f / fps, k=1.0)
+            got = []
+            kw['both'] = lambda c, gl, gr, sz: got.append((gl, gr))
+            robot(ctx, x, y, s, kind, 'neutral', 'idle', t=f / fps, shadow=False, antenna=False, **kw)
+            if prev is not None:
+                fast = max(fast, math.dist(prev[0], got[0][0]), math.dist(prev[1], got[0][1]))
+            prev = got[0]
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 400)
+    c2 = cairo.Context(surf)
+    with _plain() as st:
+        kw = hold2('box', 200, 390, 380)
+        an = robot(c2, 200, 390, 380, 'android', 'neutral', 'idle', t=0.0, shadow=False, antenna=False, **kw)
+        limbc = C.shade(st.col('muted'), 0.25)
+    surf.flush()
+    a = np.frombuffer(surf.get_data(), np.uint8).reshape(400, surf.get_stride() // 4, 4)
+    seen = 0
+    for key in ('l', 'r'):
+        px, py = (int(round(v)) for v in an['tip_' + key])
+        b, g, r = (int(v) for v in a[py, px, :3])
+        seen += max(abs(r - limbc[0] * 255), abs(g - limbc[1] * 255), abs(b - limbc[2] * 255)) < 40
+    return miss, tuple(skew), seen / 2.0, off, fast
+
+
+def check_hold2():
+    """things held in both hands (hold2): each hand's grip lands on its bar or edge, the hand lies square across it
+    (within WRIST), the fingers are drawn over the thing, a broom's head rests on the floor, and a sweep moves the
+    hands smoothly. Self-test: the thing drawn over the fingers is caught"""
+    miss, skew, seen, off, fast = _hold2_measure()
+    HOLD['defer'] = False
+    try:
+        bad = _hold2_measure(fps=5)[2]
+    finally:
+        HOLD['defer'] = True
+    self_ok = bad < 1.0
+    ok = miss < 1.5 and skew[0] <= 5.0 and skew[1] <= WRIST + 0.5 and seen == 1.0 and off < 0.5 and fast < 12.0 and self_ok
+    return ok, ('hold2: grips on their bars (worst %.2f px, limit 1.5), hands off square %.1f deg from the front (limit 5), %.1f turned 0.3 '
+                '(the wrist\'s limit %.0f), the fingers over the box %s, the broom\'s head %.2f px off the floor (limit 0.5), the hands '
+                'move at most %.1f px a frame sweeping (limit 12); self-test: the box drawn over the fingers shows %.0f%% of the finger '
+                'tips, caught %s') % (miss, skew[0], skew[1], WRIST, 'yes' if seen == 1.0 else 'no (%.0f%%)' % (100 * seen), off, fast, 100 * bad, self_ok)
+
+
+CHECKS += [check_hold2]
 
 
 def _bend(a, b, c):
@@ -3949,6 +4247,44 @@ def sheet_gear(ctx, W, H):
         _label(ctx, '%s, %s' % (kind, nm), x, gy + 28, 14)
 
 
+def sheet_holds(ctx, W, H):
+    """elbow='down' against the default for reaches under the shoulder, and things held in both hands (hold2): a box,
+    a tablet that lights, a broom that sweeps, on the android and the claw kinds"""
+    _label(ctx, "elbow={'r': 'down'}: a reach under the shoulder hangs the elbow (lower row); 'out', the default, lifts it", 60, 50, 18, 'l')
+    cases = ((60, 40), (45, 65), (25, 80), (5, 85), (-20, 75))
+    for j, mode in enumerate(('out', 'down')):
+        gy = 300 + j * 250
+        look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+        for i, (dx, dy) in enumerate(cases):
+            for m, (kind, s_, x0) in enumerate((('android', 210, 110), ('desk', 170, 1060))):
+                x = x0 + i * 180
+                K = KINDS[kind]
+                sh = (x + K['sho'][0] * s_ / 200, gy + K['sho'][1] * s_ / 200)
+                tg = (sh[0] + dx * s_ / 200 * (0.8 if kind == 'desk' else 1.0), sh[1] + dy * s_ / 200 * (0.65 if kind == 'desk' else 1.0))
+                _target(ctx, *tg, r=7)
+                robot(ctx, x, gy, s_, kind, 'happy', 'idle', t=1.0, seed=i, body='soft' if kind == 'android' else 'secondary', reach={'r': tg}, elbow={'r': mode},
+                      hand={'r': 'grip'} if kind == 'android' else None)
+        _label(ctx, "elbow='%s'" % mode, W - 60, gy - 210, 16, 'r')
+    gy = 940
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, "robot(..., **hold2(name, x, y, s, t=, k=)): a box, a tablet (k lights it), a broom that sweeps, turned 0.3", 60, gy - 360, 18, 'l')
+    row = (('box', 0.0, 0.0, 0.0), ('tablet', 1.0, 0.0, 0.0), ('broom', 1.0, 0.1, 0.0), ('broom', 1.0, 0.38, 0.0), ('broom', 1.0, 0.66, 0.0), ('box', 0.0, 0.0, 0.3), ('tablet', 1.0, 0.5, 0.3))
+    for i, (nm, k, tt, turn) in enumerate(row):
+        x = 140 + i * 265
+        kw = hold2(nm, x, gy, 300, t=tt, k=k, seed=i, turn=turn)
+        robot(ctx, x, gy, 300, 'android', 'happy', 'idle', t=1.0 + tt, seed=i, body='soft', turn=turn, look_at=(0.0, 0.7), **kw)
+        _label(ctx, '%s%s' % (nm, (', t %.2f' % tt) if nm == 'broom' else (', turn 0.3' if turn else '')), x, gy + 28, 14)
+    gy = 1300
+    look.ink(ctx, lambda: (ctx.move_to(40, gy), ctx.line_to(W - 40, gy)), lw=3)
+    _label(ctx, 'the claw kinds: a wide body holds it wider, a short reach holds a broom flatter', 60, gy - 300, 18, 'l')
+    for i, (kind, nm, s_, bd) in enumerate((('desk', 'box', 240, 'primary'), ('rover', 'tablet', 240, 'secondary'), ('wheel', 'box', 250, 'soft'),
+                                             ('chat', 'tablet', 200, 'accent'), ('desk', 'broom', 240, 'secondary'), ('rover', 'broom', 240, 'primary'), ('wheel', 'broom', 250, 'secondary'))):
+        x = 150 + i * 265
+        kw = hold2(nm, x, gy, s_, kind=kind, t=0.3, k=1.0, seed=i)
+        robot(ctx, x, gy, s_, kind, 'happy', 'idle', t=1.0, seed=i, body=bd, **kw)
+        _label(ctx, '%s, %s' % (kind, nm), x, gy + 28, 14)
+
+
 SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920, 1080), ('poses', sheet_poses, 1920, 1600),
           ('gaits', sheet_gaits, 1920, 2010),
           ('work', sheet_work, 1920, 1380),
@@ -3965,7 +4301,8 @@ SHEETS = [('screens', sheet_screens, 1920, 1560), ('family', sheet_family, 1920,
           ('hands', sheet_hands, 1920, 1980),
           ('route', sheet_route, 1920, 1450),
           ('gear', sheet_gear, 1920, 1500),
-          ('together', sheet_together, 1920, 1500)]
+          ('together', sheet_together, 1920, 1500),
+          ('holds', sheet_holds, 1920, 1360)]
 
 
 def main(out, only=()):
