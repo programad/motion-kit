@@ -79,6 +79,24 @@ KINDS = {
                     muzzle=0.13, muzzle_r=0.04, ear=('leaf', 0.08, 0.04, 1.2), tail=(0.36, -1.35, -0.02, 0.014, 0.012),
                     leg_w=(0.04, 0.026), paw=(0.05, 0.035), hoof=True, stride=0.9, coat='accent', eye=0.016, horns=0.05,
                     spots=True, tuft=True, hock=1.04, nod=1.4),
+    # drawn by the view drawer at any angle (view=True): long hind feet, a puff of a tail, it hops (gait='hop')
+    'rabbit': dict(view=True, wide=0.95, cheek=0.5, fore_h=0.78, prof=dict(dip=-0.22, wither=0.0, croup=0.12, tuck=0.12, breast=0.04), body=0.78, chest=0.24, rump=0.37,
+                   neck=0.18, a_neck=0.95, neck_r=(0.2, 0.17), head=0.2, a_head=0.3, muzzle=0.1, muzzle_r=0.1, ear=('leaf', 0.62, 0.17, 0.32), ear_in='soft',
+                   rest=dict(hip=0.3, h_foot=0.35), tail=(0.04, 0.7, 0.0, 0.07, 0.06), puff=True, leg_w=(0.07, 0.045), paw=(0.12, 0.045), hind_paw=0.3, hock=1.3,
+                   stride=0.45, hop=1.25, coat='muted', eye=0.042, whiskers=True, nose_col='soft'),
+    'squirrel': dict(view=True, wide=0.9, cheek=0.5, fore_h=0.82, prof=dict(dip=-0.16, croup=0.08, tuck=0.2), body=0.74, chest=0.22, rump=0.32, neck=0.18,
+                     a_neck=0.9, neck_r=(0.18, 0.15), head=0.22, a_head=0.15, muzzle=0.13, muzzle_r=0.08, ear=('leaf', 0.17, 0.12, 0.1),
+                     tail=(1.35, 0.35, 0.0, 0.06, 0.26), tail_n=10, plume=True, tail_bend=(0.6, 1.25, 1.6, 1.7, 1.3, 0.5), rest=dict(hip=0.15, h_foot=0.25),
+                     leg_w=(0.065, 0.045), paw=(0.12, 0.045), hind_paw=0.24, hock=1.25, stride=0.5, hop=1.4, coat='accent', eye=0.045, whiskers=True),
+    # a trunk that swings after the head (trunk=(length, root r, tip r, curl)), fanned ears, tusks, toenails
+    'elephant': dict(view=True, wide=1.0, prof=dict(dip=0.02, wither=0.08, croup=0.0, tuck=0.0, sag=0.05, breast=0.04), body=0.85, chest=0.28, rump=0.27,
+                     neck=0.14, a_neck=0.45, neck_r=(0.3, 0.27), head=0.29, a_head=0.75, muzzle=0.05, muzzle_r=0.15, ear=('fan', 0.6, 0.52, 0.0),
+                     trunk=(0.74, 0.11, 0.042, 0.6), tusks=0.2, tail=(0.42, -1.35, -0.02, 0.022, 0.018), tuft=True, leg_w=(0.13, 0.115),
+                     paw=(0.06, 0.05), nails=True, hock=1.005, stride=0.55, coat='muted', eye=0.02, nod=0.8),
+    # a shell from any angle; pose dict(shy=1) pulls the head in
+    'turtle': dict(view=True, shell=True, wide=0.85, body=0.5, chest=0.44, rump=0.44, neck=0.3, a_neck=0.55, neck_r=(0.1, 0.085), neck_at=(0.6, 0.35),
+                   head=0.12, a_head=0.05, muzzle=0.06, muzzle_r=0.085, ear=('none', 0.0, 0.0, 0.0), tail=(0.14, -0.2, 0.0, 0.04, 0.015), tail_at=(0.85, -0.6), nose_col='muted',
+                   leg_w=(0.1, 0.09), paw=(0.08, 0.05), hock=1.0, stride=0.32, coat='secondary', skin='muted', eye=0.026),
 }
 
 # the outline of the trunk, as fractions of the chest / rump radius: dip = the back sinks between withers and croup
@@ -89,7 +107,7 @@ _BACK = True                                # draw the back of the head (form, m
 
 # the height at the withers in metres, to draw a cast to scale
 SCALE = {'dog': 0.55, 'cat': 0.26, 'horse': 1.55, 'cow': 1.4, 'sheep': 0.7, 'goat': 0.72, 'pig': 0.65, 'fox': 0.4, 'bear': 1.0,
-         'deer': 1.0, 'mouse': 0.06, 'lion': 1.1, 'giraffe': 3.0}
+         'deer': 1.0, 'mouse': 0.06, 'lion': 1.1, 'giraffe': 3.0, 'rabbit': 0.22, 'squirrel': 0.12, 'elephant': 2.9, 'turtle': 0.15}
 
 # sh, hip: how far the shoulders / the hips drop to the ground (0..1); f_foot, h_foot: the feet move forward
 # (0..1 of what the leg can reach along the ground); h_fold 1 = the hind leg folds under the body; neck, head: radians (neck + lifts, head
@@ -103,7 +121,7 @@ POSES = {
     'alert':   dict(neck=0.26, head=-0.12, ear=-1.0, tail=0.45),
     'bow':     dict(sh=0.72, f_foot=1.0, neck=-0.3, head=-0.2, ear=-0.6, tail=0.85),     # a play bow: elbows down, rump up
 }
-_POSE_KEYS = ('tuck', 'sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head', 'neck_down', 'ear', 'tail')
+_POSE_KEYS = ('tuck', 'sh', 'hip', 'f_foot', 'h_foot', 'h_fold', 'neck', 'head', 'neck_down', 'ear', 'tail', 'shy')
 
 # phase offsets of (near hind, near fore, far hind, far fore) and the share of a cycle a foot is on the ground
 GAITS = {
@@ -111,6 +129,59 @@ GAITS = {
     'trot': ((0.0, 0.5, 0.5, 0.0), 0.5, 0.11),         # diagonal pairs together
     'gallop': ((0.0, 0.48, 0.1, 0.6), 0.3, 0.17),      # hind pair, then fore pair; the back stays level (no bounce)
 }
+
+# the hop (a bound) of a rabbit or a squirrel, `gait='hop'` on a kind with `hop=` (its length a cycle, x the withers):
+# the hind pair lands together beside where the forefeet were and pushes off, the body flies one arc, the forefeet
+# land one after the other and the rump comes over them. Phases of the cycle: the hind feet on the ground from 0 to
+# 0.4, the forefeet from 0.58 to 0.9. body: (u, hip dx, hip dy, shoulder dx, shoulder dy) in units of U, dy + is down.
+HOP = dict(feet=(0.0, 0.0, -0.02, -0.05), hind=(0.0, 0.4), fore=(0.58, 0.9), land_h=0.22, land_f=0.16,
+           body=((0.0, 0.07, 0.05, -0.02, -0.02), (0.15, 0.04, -0.02, 0.0, -0.12), (0.3, -0.02, -0.14, 0.02, -0.24),
+                 (0.42, -0.07, -0.3, 0.04, -0.28), (0.52, -0.07, -0.3, 0.03, -0.14), (0.62, -0.04, -0.24, 0.01, 0.02),
+                 (0.75, 0.02, -0.18, 0.0, 0.05), (0.88, 0.07, -0.08, -0.02, 0.02)))
+
+
+def _hop_body(u):
+    """the hips and shoulders through one hop (u 0..1): (hip dx, hip dy, shoulder dx, shoulder dy) in units of U, a
+    smooth closed curve through HOP['body'] (a cardinal spline, so the body never jerks and the cycle loops)"""
+    K = HOP['body']
+    n = len(K)
+    u = u % 1.0
+    i = max(j for j in range(n) if K[j][0] <= u)
+    u0, u1 = K[i][0], (K[i + 1][0] if i + 1 < n else 1.0)
+    def at(j):
+        return K[j % n][1:], K[j % n][0] + (j // n) * 1.0
+    (p0, t0), (p1, t1), (p2, t2), (p3, t3) = at(i - 1 + n) if i == 0 else at(i - 1), at(i), at(i + 1), at(i + 2)
+    if i == 0:
+        t0 -= 1.0
+    s_ = (u - u0) / (u1 - u0)
+    h00, h10, h01, h11 = 2 * s_ ** 3 - 3 * s_ ** 2 + 1, s_ ** 3 - 2 * s_ ** 2 + s_, -2 * s_ ** 3 + 3 * s_ ** 2, s_ ** 3 - s_ ** 2
+    out = []
+    for k in range(4):
+        m1 = (p2[k] - p0[k]) / (t2 - t0) * (u1 - u0)
+        m2 = (p3[k] - p1[k]) / (t3 - t1) * (u1 - u0)
+        out.append(h00 * p1[k] + h10 * m1 + h01 * p2[k] + h11 * m2)
+    return out
+
+
+def _hop_foot(ph, hind, home, Ls):
+    """where a foot is through a hop, in rig units on the body (x, y up negative) and whether it is on the ground: on
+    the ground it goes back as fast as the body goes on; in the air the hind foot trails back and swings forward
+    tucked under the belly, the forefoot tucks under the chest and reaches forward to land"""
+    a, b = HOP['hind'] if hind else HOP['fore']
+    land = home + U * (HOP['land_h'] if hind else HOP['land_f'])
+    if a <= ph < b:
+        return land - (ph - a) * Ls, 0.0, True, 0.0
+    lift = land - (b - a) * Ls
+    s0 = ((ph - b) % 1.0) / (1.0 - (b - a))
+    s_ = C.mix(s0, C.inout(s0), 0.5)                            # it leaves the ground at once and slows as it lands
+    if hind:                                                    # trails back off the ground, then comes forward tucked under the belly
+        q = ((lift, 0.0), (lift - 0.08 * U, -0.14 * U), (land, -0.22 * U), (land, 0.0))
+    else:                                                       # tucks under the chest, then reaches forward and down to land
+        q = ((lift, 0.0), (lift, -0.16 * U), (land + 0.08 * U, -0.14 * U), (land, 0.0))
+    v = 1 - s_
+    return (v ** 3 * q[0][0] + 3 * v * v * s_ * q[1][0] + 3 * v * s_ * s_ * q[2][0] + s_ ** 3 * q[3][0],
+            min(0.0, v ** 3 * q[0][1] + 3 * v * v * s_ * q[1][1] + 3 * v * s_ * s_ * q[2][1] + s_ ** 3 * q[3][1]), False, s0)
+
 
 # name: (eye, brow, mouth curve -1 frown .. +1 smile, jaw open, ears -1 up .. +1 back / 2 droop, tail wag, tail lift)
 EXPRESSIONS = {
@@ -182,6 +253,8 @@ def _two_bone(a, b, l1, l2, s):
 def stride_of(kind, size, gait='walk'):
     """px of ground one full cycle of the gait covers at this size (the legs are never asked to reach further)"""
     p = KINDS[kind]
+    if gait == 'hop':
+        return p['hop'] * size
     beta = GAITS[gait][1]
     top = 1 - 0.03 - max(p['chest'], p['rump']) * 1.2 - p['paw'][1]
     slack = math.sqrt((top * _SLACK * (_STRETCH - 0.005)) ** 2 - top ** 2)             # how far a foot can go fore and aft of its hip
@@ -196,18 +269,22 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     bit). lean: (x, y, amount 0..1) a point the head and neck press toward (a hand that pets it)."""
     p = KINDS[kind]
     po = blend(pose, pose, 0) if isinstance(pose, str) else {k: pose.get(k, 0.0) for k in _POSE_KEYS}
+    rest = p.get('rest', {})                                    # a rabbit rests crouched: its pose keys never go below these
+    po = {k: max(v, rest.get(k, v)) for k, v in po.items()}
     ex = _expr(expr)
     L = lambda v: v * U
     chest, rump, body = L(p['chest']), L(p['rump']), L(p['body'])
     breath = 1 + 0.022 * math.sin(t * 1.7 + seed)               # breathing widens the chest; nothing bobs
     ph_h = L(p['paw'][1])
-    legs = ((U - L(0.03) - rump * 1.2 - ph_h) * p.get('hock', _HOCK), (U - chest * 1.2 - ph_h) * _SLACK)     # hind, fore: nearly straight when it stands
+    Uf = U * p.get('fore_h', 1.0)                               # a rabbit's shoulders stand lower than its rump
+    legs = ((U - L(0.03) - rump * 1.2 - ph_h) * p.get('hock', _HOCK), (Uf - chest * 1.2 - ph_h) * _SLACK)     # hind, fore: nearly straight when it stands
     knee_r = L(p['leg_w'][0] + p['leg_w'][1]) * 0.52            # a knee that rests on the ground has its middle this high
 
     def stance_of(q):
         """shoulders, hips and the four resting feet of a pose. The hind feet are the anchor: to sit, the hips come
         down over them and the shoulders come back, and the forefeet step back under the shoulders."""
-        sy = C.mix(-(U - chest), -chest, q.get('sh', 0.0))
+        q = {k_: max(q.get(k_, 0.0), v_) for k_, v_ in rest.items()} if rest else q
+        sy = C.mix(-(Uf - chest), -chest, q.get('sh', 0.0))
         hy_ = C.mix(-(U - L(0.03) - rump), -rump, q.get('hip', 0.0))
         sp = max(body * (1 - q.get('tuck', 0.0)), abs(hy_ - sy) * 1.2)       # a sitting back leans, it never stands upright
         hp = (-body / 2, hy_)
@@ -227,14 +304,32 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
         return sh_, hp, xs
 
     sh, hip, homes = stance_of(po)
-    offs, beta, lift = GAITS[gait]
+    hop = gait == 'hop' and dist is not None
+    if gait == 'hop' and 'hop' not in p:
+        raise ValueError(f"the hop is for kinds that bound ({', '.join(k_ for k_ in KINDS if 'hop' in KINDS[k_])}), not a {kind}")
+    offs, beta, lift = GAITS[gait] if gait != 'hop' else (HOP['feet'], 0.0, 0.0)
     Ls = stride_of(kind, U, gait)
     cyc = (dist / Ls) if dist is not None else 0.0
     live = (1 - C.inout(C.clamp(settle))) if dist is not None else 0.0      # how much of the gait is left while it halts
+    if hop:                                                     # a bound: the body flies one arc a hop, the spine gathers and stretches
+        hb = _hop_body(cyc % 1.0)
+        hip = (hip[0] + L(hb[0]) * live, hip[1] + L(hb[1]) * live); sh = (sh[0] + L(hb[2]) * live, sh[1] + L(hb[3]) * live)
+        for i in range(4):                                      # a foot on the ground stays in reach: the hips or the shoulders come down to it
+            hind_ = i % 2 == 0
+            fx_, _, st_, _ = _hop_foot((cyc + offs[i]) % 1.0, hind_, (-body / 2 if hind_ else body / 2) + (L(0.01) if i < 2 else -L(0.01)), Ls)
+            if st_:
+                top_ = hip if hind_ else sh
+                r_ = (rump if hind_ else chest) * 0.2
+                reach = legs[i % 2] * _STRETCH * 0.994
+                lo_ = -ph_h - r_ - math.sqrt(max(reach ** 2 - (fx_ - top_[0]) ** 2, 0.0))
+                if top_[1] < lo_:
+                    hip, sh = ((hip[0], lo_), sh) if hind_ else (hip, (sh[0], lo_))
     # the spine works in a gallop: it arches as the hind feet come under (the hips come forward), and stretches as the
     # forefeet reach. The back changes shape; the shoulders stay at their height (no bounce).
     flex = math.cos(TAU * (cyc - 0.9)) * live if gait == 'gallop' else 0.0
-    if flex:
+    if hop:
+        flex = math.cos(TAU * (cyc - 0.95)) * live
+    elif flex:
         hip = (hip[0] + flex * body * 0.075, hip[1]); sh = (sh[0] - flex * body * 0.015, sh[1])
     step_lift = [0.0] * 4
     ab = pose.get('_ab') if isinstance(pose, dict) else None
@@ -256,7 +351,10 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
             home = (-body / 2 if i % 2 == 0 else body / 2) + (L(0.01) if i < 2 else -L(0.01))
             fy, stance = 0.0, True
             ph = (cyc + offs[i]) % 1.0
-            if ph < beta:
+            if hop:                                             # a foot in the air rides up with the body: the whole animal leaves the ground
+                fx, fy, stance, s0_ = _hop_foot(ph, i % 2 == 0, home, Ls)
+                fy += min(0.0, L(hb[1 if i % 2 == 0 else 3])) * live * math.sin(math.pi * s0_) ** 0.6
+            elif ph < beta:
                 fx = home + beta * Ls / 2 - ph * Ls             # on the ground: it goes back as fast as the body goes on
             else:
                 u = (ph - beta) / (1 - beta)
@@ -279,8 +377,12 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
         feet.append(dict(name=name, top=top, joint=joint, ankle=end, ground=(end[0], end[1] + ph_h), stance=stance,
                          hind=hind, far=i >= 2))
     step = math.sin(TAU * 2 * cyc) if dist is not None else 0.0
-    nb = (sh[0] + chest * 0.25, sh[1] - chest * 0.3)
+    na = p.get('neck_at', (0.25, -0.3))                          # where the neck leaves the chest (a turtle's from under its shell)
+    nb = (sh[0] + chest * na[0], sh[1] + chest * na[1])
     nl = L(p['neck']) * (1 + 0.4 * po['neck_down'])
+    if p.get('shell'):                                          # a turtle pulls its head into the shell
+        nl *= 1 - 0.72 * C.smooth(C.clamp(po['shy']))
+        nb = (nb[0] - chest * 0.5 * C.smooth(C.clamp(po['shy'])), nb[1])
     a_head = C.mix(p['a_head'], 1.15, po['neck_down']) + po['head']
     a_neck = p['a_neck'] + po['neck']
     if po['neck_down']:                                         # graze: the neck goes down until the lips reach the ground
@@ -301,7 +403,7 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     a_neck += nod - stop + 0.012 * math.sin(t * 1.1 + seed)
     a_head += 0.6 * nod - 0.5 * stop
     ear_swing, mane, jiggle = 0.0, (0.0, 0.0, 0.0), 0.0
-    ga, gf = {'walk': 1.0, 'trot': 1.7, 'gallop': 2.4}.get(gait, 1.0), (1 if gait == 'gallop' else 2)
+    ga, gf = {'walk': 1.0, 'trot': 1.7, 'gallop': 2.4, 'hop': 1.8}.get(gait, 1.0), (1 if gait in ('gallop', 'hop') else 2)
     run = live if gait == 'gallop' else 0.0
     if dist is not None:
         # follow-through: what hangs from the body follows it late. Ears lag the nod and are blown back in a gallop,
@@ -312,6 +414,8 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
         mane = tuple(C.clamp((0.22 + 0.2 * ga) * (0.55 + 0.45 * math.sin(TAU * gf * cyc - 1.1 - j * 0.75)) * live
                              + 0.7 * math.sin(max(0.0, settle * TAU * 1.4 - 0.3 - j * 0.4)) * (1 - settle) ** 2, 0.0, 1.0) for j in range(3))
         jiggle = ga * math.sin(TAU * gf * cyc - 1.3) * live
+        if hop:                                                 # long ears trail the body's arc: back as it rises, forward as it lands
+            ear_swing = 0.32 * math.sin(TAU * cyc - 2.0) * live - 0.5 * math.sin(max(0.0, settle * TAU * 1.3 - 0.4)) * (1 - settle) ** 2
     gaze, turn = (0.0, 0.0), 0.0
     if look is not None:                                        # look at a point: the neck goes part of the way, the head most of the rest
         a_n0, a_h0, dn = a_neck, a_head, 0.0
@@ -336,7 +440,8 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
     ear = ear + po['ear'] if ear < 1.5 else ear
     tl = p['tail']
     wag = ex[5]
-    chain = [(hip[0] - rump * 0.8, hip[1] - rump * 0.35)]
+    ta_ = p.get('tail_at', (0.8, 0.35))                          # where the tail leaves the rump (a turtle's from under the shell)
+    chain = [(hip[0] - rump * ta_[0], hip[1] - rump * ta_[1])]
     n = p.get('tail_n', 6)                                      # more links for a tail that curls
     a0 = tl[1] + po['tail'] + ex[6] * (0.5 if tl[1] > 0 else 0.15)
     if dist is not None and gait != 'walk':                     # at speed a tail streams out behind
@@ -350,10 +455,30 @@ def rig(kind='dog', pose='stand', dist=None, gait='walk', t=0.0, seed=0, expr='n
             # the body stops, the tail goes on: every link starts a little after the one before, and it dies out
             sway += 0.55 * math.sin(max(0.0, settle * TAU * 1.5 - j * 0.3)) * (1 - settle) ** 2 * (j + 1) / n
         a = a0 + tl[2] * j * 6 / n + sway
+        if p.get('tail_bend'):                                  # a plume that curls up over the back in an S: its own bend at every link
+            tb = p['tail_bend']; f_ = j / max(n - 1, 1) * (len(tb) - 1); k_ = min(int(f_), len(tb) - 2)
+            a += C.mix(tb[k_], tb[k_ + 1], f_ - k_) * (1 - 0.5 * live if gait == 'hop' else 1.0)   # at a bound it streams out behind
         q = chain[-1]
         chain.append((q[0] - L(tlen) / n * math.cos(a), min(q[1] - L(tlen) / n * math.sin(a), -L(tl[3]))))   # it lies on the ground, never in it
-    return dict(kind=kind, p=p, sh=sh, hip=hip, flex=flex, ear_swing=ear_swing, mane=mane, jiggle=jiggle, gaze=gaze, turn=turn, neck_len=nl, breath=(breath - 1) / 0.022, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd,
-                a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], lying=po['sh'], back=((sh[0] + hip[0]) / 2,
+    trunk = None
+    if p.get('trunk'):                                          # a trunk hangs from the face and swings after the head, link after link
+        tk = p['trunk']
+        hr_, ca_, sa_ = L(p['head']), math.cos(a_head), math.sin(a_head)
+        ru, rv = hr_ * 0.5 + L(p['muzzle']), hr_ * 0.22
+        trunk = [(hd[0] + ru * ca_ - rv * sa_, hd[1] + ru * sa_ + rv * ca_)]
+        nt = 10
+        up = 0.9 * C.clamp(ex[3] / 0.45) + 0.6 * po['neck_down']    # a glad or startled elephant lifts it; grazing, it curls along the ground
+        for j in range(nt):
+            f_ = j / (nt - 1)
+            a = C.mix(a_head + 0.12, math.pi / 2 + 0.12, C.smooth(C.clamp(f_ / 0.55))) - tk[3] * f_ ** 3 - up * f_ ** 1.5 * 2.2
+            a += 0.07 * math.sin(t * 1.3 + seed - j * 0.45) * f_         # it idles, the tip most
+            if dist is not None:                                # the walk runs down it, every link later than the one before
+                a += 0.22 * ga ** 0.5 * math.sin(TAU * gf * cyc + 0.6 - j * 0.19) * f_ * live
+                a += 0.6 * math.sin(max(0.0, settle * TAU * 1.4 - j * 0.35)) * (1 - settle) ** 2 * f_
+            q = trunk[-1]
+            trunk.append((q[0] + L(tk[0]) / nt * math.cos(a), min(q[1] + L(tk[0]) / nt * math.sin(a), -L(tk[2]))))
+    return dict(kind=kind, p=p, sh=sh, hip=hip, flex=flex, ear_swing=ear_swing, mane=mane, jiggle=jiggle, gaze=gaze, turn=turn, neck_len=nl, breath=(breath - 1) / 0.022, chest=chest * breath, rump=rump, feet=feet, neck_base=nb, head=hd, trunk=trunk,
+                a_head=a_head, a_neck=a_neck, ear=ear, tail=chain, stride=Ls, expr=expr, fold=po['h_fold'], lying=po['sh'], shy=po['shy'], back=((sh[0] + hip[0]) / 2,
                 (sh[1] + hip[1]) / 2 - (chest + rump) / 2), paw_h=ph_h)
 
 
@@ -582,6 +707,7 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
     if size < 1:
         return None
     k = size / U
+    flip0 = flip
     flip, yaw = heading(yaw, flip)
     fl_ = -1.0 if flip else 1.0
     to_rig = lambda q: ((q[0] - x) / k * fl_, (q[1] - y) / k)
@@ -590,7 +716,8 @@ def animal(ctx, x, y, size, kind='dog', pose='stand', t=0.0, dist=None, gait='wa
             lean=None if lean_to is None else to_rig(lean_to) + (lean_to[2],))
     if look_to is not None:
         look_at = (look_at[0] + g['gaze'][0], look_at[1] + g['gaze'][1])
-    if yaw or pitch or turn or g['turn']:
+    g['mirror'] = flip != flip0                                 # past 90 degrees it is drawn as its mirror: what sways sideways keeps its side
+    if yaw or pitch or turn or g['turn'] or KINDS[kind].get('view'):
         return _animal_view(ctx, x, y, size, kind, g, yaw, pitch, math.radians(turn) + g['turn'], t, expr, look_at, talk, chew,
                             flip, coat, seed, shadow, tag, tint, markings, collar)
     p = g['p']
@@ -992,6 +1119,24 @@ def _outline(polys=(), ells=(), caps=(), h=5.0, k=6.0):
     return best
 
 
+def _hull(pts):
+    """the convex hull of points, counter-clockwise as `ctx.arc` goes on the screen (a dome's outline from any angle)"""
+    q = sorted(set((round(a, 4), round(b, 4)) for a, b in pts))
+    if len(q) < 3:
+        return q
+    cr = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for pt in q:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], pt) <= 0:
+            lo.pop()
+        lo.append(pt)
+    for pt in reversed(q):
+        while len(up) >= 2 and cr(up[-2], up[-1], pt) <= 0:
+            up.pop()
+        up.append(pt)
+    return lo[:-1] + up[:-1]
+
+
 def _poly_path(ctx, pts):
     """adds a closed polygon to the path"""
     ctx.new_sub_path(); ctx.move_to(*pts[0])
@@ -1019,7 +1164,7 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
     coat = C.shade(coat, tint) if tint else coat
     far = C.shade(coat, -0.24)
     skin = C.mixc(s.col(p['skin']), coat, 0.12) if p.get('skin') else coat
-    legc = skin if p.get('wool') else coat
+    legc = skin if p.get('wool') or p.get('shell') else coat
     stock, dark, light = C.mixc(s.ink, coat, 0.35), C.mixc(s.ink, coat, 0.25), C.mixc(coat, s.paper, 0.55)
     L = lambda v: v * U
     eye, brow, curve, jaw, _, wag, _, shut = _expr(expr)
@@ -1054,7 +1199,8 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
         pts = [a, C_mid(a, j, 0.55), j, C_mid(j, e, 0.45), e]
         rad = [w0 * 1.9, w0 * 1.45, (w0 + w1) * 0.5, w1 * 0.84, w1] if f['hind'] else [w0 * 1.5, w0 * 1.2, (w0 + w1) * 0.52, w1 * 0.84, w1]
         pr = phh * 0.7
-        toe = (e[0] + pl * 0.62 * c, e[1] + phh - pr)
+        pl_ = L(p['hind_paw']) if f['hind'] and p.get('hind_paw') else pl   # a rabbit's long hind foot
+        toe = (e[0] + pl_ * 0.62 * c, e[1] + phh - pr)
         hoof = [(e[0] - w1 * C.mix(1.2, 1.15, c), e[1] + phh), (e[0] + w1 * C.mix(1.2, 1.25, c) + pl * 0.12 * c, e[1] + phh)]
         def path():
             if not p.get('hoof'):
@@ -1072,20 +1218,28 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
         if p.get('hoof'):
             look.block(ctx, lambda: C.poly(ctx, [(e[0] - w1 * 1.02, e[1] + phh * 0.3), (e[0] + w1 * 1.08, e[1] + phh * 0.3), hoof[1], hoof[0]]),
                        C.mixc(s.ink, sh_(legc), 0.3), shadow=False, outline=False)
+        if p.get('nails'):                                        # an elephant's foot: a column with pale toenails round its front
+            for k_ in ((-0.55, 0.0, 0.55) if abs(sn) > 0.3 else (0.0, 0.6)):
+                nx_ = e[0] + w1 * (0.55 * c + k_ * abs(sn)) if abs(sn) > 0.3 else e[0] + w1 * (0.35 + k_ * 0.5) * c
+                look.block(ctx, lambda: C.oval(ctx, nx_, e[1] + phh * 0.55, w1 * 0.24, phh * 0.38), C.mixc(s.paper, sh_(legc), 0.35), shadow=False, outline=False)
 
     # ---- the tail: it sways sideways too, which shows from in front and from behind
     tl = p['tail']; ch = g['tail']; n = len(ch) - 1
-    zt = [L(p.get('tail_len', tl[0])) * 0.25 * wag * (j / n) ** 1.5 * math.sin(t * (2.2 + 9 * wag) + seed - j * 0.55) for j in range(n + 1)]
+    zt = [(-1.0 if g.get('mirror') else 1.0) * L(p.get('tail_len', tl[0])) * 0.25 * wag * (j / n) ** 1.5 * math.sin(t * (2.2 + 9 * wag) + seed - j * 0.55) for j in range(n + 1)]
     chp = [P(q, zt[j]) for j, q in enumerate(ch)]
     run_ = [0.0]
     for j in range(n):
         run_.append(run_[-1] + math.hypot(ch[j + 1][0] - ch[j][0], ch[j + 1][1] - ch[j][1]))
     tcol = dark if p.get('dark_tail') else (far if not p.get('wool') else coat)
+    if p.get('shell'):
+        tcol = C.shade(skin, -0.12)
     def tail(root):
         """root 0..1: how wide the part that starts inside the body is drawn (over the body, from behind)"""
         m = [C.mix(root, 1.0, C.clamp(run_[j] / (0.3 * rr))) for j in range(n + 1)]
         def tail_path():
-            if tl[4] > tl[3]:
+            if p.get('plume'):                                    # a squirrel's plume: thin at the root, full and round to its tip
+                _chain(ctx, chp, [m[j] * (L(tl[3]) + (L(tl[4]) - L(tl[3])) * C.smooth(C.clamp(j / n * 2.2))) for j in range(n)] + [L(tl[4]) * 0.8])
+            elif tl[4] > tl[3]:
                 _chain(ctx, chp, [m[j] * (L(tl[3]) + (L(tl[4]) - L(tl[3])) * math.sin(math.pi * (j / n) ** 0.8) ** 0.7 * 1.25) for j in range(n)] + [L(tl[3]) * 0.6])
             else:
                 _chain(ctx, chp, [m[j] * C.mix(L(tl[3]), L(tl[4]), j / n) for j in range(n + 1)])
@@ -1093,7 +1247,13 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
                 gd = (ch[-1][0] * sn + zt[-1] * c) * sp
                 ctx.new_sub_path(); ctx.arc(chp[-1][0], min(chp[-1][1] + L(0.03), gd - L(0.045)), L(0.045), 0, TAU)
         look.block(ctx, tail_path, tcol if tl[4] < tl[3] else coat, shadow=False)
-        if tl[4] > tl[3]:
+        if p.get('plume'):                                        # fur: a paler edge along the plume's outer side
+            ctx.save(); ctx.new_path(); tail_path(); ctx.clip()
+            ctx.new_path(); _chain(ctx, [(q[0] + L(tl[4]) * 0.35, q[1] - L(tl[4]) * 0.2) for q in chp[2:]], [L(tl[4]) * 0.55] * (n - 1))
+            C.fill(ctx, C.mixc(coat, s.paper, 0.35)); ctx.restore()
+        if p.get('puff'):                                         # a cotton tail: a round puff, paler than the coat
+            look.block(ctx, lambda: (ctx.new_sub_path(), ctx.arc(chp[-1][0], chp[-1][1], L(tl[3]) * 1.35, 0, TAU)), C.mixc(coat, s.paper, 0.7), shadow=False)
+        if tl[4] > tl[3] and not p.get('plume'):
             look.block(ctx, lambda: _chain(ctx, [C_mid(chp[-3], chp[-2], 0.6), chp[-2], chp[-1]], [L(tl[4]) * 1.0, L(tl[4]) * 0.86, L(tl[3]) * 0.62]), light, shadow=False)
 
     items = [(round(g['feet'][i]['top'][0] * sn + (-1 if g['feet'][i]['far'] else 1) * (zf + zh_) / 2 * c, 6), (2, 3, 0, 1).index(i), i) for i in range(4)]
@@ -1146,6 +1306,72 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
             caps = []
         loop = _outline([_spline_pts(ringp)], ells, caps)
         body_path = lambda: _poly_path(ctx, loop)
+    if p.get('shell'):                                            # a turtle: a dome over the body, from any angle the same solid
+        cp_ = math.cos(math.radians(pitch))
+        view = (sn * cp_, -sp, c * cp_)
+        scx = mid[0] + rc * 0.04
+        yb = max(sh[1], hip[1]) + rc * 0.55
+        A_, Wz, Hs = (sh[0] - hip[0]) / 2 + rc * 0.95, a_c * 1.08, yb + U * 0.98
+        KM = 0.975                                                # the ring where the marginal plates start: the lowest fifth of the dome
+        def dome(xx_, zz_):                                      # a point of the dome over (x, z) of its base, and whether it faces us
+            q_ = max(0.0, 1 - ((xx_ - scx) / A_) ** 2 - (zz_ / Wz) ** 2)
+            h_ = Hs * math.sqrt(q_)
+            nrm = ((xx_ - scx) / A_ ** 2, -h_ / Hs ** 2, zz_ / Wz ** 2)
+            return P((xx_, yb - h_), zz_), nrm[0] * view[0] + nrm[1] * view[1] + nrm[2] * view[2] > 0.0
+        hullp = []
+        for i in range(48):
+            a_ = i * TAU / 48
+            for kk in (1.03, 0.97, 0.8, 0.55, 0.25):
+                hullp.append(dome(scx + A_ * kk * math.cos(a_), Wz * kk * math.sin(a_))[0])
+            hullp.append(P((scx + A_ * 0.95 * math.cos(a_), yb + L(0.03)), Wz * 0.95 * math.sin(a_)))      # the plastron's edge under the rim
+        hullp.append(P((scx, yb - Hs)))
+        shell_loop = _hull(hullp)
+        body_path = lambda: _poly_path(ctx, shell_loop)
+        def seam(pts):                                            # a seam on the dome: only the runs that face us
+            ctx.new_path()
+            for xx_, zz_ in pts:
+                q_, vis = dome(xx_, zz_)
+                if vis:
+                    ctx.line_to(*q_)
+                else:
+                    ctx.new_sub_path()
+        def shell():
+            look.block(ctx, body_path, coat)
+            ctx.save(); ctx.new_path(); body_path(); ctx.clip()
+            rim0 = [dome(scx + A_ * 1.03 * math.cos(i * TAU / 64), Wz * 1.03 * math.sin(i * TAU / 64)) for i in range(65)]
+            rim1 = [dome(scx + A_ * KM * math.cos(i * TAU / 64), Wz * KM * math.sin(i * TAU / 64)) for i in range(65)]
+            run = []
+            for i in range(65):                                   # the band of marginal plates round the edge, darker
+                if rim0[i][1] or rim1[i][1]:
+                    run.append(i)
+                if run and (i == 64 or not (rim0[i][1] or rim1[i][1])):
+                    if len(run) > 1:
+                        ctx.new_path(); ctx.move_to(*rim0[run[0]][0])
+                        for j in run[1:]:
+                            ctx.line_to(*rim0[j][0])
+                        for j in reversed(run):
+                            ctx.line_to(*rim1[j][0])
+                        ctx.close_path(); C.fill(ctx, C.shade(coat, -0.16))
+                    run = []
+            hi_ = dome(scx - A_ * 0.1, -Wz * 0.15)[0]           # light on the top of the dome
+            ctx.new_path(); C.oval(ctx, hi_[0], hi_[1] - L(0.02), A_ * 0.42 * max(abs(c), 0.5), Hs * 0.22); C.fill(ctx, C.alpha(C.mixc(coat, s.paper, 0.35), 0.7))
+            ctx.set_line_width(max(L(0.016), 1.2 / k)); ctx.set_line_cap(1); ctx.set_line_join(1)
+            sc = C.shade(coat, -0.3)
+            for zz in (-0.32, 0.32):                              # the row down the spine and the rows on each side
+                seam([(scx + A_ * (-0.78 + 1.56 * j / 30), Wz * zz * math.sqrt(max(0.0, 1 - (-0.78 + 1.56 * j / 30) ** 2))) for j in range(31)])
+                C.src(ctx, sc); ctx.stroke()
+            for xx in (-0.52, -0.17, 0.17, 0.52):                 # across the spine row
+                kz = math.sqrt(max(0.0, 1 - xx * xx))
+                seam([(scx + A_ * xx, Wz * kz * (-0.32 + 0.64 * j / 8)) for j in range(9)]); C.src(ctx, sc); ctx.stroke()
+            for xx in (-0.35, 0.0, 0.35):                         # across the side rows, offset: plates like a honeycomb
+                kz = math.sqrt(max(0.0, 1 - xx * xx))
+                for sg in (-1, 1):
+                    seam([(scx + A_ * xx, sg * Wz * kz * (0.32 + (KM - 0.32) * j / 8)) for j in range(9)]); C.src(ctx, sc); ctx.stroke()
+            seam([(scx + A_ * KM * math.cos(i * TAU / 64), Wz * KM * math.sin(i * TAU / 64)) for i in range(65)]); C.src(ctx, sc); ctx.stroke()
+            for i in range(24):                                   # the edges between the marginal plates
+                a_ = (i + 0.5) * TAU / 24
+                seam([(scx + A_ * kk * math.cos(a_), Wz * kk * math.sin(a_)) for kk in (KM, 1.0, 1.03)]); C.src(ctx, sc); ctx.stroke()
+            ctx.restore()
 
     def body():
         if p.get('wool'):
@@ -1245,9 +1471,20 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
         ea_now = ea + (0.75 * e_ if e_ > 0 else 0.5 * e_ * (1.6 if et == 'flop' else 1.0))
     ea_now += g['ear_swing'] + 0.05 * math.sin(t * 2.6 + seed * 1.7) + (0.5 * faces.blink(t * 0.6, seed + 3, 5.1) - 0.5) * 0.3
     ear_base = (-hr * 0.42, -hr * 0.72) if et != 'flop' else (-hr * 0.62, -hr * 0.42)
-    wb = hr * {'flop': 0.75, 'point': 0.5, 'leaf': 0.62}[et]
+    wb = hr * {'flop': 0.75, 'point': 0.5, 'leaf': 0.62, 'fan': 0.72, 'none': 0.5}[et]
     cp = max(cf, 0.0)
-    if p.get('flare'):
+    trunk_hf = None
+    if g.get('trunk'):                                            # the trunk in the head's own frame: it turns with the head
+        hx_, hy_ = hd
+        trunk_hf = [((q[0] - hx_) * ca + (q[1] - hy_) * sa, -(q[0] - hx_) * sa + (q[1] - hy_) * ca) for q in g['trunk']]
+        tk = p['trunk']
+        trunk_r = [C.mix(L(tk[1]), L(tk[2]), (j / (len(trunk_hf) - 1)) ** 0.8) for j in range(len(trunk_hf))]
+    if trunk_hf:                                                  # head and trunk: one outline
+        tp = [hp(u_, v_) for u_, v_ in trunk_hf]
+        hloop = _outline(caps=[(0.0, 0.0, E[0], E[1], hr, mr)] + [(tp[j][0], tp[j][1], tp[j + 1][0], tp[j + 1][1], trunk_r[j], trunk_r[j + 1]) for j in range(len(tp) - 1)],
+                         h=max(1.5, hr / 14), k=mr * 0.4)
+        head_path = lambda: _poly_path(ctx, hloop)
+    elif p.get('flare'):
         m_ = hp(hr * 0.5 + ml * 0.62, my * 0.8)
         hloop = _outline(caps=[(0.0, 0.0, m_[0], m_[1], hr, mr * 0.9), (m_[0], m_[1], E[0], E[1], mr * 0.9, mr * 1.1)], h=max(2.0, hr / 10), k=mr * 0.5)
         head_path = lambda: _poly_path(ctx, hloop)
@@ -1278,6 +1515,28 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
         ctx.restore()
 
     def ear(sgn, front_pass):
+        if et == 'none':
+            return
+        if et == 'fan':                                           # an elephant's ear: a great rounded flap hinged behind the eye, that fans
+            flap = 0.5 + 0.14 * math.sin(t * 1.25 + seed * 0.7 + (0.0 if sgn > 0 else 0.4)) + 0.5 * max(0.0, -e_) + 0.6 * g['ear_swing']
+            eW = L(ew)
+            ht, hb_ = (-hr * 0.15, -hr * 0.6), (hr * 0.0, hr * 0.5)
+            shape = ((0.0, 0.0), (0.5, -0.1), (0.88, 0.1), (1.0, 0.42), (0.88, 0.78), (0.6, 1.02), (0.36, 1.3), (0.14, 1.08), (0.0, 0.8))
+            def ep(a_, b_):                                       # the flap hangs level: back along the ground, whatever the head's tilt
+                bu, bv = C.mix(ht[0], hb_[0], b_), C.mix(ht[1], hb_[1], b_)
+                X_, Y_ = -a_ * eW * math.cos(flap), a_ * eW * 0.12
+                return (bu + X_ * ca + Y_ * sa, bv - X_ * sa + Y_ * ca, sgn * (wb + a_ * eW * math.sin(flap)))
+            cu, cv, cw = ep(0.5, 0.5)
+            dep = hdep(cu, cv, cw)
+            if (dep >= 0) != front_pass:
+                return
+            tone = C.clamp(0.5 - dep / (2 * wb))
+            col = C.shade(head_col, -0.08 - 0.16 * tone)
+            pts = [hp(*ep(a_, b_)) for a_, b_ in shape]
+            look.block(ctx, lambda: _spline(ctx, pts), col, shadow=False)
+            fold = [hp(*ep(a_, b_)) for a_, b_ in ((0.16, 0.25), (0.42, 0.42), (0.52, 0.75), (0.42, 1.05))]
+            _line(ctx, lambda: (ctx.move_to(*fold[0]), ctx.curve_to(*fold[1], *fold[2], *fold[3])), lw * 0.7, C.shade(col, -0.22))
+            return
         if sgn > 0 or et == 'flop':
             b2, a_, ln_ = ear_base, ea_now, L(eln)
         else:                                                     # the far ear of the side view sits a little ahead of the near one
@@ -1287,11 +1546,17 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
             return
         tone = C.clamp(0.5 - dep / (2 * wb))
         col = far if et == 'flop' else C.shade(ecol, -0.15 * tone)
+        if p.get('ear_in'):                                       # a rabbit's ears are its coat outside, pink inside
+            col = C.shade(head_col, -0.04 - 0.14 * tone)
         if behind > 0.001 and p.get('dark_legs') and et != 'flop':  # the backs of a fox's ears are dark
             col = C.mixc(col, C.shade(stock, -0.1 * tone), behind)
         base = hp(b2[0], b2[1], sgn * wb)
         tip = hp(b2[0] - math.sin(a_) * ln_, b2[1] - math.cos(a_) * ln_, sgn * (wb + 0.9 * ln_ * abs(math.sin(a_))))
         look.block(ctx, lambda: _leaf2(ctx, base, tip, L(ew), et == 'point'), col, shadow=False)
+        vis = C.smooth(C.clamp((sf + 0.25) / 0.5)) * (1.0 if sgn > 0 else C.smooth(C.clamp((sf - 0.2) / 0.4)))
+        if p.get('ear_in') and vis > 0.02:                        # the inside shows as the ear comes round to us
+            b3 = C_mid(base, tip, 0.12); t3 = C_mid(base, tip, 0.9)
+            look.block(ctx, lambda: _leaf2(ctx, b3, t3, L(ew) * 0.5 * vis, False), C.mixc(s.col(p['ear_in']), head_col, 0.35), shadow=False, outline=False)
 
     def head():
         ctx.save(); ctx.translate(*hc); ctx.scale(mir, 1.0)
@@ -1332,14 +1597,38 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
                 look.block(ctx, lambda: _leaf2(ctx, hp(hr * 0.05, hr * 0.45, -hr * 0.5), hp(hr * 0.05 - math.sin(2.25) * cl, hr * 0.45 - math.cos(2.25) * cl, -(hr * 0.5 + cl * 0.75)),
                                                hr * 0.8, True), light if p.get('mask') else head_col, shadow=False)
                 ctx.pop_group_to_source(); ctx.paint_with_alpha(behind)
+        def tusk(sgn):
+            tl_ = L(p['tusks'])
+            u0_, v0_ = hr * 0.42, hr * 0.38                       # out of the upper lip beside the trunk, down, then forward and up
+            ctl = ((0.0, 0.0), (0.12, 0.62), (0.62, 0.78), (1.0, 0.5))
+            pts = []
+            for j_ in range(6):
+                q_ = j_ / 5; v_ = 1 - q_
+                X_ = tl_ * sum(cc * w_ for cc, w_ in zip((c_[0] for c_ in ctl), (v_ ** 3, 3 * v_ * v_ * q_, 3 * v_ * q_ * q_, q_ ** 3)))
+                Y_ = tl_ * sum(cc * w_ for cc, w_ in zip((c_[1] for c_ in ctl), (v_ ** 3, 3 * v_ * v_ * q_, 3 * v_ * q_ * q_, q_ ** 3)))
+                pts.append(hp(u0_ + X_ * ca + Y_ * sa, v0_ - X_ * sa + Y_ * ca, sgn * hr * (0.46 + 0.06 * q_)))
+            look.block(ctx, lambda: _chain(ctx, pts, [tl_ * C.mix(0.16, 0.05, j_ / 5) for j_ in range(6)]), _horn_col(s, head_col), shadow=False)
+        if p.get('tusks') and sf < 0.35:                          # the far tusk is behind the head and the trunk, until it faces us
+            tusk(-1)
         look.block(ctx, head_path, head_col, shadow=False)
+        if trunk_hf:                                              # the trunk's rings, and its tip
+            for j in range(2, len(trunk_hf) - 1):
+                (u0_, v0_), (u1_, v1_) = trunk_hf[j], trunk_hf[j + 1]
+                du, dv = u1_ - u0_, v1_ - v0_; dl = math.hypot(du, dv) or 1e-6
+                r_ = trunk_r[j] * 0.75
+                a_ = hp(u0_ - dv / dl * r_, v0_ + du / dl * r_); b_ = hp(u0_ + dv / dl * r_ * 0.2, v0_ - du / dl * r_ * 0.2)
+                _line(ctx, lambda: (ctx.move_to(*a_), ctx.line_to(*b_)), lw * 0.45, C.shade(head_col, -0.2))
+        if p.get('tusks'):
+            if sf >= 0.35:
+                tusk(-1)
+            tusk(1)
         if behind > 0.001:                                        # the back of the head: no face to see, so the form, the fur and the markings say it
             _back_of_head(ctx, hp, head_path, behind, head_col, hr)
         ctx.save(); ctx.new_path(); head_path(); ctx.clip()
         if p.get('mask'):
             q_ = hp(hr * 0.5 + ml * 0.55, my + mr * 1.15)
             ctx.new_path(); C.oval(ctx, q_[0], q_[1], (ml * 0.95 + hr * 0.3) * abs(cf) + mr * 1.25 * abs(sf), mr * 1.05); C.fill(ctx, light)
-        if front > 0.01 and not p.get('snout') and p.get('nose') != 'soft':     # the muzzle comes toward us: a paler pad round the nose
+        if front > 0.01 and not p.get('snout') and p.get('nose') != 'soft' and not trunk_hf:     # the muzzle comes toward us: a paler pad round the nose
             ctx.new_path(); C.oval(ctx, E[0], E[1] + mr * 0.15 * front, mr * (1.0 + 0.3 * front), mr * (1.0 + 0.12 * front))
             C.fill(ctx, C.mixc(head_col, light, 0.7 * front))
         if p.get('nose') == 'soft' and face > 0.01:
@@ -1356,14 +1645,22 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
             elif p.get('hoof'):
                 for sgn in ((1, -1) if sf > 0.3 else (1,)):
                     C.circle(ctx, *hp(tipu + mr * 0.55, my - mr * 0.15, sgn * mr * 0.5), mr * 0.16 * face, dark)
-            else:
+            elif not trunk_hf:
                 q_ = hp(tipu + mr * 0.78, my - mr * 0.42)
-                ctx.new_path(); C.oval(ctx, q_[0], q_[1], mr * 0.34 * face, mr * 0.3 * face); C.fill(ctx, s.ink)
+                ctx.new_path(); C.oval(ctx, q_[0], q_[1], mr * 0.34 * face, mr * 0.3 * face)
+                C.fill(ctx, C.shade(s.col(p['nose_col']), -0.08) if p.get('nose_col') else s.ink)
             x1 = tipu + mr * (0.2 if p.get('hoof') else 0.45)
             x0 = C.mix(corner[0], C.mix(x1, corner[0], 0.22), front)
             y0 = my + mr * 0.62
             wm = mr * 0.8
-            for sgn in ((1, -1) if sf > 0.1 else (1,)):           # the line of the mouth runs back along each side of the muzzle
+            if trunk_hf and abs(cf) > 0.05:                       # under the trunk: a small lower lip, and the mouth a short curve over it (hidden by the trunk from in front)
+                lp_ = hp(hr * 0.36, hr * 0.62 + mr * 0.1)
+                lv_ = C.smooth(C.clamp(abs(cf) / 0.5))
+                look.block(ctx, lambda: C.oval(ctx, lp_[0], lp_[1], mr * (0.5 * abs(cf) + 0.42 * abs(sf)) * lv_, mr * 0.3 * lv_), C.shade(head_col, -0.1), shadow=False)
+                _line(ctx, lambda: (ctx.move_to(*hp(hr * 0.36 - mr * 0.42, hr * 0.62 - mr * 0.12 - mr * 0.2 * curve)),
+                                    ctx.curve_to(*hp(hr * 0.36 - mr * 0.2, hr * 0.62 + mr * 0.05), *hp(hr * 0.36 + mr * 0.2, hr * 0.62 + mr * 0.05),
+                                                 *hp(hr * 0.36 + mr * 0.42, hr * 0.62 - mr * 0.12 - mr * 0.2 * curve))), lw * 0.6 * face * lv_, fink)
+            for sgn in (((1, -1) if sf > 0.1 else (1,)) if not trunk_hf else ()):   # the line of the mouth runs back along each side of the muzzle
                 wq = lambda u: sgn * wm * C.clamp((x1 - u) / (x1 - x0)) ** 0.7
                 def mouth():
                     ctx.move_to(*hp(x1, y0 - mr * 0.12, wq(x1)))
@@ -1410,9 +1707,19 @@ def _animal_view(ctx, x, y, size, kind, g, yaw, pitch, turn, t, expr, look_at, t
         return out
 
     marks = None
-    if away > 0:                                                  # it has its back to us: the head is beyond the body
+    if p.get('shell'):                                            # the neck comes out from under the shell: behind it in profile, before it as it faces us
+        tw = C.smooth(C.clamp((sn - 0.2) / 0.12)) * (1 - C.smooth(C.clamp((g.get('shy', 0.0) - 0.6) / 0.25)))   # pulled in, it goes under the shell
+        neck = lambda: look.block(ctx, lambda: _cap(ctx, P(nb), P(hd, zhd), r0, r1), skin, shadow=False)
+        if tw < 1:
+            neck(); marks = head()
+        shell()
+        if tw > 0:
+            ctx.push_group(); neck(); marks = head(); ctx.pop_group_to_source(); ctx.paint_with_alpha(tw)
+        away = 1.0
+    elif away > 0:                                                # it has its back to us: the head is beyond the body
         marks = head()
-    body()
+    if not p.get('shell'):
+        body()
     if p.get('mane') and sn < 0 and _BACK:                        # from behind the mane lies along the top of the neck, over it
         ux, uy = hd[0] - nb[0], hd[1] - nb[1]; d = math.hypot(ux, uy) or 1e-6; nx, ny = uy / d, -ux / d
         crest = [(C.mix(nb[0], hd[0], u_) + nx * C.mix(r0, r1, u_) * 0.9, C.mix(nb[1], hd[1], u_) + ny * C.mix(r0, r1, u_) * 0.9) for u_ in (0.02, 0.35, 0.7, 1.0)]
@@ -1687,11 +1994,29 @@ def _phase(series, harmonic=1):
     return math.atan2(s_, c_), math.hypot(c_, s_)
 
 
-def follow_report(kinds=None, tail=None, n=96):
+def follow_report(kinds=None, tail=None, n=96, trunk=None):
     """follow-through: in every gait the end of the tail swings later than its root and at least as wide, the whole
-    of it loops with the cycle, and nothing of it is left when the animal stands. Returns failures (empty = pass).
-    tail: a function rig -> the chain to judge (the self-test passes a rigid one)."""
+    of it loops with the cycle, and nothing of it is left when the animal stands; an elephant's trunk the same in a
+    walk and a trot. Returns failures (empty = pass). tail, trunk: a function rig -> the chain to judge (the self-test
+    passes a rigid one)."""
     bad = []
+    for kind in [k_ for k_ in (kinds or KINDS) if KINDS[k_].get('trunk')]:
+        for gait in ('walk', 'trot'):
+            Ls = stride_of(kind, U, gait)
+            rows = []
+            for i in range(n):
+                ch = (trunk or (lambda g_: g_['trunk']))(rig(kind, 'stand', Ls * i / n, gait))
+                rows.append([math.atan2(ch[j + 1][1] - ch[j][1], ch[j + 1][0] - ch[j][0]) for j in range(len(ch) - 1)])
+            m = len(rows[0])
+            (p0, a0), (p1, a1) = _phase([r[1] for r in rows], 2), _phase([r[m - 1] for r in rows], 2)
+            lag = (p1 - p0) % TAU
+            if not (0.25 < lag < math.pi):
+                bad.append(f'{kind} {gait}: the tip of the trunk does not follow its root late (it lags {math.degrees(lag):.0f} degrees of the swing)')
+            if a1 < a0:
+                bad.append(f'{kind} {gait}: the tip of the trunk swings less than its root')
+            a, b = rig(kind, 'stand', 0.0, gait), rig(kind, 'stand', Ls, gait)
+            if max(math.hypot(u[0] - v[0], u[1] - v[1]) for u, v in zip(a['trunk'], b['trunk'])) > 0.5:
+                bad.append(f'{kind} {gait}: the trunk does not loop with the cycle')
     for kind in kinds or KINDS:
         if KINDS[kind]['tail'][0] < 0.25:
             continue                                              # a stub of a tail has nothing to follow with
@@ -1725,6 +2050,57 @@ def follow_report(kinds=None, tail=None, n=96):
             bad.append(f'{kind}: the belly does not breathe more than the back ({go(7):.2f} against {max(go(0), go(1), go(2)):.2f} of 300)')
         if any(g[n_] != gs[0][n_] for g in gs for n_ in ('sh', 'hip')) or any(f['ground'] != h['ground'] for g in gs for f, h in zip(g['feet'], gs[0]['feet'])):
             bad.append(f'{kind}: shoulders, hips or feet move when it breathes')
+    return bad
+
+
+def hop_report(kinds=None, rig_=None, n=240, verbose=False):
+    """the hop of a rabbit or a squirrel: a planted foot does not slide and stands on the ground, the cycle loops,
+    once a hop the whole animal leaves the ground (every foot up a twentieth of its height while the hips rise by
+    more than a tenth), no joint jumps between frames at 12 frames a hop, and a hop that settles ends in the stand.
+    Returns failures (empty = pass). rig_: the rig to judge (the self-test passes broken ones)."""
+    R = rig_ or rig
+    bad = []
+    for kind in kinds or [k_ for k_ in KINDS if 'hop' in KINDS[k_]]:
+        Ls = stride_of(kind, U, 'hop')
+        st = R(kind, 'stand')
+        prev, worst, off, rise, jump, prevj, low = None, 0.0, 0.0, 0.0, 0.0, None, 0.0
+        for i in range(n + 1):
+            d = Ls * i / n
+            g = R(kind, 'stand', d, 'hop')
+            world = [(d + f['ground'][0], f['ground'][1], f['stance']) for f in g['feet']]
+            low = max([low] + [abs(f['ground'][1]) for f in g['feet'] if f['stance']])
+            if prev:
+                worst = max([worst] + [abs(a[0] - b[0]) for a, b in zip(prev, world) if a[2] and b[2]])
+            prev = world
+            if not any(f['stance'] for f in g['feet']):
+                off = max(off, min(-f['ground'][1] for f in g['feet']))
+            rise = max(rise, st['hip'][1] - g['hip'][1])
+            if i % (n // 12) == 0:
+                pts = [f['joint'] for f in g['feet']] + [f['ankle'] for f in g['feet']] + [g['head'], g['hip'], g['sh'], g['tail'][-1]]
+                if prevj:
+                    jump = max(jump, max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(prevj, pts)))
+                prevj = pts
+        a, b = R(kind, 'stand', 0.0, 'hop'), R(kind, 'stand', Ls, 'hop')
+        gap = max([math.hypot(f['ankle'][0] - h['ankle'][0], f['ankle'][1] - h['ankle'][1]) for f, h in zip(a['feet'], b['feet'])] +
+                  [math.hypot(a[n_][0] - b[n_][0], a[n_][1] - b[n_][1]) for n_ in ('head', 'hip', 'sh')])
+        e_ = R(kind, 'stand', 0.45 * Ls, 'hop', settle=1.0)
+        halt = max([math.hypot(f['ankle'][0] - h['ankle'][0], f['ankle'][1] - h['ankle'][1]) for f, h in zip(st['feet'], e_['feet'])] +
+                   [math.hypot(st[n_][0] - e_[n_][0], st[n_][1] - e_[n_][1]) for n_ in ('head', 'hip', 'sh')])
+        if worst > 0.5:
+            bad.append(f'{kind} hop: a planted foot slides {worst:.2f} of 300')
+        if low > 0.5:
+            bad.append(f'{kind} hop: a planted foot is {low:.2f} of 300 off the ground (a leg too short)')
+        if gap > 0.5:
+            bad.append(f'{kind} hop: the cycle does not loop ({gap:.2f} of 300)')
+        if off < 0.05 * U or rise < 0.1 * U:
+            bad.append(f'{kind} hop: it never leaves the ground (feet up {off / U:.2f}, hips up {rise / U:.2f} of its height)')
+        if jump > 0.3 * U:
+            bad.append(f'{kind} hop: a joint jumps {jump / U:.2f} of its height between frames')
+        if halt > 0.5:
+            bad.append(f'{kind} hop: a hop that settles does not end in the stand ({halt:.2f} of 300)')
+        if verbose:
+            print(f'  {kind:8s} hop: stride {Ls:.0f} of 300, worst slide {worst:.3f}, loop gap {gap:.3f}, in the air with every foot '
+                  f'{off / U:.2f} up and the hips {rise / U:.2f} up, a joint moves {jump / U:.2f} a frame at most, halt {halt:.3f}')
     return bad
 
 
@@ -1973,6 +2349,24 @@ def selftest():
     for part in ('pet', 'feed', 'sniff', 'land', 'fetch'):
         if not contact_report((part,), nudge=(0.0, -14.0)):
             bad.append(f'selftest: the contact check passed a {part} that misses by 14 px')
+    def sliding(kind, pose='stand', dist=None, gait='walk', **kw):
+        g = rig(kind, pose, dist, gait, **kw)
+        for f in g['feet']:
+            if f['stance'] and dist:
+                f['ground'] = (f['ground'][0] + dist * 0.5, f['ground'][1])
+        return g
+    if not any('slides' in f for f in hop_report(('rabbit',), rig_=sliding)):
+        bad.append('selftest: the hop check passed planted feet that slide')
+    keep = HOP['body']
+    HOP['body'] = tuple((k_[0], 0.0, 0.0, 0.0, 0.0) for k_ in keep)
+    try:
+        if not any('leaves the ground' in f for f in hop_report(('rabbit',))):
+            bad.append('selftest: the hop check passed a hop whose body never leaves the ground')
+    finally:
+        HOP['body'] = keep
+    if not follow_report(('elephant',), trunk=lambda g: [g['trunk'][0]] + [(g['trunk'][0][0] + (g['trunk'][-1][0] - g['trunk'][0][0]) * j / 10,
+                                                                           g['trunk'][0][1] + (g['trunk'][-1][1] - g['trunk'][0][1]) * j / 10) for j in range(1, 11)]):
+        bad.append('selftest: the follow-through check passed a trunk that swings as one rigid rod')
     global _BACK
     keep, _BACK = _BACK, False
     try:
@@ -3127,10 +3521,11 @@ if __name__ == '__main__':
     fails = check()
     from . import style
     style.load(os.path.join(os.path.dirname(C.KIT), 'examples', 'blank', 'brand.json'))      # the checks that draw need a style
+    fails += hop_report(verbose=True)
     fails += view_report() + order_report() + turn_report(('dog', 'horse', 'lion', 'fox'), verbose=True) + follow_report() + look_report() + back_report(verbose=True) + contact_report(verbose=True) + selftest()
     for f in fails:
         print('FAIL', f)
     if fails:
         sys.exit(1)
-    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails follow late, looks aimed, contacts meet; every new check refuses its broken case.')
+    print('animals: turned views planted, far legs behind near ones, no pop across a turn, tails and trunks follow late, hops leave the ground and land planted, looks aimed, contacts meet; every new check refuses its broken case.')
     print('animals: feet planted, cycles loop, legs inside the body, poses grounded.')
