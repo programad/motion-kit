@@ -71,8 +71,12 @@ def ramp(t, a, b, fn=C.smooth):
 
 
 def who(ctx, draw, at):
-    """anything drawn in the film's look (motionkit/styled.py), standing on `at`"""
-    return look.character(ctx, draw, at=at)
+    """anything drawn in the film's look (motionkit/styled.py), standing on `at`; a sliver too small to trace (the
+    dog a few pixels in from the edge in pace's small frames, where styled.materials finds no colour) is drawn plain"""
+    try:
+        return look.character(ctx, draw, at=at)
+    except ValueError:
+        return draw(ctx)
 
 
 def shot(beats):
@@ -152,6 +156,9 @@ def phone_on_counter(ctx, t, buzz_at=None):
     on = 0.0 if buzz_at is None else ramp(t, buzz_at - 0.05, buzz_at + 0.1)
     buzz = 1.0 if buzz_at is not None and buzz_at < t < buzz_at + 0.6 else 0.0
     props.phone(ctx, PHONE_X, MUG_Y, K_PH * 0.2, lying=True, on=on, buzz=buzz, t=t, ring=buzz)
+    if on > 0.01:                                         # face up, its lit screen throws a pale pool on the wall
+        light.glow(ctx, light.Light(PHONE_X, MUG_Y - K_PH * 0.01, 'bg', k=on, r=K_PH * 0.02), r=K_PH * 0.16,
+                   a=0.9 * on, at=(PHONE_X, MUG_Y - K_PH * 0.05), ry=K_PH * 0.09)
 
 
 def dog_asleep(ctx, t, wake=None):
@@ -512,6 +519,7 @@ T8 = start()
 HUG = T8 + 5 * BEAT
 X8, Y8 = PA['path'][0] - P_PH * 0.75, PA['path'][1] - P_PH * 0.04
 HUG_K = tall(FRIEND, P_PH) / F.stature(FRIEND)
+H_VIEW = -25.0                                           # from her side: her face in the hug, eyes shut, smiling
 
 
 def gusty(t, seed=0):
@@ -521,7 +529,7 @@ def gusty(t, seed=0):
 
 def _hug(t):
     """the walk-up and the hug, solved (not drawn)"""
-    return TG.solve('walk_up', t, HUG, FRIEND, HER, 15.0, k=HUG_K, x=X8, y=Y8, then='hug')
+    return TG.solve('walk_up', t, HUG, FRIEND, HER, H_VIEW, k=HUG_K, x=X8, y=Y8, then='hug')
 
 
 def dog_to_heel(ctx, t, x0, x1, y, t0, t1, size, flip=False):
@@ -541,7 +549,7 @@ def hug(ctx, t, lt):
     r = _hug(t)
     dog_to_heel(ctx, t, X8 + P_PH * 1.4, X8 + P_PH * 0.5, Y8 + P_PH * 0.08, T8, T8 + 2.0, P_PH * 0.3, flip=True)
     wrap = lambda c, rg: CA.neck_scarf(c, rg, blow=gusty(t), t=t, tail=0.5, wind=(1.0, -0.12))
-    CA.pair(ctx, 'walk_up', X8, Y8, tall(FRIEND, P_PH), t, HUG, FRIEND, HER, 15.0, then='hug', extra={'a': wrap})
+    CA.pair(ctx, 'walk_up', X8, Y8, tall(FRIEND, P_PH), t, HUG, FRIEND, HER, H_VIEW, then='hug', extra={'a': wrap})
     PARK.front(ctx, t, 0.3, rain=False)
     CA.leaves(ctx, t, 0.7, 0, C.W, P_PH * 0.6, Y8, n=12, seed=8, size=P_PH * 0.03, speed=P_PH * 3)
 
@@ -560,7 +568,7 @@ T9 = start()
 GIVE = T9 + 2 * BEAT
 SMILE = T9 + 5 * BEAT
 SCARF_SIZE = (1.4, 1.0, .45)
-G_VIEW = -30.0                                           # round to her side: her face as she takes it
+G_VIEW = -45.0                                           # round to her side: her face as she takes it
 
 
 def _give(t):
@@ -702,7 +710,8 @@ L_PH = LA['person_h']
 T12 = start()
 TROT = T12 + 0.5 * BEAT                                  # the dog comes in with the red scarf
 LEAP0 = T12 + 2.6 * BEAT                                 # it leaps; it lands on beat 4
-DROP = T12 + 6 * BEAT                                    # it drops the scarf on her on beat 7
+DROP = T12 + 6 * BEAT                                    # the scarf lands on her on beat 7
+TOSS = 0.45                                              # the dog tosses it up and over to her: its flight, s
 TITLE = T12 + 7 * BEAT                                   # the title on beat 8, held to the end
 SOFA_X, SOFA_Y = LA['seat_m'][0] - L_PH * 0.05, LA['seat_m'][1] + L_PH * 0.04    # her hips on the seat
 LH = tall(HER, L_PH) * 1.05
@@ -719,36 +728,45 @@ def red_scarf_hanging(ctx, x, y, w, t):
 @shot(12)
 def sofa(ctx, t, lt):
     """night: she lies on the sofa in the yellow scarf, eyes shut; the dog trots in with the red scarf, leaps up on
-    beat 5, drops it on her on beat 9; she laughs; the title on beat 10, held"""
+    beat 4, tosses it onto her on beat 7; she turns her face to us and laughs; the title on beat 8, held"""
     LIV.back(ctx, t, 0.27)
+
+    spot = {}
 
     def her(cc):
         r = CA.layer(cc, (SOFA_X - LH * 0.8, SOFA_Y - LH * 0.6, SOFA_X + LH * 0.8, SOFA_Y + LH * 0.2),
                      lambda c: F.lie(c, SOFA_X, SOFA_Y, LH, HER, on='back', head='left', pillow=LH * 0.09, knee=True,
-                                     expr='laugh' if t > DROP + 0.15 else 'sleepy'))
-        CA.neck_scarf(cc, r, tail=0.35, lie=True)
-        if t > DROP:                                      # the red scarf, dropped across her
-            k = C.out_back(ramp(t, DROP, DROP + 0.35, LIN))
-            hx, hy = r.screen('hipR')
-            sx, sy = r.screen('shR')
-            mx, my = C.mix(hx, sx, 0.55), C.mix(hy, sy, 0.55) - LH * 0.04
-            with C.at(cc, mx, my - LH * 0.15 * (1 - k), rot=0.3 * (1 - k)):        # it lands across her, the tails over her side
+                                     expr='laugh' if t > DROP + 0.15 else 'sleepy',
+                                     turn=55.0 * ramp(t, DROP + 0.1, DROP + 0.55)))    # she turns her face to us, laughing
+        CA.neck_scarf(cc, r, tail=0.35, lie=True, at=0.35 - 0.3 * ramp(t, DROP + 0.1, DROP + 0.55))
+        hx, hy = r.screen('hipR')
+        sx, sy = r.screen('shR')
+        spot['on'] = (C.mix(hx, sx, 0.55), C.mix(hy, sy, 0.55) - LH * 0.04)     # where the red scarf lands, across her
+        if t >= DROP:                                     # landed: a small bounce, the tails over her side
+            bx, by = spot['on']
+            with C.at(cc, bx, by - LH * 0.03 * math.sin(math.pi * ramp(t, DROP, DROP + 0.22, LIN))):
                 CA.scarf_on_hook(cc, 0, 0, LH * 0.04, cols=('primary', 'paper'), fold=0.75)
         return r
     who(ctx, her, (SOFA_X, SOFA_Y))
     u = ramp(t, LEAP0, LEAP0 + 1.5, LIN)
     walk = ramp(t, TROT, LEAP0, C.inout)
     fx = C.mix(C.W + L_PH * 0.9, DOG_FROM[0], walk)       # in from off the right edge
-    holding = t < DROP
+    holding = t < DROP - TOSS
 
     def dog(cc):
         g = AN.leap(cc, fx, DOG_FROM[1], L_PH * 0.3, 'dog', u=u, to=DOG_TO, t=t, flip=True, end='sit',
                     expr='happy', dist=None if u > 0 else (C.W + L_PH * 0.9 - DOG_FROM[0]) * walk)
+        spot['mouth'] = AN.anchor(g['animal'], 'mouth')
         if holding:
-            mx, my = AN.anchor(g['animal'], 'mouth')
-            red_scarf_hanging(cc, mx, my, L_PH * 0.03, t)
+            red_scarf_hanging(cc, *spot['mouth'], L_PH * 0.03, t)
         return g
     who(ctx, dog, (fx, DOG_FROM[1]))
+    if DROP - TOSS <= t < DROP:                           # tossed: an arc from its mouth onto her, the tails trailing
+        k = ramp(t, DROP - TOSS, DROP, LIN)
+        (x0, y0), (x1, y1) = spot['mouth'], spot['on']
+        x, y = C.mix(x0, x1, C.smooth(k)), C.mix(y0, y1, k) - LH * 0.22 * math.sin(math.pi * k)
+        who(ctx, lambda cc: CA.scarf_on_hook(cc, x, y, C.mix(L_PH * 0.03, LH * 0.04, k), swing=-0.6 * math.sin(math.pi * k),
+                                             cols=('primary', 'paper'), fold=C.mix(0.85, 0.75, k)), (x, y))
     LIV.front(ctx, t, 0.27)
     light.dark(ctx, LAMP12, level=0.45, reach=L_PH * 2.4)
     light.glow(ctx, LAMP12, r=L_PH * 0.5, a=0.5)
@@ -769,6 +787,7 @@ def overlay(ctx, t):
 CUES += [(LEAP0 + 1.1, 'thud'), (DROP, 'pop'), (TITLE, 'ding')]
 CAM.cut(T12, 1.0, C.W / 2, C.H / 2)
 CAM.key(DROP, 1.9, LA['seat_m'][0] + L_PH * 0.3, LA['seat_m'][1] - L_PH * 0.3)          # a slow push in on the two of them
+CAM.key(DROP + 0.95, 2.4, (SOFA_X - LH * 0.45 + DOG_TO[0]) / 2 + L_PH * 0.08, SOFA_Y - L_PH * 0.22)   # and in on her laugh, the dog by her feet
 
 DUR = SHOTS[-1][1]
 TRACK = Track(**music.grid(DUR, 'cozy', BPM))

@@ -100,7 +100,8 @@ def layer(ctx, box, draw):
 def pair(ctx, kind, x, y, height, t, t0, a, b, view=0.0, styled=True, extra=None, mood=None, **kw):
     """a together move drawn in the brand's look one person at a time (look.character traces each on its own, so
     two skins never share an ink): the farther one first, its soft shadow under the nearer one. A held thing is
-    traced on its own. extra: {'a' or 'b': fn(ctx, rig)} drawn on that person in their own pass (a scarf); mood:
+    traced on its own. extra: {'a' or 'b': fn(ctx, rig)} drawn on that person right after their pass, under the
+    nearer one, not traced (a scarf drawn with look.block keeps its brand colour); mood:
     {'a' or 'b': (an expression name, 0..1)} pulls that face toward the expression. Returns what together.play
     returns"""
     sc = TG.Scene(a, b, view)
@@ -120,36 +121,36 @@ def pair(ctx, kind, x, y, height, t, t0, a, b, view=0.0, styled=True, extra=None
                 fx, fy = P.rig.screen('ankleR')
                 more = extra.get('a' if P is sc.A else 'b')
 
-                def one(c, P=P, more=more):
-                    _keep_pass(c, sc, P)
-                    if more is not None:
-                        more(c, P.rig)
-                look.character(ctx, one, at=(fx, y))
+                look.character(ctx, lambda c, P=P: _keep_pass(c, sc, P), at=(fx, y))
+                if more is not None:                     # drawn as it is (it draws with look.block): traced, a thin
+                    more(ctx, P.rig)                     # yellow thing mostly on the edge sank to khaki on a light page
             if sc.things:
                 look.character(ctx, lambda c: _keep_pass(c, sc, None), at=(x, y))
     return TG.result(sc, t0)
 
 
 def folded_scarf(cols=('accent', 'paper')):
-    """a hand_over thing: a knitted scarf folded over a hand, a soft thick pad striped across (cols) with a short
-    fringed end hanging down over each side"""
+    """a hand_over thing: a knitted scarf folded in three, a soft stack of layers (each fold a little shorter or longer
+    at the ends), striped across (cols), its fringe sticking out of both ends"""
     def draw(ctx, info):
         s = look.S()
+        c1, c2 = s.col(cols[0]), s.col(cols[1])
+        dark = C.mixc(c1, s.ink, 0.14)
         f0, f1, s0, s1, y0, y1 = info['box']
         cam = info['cam']
-        th = y1 - y0
-        L = (f1 - f0) * 0.12
-        for a, b in ((f0, f0 + L), (f1 - L, f1)):           # the two ends hang down past the pad, then the fringe
-            WD.box(ctx, cam, a, b, s0 + (s1 - s0) * 0.06, s1 - (s1 - s0) * 0.06, y1, y1 + th * 2.2, s.col(cols[0]))
-            WD.box(ctx, cam, a, b, s0 + (s1 - s0) * 0.06, s1 - (s1 - s0) * 0.06, y1 + th * 1.5, y1 + th * 1.75, s.col(cols[1]))
-            for q in range(4):
-                c0 = s0 + (s1 - s0) * (0.12 + 0.22 * q)
-                WD.box(ctx, cam, a + L * 0.3, b - L * 0.3, c0, c0 + (s1 - s0) * 0.06, y1 + th * 2.2, y1 + th * 2.6, s.col(cols[0]))
-        n = 9
-        for i in range(n):
-            a = f0 + (f1 - f0) * i / n
-            b = f0 + (f1 - f0) * (i + 1) / n
-            WD.box(ctx, cam, a, b, s0, s1, y0, y1, s.col(cols[1] if i in (2, 6) else cols[0]))
+        L, th = f1 - f0, (y1 - y0) / 3.0
+        for q in range(4):                                       # the fringe first: the folds cover its roots
+            c0 = s0 + (s1 - s0) * (0.1 + 0.22 * q)
+            for e0, e1, yy in ((f0 - L * 0.07, f0 + L * 0.05, y1 - th * 0.55), (f1 - L * 0.05, f1 + L * 0.07, y0 + th * 0.45)):
+                WD.box(ctx, cam, e0, e1, c0, c0 + (s1 - s0) * 0.08, yy - th * 0.12, yy + th * 0.12, c1)
+        for i, (in0, in1) in enumerate(((0.03, 0.0), (0.0, 0.04), (0.02, 0.01))):   # top fold, middle, bottom
+            a0, a1 = f0 + L * in0, f1 - L * in1
+            ya, yb = y0 + th * i, y0 + th * (i + 1)
+            n = 9
+            for j in range(n):
+                u0, u1 = a0 + (a1 - a0) * j / n, a0 + (a1 - a0) * (j + 1) / n
+                col = c2 if j in (2, 6) else (dark if i == 1 else c1)
+                WD.box(ctx, cam, u0, u1, s0 + (s1 - s0) * 0.02 * i, s1 - (s1 - s0) * 0.02 * i, ya, yb, col)
     return draw
 
 
@@ -205,10 +206,11 @@ def leaves(ctx, t, k, x0, x1, y0, y1, n=14, seed=1, size=18.0, speed=900.0, cols
                 C.line(ctx, [(-sz * 0.9, 0), (sz * 0.8, 0)], C.mixc(col, s.ink, 0.35), max(1.0, sz * 0.08))
 
 
-def neck_scarf(ctx, rig, cols=('accent', 'paper'), tail=0.55, lie=False, blow=0.0, t=0.0, wind=(1.0, -0.15)):
+def neck_scarf(ctx, rig, cols=('accent', 'paper'), tail=0.55, lie=False, blow=0.0, t=0.0, wind=(1.0, -0.15), at=0.35):
     """a scarf wound round the neck of a solved figure.Rig (a lying one too: lie=True lays the tail along the chest):
     a thick band over the neck and one striped tail with a fringe. blow 0..1 lifts the tail off the body into the
-    wind (a direction on the screen) and makes it flutter with t"""
+    wind (a direction on the screen) and makes it flutter with t; at: where the band sits up the neck (0 its base, 1 the
+    chin; lower it when the head turns to us lying down, so the band does not cover the mouth)"""
     s = look.S()
     c1, c2 = s.col(cols[0]), s.col(cols[1])
     nb, nt = rig.screen('neckB'), rig.screen('neckT')
@@ -217,7 +219,7 @@ def neck_scarf(ctx, rig, cols=('accent', 'paper'), tail=0.55, lie=False, blow=0.
     L = math.hypot(dx, dy) or 1.0
     ux, uy = dx / L, dy / L                                  # up the neck
     wn = B['wNeck'] * k
-    cx, cy = nb[0] + dx * 0.35, nb[1] + dy * 0.35
+    cx, cy = nb[0] + dx * at, nb[1] + dy * at
     ang = math.atan2(uy, ux) + math.pi / 2
     if tail > 0:                                             # the tail first: the band covers its root
         hx, hy = rig.screen('hipC') if 'hipC' in rig.J else rig.screen('hipR')
@@ -280,8 +282,8 @@ if __name__ == '__main__':
     for i, (kind, t, kw) in enumerate((('hug', 0.4, dict(extra={'b': wrap})),
                                        ('hand_over', 0.6, dict(thing=folded_scarf(), size=(1.4, 1.0, .45))))):
         pair(ctx, kind, 330 + i * 640, 600, 500, t, 0.0, 'pop-zola', 'pop-mei', 20.0, **kw)
-    look.character(ctx, lambda c: neck_scarf(c, F.person(c, 1380, 600, 480, 'pop-zola', 'stand', yaw=150.0), blow=1.0,
-                                             t=0.7, tail=0.6), at=(1380, 600))
+    rig = look.character(ctx, lambda c: F.person(c, 1380, 600, 480, 'pop-zola', 'stand', yaw=150.0), at=(1380, 600))
+    neck_scarf(ctx, rig, blow=1.0, t=0.7, tail=0.6)          # untraced, as pair() draws it: it keeps its yellow
     scarf_on_hook(ctx, 1650, 200, 40)
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     s_.write_to_png(out)
