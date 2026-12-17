@@ -9,9 +9,9 @@
 
 A cat that cannot take its eyes off a drip. It watches the tap drip into the sink and into a glass, watches juice
 poured, and flinches when the glass is slid to a stop right under its nose. Meanwhile the water grows: ice into soda,
-sugar into coffee, one jug shared out into four shapes, rain on a puddle, the sea. Back on the counter the cat looks
-at the glass, looks at us, and nudges it over: the juice runs to the edge and drips off it, drip, drip, like the tap,
-and the title fills up with every drop. Every shot is one or two bars of the music bed; drops, splashes and stops
+sugar into coffee, one jug shared out into four shapes, rain on a puddle, the sea, where the cat head-butts a corked
+bottle off a pier. Back on the counter the cat looks at the glass, looks at us, and nudges it over the same way: the
+juice runs to the edge and drips off it, drip, drip, like the tap, and the title fills up with every drop. Every shot is one or two bars of the music bed; drops, splashes and stops
 land on its beats.
 """
 import math, os, sys
@@ -607,7 +607,9 @@ T9 = 11 * BAR
 SEA_Y, AMP9, LOOP9 = 560, 26, 2 * BAR
 HIT9 = T9 + 2 * BEAT
 BX9 = 980
-PIER = (-60, 330, 470)                                     # the pier: from x0 to x1, its deck at y
+PIER = (-60, 580, 560)                                     # the pier: from x0 to x1, its deck at y
+SWAT9 = T9 + BEAT                                          # the cat swats the bottle off the end of the pier
+BOT9_X = PIER[1] - 70                                      # where the bottle stands on the deck
 
 
 def _band(t, i=1):
@@ -618,15 +620,21 @@ def _band(t, i=1):
 
 
 def bottle9(t):
-    """thrown from the end of the pier, it turns over in the air, lands on the beat with a splash and rides the waves"""
+    """it stands at the end of the pier; swatted off, it turns over in the air, lands on the beat with a splash and
+    rides the waves"""
     y_hit, a_hit = Q.ride(_band(HIT9), BX9)
-    fl = 0.75
+    deck = PIER[2] - 30
+    if t < SWAT9:
+        return BOT9_X, deck, 0.0
     if t < HIT9:
-        u = C.clamp((t - HIT9 + fl) / fl)
-        x0, y0 = PIER[1] - 20, PIER[2] - 150
-        x = C.mix(x0, BX9, u)
-        y = C.mix(y0, y_hit + 6, u) - 4 * 230 * u * (1 - u)
-        return x, y, 1.22 + 0.8 * a_hit + 2.6 * (1 - u)
+        u = C.clamp((t - SWAT9) / (HIT9 - SWAT9))
+        h, a1 = BT9.h, 1.22 + 0.8 * a_hit
+        c0 = (BOT9_X, deck - h / 2)                            # it turns over about its middle as it flies
+        c1 = (BX9 + math.sin(a1) * h / 2, y_hit + 6 - math.cos(a1) * h / 2)
+        cx = C.mix(c0[0], c1[0], 1 - (1 - u) ** 1.7)           # knocked sideways first, away from the cat's head
+        cy = C.mix(c0[1], c1[1], u) - 4 * 200 * u * (1 - u)
+        a = (a1 + C.TAU) * u
+        return cx - math.sin(a) * h / 2, cy + math.cos(a) * h / 2, a
     d = t - HIT9
     x = BX9 + 40 * math.sin(0.9 * d)
     y, a = Q.ride(_band(t), x)
@@ -634,8 +642,21 @@ def bottle9(t):
     return x, y + sink, 1.22 + 0.8 * a
 
 
-BT9 = Q.Fill('bottle', 290, vol=0.35, col='water', pose=bottle9, label='paper', glass='wood')
-CUES += [(HIT9 - 0.75, 'whoosh'), (HIT9, 'pop')]
+def cat9(ctx, t):
+    """the cat on the pier: eyes on the bottle beside it, a swat with a paw on the beat, then it watches it fly, land
+    and ride, pleased with itself"""
+    rise = C.smooth(C.lin(t, SWAT9 - 0.3, SWAT9)) - C.smooth(C.lin(t, SWAT9 + 0.15, SWAT9 + 0.6))
+    bx, by, _ = BT9.at(t)
+    ex = A.acting([(T9, 'neutral'), (SWAT9 - 0.3, 'angry'), (SWAT9 + 0.1, 'neutral'), (HIT9, 'surprised'),
+                   (HIT9 + 0.4, 'happy')], t, 0.12)
+    cat(ctx, CAT9_X, PIER[2] - 30, 230, t, pose=A.blend('sit', 'stand', rise), look_to=(bx, by - 60),
+        lean_to=(BOT9_X - 10, PIER[2] - 100, rise) if rise > 0.01 else None, expr=ex,
+        ears='back' if SWAT9 - 0.3 < t < SWAT9 + 0.1 else None)
+
+
+CAT9_X = 340
+BT9 = Q.Fill('bottle', 220, vol=0.35, col='water', pose=bottle9, label='paper', glass='wood')
+CUES += [(SWAT9, 'whoosh'), (HIT9, 'pop')]
 
 
 def cork(ctx, f, t):
@@ -659,8 +680,8 @@ def pier(ctx):
 
 @shot('THE SEA', 1)
 def seaside(ctx, t, lt, t0):
-    """bands of rolling waves, far to near; a corked bottle thrown off the pier lands on the beat and rides the middle
-    band, its water sloshing inside"""
+    """bands of rolling waves, far to near; the cat on the pier swats a corked bottle off the end: it lands on the beat
+    and rides the middle band, its water sloshing inside"""
     with view(ctx, 1.0 + 0.05 * C.smooth(lt / BAR), 1000, 560):
         depth.sky(ctx, top='sky', bottom='paper')
         with C.bleed():
@@ -672,7 +693,11 @@ def seaside(ctx, t, lt, t0):
         def mid(c2, i, P_):
             if i == 0:
                 pier(c2)
-            if i == 1:
+                cat9(c2, t)
+                if t < SWAT9:
+                    BT9.draw(c2, t)
+                    cork(c2, BT9, t)
+            if i == 1 and t >= SWAT9:
                 BT9.draw(c2, t)
                 cork(c2, BT9, t)
                 Q.splash(c2, t, HIT9, BX9, y_hit, 230, col='sea', seed=6, flat=0.26)
