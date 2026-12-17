@@ -226,7 +226,8 @@ SHAPES = {          # the outer right profile as (height, half width), both in v
     'jar':    dict(prof=((0, .37), (.8, .37), (.87, .31), (1, .31)), wall=.024, base=.045, view=.17, smooth=.018,
                    round_=.06),
     'flask':  dict(prof=((0, .42), (.62, .11), (1, .1)), wall=.018, base=.03, view=.15, smooth=.025, round_=.03),
-    'tube':   dict(prof=((0, .16), (.05, .16), (.07, .1), (1, .1)), wall=.02, base=.07, view=.15, smooth=.008, round_=.02),
+    'tube':   dict(prof=((0, .19), (.05, .19), (.07, .12), (.86, .12), (1, .18)), wall=.02, base=.07, view=.15, smooth=.01,
+                   round_=.02),
 }
 _VESSELS = {}
 
@@ -1592,7 +1593,8 @@ def puddle(ctx, t, x, y, w, col='water', rain=5.0, loop=4.0, seed=1, flat=0.3, s
     """a puddle on the ground centred on (x, y), w wide: a dark wet body with the sky in it, and rain on it: each
     drop seen falling the last `fall` px, then a fleck thrown up and rings that spread, clipped to the puddle. rain =
     drops a second, on a loop of `loop` s (every drop comes back on the same spot each loop). glow = (x, colour) puts
-    a light's reflection in it (a street lamp at that x): a bright upright streak, its brightest part. Returns the outline"""
+    a light's reflection in it (a street lamp at that x): a soft column and bright broken dashes that shimmer. Returns
+    the outline"""
     s = _S()
     c = tone(col)
     h = w * flat if h is None else h
@@ -1607,13 +1609,17 @@ def puddle(ctx, t, x, y, w, col='water', rain=5.0, loop=4.0, seed=1, flat=0.3, s
         bw = w * rn.uniform(0.35, 0.6)
         bx = x - w * 0.3 + rn.uniform(-0.1, 0.25) * w + 6 * math.sin(C.TAU * t / loop + i)
         C.rect(ctx, bx, by, bw, h * 0.06 * (1.2 - 0.3 * i), C.alpha(skyc, 0.5 - 0.12 * i), h * 0.03)
-    if glow is not None:                                     # a light seen in the water: soft, then a bright core
-        gx, gc = glow
+    if glow is not None:                                     # a light seen in the water: a soft column, and bright
+        gx, gc = glow                                        # broken dashes that shimmer, brightest at the far edge
         gc = tone(gc)
-        for k_, al in ((1.0, 0.22), (0.55, 0.45), (0.25, 0.9)):
-            ctx.save(); ctx.translate(gx + 4 * math.sin(C.TAU * t / loop), y); ctx.scale(w * 0.06 * k_, h * 0.62)
-            ctx.new_path(); ctx.arc(0, 0, 1, 0, C.TAU); ctx.restore()
-            C.fill(ctx, C.alpha(gc, al))
+        ctx.save(); ctx.translate(gx, y); ctx.scale(w * 0.07, h * 0.62)
+        ctx.new_path(); ctx.arc(0, 0, 1, 0, C.TAU); ctx.restore()
+        C.fill(ctx, C.alpha(gc, 0.14))
+        for j in range(9):
+            q = j / 8
+            dw = w * (0.05 - 0.03 * q) * (0.75 + 0.5 * abs(math.sin(C.TAU * 2 * t / loop + j * 1.7)))
+            dx = gx + w * 0.008 * math.sin(C.TAU * t / loop + j * 1.3)
+            C.rect(ctx, dx - dw / 2, y - h * 0.42 + q * h * 0.8, dw, h * 0.04, C.alpha(gc, 0.9 - 0.6 * q), h * 0.02)
     n = max(1, int(round(rain * loop)))
     hits = []
     for i in range(n):                                       # where and when each drop of the loop lands
