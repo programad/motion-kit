@@ -113,7 +113,7 @@ def pair(ctx, kind, x, y, ph, t, hit, a, b, view_=0.0, burst=True, **kw):
 # ---------------------------------------------------------------------------------------------- 1 the morning train
 T_TRAIN = 0.0
 H_TRAIN = T_TRAIN + 4 * BEAT                 # the embrace
-X1, Y1, PH1, V1 = 760.0, 1000.0, 330.0, 35.0
+X1, Y1, PH1, V1 = 760.0, 1040.0, 330.0, 35.0
 WALK1 = H_TRAIN + 2.86                       # the first step of the walk off
 
 
@@ -121,9 +121,9 @@ def cam1(t):
     """a push in on the two as they meet (the train's windows above the picture); as they turn, the lens pulls back
     to the platform, and once they walk it drifts the other way and lets them go"""
     k = C.smooth(C.lin(t, H_TRAIN + 0.6, WALK1 + 0.6))
-    push = 0.14 * (1 - C.out_cubic(C.lin(t, T_TRAIN, T_TRAIN + 2.2)))
+    push = 0.14 * C.out_cubic(C.lin(t, T_TRAIN, T_TRAIN + 2.2))
     drift = 150.0 * max(0.0, t - WALK1) ** 1.2
-    return X1, Y1, 2.05 - push - 0.38 * k, 960.0 - drift, 770.0 + 8 * push / 0.14 + 130 * k
+    return X1, Y1, 2.24 + push - 0.7 * k, 960.0 - drift, 820.0 + 80 * k
 
 
 def who1(ctx, t):
