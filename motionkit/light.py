@@ -82,13 +82,16 @@ def _col(c):
 class Light:
     """a light source as data: where it is on the screen (x, y), its colour (a brand name or a tuple), its strength
     k (0 off .. 1), its depth z in px (negative: behind the picture, shadows come toward the viewer; None: BACK)
-    and the radius r of the source itself (a sun's disc, a bulb)"""
+    and the radius r of the source itself (a sun's disc, a bulb). far=True: a light so far away (the sun, the
+    moon) that its rays are parallel: every shadow it throws points the same way, and every rim and form shade
+    turns the same way, wherever the thing stands (judged from the middle of the screen); light.day's light is far"""
     x: float
     y: float
     col: object = 'sun'
     k: float = 1.0
     z: float = None
     r: float = 44.0
+    far: bool = False
 
     def at(self, x, y):
         """the same light at another place"""
@@ -152,7 +155,8 @@ def day(k, horizon=None, cx=None, rx=None, ry=None, r=None):
     again. The sun rises on the left, tops out over cx and sets on the right on an arc rx wide and ry high over the
     horizon (y); the moon rides the same arc half a day behind. Returns a Day: where both are, the sky's colours,
     the Light of the hour (warm and low at dawn and dusk, pale at noon, the moon's at night; its strength is 0 as
-    it crosses the horizon, so the sun hands over to the moon unseen) and the tint the land takes"""
+    it crosses the horizon, so the sun hands over to the moon unseen; a far light, so its shadows are parallel) and
+    the tint the land takes"""
     k = k % 1.0
     W, H = C.W, C.H
     hz = H * 0.72 if horizon is None else horizon
@@ -176,9 +180,9 @@ def day(k, horizon=None, cx=None, rx=None, ry=None, r=None):
     if es >= 0:
         lk = C.smooth(es / 0.22)
         col = C.mixc(C.mixc(_col('dusk'), _col('sun'), 0.35), C.mixc(_col('sun'), s.paper, 0.35), C.smooth(es / 0.55))
-        lt = Light(sun[0], sun[1], col, lk, None, r)
+        lt = Light(sun[0], sun[1], col, lk, None, r, far=True)
     else:
-        lt = Light(moon[0], moon[1], _col('moon'), 0.5 * C.smooth(-es / 0.22), None, r * 0.8)
+        lt = Light(moon[0], moon[1], _col('moon'), 0.5 * C.smooth(-es / 0.22), None, r * 0.8, far=True)
     amb_c = C.mixc(_col('dusk'), C.mixc(ngt, s.ink, 0.45), C.clamp(night * 1.6))
     amb = (amb_c[0], amb_c[1], amb_c[2], 0.5 * night + 0.1 * warm * (1 - night))
     return Day(k, lt, sun, moon, top, bottom, night, warm, amb, hz, r)
@@ -307,25 +311,56 @@ def glow(ctx, L, r=None, a=0.55, at=None, ry=None):
         _blob(ctx, x, y, r, r if ry is None else ry, L.col, a * min(1.0, L.k))
 
 
-def dark(ctx, lights, level=0.6, reach=620, col='night', cell=12):
-    """the dark that light leaves: the whole screen goes `level` dark (in a brand colour) except round each light,
-    where it clears as far as `reach` px, by the light's strength. A lamp that is off (k = 0) leaves it all dark, so
-    a lamp's curve (warm_up, dying, beat) lights the room and lets it go. lights: one Light or a list. Call it after
-    the room and before what the dark must not cover (the lamp's own glow, lit cutouts)"""
+CORE = 0.25        # a lamp's light in the dark falls to half a quarter of the way out to its reach, and to nothing at it
+DARK = 0.5          # the dark's own colour by default: the brand's night taken this far toward its ink
+
+
+def clear_map(lights, w, h, cell, reach):
+    """how much of the dark each light clears, as an (h, w) map of 0 (dark) .. 1 (lit), one cell every `cell`
+    screen px; lights = [(screen x, screen y, strength)]. A light falls off as a real one does, bright at the
+    source and soft far out (half its strength at CORE of its reach, none past its reach), and lights add up: two
+    lamps across a room leave two pools with the dark between them, never one grey wash"""
+    yy, xx = _grid(h, w)
+    tot = np.zeros((h, w), np.float32)
+    r0 = max(1.0, CORE * reach)
+    for sx, sy, k in lights:
+        if k <= 0.004:
+            continue
+        d2 = ((xx + 0.5) * cell - sx) ** 2 + ((yy + 0.5) * cell - sy) ** 2
+        tot += min(1.0, k) / (1.0 + d2 / (r0 * r0)) * np.clip(1 - d2 / (reach * reach), 0, 1) ** 2
+    return np.clip(tot, 0, 1)
+
+
+def _clear_wide(lights, w, h, cell, reach):
+    """the clearing light.dark used before round 4: a wide lit middle and a quick fall to the dark, the lights
+    joined (kept only for the fog check's self-test: it washes a room with three lamps to one grey haze)"""
+    yy, xx = _grid(h, w)
+    keep = np.ones((h, w), np.float32)
+    for sx, sy, k in lights:
+        if k <= 0.004:
+            continue
+        d2 = ((xx + 0.5) * cell - sx) ** 2 + ((yy + 0.5) * cell - sy) ** 2
+        c = np.clip(1 - d2 / (reach * reach), 0, 1)
+        keep *= 1 - min(1.0, k) * c * c * (3 - 2 * c)
+    return 1 - keep
+
+
+_CLEAR = [clear_map]    # the clearing dark() uses (the fog check swaps in a broken one for its self-test)
+
+
+def dark(ctx, lights, level=0.6, reach=620, col=None, cell=12):
+    """the dark that light leaves: the whole screen goes `level` dark (in a brand colour; default the brand's night
+    deepened toward its ink, so a dark room's corners read as dark) except round each light, which clears it by
+    its strength: fully at the source, half a quarter of the way to `reach` px, not at all past it (clear_map). A
+    lamp that is off (k = 0) leaves it all dark, so a lamp's curve (warm_up, dying, beat) lights the room and lets
+    it go, and three lamps leave three pools. lights: one Light or a list. Call it after the room and before what
+    the dark must not cover (the lamp's own glow, lit cutouts)"""
     if level <= 0.004:
         return
     ls = [of(v) for v in (lights if isinstance(lights, (list, tuple)) and lights and not isinstance(lights[0], (int, float)) else [lights])]
     w, h = -(-C.W // cell), -(-C.H // cell)
-    yy, xx = _grid(h, w)
-    keep = np.ones((h, w), np.float32)
-    for L in ls:
-        if L.k <= 0.004:
-            continue
-        sx, sy = _to_screen(ctx, L.x, L.y)
-        d2 = ((xx + 0.5) * cell - sx) ** 2 + ((yy + 0.5) * cell - sy) ** 2
-        c = np.clip(1 - d2 / (reach * reach), 0, 1)
-        keep *= 1 - min(1.0, L.k) * c * c * (3 - 2 * c)         # a wide lit middle, then a quick fall to the dark
-    dc = _col(col)
+    keep = 1 - _CLEAR[0]([_to_screen(ctx, L.x, L.y) + (L.k,) for L in ls], w, h, cell, reach)
+    dc = _col(col) if col is not None else C.mixc(_col('night'), style.CURRENT.ink, DARK)
     with C.bleed(), _screen(ctx):
         _lay(ctx, _argb(keep, (dc[0], dc[1], dc[2], dc[3] * min(1.0, level))), 0, 0, w * cell, h * cell, pad=True)
 
@@ -465,6 +500,8 @@ def throw(L, x, ground, floor=FLOOR, reach=REACH):
     hl = ground - L.y
     if hl <= 0 or L.k <= 0:
         return 0.0, 0.0, 0.0
+    if L.far:                                                   # parallel rays: every point throws the same way
+        x = C.W / 2
     kx = (x - L.x) / hl
     ky = -L.depth() / hl * floor
     n = math.hypot(kx, ky)
@@ -564,7 +601,7 @@ def long_shadow(ctx, L, path_fn, length=None, height=None, col='ink', a=0.22, fa
     if bw <= 0 or bh <= 0 or L.k <= 0.004:
         return None
     cx, cy = bx + bw / 2, by + bh / 2
-    dx, dy = cx - L.x, cy - L.y
+    dx, dy = (C.W / 2 - L.x, C.H / 2 - L.y) if L.far else (cx - L.x, cy - L.y)
     dist = math.hypot(dx, dy)
     if dist < 1e-6:
         return None
@@ -668,14 +705,59 @@ def _swept(mark, pts, cx, cy, ux, uy, length, fade, col, cell=3.0, most=260000):
 
 
 # ---------- rim light and form shade ----------
-def _edge(ctx, cut, dx, dy, col, a):
-    """the part of a cutout that its own copy, moved by (dx, dy), leaves uncovered, in one colour"""
+HIDE_CELLS = 90     # the hidden-edge map of a rim: cells across the shape's smaller side
+
+
+def _hidden(cut, ux, uy, s0, s1):
+    """what the shape's own copies cover when laid from s0 to s1 (units of the cutout's space) away from the light
+    (ux, uy): the edges another part of the same shape hides from it (the inside of a leg, of a far arm), as a
+    pattern in the cutout's space (alpha 1: hidden), worked out on a small map. None while only measuring"""
+    got = cut.alpha()
+    if got is None or s1 <= s0:
+        return None
+    a, x0, y0 = got
+    h, w = a.shape
+    m = cut.m
+    k = math.sqrt(abs(m.xx * m.yy - m.xy * m.yx))               # device px per unit of the cutout's space
+    f = max(1, int(round(min(cut.box[2], cut.box[3]) * k / HIDE_CELLS)))
+    hh, ww = -(-h // f), -(-w // f)
+    full = np.zeros((hh * f, ww * f), np.uint8); full[:h, :w] = a
+    small = full.reshape(hh, f, ww, f).max(axis=(1, 3)) > 128
+    dx, dy = m.transform_distance(-ux, -uy)                     # away from the light, in device px per unit
+    n = math.hypot(dx, dy) or 1.0
+    dx, dy = dx / n, dy / n
+    pad = int(math.ceil(s1 * k / f)) + 2
+    big = np.zeros((hh + 2 * pad, ww + 2 * pad), bool)
+    big[pad:pad + hh, pad:pad + ww] = small
+    hid = np.zeros((hh, ww), bool)
+    seen = set()
+    c = s0 * k / f + 1.0                                        # cells: one more than the rim itself, so a part never hides its own rim
+    while c <= s1 * k / f:
+        ox, oy = int(round(dx * c)), int(round(dy * c))
+        if (ox, oy) not in seen:
+            seen.add((ox, oy))
+            hid |= big[pad - oy:pad - oy + hh, pad - ox:pad - ox + ww]
+        c += 0.5
+    if not hid.any():
+        return None
+    surf = _argb(hid.astype(np.float32), (1.0, 1.0, 1.0, 1.0))
+    p = cairo.SurfacePattern(surf)
+    p.set_filter(cairo.FILTER_BILINEAR)
+    p.set_matrix(cairo.Matrix(*m) * cairo.Matrix(1, 0, 0, 1, -x0, -y0) * cairo.Matrix(1 / f, 0, 0, 1 / f, 0, 0))
+    return p
+
+
+def _edge(ctx, cut, dx, dy, col, a, hide=None):
+    """the part of a cutout that its own copy, moved by (dx, dy), leaves uncovered, in one colour. hide: a
+    pattern (_hidden) of edges another part of the same shape stands in front of, taken out too"""
     x, y, w, h = cut.box
     ctx.save(); ctx.set_matrix(cut.m)
     ctx.new_path(); ctx.rectangle(x, y, w, h); ctx.clip()
     ctx.push_group()
     ctx.set_source_rgba(col[0], col[1], col[2], 1); ctx.mask(cut.pat)
     ctx.set_operator(cairo.OPERATOR_DEST_OUT)
+    if hide is not None:
+        ctx.set_source(hide); ctx.paint()
     ctx.translate(dx, dy)
     ctx.set_source(cut.pat); ctx.paint()
     ctx.pop_group_to_source()
@@ -684,24 +766,32 @@ def _edge(ctx, cut, dx, dy, col, a):
 
 
 def _toward(L, cut, at):
+    """the unit way from the shape to the light (the same for every shape under a far light) and the shape's middle"""
     x, y, w, h = cut.box
     cx, cy = (x + w / 2, y + h / 2) if at is None else at
-    dx, dy = L.x - cx, L.y - cy
+    dx, dy = (L.x - C.W / 2, L.y - C.H / 2) if L.far else (L.x - cx, L.y - cy)
     n = math.hypot(dx, dy) or 1.0
     return dx / n, dy / n, cx, cy
 
 
-def rim(ctx, L, shape, w=7.0, col=None, a=0.9, at=None):
+HIDE = 0.3          # how far (of the shape's smaller side) one part of a shape hides another from its own rim light
+
+
+def rim(ctx, L, shape, w=7.0, col=None, a=0.9, at=None, hide=HIDE):
     """a thin bright edge on the side of a shape that faces the light (a back light, a low sun, a lamp near by): w
-    px at its widest, in the light's colour (or col), as strong as the light. shape: a path function or a cutout;
-    at = the point the light is judged from (default: the shape's middle). Draw it over the thing"""
+    px at its widest, in the light's colour (or col), as strong as the light. Only the silhouette's outer edge
+    takes it: an edge that another part of the same shape stands in front of, seen from the light (the inside of
+    the far leg, the inside of an arm held by the body), stays dark, looked for out to `hide` of the shape's
+    smaller side (0: every edge that faces the light). shape: a path function or a cutout; at = the point the
+    light is judged from (default: the shape's middle). Draw it over the thing"""
     L = of(L)
     if L.k <= 0.004 or w <= 0.1:
         return
     cut = _cut_of(ctx, shape)
     ux, uy, _, _ = _toward(L, cut, at)
+    hid = _hidden(cut, ux, uy, w, hide * min(cut.box[2], cut.box[3])) if hide else None
     with C.bleed():
-        _edge(ctx, cut, -ux * w, -uy * w, _col(L.col if col is None else col), a * min(1.0, L.k))
+        _edge(ctx, cut, -ux * w, -uy * w, _col(L.col if col is None else col), a * min(1.0, L.k), hid)
 
 
 def shade(ctx, L, shape, w=None, col='ink', a=0.2, at=None, split=False):
@@ -816,7 +906,7 @@ def window(ctx, L, win, floor=None, bars=(2, 2), bar=None, col=None, a=0.5, tip=
     if al <= 0.004:
         return None
     cx, cy = x + w / 2, y + h / 2
-    dx, dy = cx - L.x, cy - L.y
+    dx, dy = (C.W / 2 - L.x, C.H / 2 - L.y) if L.far else (cx - L.x, cy - L.y)
     n = math.hypot(dx, dy) or 1.0
     ux, uy = dx / n, dy / n
     g = w * 0.5 if throw_ is None else throw_
@@ -1326,6 +1416,170 @@ def flare_problems(parts_fn=None, tol=0.5):
     return bad
 
 
+def _lum(px):
+    """the luminance 0..1 of BGRA pixels (an (..., 4) uint8 array)"""
+    return (0.0722 * px[..., 0] + 0.7152 * px[..., 1] + 0.2126 * px[..., 2]) / 255.0
+
+
+def _axis(mask):
+    """the direction (degrees, 0..180) of the long axis of the True pixels of a mask"""
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 20:
+        return None
+    xs, ys = xs - xs.mean(), ys - ys.mean()
+    cxx, cyy, cxy = (xs * xs).mean(), (ys * ys).mean(), (xs * ys).mean()
+    return math.degrees(0.5 * math.atan2(2 * cxy, cxx - cyy)) % 180
+
+
+def parallel_problems(throw_fn=None, ground=820.0):
+    """a far light's rule (the sun, the moon: light.day's light): things standing on one ground throw parallel
+    shadows. For far lights all over the sky the throw is the same at x = 150, 960 and 1770; three posts drawn
+    under it throw shadows whose long axes agree within 1.5 degrees; and light.day's light is far. Returns the
+    cases. throw_fn: the throw to test (default light.throw)"""
+    fn = throw if throw_fn is None else throw_fn
+    bad = []
+    for lx in range(-200, C.W + 201, 240):
+        for ly in range(60, int(ground - LOW - 5), 120):
+            L = Light(float(lx), float(ly), far=True)
+            got = [fn(L, x, ground)[:2] for x in (150.0, 960.0, 1770.0)]
+            spread = max(math.hypot(a[0] - b[0], a[1] - b[1]) for a in got for b in got)
+            if spread > 1e-6:
+                bad.append(f'far light at ({lx}, {ly}): shadows fan out (the throw differs by {spread:.3f} across the ground)')
+    for lx, ly in ((260.0, 240.0), (1500.0, 120.0), (960.0, 400.0)):
+        angles = []
+        for px in (300.0, 960.0, 1620.0):
+            s, ctx = _canvas(0.5)
+            before = _pixels(s)
+            cast(ctx, Light(lx, ly, far=True), lambda: ctx.rectangle(px - 12, ground - 260, 24, 260), col=(0, 0, 0, 1), a=0.8, tip=1.0)
+            angles.append(_axis(np.abs(_pixels(s).astype(np.int16) - before).max(axis=2) > 8))
+        if None in angles:
+            bad.append(f'far light at ({lx:.0f}, {ly:.0f}): a post threw no shadow'); continue
+        spread = max(min(abs(a - b), 180 - abs(a - b)) for a in angles for b in angles)
+        if spread > 1.5:
+            bad.append(f'far light at ({lx:.0f}, {ly:.0f}): the drawn shadows of three posts differ by {spread:.1f} degrees')
+    C.RS = 1.0
+    for k in (0.3, 0.5, 0.7, 0.95):
+        if not day(k).light.far:
+            bad.append(f'light.day({k}): the light of the hour is not far, so its shadows would fan out')
+    return bad
+
+
+def _hidden_lit(sil, lit, ux, uy, s0, s1):
+    """the share of the lit pixels (mask) from which a line toward the light (ux, uy) comes back into the
+    silhouette (alpha map 0..255) between s0 and s1 px: rim on an edge that the shape itself hides"""
+    h, w = sil.shape
+    ys, xs = np.nonzero(lit)
+    if not len(xs):
+        return 0.0, 0
+    hid = np.zeros(len(xs), bool)
+    for d in np.arange(s0, s1, 1.0):
+        x, y = np.round(xs + ux * d).astype(int), np.round(ys + uy * d).astype(int)
+        ok = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        hid[ok] |= sil[y[ok], x[ok]] > 128
+    return float(hid.mean()), len(xs)
+
+
+RIM_HIDDEN = 0.03   # the most of a rim that may lie on edges the shape itself hides from the light
+
+
+def rim_problems(rim_fn=None):
+    """the rim light's rule read from pixels: a rim lies only on the outer edge of the silhouette, on the side
+    toward the light. Two legs joined at the top under a light from either side: the near leg's outer edge is lit,
+    the far leg's inner edge (behind the near leg, seen from the light) stays dark. A person with the hands on the
+    hips under four lights: no more than RIM_HIDDEN of the rim lies where a line toward the light comes back into
+    the body (between the legs, inside an arm). Returns the cases; rim_fn: the rim to test (default light.rim)"""
+    from . import figure as F
+    fn = rim if rim_fn is None else rim_fn
+    bad = []
+    w = 8.0
+    legs = lambda ctx: (lambda: (ctx.rectangle(800, 300, 240, 120), ctx.rectangle(800, 300, 90, 500), ctx.rectangle(950, 300, 90, 500)))
+    for lx, near, far in ((60.0, (800, 806), (950, 960)), (1860.0, (1034, 1040), (880, 890))):
+        s, ctx = _canvas(0.5)
+        look_fill = legs(ctx)
+        ctx.new_path(); look_fill(); ctx.set_source_rgb(0.2, 0.2, 0.25); ctx.fill()
+        before = _pixels(s)
+        fn(ctx, Light(lx, 600.0), legs(ctx), w=w, col=(1, 1, 1, 1), a=1.0)
+        d = np.abs(_pixels(s).astype(np.int16) - before).max(axis=2)
+        band = lambda x0, x1: d[int(440 * 0.5):int(780 * 0.5), int(x0 * 0.5):int(x1 * 0.5)]
+        side = 'left' if lx < 960 else 'right'
+        if band(*near).mean() < 60:
+            bad.append(f'light from the {side}: the near leg\'s outer edge takes no rim ({band(*near).mean():.0f})')
+        if band(*far).max() > 12:
+            bad.append(f'light from the {side}: the far leg\'s inner edge is lit ({band(*far).max()} of 255), behind the near leg')
+    for build, pose in (('pop-sam', 'hands-on-hips'), ('pop-iris', 'stand')):
+        for lx, ly in ((80.0, 560.0), (1840.0, 600.0), (300.0, 80.0), (1700.0, 160.0)):
+            s, ctx = _canvas(0.5)
+            man = cutout(ctx, lambda: F.person(ctx, 960, 900, 600, build, pose), box(960, 900, 600))
+            man.paint(ctx)
+            before = _pixels(s)
+            sil = np.zeros(before.shape[:2], np.uint8)
+            got = man.alpha()
+            if got is not None:
+                a, x0, y0 = got
+                hh, ww = a.shape
+                X0, Y0 = int(round(x0)), int(round(y0))
+                sil[max(0, Y0):Y0 + hh, max(0, X0):X0 + ww] = a[max(0, -Y0):sil.shape[0] - Y0, max(0, -X0):sil.shape[1] - X0]
+            L = Light(lx, ly)
+            fn(ctx, L, man, w=w, col=(1, 1, 1, 1), a=1.0)
+            lit = np.abs(_pixels(s).astype(np.int16) - before).max(axis=2) > 24
+            ux, uy, _, _ = _toward(L, man, None)
+            share, n = _hidden_lit(sil, lit, ux, uy, (w + 4) * 0.5, 0.2 * man.box[2] * 0.5)
+            if n < 200:
+                bad.append(f'{build} {pose}, light at ({lx:.0f}, {ly:.0f}): hardly any rim drawn ({n} px)')
+            elif share > RIM_HIDDEN:
+                bad.append(f'{build} {pose}, light at ({lx:.0f}, {ly:.0f}): {share:.0%} of the rim lies on edges the body hides from the light (limit {RIM_HIDDEN:.0%})')
+    C.RS = 1.0
+    return bad
+
+
+FOG_CORNER = 0.1    # the most a dark room's corners may be cleared (0 dark .. 1 as lit as the bare wall)
+FOG_GAP = 0.5       # midway between two lamps the wall is cleared less than this share of beside a lamp
+FOG_HAZE = 0.25     # the most of the screen that may sit half-lit (cleared 0.25 .. 0.75): the grey fog
+
+
+def fog_problems(clear=None):
+    """the dark room's rule read from pixels: a pale wall made dark with light.dark(0.9) round three lamps 560 to
+    600 px apart, each with its glow (the night shot of the first light reel, at its reach of 500 px and at the
+    default). Each lamp must leave a pool of its own: the corners stay dark (cleared by at most FOG_CORNER), the
+    dark comes back between two lamps (FOG_GAP) and at most FOG_HAZE of the screen sits half-lit. Returns the
+    cases; clear: the clearing to test (default clear_map)"""
+    bad = []
+    old = _CLEAR[0]
+    _CLEAR[0] = clear_map if clear is None else clear
+    try:
+        wall = (0.9, 0.84, 0.74, 1.0)
+        lamps = [Light(400.0, 400.0, 'lamp', r=30), Light(960.0, 330.0, 'lamp', r=30), Light(1560.0, 400.0, 'lamp', r=30)]
+        for reach in (500, 620):
+            s0, c0 = _canvas(0.25)
+            c0.set_source_rgba(*wall); c0.paint()
+            bare = _lum(_pixels(s0))
+            dark(c0, lamps, 0.9, reach=reach)
+            for L in lamps:
+                glow(c0, L)
+            lum = _lum(_pixels(s0))
+            s1, c1 = _canvas(0.25)
+            c1.set_source_rgba(*wall); c1.paint()
+            dark(c1, [L.times(0) for L in lamps], 0.9, reach=reach)
+            shut = _lum(_pixels(s1))
+            cl = (lum - shut) / np.maximum(1e-3, bare - shut)
+            h, w = cl.shape
+            at = lambda x, y: float(cl[int(y * 0.25), int(x * 0.25)])
+            q = (h // 9, w // 12)
+            corner = max(float(cl[:q[0], :q[1]].mean()), float(cl[:q[0], -q[1]:].mean()), float(cl[-q[0]:, :q[1]].mean()), float(cl[-q[0]:, -q[1]:].mean()))
+            if corner > FOG_CORNER:
+                bad.append(f'reach {reach}: the corners of a dark room are {corner:.0%} lit (limit {FOG_CORNER:.0%})')
+            gap = at(680, 365) / max(1e-3, at(470, 400))
+            if gap > FOG_GAP:
+                bad.append(f'reach {reach}: midway between two lamps the wall is {gap:.0%} as lit as beside one: the pools run together (limit {FOG_GAP:.0%})')
+            haze = float(((cl > 0.25) & (cl < 0.75)).mean())
+            if haze > FOG_HAZE:
+                bad.append(f'reach {reach}: {haze:.0%} of the screen is half-lit, a grey fog (limit {FOG_HAZE:.0%})')
+    finally:
+        _CLEAR[0] = old
+        C.RS = 1.0
+    return bad
+
+
 def _zero_cases():
     """(name, draw(ctx, L)) for every function that draws light: each must draw nothing for a light of strength 0"""
     shape = lambda ctx: (lambda: ctx.arc(900, 600, 120, 0, C.TAU))
@@ -1528,6 +1782,12 @@ def check(verbose=True):
         ('DAY CHECK', day_problems(), bool(day_problems(fn=lambda k: (lambda d: replace(d, light=d.light.times(1.0 / max(d.light.k, 1e-9))))(day(k)))),
          'a sun that hands over to the moon at full strength (the light jumps across the sky) is no longer caught'),
         ('LAMP CHECK', lamp_problems(), bool(lamp_problems(0.02)), 'a lamp curve that steps in one frame is no longer caught'),
+        ('PARALLEL CHECK', parallel_problems(), bool(parallel_problems(lambda L, x, g, *a: throw(replace(L, far=False), x, g, *a))),
+         'a sun whose shadows fan out from a point (thrown as a lamp\'s) is no longer caught'),
+        ('RIM CHECK', rim_problems(), bool(rim_problems(lambda ctx, L, sh, **kw: rim(ctx, L, sh, hide=0, **kw))),
+         'a rim drawn down every edge that faces the light (the inside of the legs, of an arm) is no longer caught'),
+        ('FOG CHECK', fog_problems(), bool(fog_problems(_clear_wide)),
+         'lamps whose lit middles run together into one grey wash are no longer caught'),
     ]
     for name, found, selftest, why in groups:
         if not selftest:
@@ -1556,7 +1816,7 @@ def main():
         print('ms per call at 1920x1080')
         for name, ms in timings():
             print(f'  {name:44s} {ms:6.1f}')
-    print(f'light: {len(bad)} finding{"" if len(bad) == 1 else "s"} (6 checks, each with its self-test)')
+    print(f'light: {len(bad)} finding{"" if len(bad) == 1 else "s"} (9 checks, each with its self-test)')
     sys.exit(1 if bad else 0)
 
 
