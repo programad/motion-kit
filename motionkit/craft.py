@@ -15,6 +15,9 @@
   STANDINS  A grey stand-in (scenes.standin) is for review sheets. In a film, one drawn at the cast's size
             (STANDIN of the tallest person in the frame, or of a person in a wide when no one is drawn) reads as an
             unfinished person: draw the person (figure.person, look.character) or keep the stand-in small and far.
+            It sees only scenes.standin: a scene's own crowd figures (a waiting passenger, a queue) are not seen
+            until they are drawn through one call that says what they are, so it is not in LANDED.
+  BOARD and STANDINS run on request (--only board,standins); BOARD waits for every example to have a storyboard.
 
     python -m motionkit.craft film.py [film.py ...]   # the craft checks; exits 1 on a finding
     python -m motionkit.craft film.py --only end,labels
@@ -22,7 +25,7 @@
 
 `python -m motionkit.render film.py --check` runs the checks that have landed (LANDED; render.run_checks).
 """
-import argparse, contextlib, math, os, sys, tempfile, types
+import argparse, atexit, contextlib, math, os, shutil, sys, tempfile, types
 import numpy as np
 import cairo
 from . import core as C
@@ -424,8 +427,10 @@ def _toy(shots, dur, seams=None, overlay=None, fades=None, folder=None, cam=None
     _RENDER = None
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     style.load(os.path.join(here, 'examples', 'blank', 'brand.json'))
-    m = types.SimpleNamespace(DUR=dur, SHOTS=sorted(shots, key=lambda s: s[0]), SEAMS=seams or {},
-                              _dir=folder or tempfile.mkdtemp(prefix='mk_craft_'))
+    if folder is None:                  # a folder of its own, gone when the process ends
+        folder = tempfile.mkdtemp(prefix='mk_craft_')
+        atexit.register(shutil.rmtree, folder, True)
+    m = types.SimpleNamespace(DUR=dur, SHOTS=sorted(shots, key=lambda s: s[0]), SEAMS=seams or {}, _dir=folder)
     if overlay:
         m.overlay = overlay
     if fades:
