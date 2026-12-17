@@ -19,7 +19,7 @@ import copy, math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from motionkit import core as C, look, style, music, finish, scenes, together as TG, figure as F, animals as AN
-from motionkit import liquid as Q, cloth as K, light, framing as FR, transitions as tr, vfx, props, kinetic
+from motionkit import liquid as Q, cloth as K, light, framing as FR, transitions as tr, vfx, props, kinetic, expect
 from motionkit.camera import Camera
 from motionkit.timing import Track
 import cast as CA
@@ -782,6 +782,13 @@ SEAMS = {
     T12: tr.leak(),
 }
 HOLDS = [(TITLE + 0.5, DUR, 'the last picture holds for the title')]
+EXPECT = [                                                       # windowed, so --check draws few extra frames
+    FR.expect(FRAMES),                                           # every framing and every cut keeps the rules
+    expect.in_frame('mug', P_LAND, P_FULL, margin=0.04),         # the pour lands in a mug we see whole
+    expect.in_frame('park at 10?', MSG1 + 0.4, LOCK, margin=0.04),
+    expect.in_frame('on my way!', MSG2 + 0.4, LOCK, margin=0.04),
+    expect.in_frame('a windy day', TITLE + 0.5, DUR, margin=0.04),   # the title stays up, whole, to the end
+]
 
 
 def post(fr, t):
