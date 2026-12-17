@@ -90,11 +90,11 @@ def late(ctx, t):
 | [dinner-for-two](dinner-for-two/scene.md) | ready | a date, a proposal, two people talking it over; three courses and the bill, the room empties |
 | [park](park/scene.md) | ready | two strangers on a bench, a break, the weather turning; a sunny afternoon to dusk in the rain |
 | [beach](beach/scene.md) | ready | a holiday, a slow day, watching the sunset; the tide comes in and takes the sandcastle |
-| [stairwell](stairwell/scene.md) | ready | moving day, coming home, the climb, the neighbour on the stairs; a three-quarter flight people really climb (`on_stairs`), boxes going up from morning to the evening light |
+| [stairwell](stairwell/scene.md) | ready | moving day, coming home, the climb, the neighbour on the stairs; a three-quarter flight people really climb (`on_stairs`, a child too), boxes going up from morning to the evening light |
 | [hallway](hallway/scene.md) | ready | leaving home, coming home, the trip, the keys you cannot find; a suitcase by the door to a week away, the post piling on the mat |
 | [home-kitchen](home-kitchen/scene.md) | ready | breakfast, the morning rush, cooking, supper together; one day in one room, from the first kettle to supper for two |
 | [supermarket](supermarket/scene.md) | ready | the weekly shop, prices going up, the checkout, a long shift; full shelves at opening to bare ones and the mop at closing |
-| [laundromat](laundromat/scene.md) | ready | waiting, a Sunday chore, strangers side by side, time going round; the wash tumbling from opening to late night, one lost sock |
+| [laundromat](laundromat/scene.md) | ready | waiting, a Sunday chore, strangers side by side, time going round; the wash tumbling from opening to late night, one lost sock; `pair()` seats any two builds with no arm over a neighbour's |
 | [library](library/scene.md) | ready | studying, exams, research, a quiet afternoon; a low winter sun across the reading room to the lamps alone at closing |
 | [split-screen](split-screen/scene.md) | ready | expectation and reality, before and after |
 | [timeline](timeline/scene.md) | ready | history, then and now; a ribbon of years that draws on behind a marker |

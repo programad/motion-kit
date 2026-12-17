@@ -2,6 +2,36 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-17 22:30 UTC · Claude Code cloud thread, Opus 5.5 (lead plus seven sub-agents) · Kit round 4, stopped by the owner
+- No film for the owner: the fourth pass on the kit, each area checkpointed to main as it went ("round 4, partial");
+  the lead merged the round's README, RULES and scene-list text from the agents' reports. Stopped here at the owner's
+  request; nothing is left uncommitted.
+- Craft checks (new `motionkit/craft.py`, run by `render --check`): the last words hold 1.5 s (END), no words ride a
+  seam (LABEL SEAM), a film over 20 s has a designed seam (SEAM FLOOR); each with a self-test. Seams added to 12
+  examples, end holds to 6. On request only, not landed: storyboard.csv for every film, grey stand-ins at cast size.
+- Light: the sun and moon are far lights (parallel shadows), the rim lights only the outer edge, the form shade fills
+  its lit prints, `dark()` leaves one pool per lamp, `window(opening=)`, `covered()` reads a cutout; five new checks.
+  The light reel is remade as one day of one person (41 s).
+- Liquid: `Fill.splash`, `Fill.rings`, `drip(into=)` (a splash stays in its vessel, checked), a Pour level fix, the
+  `tube` vessel, tinted glass, a lamp in a puddle. The liquid reel is remade around a cat that watches liquid (40 s).
+- Together: `walk_off` (a facing move that turns by stepping into a walk, no cut) with seam checks. The together reel
+  is now Nana's birthday as one day out (40 s).
+- Polish: robot knees on the hip-to-foot line seen from the front, held things drawn from behind, dark hair stays dark
+  in dark looks, laundromat `pair()` and `seat_end`, a child on the stairwell.
+- New `examples/day-reel`: "a windy day", 50 s in claymation, a scarf as the running object.
+- Stands: `render --check` 0 findings on the day, together, liquid, light, robots, cloth and framing reels at the end;
+  the module checks pass. Self-reviews only for light (23/30), liquid (22/30), together (about 23/30) and day (23/30):
+  no outside reviewer has scored them. An outside review scored robots-reel 16, cloth-reel 15 and framing-reel 19
+  (bar 22): two characters overlap and a parcel changes at a cut (robots), the runner freezes mid-stride after a stop
+  (cloth), the payoff is lost in a wide (framing). Previews exist only in the session's `out/` (nothing uploaded).
+- Kit gaps found: robots front and back walks put both feet on one track; `cloth.walker` keeps the run's foot keys
+  after a stop; hair takes no wind; `cloth.Cape` nearly invisible at yaw 30; `cloth.Scarf` tails dark and at the
+  armpit; `cloth.Kite` tail hangs straight in strong wind; `cloth.Pendant` light passes through the table; three
+  parcel drawings for one thing; `styled.materials` crashes on tiny slivers; two people in one `look.character` pass
+  get grey skin; `figure.lie` vanishes in the trace; `transitions.push` at 50 % is a muddy double exposure.
+- Next: an outside review of the remade light, liquid, together and day reels; fix the robots, cloth and framing
+  reels from their review; the kit gaps above; the site entries (`site/demos.json`) for round 4's reels.
+
 ## 2026-12-17 10:37 BRT · OpenAI Dot · River Post style kit
 - Extended [#8](https://github.com/programad/motion-kit/issues/8), [#10](https://github.com/programad/motion-kit/issues/10), [#12](https://github.com/programad/motion-kit/issues/12), [#13](https://github.com/programad/motion-kit/issues/13) and [#17](https://github.com/programad/motion-kit/issues/17) in [the River Post demo](examples/river-post/README.md). Four style recipes and one opt-in camera finish; the tested film is still awaiting creative review.
 - See the demo for local validation commands and five shot strips. No video release, Pages dispatch, new runner or CI trigger. The requested persistent agent launcher was unavailable; Dot built and self-reviewed the kit locally.

@@ -75,12 +75,25 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Light comes up and goes down, it does not switch.** A lamp turns on with `light.warm_up`, fails with
   `light.dying`, breathes with `light.flicker` and pulses on hits with `light.beat`; the hour moves with
   `light.day(k)` eased over the shot. A flare fades as its light is covered (`light.covered`) or leaves the frame.
+- **The sun and the moon are far lights.** `light.day()` returns `Light(far=True)`, and its cast shadows, long
+  shadows, rims and window patches run parallel across the frame. A lamp is near, and its shadows fan out from it.
+  Never cast the sun as a lamp. A rim lights only the silhouette's outer edge toward the light, never an edge that
+  another part of the same shape stands in front of; the form shade runs to the shape's far edge and never prints a
+  lit copy of a part inside it. A lamp in the dark leaves its own pool (full at the source, half at a quarter of its
+  reach, nothing at its reach), and a dark room's corners stay dark. Anything held before a light dims it by how much
+  of the disc it hides (`light.covered`), a drawing function or a cutout, at any render scale. To let light in
+  through curtains, pass their gap as `window(..., opening=(x, y, w, h))`. **check** (parallel, rim, shade, fog, cover)
 - **A liquid's level comes from its vessel's shape**, never a straight scale of height: use `liquid.Fill`, so a pour
   raises it by exactly what landed and a narrow neck rises faster. When a vessel tilts or moves, its surface stays
   level with the world, lags the move and settles; it never turns with the glass. A spill stops at the table's edge and
   drips off it, never runs past the edge into the air. Put drips and splashes on the beat with `liquid.drip_times` and
   `Pour.starts()`, not by eye. `python -m motionkit.liquid` checks the volume, the level, a drop's area, the slosh, the
   loops and the spill, each with its self-test. **check**
+- **A splash stays in the vessel it lands in**: its crown, rings and drops use `Fill.splash`, `Fill.rings` or
+  `drip(into=fill)`, never the bare `splash()`/`rings()` drawn over a vessel. **check**
+- **Words on screen are true in the picture.** "The same amount in each" shows one source giving each the same
+  measured amount (one jug stepping down one mark a pour), every label says the same number, and the line lands after
+  the last pour, not over the first.
 - **What hangs or blows is simulated, never keyed by eye**: a flag, a cape, a scarf, bunting, a rope, a sign on
   chains, a lamp on its cord. Use `motionkit/cloth.py`, so it lags when its anchor starts, swings on past a stop and
   settles, and never passes through its pole or the body that wears it. Wind comes from one seeded `cloth.Wind` per
@@ -116,6 +129,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   is drawn, so a bad cue never costs a render. **check**
 
 ## Layout and type
+- **The last words land and hold.** Every word on the last frame is whole, still and at full strength for at least
+  1.5 s before the end, or before the fade to black. Land the title by DUR - 1.5 s (minus the fade), or end the film
+  later. (craft END check) **check**
+- **Words never ride a seam.** A shot's heading and name chips are drawn in `overlay`, above the seams, with
+  `transitions.words_alpha(SEAMS, t)`; otherwise they fade out before the seam and in after it. Two layers of words
+  never cross-fade, and no push, whip, slide or spin carries words off the frame. (craft LABEL SEAM check) **check**
 - **Allow space for the entire icon in a label.** Inside a shared badge, omit the icon's own backplate.
   Check the last digit with the widest icon state, including a mute slash, and the first letter at peak pulse.
 - **Everything stays inside the safe area** (4 % margin) on every frame, unless it is in flight or drawn under
@@ -546,10 +565,16 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **A front view hides the knee.** A two-part leg seen from the front bends towards the viewer: the knee sits on the
   line from hip to foot. Solving it sideways gives bow legs or crossed legs (both happened on the first sheet).
   While walking the hips close up under the body and the knees bend the way it goes.
+  Robots too: a walker robot's knee seen from the front or from behind sits on the line from hip to foot and never
+  changes sides mid-stride (`robots` check knees). **check**
 - **What a machine carries is drawn where its gripper is**, not where it was told to go: `robots.arm` returns the grip
   point (it stops short of a target out of reach) and the prop hangs there (`hold=`). An arm keeps its elbow on one
   side for a whole move (`elbow=`); switching sides between two frames is a jump. **check** (parts keep their length,
   the gripper is on every reachable target)
+- **Seen from behind, the work is in front of the robot**: an arm at work (reach, grip, aim, held, hold, both) and what
+  it holds go behind the body; a thing held in both hands (`hold2`) turns all the way round (box side and back, tablet
+  edge, broom in front); a thing in a posed hand that points away is as short as its forearm, never swung upright
+  (`robots` checks behind, held). **check**
 - **A crowd of bots has no twins**: `robots.swarm` gives every bot its own seed and clock and steps kind, colour,
   expression and pose by different amounts, so no two neighbours look or blink alike. **check**
 - **A broken, charging or sleeping robot is a state, eased in** (`robots.robot(state=, state_k=)`): the head goes
@@ -751,6 +776,14 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   of at least 5% of the way) and starts slowly (at most 45% of its top speed at first). A head meant to be on a thing
   points within 10 degrees of it (`together.gaze`). **check**
 - **Chain moves with `together.walk_up(then=...)`**, not by cutting between two moves that place the pair differently.
+- **A move that ends in a walk turns by stepping**: `together.walk_off(first=...)`, never a yaw under planted feet and
+  never a cut. Each person pivots on the ball of the inside foot while the other foot steps round, then on the landed
+  foot; the ball does not move while it carries the turn. **check**
+- **Both sides of a seam agree.** Where one part of a move hands over to the next, every joint is in the same place
+  (within .004) and moving at the same speed (within .9 a second) a hair either side of it; a seam that pops or lurches
+  fails `python -m motionkit.together`. **check**
+- **A running tally gets a payoff**: the things it counted come back together at the end (the together reel's photos
+  land as the album) under a title that holds 1.5 s or more, and the film ends on it.
 - **A thing carried into a move is in hand all the way**, and that arm stays still. Someone who pulls another up
   leans back with the weight behind straight arms (`pull`); a thing two people carry stays level (`level`); arms at a
   table are planned clear of its top. A turn spins on a planted ball: the ball does not move, every other foot lifts
@@ -820,6 +853,13 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   is drawn as skin: a face is found by its features (eyes or a mouth inside a skin-coloured part), so a brown shoe,
   brown trousers or the back of a head keep a garment's ink. A dark part that must lift off a dark page keeps its
   hue first (navy goes blue-grey, never olive). **check**
+- **Dark hair keeps its value class in every look**: a part in a dark hair colour keeps a dark ink on a dark page and
+  is parted from the page by a light rim or the manner's line; black hair never prints grey (`styled` check hair).
+  **check**
+- **Two people styled with `look.character` are drawn one per pass**: in one pass the second person's skin is painted
+  grey. A together move in a styled film draws each person in its own pass (`examples/day-reel/cast.py` `pair()`). A
+  drawing that cuts with a cairo operator (`figure.lie`, anything with DEST_OUT) vanishes inside the trace: draw it on
+  a pixel layer of its own first (`layer()` there).
 - **A grid floor is laid only on its key colour** (`fx.grid_floor`): keep the brand's `floor` at least 0.03 away from
   `bg`, `night` and `screen`, so people, props and screens hide it. A docs picture is at most 1920 px wide and about
   500 KB (the scenes overview, one cell per scene and dial, is the one larger file).
@@ -1108,6 +1148,10 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Put a person where the scene says**: on a seat with that scene's `sit(name, build)`, on the stairwell's flight
   with `on_stairs()`, down the supermarket aisle with `aisle(u)`, never by eye. Seen from the side, a shorter build's
   feet hang on chairs made for the default build: use the kitchen's `sitters=` with `sit(..., fitted=True)`.
+  Two people on the laundromat's joined seats: `a, b = scene.pair(left, right)`, then `sit(a, left, beside=right)` and
+  `sit(b, right, beside=left)`; two broad builds sit one seat apart (`seat_end`, and `back(end=True)`), measured by
+  `seat_check()`. A child climbs the stairwell with the same `on_stairs()`: its hip comes down where its leg falls
+  short of a step (`stairs_report` checks pop-leo).
 - **Original places only**: no real company's office, logo, product screen or keynote look.
 
 ## Templates (one film, many versions)
@@ -1123,6 +1167,8 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Sizes that follow a count are capped**: one bar, one row or one name looks as good as many.
 
 ## Process
+- **A film over 20 s has at least one designed seam** where the place or the story turns (craft SEAM FLOOR check).
+  **check**
 - **The live preview never plays the picture in chunks under the music.** After a jump, or on a stretch not drawn yet,
   the sound waits ("buffering") until 0.6 s of picture is ready; the server pre-draws from where the page plays, and
   keeps frames in ~/.cache/motionkit-live across restarts when nothing changed (owner, 14 Dec: "When I click in a
