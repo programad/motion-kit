@@ -707,8 +707,8 @@ def seaside(ctx, t, lt, t0):
 
 # ---------- 10: 30.0 - 40.0 ----------
 T10 = 12 * BAR
-LOOK_US = T10 + 1.0                                           # the cat looks at us, deadpan ...
-HIT10 = T10 + 4 * BEAT                                        # ... and nudges the glass over on the next bar
+LOOK_US = T10 + 1.25                                          # the cat cannot reach, looks at us, deadpan ...
+HIT10 = T10 + 5 * BEAT                                        # ... and nudges the glass over on beat 6
 GP10 = Q.tip('glass', 300, GLASS_X, GY, HIT10, side=1)
 GL10 = Q.Fill('glass', 300, vol=VOL, col='juice', pose=GP10)
 P10 = Q.Pour(GL10, None, t0=HIT10, t1=T10 + 3 * BAR, floor=GY + 6, seed=5)
@@ -737,25 +737,28 @@ DROP10['t0'] = first_drop(LANDS10[0], DRIP10, KFRONT - 2, DROP10['to'], DROP10['
 
 
 def cat10(ctx, t):
-    """the cat: stares at the glass, looks at us, rises and nudges the glass over with its head on the beat, flinches
-    at the gush, sits back and follows the drips down off the edge, then looks at us again, pleased"""
-    rise = C.smooth(C.lin(t, HIT10 - 0.45, HIT10 + 0.05)) - C.smooth(C.lin(t, HIT10 + 0.5, HIT10 + 1.1))
+    """the cat: gets up and pushes its face into the glass to drink, cannot reach, looks at us, deadpan, and nudges the
+    glass over with its head on the beat; flinches at the gush, sits back and follows the drips down off the edge,
+    then looks at us again, pleased"""
+    rise = C.smooth(C.lin(t, T10 + 0.1, T10 + 0.45)) - C.smooth(C.lin(t, HIT10 + 0.5, HIT10 + 1.1))
     pose = A.blend('sit', 'stand', rise)
     turn = 60 * (C.smooth(C.lin(t, LOOK_US, LOOK_US + 0.25)) - C.smooth(C.lin(t, HIT10 - 0.6, HIT10 - 0.4)))
     turn += 60 * C.smooth(C.lin(t, LANDS10[-1] + 0.3, LANDS10[-1] + 0.6))
-    gx, gy, ga = GL10.at(t)
     if t < HIT10 + 0.5:
-        tgt = (GLASS_X, GY - 260)
+        tgt = (GLASS_X, GY - 200)
     elif t < EDGE_T:
         P_, _ = SP10.outline(t)
         tgt = (float(P_[:, 0].max()) if P_ is not None else GLASS_X + 200, GY)
     else:
         fall = math.sqrt(2 * (DROP10['to'] - KFRONT) / Q.G)
         tgt = watch_drops(t, LANDS10, EDGE_X, KFRONT, KFRONT + 420, fall)
-    lean = (GLASS_X + 60, GY - 290, 1.0 * rise) if rise > 0.01 else None
-    ex = A.acting([(T10, 'neutral'), (HIT10 + 0.35, 'surprised'),
-                   (HIT10 + 1.2, 'neutral'), (LANDS10[-1] + 0.3, 'happy')], t, 0.12)
+    sip = C.smooth(C.lin(t, T10 + 0.3, T10 + 0.6)) - C.smooth(C.lin(t, T10 + 1.0, T10 + 1.2))    # face in the glass
+    push = C.smooth(C.lin(t, HIT10 - 0.35, HIT10 + 0.02)) - C.smooth(C.lin(t, HIT10 + 0.3, HIT10 + 0.6))
+    lean = (GLASS_X - 20, GY - 312, sip) if sip > 0.01 else (GLASS_X + 60, GY - 290, push) if push > 0.01 else None
+    ex = A.acting([(T10, 'neutral'), (T10 + 1.0, 'sad'), (LOOK_US + 0.1, 'neutral'), (HIT10 - 0.4, 'angry'),
+                   (HIT10 + 0.35, 'surprised'), (HIT10 + 1.2, 'neutral'), (LANDS10[-1] + 0.3, 'happy')], t, 0.12)
     lick = 0.55 * max(0.0, math.sin(C.TAU * 2.4 * (t - LANDS10[-1] - 0.7))) * (LANDS10[-1] + 0.7 < t < LANDS10[-1] + 1.5)
+    lick += 0.5 * max(0.0, math.sin(C.TAU * 3.0 * (t - T10 - 0.55))) * (T10 + 0.55 < t < T10 + 0.95)
     cat(ctx, CAT_X, CAT_Y, CAT_S, t, pose=pose, turn=turn if turn > 0.5 else 0.0, look_to=None if turn > 30 else tgt,
         lean_to=lean, expr=ex, ears='back' if HIT10 + 0.3 < t < HIT10 + 0.9 else None, talk=lick)
 
