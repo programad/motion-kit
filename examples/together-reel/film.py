@@ -279,11 +279,21 @@ def park_rain(ctx, t, t0):
     third beat"""
     sc = place('park')
     with lens(ctx, cam5(t)):
-        scenes.draw(ctx, t, sc, 0.72, lambda c: who5(c, t), crowd=False)
+        scenes.draw(ctx, t, sc, 0.72, lambda c: (down(c, t), who5(c, t)), crowd=False)
+        hx, hy = HEAD5
+        vfx.emote(ctx, t, T_RAIN + 0.5, hx + PH5 * 0.16, hy - PH5 * 0.1, 'exclaim', size=PH5 * 0.11, hold=0.6)
 
 
+def down(ctx, t):
+    """the puddle she has just gone down in throws up its splash as the mist clears"""
+    x0, y0, x1, y1 = KNEE5
+    vfx.splash(ctx, t, T_RAIN + 0.3, (x0 + x1) / 2, y1, w=PH5 * 0.5, h=PH5 * 0.35, col='soft', dur=0.9)
+
+
+_r5 = who5(None, T_RAIN)
+KNEE5, HEAD5 = _r5['boxes'][1], _r5['heads'][0]                    # where she kneels, where his head is
 snap(H_RAIN + 1.45, 'help_up()', cam5, who5)
-CUES += [(H_RAIN, 'pop'), (H_RAIN + 1.38, 'thud', -3)]
+CUES += [(T_RAIN + 0.3, 'thud', -4), (T_RAIN + 0.5, 'blip', -6), (H_RAIN, 'pop'), (H_RAIN + 1.38, 'thud', -3)]
 
 
 # ---------------------------------------------------------------------------------------------- 6 a toast at sunset
@@ -293,9 +303,12 @@ X6, Y6, PH6, V6 = 640.0, 905.0, 432.0, 0.0
 
 
 def cam6(t):
-    """waist up, against the sun on the sea; a slow push"""
+    """waist up, against the sun on the sea; a slow push, and a punch in on the glasses as they meet"""
     z = 2.3 + 0.15 * C.smooth(C.lin(t, T_TOAST, T_TOAST + 3.75))
-    return X6, Y6, z, 960.0, 1400.0
+    cx, cy = CLINK
+    sx, sy = 960.0 + (cx - X6) * z, 1400.0 + (cy - Y6) * z               # the glasses where the push has them
+    punch = 0.55 * C.out_cubic(C.lin(t, H_TOAST - 0.12, H_TOAST)) * (1 - C.smooth(C.lin(t, H_TOAST + 0.25, H_TOAST + 1.1)))
+    return cx, cy, z + punch, sx, sy
 
 
 def who6(ctx, t):
@@ -304,6 +317,9 @@ def who6(ctx, t):
     if ctx is not None and r['contact'] is not None:
         vfx.glint(ctx, t, H_TOAST - 0.05, *r['contact'], r=PH6 * 0.1)
     return r
+
+
+CLINK = TG.play(None, 'toast', X6, Y6, tall('pop-bruno', PH6), H_TOAST, H_TOAST, 'pop-bruno', 'pop-nana', V6)['contact']
 
 
 @shot('a toast', 6, '19:50  the beach')
