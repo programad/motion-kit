@@ -682,7 +682,8 @@ def pier(ctx):
 def seaside(ctx, t, lt, t0):
     """bands of rolling waves, far to near; the cat on the pier swats a corked bottle off the end: it lands on the beat
     and rides the middle band, its water sloshing inside"""
-    with view(ctx, 1.0 + 0.05 * C.smooth(lt / BAR), 1000, 560):
+    push = C.inout(C.lin(t, HIT9 + 0.1, HIT9 + 0.9))               # in on the bottle once it rides
+    with view(ctx, 1.0 + 0.04 * C.smooth(lt / BAR) + 0.18 * push, C.mix(1000, 720, push), C.mix(560, 600, push)):
         depth.sky(ctx, top='sky', bottom='paper')
         with C.bleed():
             C.circle(ctx, 1500, 300, 150, C.alpha(S.col('sun'), 0.35))
