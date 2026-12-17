@@ -15,6 +15,7 @@ import math
 import cairo
 from motionkit.core import *
 from motionkit import fx, style
+from motionkit import transitions as tr
 from motionkit.camera import Camera
 from motionkit.timing import Track
 
@@ -1191,6 +1192,9 @@ for name, t0, fn in plan:
 SHOTS = [(t0, (plan[i + 1][1] if i + 1 < len(plan) else DUR), fn) for i, (name, t0, fn) in enumerate(plan)]
 for name, t0, fn in plan[1:]:
     CUES.append((t0, 'whoosh', -13))
+
+# the party dissolves into the same hill at night: time passing in one place (a film over 20 s has a designed seam)
+SEAMS = {T['o4']: tr.dissolve(0.5)}
 
 CHORUS = [(T['c1a'], T['c1e']), (T['c2a'], T['b1']), (T['c3a'], T['o1'])]
 CALM = (T['b1'], T['b5'])

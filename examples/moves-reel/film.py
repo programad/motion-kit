@@ -11,6 +11,7 @@ import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, amb, music, vfx, fx, moves
 from motionkit.timing import Track
+from motionkit import transitions as tr
 
 S = style.load('brand.json')
 BAR = 3.0                                   # 80 bpm, four beats a bar
@@ -129,6 +130,9 @@ def lives(ctx, t, lt):
 
 DUR = len(SHOTS) * LEN
 TRACK = Track(**music.grid(DUR, 'bright', 80))
+
+# an iris opens on the card that lives a whole life (a film over 20 s has a designed seam)
+SEAMS = {3 * LEN: tr.iris(x=C.W / 2, y=C.H / 2)}
 
 
 def post(fr, t):

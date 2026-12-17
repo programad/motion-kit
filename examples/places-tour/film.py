@@ -11,6 +11,7 @@ import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, scenes, figure as F
 from motionkit.camera import Camera
+from motionkit import transitions as tr
 
 S = style.load('brand.json')
 CAM = Camera()
@@ -138,5 +139,7 @@ def keynote(ctx, t):
 scenes.frame(CAM, keynote.t0, STAGE, 'wide')
 CAM.key(keynote.t0 + 3.9, *STAGE.framings()['close'])
 DUR = SHOTS[-1][1]
+# the camera rushes into the shop window on the avenue and lands in the cafe (a film over 20 s has a designed seam)
+SEAMS = {cafe.t0: tr.push(x=560, y=540)}
 
 BED = dict(mood='warm')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

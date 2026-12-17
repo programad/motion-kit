@@ -10,6 +10,7 @@ import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, faces, amb, fx, depth, figure as F
 from motionkit.camera import Camera
+from motionkit import transitions as tr
 
 S = style.load('brand.json')
 CAM = Camera()
@@ -165,6 +166,10 @@ def people(ctx, t):
 
 RISO_HIT = SHOTS[5][0] + 2.0
 DUR = SHOTS[-1][1]
+
+# the day's skyline dissolves into the same city after hours: time passing in one place (a film over 20 s has a
+# designed seam)
+SEAMS = {17.0: tr.dissolve(0.6)}
 
 
 def post(fr, t):

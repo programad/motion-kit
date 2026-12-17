@@ -11,6 +11,7 @@ import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, amb, music, vfx, fx
 from motionkit.timing import Track
+from motionkit import transitions as tr
 
 S = style.load('brand.json')
 BAR = 3.0                                   # 80 bpm, four beats a bar
@@ -221,6 +222,9 @@ def look_here(ctx, t, lt, t0):
 
 DUR = len(SHOTS) * BAR
 TRACK = Track(**music.grid(DUR, 'bright', 80))
+
+# smoke rolls over the picture into the fire and smoke shot (a film over 20 s has a designed seam)
+SEAMS = {5 * BAR: tr.veil('smoke')}
 
 
 def post(fr, t):

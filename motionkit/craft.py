@@ -397,7 +397,7 @@ def check_standins(m, step=STANDIN_STEP):
 CHECKS = {'end': ('END CHECK', check_end), 'labels': ('LABEL SEAM CHECK', check_labels),
           'board': ('STORYBOARD CHECK', check_board), 'seam': ('SEAM FLOOR CHECK', check_seam),
           'standins': ('STAND-IN CHECK', check_standins)}
-LANDED = ('end', 'labels')      # the ones `render --check` runs: every example film passes them
+LANDED = ('end', 'labels', 'seam')     # the ones `render --check` runs: every example film passes them
 
 
 def run(m, only=None, via=None):

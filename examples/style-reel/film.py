@@ -9,6 +9,7 @@ A film normally has one brand.json; this one loads them all to show them side by
 import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, styles, scenes, faces, widgets, finish
+from motionkit import transitions as tr
 
 ORDER = ['marker-whiteboard', 'code-terminal', 'paper-cutout', 'neon-sign', 'watercolour', 'future-interface',
          'memphis-pop', 'chalkboard', 'soft-3d', 'pixel-art', 'bauhaus', 'glass', 'crayon', 'blueprint',
@@ -36,6 +37,8 @@ def title_shot(slug, i):
         look.backdrop(ctx, u + 1.0)
         name = S.name.upper()
         size = C.fit_size(name, W * 0.62, 150, 'display')
+        if 'title' in S.raw['fonts']:   # a look that sets its titles in its own face (synthwave's chrome) fits that face
+            size = min(size, C.fit_size(name, W * 0.62, 150, 'title', track=0.04))
         k = C.land(u, 0.4)
         with C.at(ctx, W * 0.4, H * 0.34, scale=0.5 + 0.5 * k):
             look.title(ctx, name, 0, size * 0.5, size, 'primary')
@@ -88,6 +91,10 @@ SHOTS = []
 for _i, _s in enumerate(SLUGS):
     SHOTS.append((_i * EACH, _i * EACH + A, title_shot(_s, _i)))
     SHOTS.append((_i * EACH + A, (_i + 1) * EACH, place_shot(_s, _i)))
+
+# a flash from the first look to the second: the change of finish happens in the white (a film over 20 s has a
+# designed seam)
+SEAMS = {EACH: tr.flash()}
 
 
 def post(fr, t):

@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
 from motionkit import core as C, look, faces, widgets as W, lyrics, fx
 from motionkit.timing import Track
 from motionkit.camera import Camera
+from motionkit import transitions as tr
 import cast
 from cast import S, person, avatar, ai, agent, flat, heart, flame, cup, tape, post as post_card, course, rocket, phone, big_number, desk
 
@@ -939,6 +940,8 @@ for i, fn in enumerate(FN):
     if i == 25:
         SHOTS.append((INST, cut[26], night))
 SHOTS.append((END, DUR, end))
+# a clock wipe sweeps the evening round into the night shift (a film over 20 s has a designed seam)
+SEAMS = {INST: tr.clock()}
 
 
 def post(fr, t):

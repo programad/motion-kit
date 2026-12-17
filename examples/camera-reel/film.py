@@ -11,6 +11,7 @@ import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, amb, depth, music, vfx, ease as E, figure as F
 from motionkit.camera import Camera
+from motionkit import transitions as tr
 from motionkit.timing import Track
 
 S = style.load('brand.json')
@@ -143,6 +144,10 @@ CAM.orbit(alive.t0 - 0.9, alive.t0 + LEN + 0.9, 110, 0.16)
 
 DUR = len(SHOTS) * LEN
 TRACK = Track(**music.grid(DUR, 'cozy', 80))
+
+
+# a whip pan to the left finds the paper plane the next shot follows (a film over 20 s has a designed seam)
+SEAMS = {chase.t0: tr.whip(angle=180)}
 
 
 def overlay(ctx, t):

@@ -10,6 +10,7 @@ import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, amb, figure as F
 from motionkit.camera import Camera
+from motionkit import transitions as tr
 
 S = style.load('brand.json')
 BEAT = 1.45                     # seconds per expression
@@ -79,5 +80,7 @@ for i, (pair, exprs, bg) in enumerate(PLAN):
     t0, done = t0 + BEAT * len(exprs), done + len(exprs)
 
 DUR = SHOTS[-1][1]
+# half way, an iris opens on the next pair from between them (a film over 20 s has a designed seam)
+SEAMS = {SHOTS[4][0]: tr.iris(x=C.W / 2, y=C.H * 0.55)}
 
 BED = dict(mood='cozy')             # a quiet music bed made in code: every demo has one (docs/RULES.md)

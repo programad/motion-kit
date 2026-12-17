@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
 from motionkit import core as C, look, faces, widgets as W, lyrics, fx
 from motionkit.timing import Track
 from motionkit.camera import Camera
+from motionkit import transitions as tr
 import cast
 from cast import S, blip, member, gary, say, name_tag
 
@@ -391,6 +392,8 @@ CAM.punch(c10 + 0.3, 0.05).shake(c10 + 0.3, 0.5)
 
 SHOTS = [(0.0, c1, hook), (c1, c2, three), (c2, c3, logo), (c3, c4, alone), (c4, c5, thaw), (c5, c6, tumble),
          (c6, c7, detect), (c7, c8, results), (c8, c9, small_print), (c9, c10, effects), (c10, DUR, end)]
+# the features open in an iris from Blip, alone at the end of the empty chat (a film over 20 s has a designed seam)
+SEAMS = {c4: tr.iris(x=1450, y=800)}
 
 CUES = [(at('4,000') + 0.75, 'thud', -4), (at('members') + 0.12, 'pop'), (at('One is you') + 0.3, 'pop'), (at('a bot') + 0.1, 'blip'),
         (at('Gary'), 'thud'), (at('Kerfuffle'), 'riser', -8), (at('Kerfuffle'), 'thud'), (at('tired'), 'tick'), (at('themselves'), 'sad', -4),

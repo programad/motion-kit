@@ -11,6 +11,7 @@ import math, os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from motionkit import core as C, look, style, amb, music, vfx, fx, ease as E
 from motionkit.timing import Track
+from motionkit import transitions as tr
 
 S = style.load('brand.json')
 BAR = 3.0                                   # 80 bpm, four beats a bar
@@ -133,6 +134,9 @@ def paths(ctx, t, lt):
 
 DUR = len(SHOTS) * LEN
 TRACK = Track(**music.grid(DUR, 'bright', 80))
+
+# the sheet turns a page to the curves with character (a film over 20 s has a designed seam)
+SEAMS = {2 * LEN: tr.page()}
 
 
 def post(fr, t):
