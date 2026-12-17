@@ -124,6 +124,19 @@ def ramp(t, t0, t1, fn=C.smooth):
     return fn(C.clamp((t - t0) / max(1e-6, t1 - t0)))
 
 
+BALL = (660, 985, 36)                       # the garden's ball and pot, in the dawn and the noon shots
+POT = (1010, 900, 170)
+
+
+def garden_things(ctx, t):
+    """the ball on the lawn and the pot by the path, as cutouts (drawn later with light.lit)"""
+    bx, by, br = BALL
+    ball = light.cutout(ctx, lambda: C.circle(ctx, bx, by, br, S.col('primary')), (bx - br - 14, by - br - 14, 2 * br + 28, 2 * br + 28))
+    px_, py_, ph = POT
+    pot = light.cutout(ctx, lambda: P.plant(ctx, px_, py_, ph, kind='barrel', t=t, seed=3, shadow=False), light.box(px_, py_, ph, 140))
+    return ball, pot
+
+
 # ================================================================================================ 1 dawn
 T1, E1 = 0.0, 2 * BAR
 GY1, HZ1 = 840, 690                         # the garden's ground line (the house stands on it) and the horizon
@@ -158,6 +171,7 @@ def dawn(ctx, t, lt):
         home = light.cutout(ctx, lambda: A.update(B.house(ctx, HOUSE[0], GY1, 820, lit=lit, door_open=door, flip=True, t=t, shadow=False)),
                             (HOUSE[0] - 520, GY1 - 760, 1040, 770))
         tree = light.cutout(ctx, lambda: B.tree(ctx, 170, GY1 + 60, 600, t=t, seed=2, shadow=False), light.box(170, GY1 + 60, 600, 400, up=1.04))
+        ball, pot = garden_things(ctx, t)
         dx, dy = A['door'][0] + A['door'][2] / 2, A['door'][1] + A['door'][3]
         # she: in the lit doorway as the door opens, then two steps down the path toward the sun, and the hand up
         walk_u = ramp(lt, 2.95, 3.9, C.inout)
@@ -171,12 +185,14 @@ def dawn(ctx, t, lt):
         p = shading(p, ramp(lt, 3.95, 4.2, C.out_back))
         gaze = (L.x, L.y) if lt > 3.4 else None
         man = her(ctx, x, y, hh, p, yaw=yaw, expr=F.expr_at([(0, 'neutral'), (4.1, 'happy')], lt), t=t, look_at=gaze)
-        for cut, gy in ((home, GY1), (tree, GY1 + 60)):
+        for cut, gy in ((home, GY1), (tree, GY1 + 60), (ball, BALL[1] + BALL[2]), (pot, POT[1])):
             light.cast(ctx, L, cut, ground=gy, a=0.3)
         if lt > 2.55:
             light.cast(ctx, L, man, ground=y, a=0.3)
         light.lit(ctx, L, home, shade_a=0, rim_w=5)
         light.lit(ctx, L, tree, shade_a=0.14, rim_w=5)
+        light.lit(ctx, L, ball, shadow=0, shade_a=0.3, rim_w=4)
+        light.lit(ctx, L, pot, shadow=0, shade_a=0.2, rim_w=4)
         light.ambient(ctx, D)
         if lit > 0.01:                                              # what glows by itself comes after the tint
             for wx, wy, ww, wh in A['windows']:
@@ -258,8 +274,10 @@ def morning(ctx, t, lt):
         with C.clip(ctx, lambda: light.panes(ctx, WIN2, (2, 2), 16)):
             light.sky(ctx, D, t, stars=0)
         C.rect(ctx, wx0 - 40, wy0 + wh + 22, ww + 80, 18, C.mixc(S.paper, S.muted, 0.2), 6)   # the sill
-        P.plant(ctx, 1380, FY2 + 40, 300, t=t, seed=2)
+        P.plant(ctx, 1640, FY2 + 40, 300, t=t, seed=2)
         P.picture(ctx, 1240, 250, 230, 170, kind='hills')
+        P.floor_lamp(ctx, LAMP9[0], LAMP9[1], 460, lit=0.0, t=t)
+        P.pendant(ctx, PEND9[0], PEND9[1], 300, 130, lit=0.0, t=t)
         # the room is dim until the curtains part
         with C.bleed():
             C.rect(ctx, -900, -900, C.W + 1800, C.H + 1800, C.alpha(C.mixc(S.col('night'), S.ink, 0.3), 0.5 * (1 - op)))
@@ -342,8 +360,7 @@ def noon(ctx, t, lt):
             C.poly(ctx, [(1180, GY1), (1300, GY1), (980, 1300), (640, 1300)]); C.fill(ctx, C.mixc(S.col('earth'), S.col('grass'), 0.35))
         home = light.cutout(ctx, lambda: B.house(ctx, HOUSE[0], GY1, 820, flip=True, t=t, shadow=False), (HOUSE[0] - 520, GY1 - 760, 1040, 770))
         tree = light.cutout(ctx, lambda: B.tree(ctx, 170, GY1 + 60, 600, t=t, seed=2, shadow=False), light.box(170, GY1 + 60, 600, 400, up=1.04))
-        ball = light.cutout(ctx, lambda: C.circle(ctx, 660, 985, 36, S.col('primary')), (610, 935, 100, 100))
-        pot = light.cutout(ctx, lambda: P.plant(ctx, 1010, 900, 170, kind='barrel', t=t, seed=3, shadow=False), light.box(1010, 900, 170, 140))
+        ball, pot = garden_things(ctx, t)
         # she walks in from the left, stops as the light goes and looks up at the cloud, smiles when the sun is back
         go = ramp(lt, 0.1, 3.3, lambda u: u)
         k = px_of(H3)
@@ -355,7 +372,7 @@ def noon(ctx, t, lt):
         gaze = sun_w if lt > 3.4 else None
         expr = F.expr_at([(0, 'neutral'), (3.4, 'surprised'), (4.9, 'happy')], lt)
         man = her(ctx, x, y, H3, p, yaw=yaw, expr=expr, t=t, look_at=gaze)
-        for cut, gy in ((home, GY1), (tree, GY1 + 60), (ball, 1021), (pot, 900), (man, y)):
+        for cut, gy in ((home, GY1), (tree, GY1 + 60), (ball, BALL[1] + BALL[2]), (pot, POT[1]), (man, y)):
             light.cast(ctx, Lc, cut, ground=gy, a=0.34)
         light.lit(ctx, Lc, home, shadow=0, shade_a=0, rim_w=4)
         light.lit(ctx, Lc, tree, shadow=0, shade_a=0.14, rim_w=4)
@@ -687,7 +704,8 @@ CUES += [(T8 + BEAT * 1, 'tick'), (T8 + BEAT * 2, 'pop')]
 T9, E9 = E8, E8 + 2.25 * BAR                # 5.4 s
 H9 = 520
 LAMP9 = (1330, FY2 + 60)                    # the floor lamp's foot
-PEND9 = (720, -20)                          # where the pendant hangs from
+PEND9 = (1040, -20)                         # where the pendant hangs from
+X9 = 960                                    # where she stands under it
 
 
 def kp9(lt):
@@ -730,13 +748,13 @@ def lamps(ctx, t, lt):
         # she: under the pendant; looks up as it falters, then two steps to the floor lamp and a hand to its switch
         go = ramp(lt, 3.5, 4.1, C.inout)
         k = px_of(H9)
-        x, y = C.mix(800, LAMP9[0] - 170, go), FY2 + 95
+        x, y = C.mix(X9, LAMP9[0] - 170, go), FY2 + 95
         sx_, sy_ = lamp['shade'] if isinstance(lamp, dict) and 'shade' in lamp else (LAMP9[0], LAMP9[1] - 400)
         if lt < 3.5:
             p = F.named('stand', ST)
             yaw = F.turn_yaw(lt, 0.2, 60, 80, 0.4)
         elif lt < 4.1:
-            p = F.walk(ST, (x - 800) / k, yaw=0)
+            p = F.walk(ST, (x - X9) / k, yaw=0)
             yaw = 0
         else:
             p = F.named('stand', ST)
