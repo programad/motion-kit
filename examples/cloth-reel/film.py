@@ -27,6 +27,8 @@ BED = dict(mood='bright', bpm=BPM, seed=11)  # a bright bed made in code (docs/R
 SHOTS = []
 CUES = []
 KMH = []                                    # the wind's speed in each shot: the running object
+LABELS = []                                 # [(t0, t1, heading, wind before, wind)] of each shot, for the overlay
+NAMES = {}                                  # t0 -> the names a shot returned when it was drawn
 
 CAFE = scenes.load('cowork-cafe')
 STREET = scenes.load('city-street')
@@ -35,18 +37,21 @@ PARK = scenes.load('park')
 APRON = scenes.load('airport-apron')
 
 
-def tags(ctx, title, names, kmh):
-    """the shot's heading, the wind's speed top right, the names of the functions at work in a row at the foot"""
-    w, _ = C.pill_size(title, 34, 'display')
-    look.pill(ctx, title, 96 + w / 2, 100, 34, fill='ink', col='paper', fname='display', shadow=False, tag='heading')
+def tags(ctx, title, names, kmh, a=1.0):
+    """the shot's heading, the wind's speed top right, the names of the functions at work in a row at the foot; the
+    heading and the names at strength a (they fade out into a seam and in after it), the wind's speed always whole"""
+    def words():
+        w, _ = C.pill_size(title, 34, 'display')
+        look.pill(ctx, title, 96 + w / 2, 100, 34, fill='ink', col='paper', fname='display', shadow=False, tag='heading')
+        x = 96
+        for i, n in enumerate(names or ()):
+            w, _ = C.pill_size(n, 27, 'mono')
+            look.pill(ctx, n, x + w / 2, 1000, 27, fill='paper', col='ink', fname='mono', shadow=False, tag=f'name {i}')
+            x += w + 18
+    C.group(ctx, words, a)
     s = f'wind {kmh:.0f} km/h'
     w, _ = C.pill_size(s, 30, 'mono')
     look.pill(ctx, s, C.W - 96 - w / 2, 100, 30, fill='accent', col='ink', fname='mono', shadow=False, tag='wind')
-    x = 96
-    for i, n in enumerate(names or ()):
-        w, _ = C.pill_size(n, 27, 'mono')
-        look.pill(ctx, n, x + w / 2, 1000, 27, fill='paper', col='ink', fname='mono', shadow=False, tag=f'name {i}')
-        x += w + 18
 
 
 def shot(title, bars, kmh):
@@ -56,11 +61,11 @@ def shot(title, bars, kmh):
         k0 = KMH[-1] if KMH else kmh
         KMH.append(kmh)
 
-        def run(ctx, t, fn=fn, t0=t0, k0=k0):
-            names = fn(ctx, t, t - t0, t0)
-            tags(ctx, title, names, C.mix(k0, kmh, C.smooth(C.clamp((t - t0) / BEAT))))   # it counts up on beat 1
+        def run(ctx, t, fn=fn, t0=t0):
+            NAMES[t0] = fn(ctx, t, t - t0, t0)             # the overlay draws them, above the seams
         run.__doc__, run.__name__ = fn.__doc__, fn.__name__      # the contact sheet names each cell by it
         SHOTS.append((t0, t0 + bars * BAR, run))
+        LABELS.append((t0, t0 + bars * BAR, title, k0, kmh))
         return fn
     return put
 
@@ -260,8 +265,8 @@ R9 = K.rig('pop-nana', X9, Y9, H9, pose='point-up', yaw=60)
 HAND9 = K.joint(R9, 'handR')
 W9 = K.Wind(1400, gusts=0.9, seed=6, every=2.0)
 KITE = K.Kite((HAND9[0], HAND9[1]), 900, 120, wind=W9, t0=T9, cols=('alarm', 'accent'), angle=46)
-END9 = T9 + 6 * BEAT
-CUES += [(T9 + BEAT, 'whoosh'), (T9 + 4 * BEAT, 'pop'), (END9, 'ding')]
+END9 = T9 + 4 * BEAT                                             # the title lands with 2.5 s still to read it
+CUES += [(T9 + BEAT, 'whoosh'), (T9 + 2 * BEAT, 'pop'), (END9, 'ding')]
 
 
 @shot('A KITE', 2, 50)
@@ -292,6 +297,13 @@ SEAMS = {
     T8: tr.whip(angle=0),
     T9: tr.dissolve(0.5),
 }
+
+
+def overlay(ctx, t):
+    """the shot's heading and names above the seams (they never ride through one: docs/RULES.md); the wind's speed
+    stays put and counts up on beat 1 of each shot"""
+    t0, t1, title, k0, kmh = next((x for x in LABELS if x[0] <= t < x[1]), LABELS[-1])
+    tags(ctx, title, NAMES.get(t0), C.mix(k0, kmh, C.smooth(C.clamp((t - t0) / BEAT))), tr.words_alpha(SEAMS, t))
 
 
 def post(fr, t):

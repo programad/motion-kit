@@ -843,6 +843,23 @@ def check(m, seams):
     return bad
 
 
+def words_alpha(seams, t):
+    """How strongly the words that belong to one shot (its heading, its name chips) show at t, for a film that draws
+    them in its overlay, above the seams: 1 between seams; through a seam the outgoing shot's words fade out by the
+    cut and the incoming shot's fade in after it, so two layers of words never cross-fade and no seam carries words
+    off the frame (craft LABELS check). seams: the film's SEAMS dict. In the overlay:
+    `a = transitions.words_alpha(SEAMS, t)`, then draw the words of the shot at t with alpha a."""
+    for tc, sm in sorted((seams or {}).items()):
+        if isinstance(sm, str):
+            sm = KINDS[sm]()
+        a, b = sm.window(tc)
+        if a <= t < tc:
+            return C.smooth((tc - t) / max(1e-6, tc - a))
+        if tc <= t < b:
+            return C.smooth((t - tc) / max(1e-6, b - tc))
+    return 1.0
+
+
 # ---------- a sheet of every kind ----------
 def _demo_film():
     """a small film of two plain pictures joined by every kind of seam, for the review sheet"""

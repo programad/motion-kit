@@ -106,7 +106,7 @@ def charts(ctx, t, lt):
                show_values=True, lead=0, size=30)
 
     tile(ctx, lt, 3, 984, 600, 840, 330, 'data.timeline')
-    data.timeline(ctx, 1090, 1720, 740, ['idea', 'build', 'test', 'ship'], C.inout(K(lt, 2.25, 3.0)), 'paper', 'accent', now=3, size=30)
+    data.timeline(ctx, 1090, 1720, 740, ['idea', 'build', 'test', 'ship'], C.inout(K(lt, 1.5, 2.25)), 'paper', 'accent', now=3, size=30)
 
 
 DUR = len(SHOTS) * LEN

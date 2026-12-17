@@ -29,6 +29,7 @@ SHOTS = []
 CUES = []
 PLACES = {}
 JOBS = []                                   # [(t, jobs done from then)]: the tally
+LABELS = []                                 # [(t0, t1, name, tally)] of each shot, for the overlay
 HERO = 'accent'                             # the house robot's body colour, apart from every room's blues
 
 
@@ -48,17 +49,23 @@ def jobs_at(t):
     return n, t1
 
 
-def tags(ctx, t, title, tally):
-    """the function's name on a pill at the top left; the tally of jobs done at the top right (it punches as it ticks)"""
-    w, _ = C.pill_size(title, 34, 'mono')
-    look.pill(ctx, title, 96 + w / 2, 100, 34, fill='ink', col='paper', fname='mono', shadow=False, tag='heading')
-    if tally:
+def tags(ctx, t, title, tally, a=1.0, ta=1.0):
+    """the function's name on a pill at the top left (at strength a); the tally of jobs done at the top right (at
+    strength ta; it punches as it ticks)"""
+    def heading():
+        w, _ = C.pill_size(title, 34, 'mono')
+        look.pill(ctx, title, 96 + w / 2, 100, 34, fill='ink', col='paper', fname='mono', shadow=False, tag='heading')
+
+    def count():
         n, t1 = jobs_at(t)
         s = 'jobs %d/4' % n
         w, _ = C.pill_size(s, 28, 'mono')
         k = 1.0 + 0.3 * (1 - C.smooth(C.lin(t, t1, t1 + 0.35)))
         with C.at(ctx, C.W - 96, 100, scale=k):              # it grows from its right edge, inside the safe area
             look.pill(ctx, s, -w / 2, 0, 28, fill='accent' if k > 1.01 else 'paper', col='ink', fname='mono', shadow=False, tag='tally')
+    C.group(ctx, heading, a)
+    if tally:
+        C.group(ctx, count, ta)
 
 
 def shot(title, beats, tally=True):
@@ -67,10 +74,10 @@ def shot(title, beats, tally=True):
         t0 = SHOTS[-1][1] if SHOTS else 0.0
 
         def run(ctx, t, fn=fn, t0=t0):
-            fn(ctx, t, t0)
-            tags(ctx, t, title, tally)
+            fn(ctx, t, t0)                                      # its name and the tally: the overlay, above the seams
         run.__doc__, run.__name__ = fn.__doc__, fn.__name__      # the contact sheet names each cell by it
         SHOTS.append((t0, t0 + beats * BEAT, run))
+        LABELS.append((t0, t0 + beats * BEAT, title, tally))
         return fn
     return put
 
@@ -423,9 +430,10 @@ T10 = T9 + 8 * BEAT
 NAMES = ['boot_at()', 'hold2()', 'route()', 'gear()', 'gesture()', 'handover()', 'groove()']
 
 
-@shot('motionkit.robots', 6, tally=False)
+@shot('motionkit.robots', 8, tally=False)
 def end(ctx, t, t0):
-    """the names of the moves land one a half beat, then the title; the family dances along the bottom"""
+    """the names of the moves land one a half beat, then the title on beat 5, held a bar; the family dances along the
+    bottom"""
     look.backdrop(ctx, t, 'ink')
     for i, n in enumerate(NAMES):
         k = C.enter(t, t0 + 0.1 + i * BEAT / 2)
@@ -457,6 +465,17 @@ SEAMS = {
     T9: tr.push(x=C.W / 2, y=C.H / 2),
     T10: tr.flash(),
 }
+
+
+def overlay(ctx, t):
+    """the shot's name and the tally above the seams: the name fades out into a seam and in after it (words never ride
+    through a seam: docs/RULES.md); the tally stays whole into a shot that has one too"""
+    i = next((j for j, x in enumerate(LABELS) if x[0] <= t < x[1]), len(LABELS) - 1)
+    t0, t1, title, tally = LABELS[i]
+    a = tr.words_alpha(SEAMS, t)
+    j = i - 1 if t - t0 < t1 - t else i + 1                  # the shot across the nearest cut
+    ta = a if not (0 <= j < len(LABELS) and LABELS[j][3]) else 1.0
+    tags(ctx, t, title, tally, a, ta)
 
 
 def post(fr, t):

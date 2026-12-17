@@ -10,7 +10,8 @@
             the top by a push, a slide or a spin). Words in the film's `overlay` are drawn above the seam and are
             never in question: that is the fix, or fade the words out before the seam and in after it.
   BOARD     The film's folder has a storyboard.csv that passes `python -m motionkit.storyboard` with the film's
-            shots, and a film longer than SEAM_FROM seconds has at least one designed seam.
+            shots.
+  SEAM      A film longer than SEAM_FROM seconds has at least one designed seam (SEAMS).
   STANDINS  A grey stand-in (scenes.standin) is for review sheets. In a film, one drawn at the cast's size
             (STANDIN of the tallest person in the frame, or of a person in a wide when no one is drawn) reads as an
             unfinished person: draw the person (figure.person, look.character) or keep the stand-in small and far.
@@ -19,7 +20,7 @@
     python -m motionkit.craft film.py --only end,labels
     python -m motionkit.craft --selftest              # each check catches its broken case
 
-`python -m motionkit.render film.py --check` runs the checks that have landed (render.run_checks).
+`python -m motionkit.render film.py --check` runs the checks that have landed (LANDED; render.run_checks).
 """
 import argparse, contextlib, math, os, sys, tempfile, types
 import numpy as np
@@ -28,7 +29,9 @@ from . import core as C
 
 END_HOLD = 1.5      # s: the last words are whole, at rest and at full strength this long before the end
 END_STEP = 1 / 15   # s between the samples of the end check
-REST = 2.0          # px: words whose box moves less than this from one sample to the next are at rest
+REST = 2.0          # px: words whose box moves less than this from one sample to the next are at rest ...
+JITTER = 24.0       # px: ... and words this near their last place (or a quarter of their height) have landed: a
+                    # camera shake or a bob after the landing does not undo it, an entrance from farther does
 STRENGTH = 0.8      # share of their final contrast that the last words show when the hold starts
 MEASURE = 0.25      # scale of the measuring pass (boxes come back in full-size pixels)
 
@@ -46,6 +49,17 @@ CAST_H = 0.4        # of the screen height: a person in a wide (a scene's person
 
 
 # ---------- measuring ----------
+_RENDER = None      # the render module that loaded the film (run(via=...)), else motionkit.render
+
+
+def _render():
+    """the render module that holds the film being checked"""
+    if _RENDER is not None:
+        return _RENDER
+    from . import render
+    return render
+
+
 def _measure(t, paint, scale=MEASURE):
     """draw with `paint(ctx)` without pixels and return what logged itself, [(box, tag, is_words)], boxes in full-size
     pixels. Words are what core.text (and any call with words=True) logged; the rest are pictures (core.log_box)"""
@@ -79,7 +93,7 @@ def _measure(t, paint, scale=MEASURE):
 def words_at(t, shot=None):
     """the words drawn at t, [(box, words)] in full-size pixels: the whole frame (overlay included), or with `shot`
     that shot alone, held in its own camera as a seam draws it"""
-    from . import render
+    render = _render()
     if shot is None:
         paint = lambda ctx: render.draw(ctx, t)
     else:
@@ -107,7 +121,7 @@ def _near(b, c):
 
 
 def _frame(t, scale):
-    from . import render
+    render = _render()
     return render.frame(min(max(t, 0.0), render._film.DUR - 1e-3), scale, finish=False)
 
 
@@ -124,6 +138,14 @@ def _contrast(fr, b, scale):
 
 
 # ---------- END: the last words land and hold ----------
+def _camera_moves(m, t0, t1):
+    """the film's camera moves, punches or shakes between t0 and t1: words that move with it have not left their place"""
+    cam = getattr(m, 'CAM', None)
+    if cam is None:
+        return False
+    return not cam.still(t0) or not cam.still(t1) or max(abs(a - b) for a, b in zip(cam.view(t0), cam.view(t1))) > 1e-3
+
+
 def check_end(m, hold=END_HOLD):
     """the words on the last frame (before the fade to black) are whole on screen, at rest and at full strength for
     at least `hold` seconds before the end; returns the finding lines"""
@@ -143,13 +165,16 @@ def check_end(m, hold=END_HOLD):
         if not _whole(box):
             bad.append(f'  {tag!r} is cut by the frame edge at {end}: the last words sit whole on the screen')
             continue
-        cur, landed, how = box, times[0], 'arrives'
+        cur, landed, how, later = box, times[0], 'arrives', times[0]
         for s in times[1:]:
             if s not in seen:
                 seen[s] = words_at(s)
             same = [b for b, tg in seen[s] if tg == tag]
             prev = min(same, key=lambda b: _near(b, cur)) if same else None
-            if prev is None or not _whole(prev) or _near(prev, cur) > REST:
+            settled = _near(prev, cur) <= REST or _near(prev, box) <= max(JITTER, 0.25 * (box[3] - box[1])) \
+                or _camera_moves(m, s, later) if prev is not None else False
+            later = s
+            if prev is None or not _whole(prev) or not settled:
                 how = 'arrives' if prev is None else 'comes to rest' if _whole(prev) else 'comes whole on screen'
                 break
             cur, landed = prev, s
@@ -171,7 +196,7 @@ def check_end(m, hold=END_HOLD):
 # ---------- LABELS: no words ride through a seam ----------
 def _shot_px(shot, t, s):
     """one shot alone at t, held in its own camera as a seam draws it: (h, w, 4) uint8 at scale s"""
-    from . import render
+    render = _render()
     w, h = int(C.W * s), int(C.H * s)
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
     ctx = cairo.Context(surf)
@@ -278,8 +303,8 @@ def check_labels(m, at=SEAM_AT, s=LAY):
 
 # ---------- BOARD: a storyboard, and a seam in a longer film ----------
 def check_board(m):
-    """the film's folder has a storyboard.csv that passes the storyboard check with the film's shots, and a film over
-    SEAM_FROM seconds has a designed seam; returns the finding lines"""
+    """the film's folder has a storyboard.csv that passes the storyboard check with the film's shots; returns the
+    finding lines"""
     from . import storyboard
     bad = []
     path = os.path.join(getattr(m, '_dir', '.'), 'storyboard.csv')
@@ -292,10 +317,15 @@ def check_board(m):
         except Exception as e:
             found = [f'  the storyboard cannot be read: {type(e).__name__}: {e}']
         bad += [f'  storyboard.csv:{line}' for line in found]
-    if m.DUR > SEAM_FROM + 1e-6 and not getattr(m, '_seams', None):
-        bad.append(f'  {m.DUR:.1f} s and every cut is a plain cut: a film over {SEAM_FROM:g} s has at least one designed '
-                   f'seam (SEAMS, motionkit/transitions.py) where the story turns or the place changes')
     return bad
+
+
+def check_seam(m):
+    """a film over SEAM_FROM seconds has at least one designed seam; returns the finding lines"""
+    if m.DUR > SEAM_FROM + 1e-6 and not getattr(m, '_seams', None):
+        return [f'  {m.DUR:.1f} s and every cut is a plain cut: a film over {SEAM_FROM:g} s has at least one designed '
+                f'seam (SEAMS, motionkit/transitions.py) where the story turns or the place changes']
+    return []
 
 
 # ---------- STANDINS: no grey stand-in at the cast's size in a film ----------
@@ -336,7 +366,7 @@ def _people(found):
 def check_standins(m, step=STANDIN_STEP):
     """no grey stand-in at the cast's size: one STANDIN of the tallest person in the frame, or of a person in a wide
     (CAST_H) when no person is drawn, is a finding; returns the finding lines"""
-    from . import render
+    render = _render()
     bad, said = [], set()
     for t in np.arange(0, m.DUR, step):
         t = float(t)
@@ -365,11 +395,16 @@ def check_standins(m, step=STANDIN_STEP):
 
 # ---------- all of them ----------
 CHECKS = {'end': ('END CHECK', check_end), 'labels': ('LABEL SEAM CHECK', check_labels),
-          'board': ('STORYBOARD CHECK', check_board), 'standins': ('STAND-IN CHECK', check_standins)}
+          'board': ('STORYBOARD CHECK', check_board), 'seam': ('SEAM FLOOR CHECK', check_seam),
+          'standins': ('STAND-IN CHECK', check_standins)}
+LANDED = ('end', 'labels')      # the ones `render --check` runs: every example film passes them
 
 
-def run(m, only=None):
-    """the craft checks on a loaded film (render.load): [(heading, finding lines)] for the checks asked"""
+def run(m, only=None, via=None):
+    """the craft checks on a loaded film (render.load): [(heading, finding lines)] for the checks asked. via: the render
+    module that loaded the film, when it is not motionkit.render itself (`python -m motionkit.render` runs as __main__)"""
+    global _RENDER
+    _RENDER = via
     out = []
     for name in only or CHECKS:
         head, fn = CHECKS[name]
@@ -382,9 +417,11 @@ def run(m, only=None):
 
 
 # ---------- the self-test: each check catches its broken case ----------
-def _toy(shots, dur, seams=None, overlay=None, fades=None, folder=None):
+def _toy(shots, dur, seams=None, overlay=None, fades=None, folder=None, cam=None):
     """a made-up film on the blank brand, loaded into the renderer"""
+    global _RENDER
     from . import render, style
+    _RENDER = None
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     style.load(os.path.join(here, 'examples', 'blank', 'brand.json'))
     m = types.SimpleNamespace(DUR=dur, SHOTS=sorted(shots, key=lambda s: s[0]), SEAMS=seams or {},
@@ -393,6 +430,8 @@ def _toy(shots, dur, seams=None, overlay=None, fades=None, folder=None):
         m.overlay = overlay
     if fades:
         m.FADES = fades
+    if cam is not None:
+        m.CAM = cam
     render._film = m
     render.prepare(m)
     return m
@@ -427,16 +466,24 @@ def selftest():
     # END: a title that lands late, slides in late, fades in late, sits half off the frame, or lands in the fade
     bg = plain('bg')
 
-    def end_film(title, fades=None):
-        return _toy([(0, 4.0, lambda ctx, t: (bg(ctx, t), title(ctx, t)))], 4.0, fades=fades)
+    def end_film(title, fades=None, cam=None):
+        return _toy([(0, 4.0, lambda ctx, t: (bg(ctx, t), title(ctx, t)))], 4.0, fades=fades, cam=cam)
 
     on = lambda t0: (lambda ctx, t: _heading(ctx, 'THE END', C.W / 2, 540) if t >= t0 else None)
     expect('END sound: lands at 1.0 s', check_end(end_film(on(1.0))), False)
     expect('END broken: lands at 3.2 s', check_end(end_film(on(3.2))), True)
-    expect('END broken: slides in until 3.0 s', check_end(end_film(
-        lambda ctx, t: _heading(ctx, 'THE END', C.W / 2 + 600 * (1 - C.out_cubic(C.clamp((t - 1.0) / 2.0))), 540))), True)
+    expect('END broken: slides in until 3.5 s', check_end(end_film(
+        lambda ctx, t: _heading(ctx, 'THE END', C.W / 2 + 600 * (1 - C.out_cubic(C.clamp((t - 1.5) / 2.0))), 540))), True)
+    expect('END sound: lands at 1.0 s, then a camera shake at 3.6 s', check_end(end_film(
+        lambda ctx, t: _heading(ctx, 'THE END', C.W / 2 + 14 * math.sin(t * 60) * (t > 3.6), 540) if t >= 1.0 else None)),
+        False)
     expect('END broken: fades in until 3.4 s', check_end(end_film(
         lambda ctx, t: _heading(ctx, 'THE END', C.W / 2, 540, 0.25 + 0.75 * C.clamp((t - 1.0) / 2.4)))), True)
+    from .camera import Camera
+    expect('END sound: lands at 1.0 s, then a camera punch at 3.5 s', check_end(end_film(
+        lambda ctx, t: _heading(ctx, 'THE END', 420, 160) if t >= 1.0 else None, cam=Camera().punch(3.5, 0.12))), False)
+    expect('END broken: lands at 3.2 s under a camera punch', check_end(end_film(
+        lambda ctx, t: _heading(ctx, 'THE END', 420, 160) if t >= 3.2 else None, cam=Camera().punch(3.5, 0.12))), True)
     expect('END broken: half off the right edge', check_end(end_film(
         lambda ctx, t: _heading(ctx, 'THE END', C.W - 40, 540))), True)
     expect('END broken: lands at 1.8 s, fades out from 3.0 s', check_end(end_film(on(1.8), fades=(0, 1.0))), True)
@@ -477,9 +524,10 @@ def selftest():
                 '1,0,8,,graphic,graphic,none,bg,,,,,cut,none,\n')
     expect('BOARD broken: a storyboard that fails', check_board(m), True)
     long = _toy([(0, 12.0, bg), (12.0, 24.0, bg)], 24.0)
-    expect('BOARD broken: 24 s of plain cuts', [x for x in check_board(long) if 'plain cut' in x], True)
+    expect('SEAM broken: 24 s of plain cuts', check_seam(long), True)
+    expect('SEAM sound: 18 s of plain cuts', check_seam(_toy([(0, 9.0, bg), (9.0, 18.0, bg)], 18.0)), False)
     long = _toy([(0, 12.0, bg), (12.0, 24.0, bg)], 24.0, seams={12.0: tr.dissolve()})
-    expect('BOARD sound: 24 s with a seam', [x for x in check_board(long) if 'plain cut' in x], False)
+    expect('SEAM sound: 24 s with a seam', check_seam(long), False)
 
     # STANDINS: a grey stand-in at the cast's size beside a person; a small far one
     from . import figure, scenes

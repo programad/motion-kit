@@ -379,7 +379,8 @@ def end(ctx, t):
         k = C.out_back(C.lin(t, t0, t0 + 0.35))
         y = 928 + (1 - k) * 300
         member(ctx, x, y, 84, col, 'joy' if i % 2 else 'happy', t, seed=i + 11, online=True, tag=f'crowd{i}')
-        tb = n0 + 0.3 + i * 0.45                              # they start to talk, one after another, to the end
+        tb = n0 + 0.3 + i * 0.35                              # they start to talk, one after another, all said 1.5 s
+                                                              # before the end (the last words hold: docs/RULES.md)
         say(ctx, msg, x + 60, y - 96, 26, C.lin(t, tb, tb + 0.3), 'paper', 'bl' if i < 3 else 'br')
     gk = C.out_back(C.lin(t, f0 + 0.5, f0 + 0.85))
     gary(ctx, 960, 916 + (1 - gk) * 300, 96, 'joy', t, online=True)

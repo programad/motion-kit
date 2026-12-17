@@ -93,7 +93,7 @@ def land(ctx, t, t0):
     vfx.ring(ctx, t, hit, CX, 400, 520, 'accent', lw=30, dur=0.7)
     vfx.rays(ctx, t, hit, CX, 400, 330, 560, 14, 'primary', lw=18, dur=0.6, seed=3)
     K.slam(ctx, 'DONE', CX, 500, 250, t, hit, 'paper', big=1.8)
-    a = C.smooth(C.lin(t, t0 + 1.3, t0 + 1.7))
+    a = C.smooth(C.lin(t, t0 + 1.05, t0 + 1.4))              # whole 1.6 s before the end: the last words hold
     C.group(ctx, lambda: K.wave(ctx, 'and it floats', CX, 800, 84, t, 'secondary'), a)
 
 

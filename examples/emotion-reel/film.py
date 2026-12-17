@@ -31,6 +31,7 @@ assert {e for _, es, _ in PLAN for e in es} == set(F.EXPR), 'the reel must show 
 GESTURE = {'happy': 'wave', 'laugh': 'contra', 'excited': 'wave', 'confused': 'shrug', 'skeptical': 'shrug',
            'shocked': 'shrug', 'furious': 'point', 'angry': 'point', 'love': 'contra', 'wink': 'point'}
 HOLD = 0.35                     # a gesture or face eases in over this long
+END_HOLD = 1.0                  # the last expression and its name stay this much longer, to be read (docs/RULES.md)
 
 CAM = Camera()
 CAM.key(0.0, zoom=1.14).key(2.2, zoom=1.0, ease=C.out_cubic)          # the hook: the picture already moving
@@ -73,7 +74,8 @@ for i, (pair, exprs, bg) in enumerate(PLAN):
             ctx.restore()
         look.label(ctx, f'{done + k + 1:02d} / {len(F.EXPR)}', C.W - 140, 150, 30, 'ink', align='r')
     shot.__name__ = '+'.join(exprs)
-    SHOTS.append((t0, t0 + BEAT * len(exprs), shot))
+    last = END_HOLD if i == len(PLAN) - 1 else 0.0                    # the last face holds on: the film's last words
+    SHOTS.append((t0, t0 + BEAT * len(exprs) + last, shot))
     t0, done = t0 + BEAT * len(exprs), done + len(exprs)
 
 DUR = SHOTS[-1][1]

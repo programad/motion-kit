@@ -333,8 +333,10 @@ def run_checks(path, m, every=None, jobs=None, quiet=False):
     from . import transitions, expect
     hook, cuts, cues, motion = check_hook(m), check_cuts(m), check_cues(m), check_motion(m)
     seams, edges, wants = transitions.check(m, m._seams), check_edges(m), expect.check(m, measure)
+    from . import craft                                     # the last words hold, no words ride a seam (craft.py)
+    crafted = craft.run(m, craft.LANDED, via=sys.modules[__name__])
     for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues), ('MOTION CHECK', motion),
-                        ('SEAM CHECK', seams), ('EDGE CHECK', edges), ('EXPECT CHECK', wants)):
+                        ('SEAM CHECK', seams), ('EDGE CHECK', edges), ('EXPECT CHECK', wants), *crafted):
         if lines:
             n += len(lines); print(name); print('\n'.join(lines))
     times = np.arange(0, m.DUR, every or 1.0 / C.FPS)
