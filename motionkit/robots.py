@@ -749,6 +749,7 @@ def holding(name, t=0.0, k=0.0, seed=0, lead=None, floor=None):
 HOLD2 = ('box', 'tablet', 'broom')      # hold2(): things held in both hands
 HOLD = dict(defer=True)                 # both=: the fingers are drawn after the held thing (off only for the self-test)
 GRIPF = dict(come_round=True)           # grip=: turned, an arm that would be drawn too foreshortened to reach its bar comes round (off only for the self-test)
+HELDF = dict(fore=True, least=0.15)     # held=: from behind, a thing in a posed hand turned away from us is foreshortened with its forearm, never swung upright (off only for the self-test)
 HOLD2_SIZE = dict(box=(0.3, 0.22), tablet=(0.34, 0.24), broom=(0.86, 0.02))     # width, height (broom: length, handle) in robot heights
 HOLD2_TILT = 0.9                        # box, tablet: the hands point in and down by this much (radians), cupping the lower corners
 HOLD2_DEPTH = dict(box=0.14, tablet=0.025, broom=0.12)   # how deep the box and the tablet are, how far before the body the broom is held (robot heights)
@@ -1409,7 +1410,8 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
     away towards `facing`): the face goes round the far side as the back comes in (a hatch and vents, the android's
     spine), its left and right change sides and its knees bend away from us; an arm that reaches, points, grips or holds
     (reach=, aim=, grip=, held=, hold=, both=) works in front of it, so it and what it holds go behind the body, the
-    hands on the far side of a thing held in both (BACK['ahead']). Walking, a knee bends the way it goes: forwards from
+    hands on the far side of a thing held in both (BACK['ahead']), and a thing held in a posed hand that points away is
+    as short as its forearm (HELDF), never swung upright. Walking, a knee bends the way it goes: forwards from
     the side, towards us from the front, away from behind (on the line from hip to foot). reach={'r': (x, y)} (and/or
     'l'): that claw goes to the point (the knob, the button, the thing it hands over), solved from the shoulder, on
     top of the pose and eased in by reach_k 0..1; out of reach it stretches towards it. Colours are brand names. head_style: a name in
@@ -1615,11 +1617,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
             hands = {}
 
             arms = {}
+            fores = {}                                                      # how much of each forearm the turn leaves on the screen (1 drawn flat)
             gbend = {}                                                      # grip=: the wrist bend that squares a hand to its bar (ease, radians)
             later = [] if both is not None and HOLD['defer'] else None      # both=: fingers drawn after the thing held in both hands
 
             def calc_arm(key, side):
                 sh, el = P[key]
+                kt = 0.0                                                    # how far the arm is on a target (aim, reach, grip): then a held thing keeps its length
                 l1 = l2 = 1.0                                               # how much of each part is seen (elbow='down' swings it back)
                 if K.get('hang'):                                           # long arms hang close to the body, not out like a scarecrow's
                     hk = max(0.0, 1 - abs(sh) / 40.0)
@@ -1643,11 +1647,13 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                     f = rf if abs(rf) > 0.3 else (0.3 if rf >= 0 else -0.3)
                     a_, b_ = _aim_angles(ctx.device_to_user(*m0.transform_point(*ag)), side * sxx * tc, syy, f, L1, L2, K['limb'] * (2.3 if jointed else 1.2))
                     kk = C.smooth(aim_k)
+                    kt = kk
                     sh, el, rf = C.mix(sh, a_, kk), C.mix(el, b_, kk), C.mix(rf, f, kk)
                 elif tg is not None and rk > 0:
                     tgu = ctx.device_to_user(*m0.transform_point(*tg))
                     f = rf if abs(rf) > 0.3 else (0.3 if rf >= 0 else -0.3)
                     kk = C.smooth(rk)
+                    kt = kk
                     if (elbow.get(key) if isinstance(elbow, dict) else elbow) == 'down':
                         a_, b_, k1, k2 = _reach_down(tgu, side * sxx * tc, syy, f, L1, L2, K['limb'] * 0.9, ELBOW)
                         l1, l2 = C.mix(1.0, k1, kk), C.mix(1.0, k2, kk)
@@ -1666,6 +1672,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         if need > abs(f):
                             f = math.copysign(min(1.0, need), f)
                     kk = C.smooth(rk)
+                    kt = kk
                     down = (elbow.get(key) if isinstance(elbow, dict) else elbow) == 'down'
 
                     def solve(pt, tip_, dn):
@@ -1695,6 +1702,7 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                 pts = arm_points(side * sxx * tc, syy, rf, sh, el, L1 * l1, L2 * l2)
                 a_ = math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0])
                 arms[key] = pts
+                fores[key] = C.mix(math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) / max(L2 * l2, 1e-9), 1.0, kt)
                 hands[key] = (pts[2][0] + K['limb'] * 0.9 * math.cos(a_), pts[2][1] + K['limb'] * 0.9 * math.sin(a_))
 
             def hand_bend(key, side):
@@ -1738,6 +1746,10 @@ def robot(ctx, x, y, s, kind='desk', expr='neutral', pose='idle', t=0.0, seed=0,
                         ba = math.atan2(vy_, vx_)
                         if math.cos(ba - math.atan2(hy_, hx_) - math.pi / 2) < 0:    # the bar's + end: the hand's way turned a quarter clockwise
                             ba += math.pi
+                        kf = fores.get(key, 1.0)
+                        if HELDF['fore'] and back and kf < 0.999:       # from behind, pointed away from us it is as short along the hand as the forearm is
+                            ah_ = math.atan2(hy_, hx_)
+                            ctx.translate(gx_, gy_); ctx.rotate(ah_); ctx.scale(max(kf, HELDF['least']), 1.0); ctx.rotate(-ah_); ctx.translate(-gx_, -gy_)
                         hf(ctx, gx_, gy_, ba, abs(inv0.transform_distance(dsz, 0)[0]) or dsz)
                         ctx.restore()
                 tip = _arm(ctx, arms[key], K['limb'], limbc, jointc, P['claw'], tl, t, seed + (3 if key == 'l' else 0), tool_k, lvl,
@@ -4057,6 +4069,56 @@ def check_behind():
 
 
 CHECKS += [check_behind]
+
+
+def _held_measure():
+    """how far (share of the height) a scanner held in a pointing hand rises above that hand, turned 1..2 by a
+    twentieth (facing right and left): (the most, at turn 1, the turn of the most)"""
+    import cairo
+    import numpy as np
+    W_, s, x, y = 700, 300.0, 350.0, 600.0
+    most, side, at = 0.0, None, 1.0
+    with _plain():
+        for facing in (1, -1):
+            for i in range(21):
+                tn = 1.0 + i / 20
+                m = []
+                for held in (None, {'r': holding('scanner', t=1.0, k=1.0)}):
+                    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, W_)
+                    c = cairo.Context(surf)
+                    c.set_source_rgb(1, 1, 1); c.paint()
+                    an = robot(c, x, y, s, 'android', 'happy', pose='point', t=1.0, turn=tn, facing=facing, held=held,
+                               shadow=False, antenna=False)
+                    surf.flush()
+                    m.append(np.frombuffer(surf.get_data(), np.uint8).reshape(W_, surf.get_stride() // 4, 4)[:, :W_, :3].astype(int))
+                ys = np.nonzero(np.abs(m[0] - m[1]).sum(-1) > 30)[0]
+                r = (an['hand_r'][1] - ys.min()) / s if len(ys) else 0.0
+                if i == 0 and side is None:
+                    side = r
+                if r > most:
+                    most, at = r, tn
+    return most, side, at
+
+
+def check_held():
+    """from behind, a thing held in a posed hand that points away is foreshortened with its forearm: it never swings
+    upright as the forearm's picture shortens (a scanner pointed straight up at the sky at turn 1.5). Measured: it
+    rises above the hand at most 0.05 of the height more than seen from the side. Self-test: HELDF['fore'] off is
+    caught"""
+    most, side, at = _held_measure()
+    HELDF['fore'] = False
+    try:
+        bad, _, bat = _held_measure()
+    finally:
+        HELDF['fore'] = True
+    self_ok = bool(bad > side + 0.05)
+    ok = bool(most <= side + 0.05) and self_ok
+    return ok, ('held: from behind a scanner in a pointing hand rises %.3f of the height above it at most (turn %.2f; from '
+                'the side %.3f, limit +0.05); self-test: not foreshortened it rises %.3f at turn %.2f, caught %s') % (
+                    most, at, side, bad, bat, self_ok)
+
+
+CHECKS += [check_held]
 
 
 def _flash(ctx, x, y, r, k):
