@@ -705,46 +705,113 @@ def _swept(mark, pts, cx, cy, ux, uy, length, fade, col, cell=3.0, most=260000):
 
 
 # ---------- rim light and form shade ----------
-HIDE_CELLS = 90     # the hidden-edge map of a rim: cells across the shape's smaller side
+HIDE_CELLS = 90     # the small maps of rim and shade: cells across the shape's smaller side
+
+
+def _small(cut, cells=HIDE_CELLS):
+    """the cutout's coverage on a small map: (inside: bool (h, w), f device px per cell, x0, y0 its device corner,
+    k device px per unit of the cutout's space), or None while only measuring"""
+    got = cut.alpha()
+    if got is None:
+        return None
+    a, x0, y0 = got
+    h, w = a.shape
+    m = cut.m
+    k = math.sqrt(abs(m.xx * m.yy - m.xy * m.yx))
+    f = max(1, int(round(min(cut.box[2], cut.box[3]) * k / cells)))
+    hh, ww = -(-h // f), -(-w // f)
+    full = np.zeros((hh * f, ww * f), np.uint8); full[:h, :w] = a
+    return full.reshape(hh, f, ww, f).max(axis=(1, 3)) > 128, f, x0, y0, k
+
+
+def _away(cut, ux, uy):
+    """the unit way away from the light (ux, uy) in device px"""
+    dx, dy = cut.m.transform_distance(-ux, -uy)
+    n = math.hypot(dx, dy) or 1.0
+    return dx / n, dy / n
+
+
+def _march(inside, dx, dy, c0, c1, any_=True):
+    """for every cell, whether the map is True at any (any_) or at every (not any_) point c cells along (dx, dy),
+    c from c0 to c1 in half-cell steps"""
+    hh, ww = inside.shape
+    pad = int(math.ceil(c1)) + 2
+    big = np.zeros((hh + 2 * pad, ww + 2 * pad), bool)
+    big[pad:pad + hh, pad:pad + ww] = inside
+    out = np.zeros((hh, ww), bool) if any_ else np.ones((hh, ww), bool)
+    seen, c = set(), c0
+    while c <= c1 + 1e-9:
+        ox, oy = int(round(dx * c)), int(round(dy * c))
+        if (ox, oy) not in seen:
+            seen.add((ox, oy))
+            sl = big[pad + oy:pad + oy + hh, pad + ox:pad + ox + ww]
+            if any_:
+                out |= sl
+            else:
+                out &= sl
+        c += 0.5
+    return out
+
+
+def _map_pattern(cut, mask, f, x0, y0):
+    """a small map of the cutout (bool, or 0..1) as a pattern in the cutout's space (its alpha), smoothly scaled up"""
+    p = cairo.SurfacePattern(_argb(mask.astype(np.float32), (1.0, 1.0, 1.0, 1.0)))
+    p.set_filter(cairo.FILTER_BILINEAR)
+    p.set_matrix(cairo.Matrix(*cut.m) * cairo.Matrix(1, 0, 0, 1, -x0, -y0) * cairo.Matrix(1 / f, 0, 0, 1 / f, 0, 0))
+    return p
 
 
 def _hidden(cut, ux, uy, s0, s1):
     """what the shape's own copies cover when laid from s0 to s1 (units of the cutout's space) away from the light
     (ux, uy): the edges another part of the same shape hides from it (the inside of a leg, of a far arm), as a
     pattern in the cutout's space (alpha 1: hidden), worked out on a small map. None while only measuring"""
-    got = cut.alpha()
-    if got is None or s1 <= s0:
+    sm = _small(cut)
+    if sm is None or s1 <= s0:
         return None
-    a, x0, y0 = got
-    h, w = a.shape
-    m = cut.m
-    k = math.sqrt(abs(m.xx * m.yy - m.xy * m.yx))               # device px per unit of the cutout's space
-    f = max(1, int(round(min(cut.box[2], cut.box[3]) * k / HIDE_CELLS)))
-    hh, ww = -(-h // f), -(-w // f)
-    full = np.zeros((hh * f, ww * f), np.uint8); full[:h, :w] = a
-    small = full.reshape(hh, f, ww, f).max(axis=(1, 3)) > 128
-    dx, dy = m.transform_distance(-ux, -uy)                     # away from the light, in device px per unit
-    n = math.hypot(dx, dy) or 1.0
-    dx, dy = dx / n, dy / n
-    pad = int(math.ceil(s1 * k / f)) + 2
+    inside, f, x0, y0, k = sm
+    dx, dy = _away(cut, ux, uy)
+    hid = _march(inside, -dx, -dy, s0 * k / f + 1.0, s1 * k / f)   # cells: one more than the rim, so a part never hides its own rim
+    return _map_pattern(cut, hid, f, x0, y0) if hid.any() else None
+
+
+def _gap(inside, dx, dy, c1):
+    """for every cell, how many cells of a walk along (dx, dy), out to c1 (in half-cell steps), lie outside the map"""
+    hh, ww = inside.shape
+    pad = int(math.ceil(c1)) + 2
     big = np.zeros((hh + 2 * pad, ww + 2 * pad), bool)
-    big[pad:pad + hh, pad:pad + ww] = small
-    hid = np.zeros((hh, ww), bool)
-    seen = set()
-    c = s0 * k / f + 1.0                                        # cells: one more than the rim itself, so a part never hides its own rim
-    while c <= s1 * k / f:
+    big[pad:pad + hh, pad:pad + ww] = inside
+    out = np.zeros((hh, ww), np.float32)
+    c = 0.5
+    while c <= c1 + 1e-9:
         ox, oy = int(round(dx * c)), int(round(dy * c))
-        if (ox, oy) not in seen:
-            seen.add((ox, oy))
-            hid |= big[pad - oy:pad - oy + hh, pad - ox:pad - ox + ww]
+        out += 0.5 * ~big[pad + oy:pad + oy + hh, pad + ox:pad + ox + ww]
         c += 0.5
-    if not hid.any():
+    return out
+
+
+GAP_CELLS = (1.0, 3.0)  # a walk that leaves the shape for under the first many cells has only grazed a jagged edge; past the second, a gap
+
+
+def _imprints(cut, ux, uy, w):
+    """the holes the plain form shade (the shape less its copy moved w toward the light) leaves inside itself: the
+    points from which a walk of w away from the light leaves the shape and comes back into another part of it (a
+    lit stripe down the near leg, the print of a hand on the hip). As a pattern in the cutout's space (alpha 1:
+    to be shaded too, eased in by the width of the gap crossed), or None when there are none or while only measuring"""
+    sm = _small(cut)
+    if sm is None:
         return None
-    surf = _argb(hid.astype(np.float32), (1.0, 1.0, 1.0, 1.0))
-    p = cairo.SurfacePattern(surf)
-    p.set_filter(cairo.FILTER_BILINEAR)
-    p.set_matrix(cairo.Matrix(*m) * cairo.Matrix(1, 0, 0, 1, -x0, -y0) * cairo.Matrix(1 / f, 0, 0, 1 / f, 0, 0))
-    return p
+    inside, f, x0, y0, k = sm
+    dx, dy = _away(cut, ux, uy)
+    wc = w * k / f
+    end_in = _march(inside, dx, dy, wc, wc)                     # the old rule: the point w away is inside, so no shade
+    g0, g1 = GAP_CELLS
+    holes = np.where(inside & end_in, np.clip((_gap(inside, dx, dy, wc) - g0) / (g1 - g0), 0.0, 1.0), 0.0).astype(np.float32)
+    if holes.max() <= 0.0:
+        return None
+    grow = holes.copy()                                         # a cell over the hole's own edge, so no seam shows round it
+    grow[1:] = np.maximum(grow[1:], holes[:-1]); grow[:-1] = np.maximum(grow[:-1], holes[1:])
+    grow[:, 1:] = np.maximum(grow[:, 1:], holes[:, :-1]); grow[:, :-1] = np.maximum(grow[:, :-1], holes[:, 1:])
+    return _map_pattern(cut, np.maximum(grow, _blur5(grow)), f, x0, y0)
 
 
 def _edge(ctx, cut, dx, dy, col, a, hide=None):
@@ -797,7 +864,8 @@ def rim(ctx, L, shape, w=7.0, col=None, a=0.9, at=None, hide=HIDE):
 def shade(ctx, L, shape, w=None, col='ink', a=0.2, at=None, split=False):
     """the two-tone form shade: the side of a shape away from the light a tone darker. The dark part follows the
     shape's own outline (a crescent on a ball, a band down the far side of a body), w px deep (default: 0.3 of the
-    shape's smaller side); split=True cuts it straight across the middle instead (the two-tone of a flat icon).
+    shape's smaller side); where another part of the shape lies that far off (a leg beside a leg, a hand on a hip)
+    the shade runs on over it, so no part prints a lit copy of itself inside the shade. split=True cuts it straight across the middle instead (the two-tone of a flat icon).
     shape: a path function or a cutout. Draw it over the thing, under the rim"""
     L = of(L)
     if L.k <= 0.004 or a <= 0.004:
@@ -820,7 +888,23 @@ def shade(ctx, L, shape, w=None, col='ink', a=0.2, at=None, split=False):
             ctx.restore()
         else:
             w = 0.3 * min(bw, bh) if w is None else w
-            _edge(ctx, cut, ux * w, uy * w, c, al)
+            holes = _imprints(cut, ux, uy, w)
+            if holes is None:
+                _edge(ctx, cut, ux * w, uy * w, c, al)
+            else:                                               # the plain shade, its holes filled, kept inside the shape
+                ctx.save(); ctx.set_matrix(cut.m)
+                ctx.new_path(); ctx.rectangle(x, y, bw, bh); ctx.clip()
+                ctx.push_group()
+                ctx.set_source_rgba(c[0], c[1], c[2], 1); ctx.mask(cut.pat)
+                ctx.set_operator(cairo.OPERATOR_DEST_OUT)
+                ctx.save(); ctx.translate(ux * w, uy * w); ctx.set_source(cut.pat); ctx.paint(); ctx.restore()
+                ctx.set_operator(cairo.OPERATOR_OVER)
+                ctx.set_source_rgba(c[0], c[1], c[2], 1); ctx.mask(holes)
+                ctx.set_operator(cairo.OPERATOR_DEST_IN)
+                ctx.set_source(cut.pat); ctx.paint()
+                ctx.pop_group_to_source()
+                ctx.paint_with_alpha(min(1.0, al * c[3]))
+                ctx.restore()
 
 
 def lit(ctx, L, cut, ground=None, shadow=0.3, shade_a=0.18, rim_w=6.0, soft=0.0, col='ink'):
@@ -865,8 +949,27 @@ def _hull(pts):
     return lo[:-1] + up[:-1]
 
 
+def _open_panes(ctx, win, bars, bar, opening):
+    """path: the panes of a window that let light through an opening (x, y, w, h) of it (between two curtains,
+    under a blind): each pane cut to the opening"""
+    if opening is None:
+        panes(ctx, win, bars, bar)
+        return
+    ox, oy, ow, oh = opening
+    x, y, w, h = win
+    nx, ny = bars
+    b = w * 0.04 if bar is None else bar
+    pw, ph = (w - (nx - 1) * b) / nx, (h - (ny - 1) * b) / ny
+    for j in range(ny):
+        for i in range(nx):
+            x0, y0 = max(x + i * (pw + b), ox), max(y + j * (ph + b), oy)
+            x1, y1 = min(x + i * (pw + b) + pw, ox + ow), min(y + j * (ph + b) + ph, oy + oh)
+            if x1 > x0 + 0.01 and y1 > y0 + 0.01:
+                ctx.rectangle(x0, y0, x1 - x0, y1 - y0)
+
+
 def window(ctx, L, win, floor=None, bars=(2, 2), bar=None, col=None, a=0.5, tip=0.55, soft=0.0, throw_=None,
-           reach=3.0, depth_=FLOOR, beam=0.0):
+           reach=3.0, depth_=FLOOR, beam=0.0, opening=None):
     """the bright shape a window throws, with the shadows of its bars. win = (x, y, w, h), the window on the wall.
     With floor = y of the foot of that wall, the light comes in through the window and lies on the floor, slid to
     the side away from the light and longer as the light gets lower (the same throw as a cast shadow, so it drifts
@@ -874,12 +977,19 @@ def window(ctx, L, win, floor=None, bars=(2, 2), bar=None, col=None, a=0.5, tip=
     `throw_` px (default: half the window's width) from win along the light's way, and its top and bottom edges
     lean along that way. Colour: the light's (or col); a = its alpha near the window, a * tip at the far end.
     beam (0..1, floor only) also lights the air between the window and its patch: the alpha of that shaft at the
-    glass, thinning toward the floor. Returns the patch's four corners, or None when nothing is drawn"""
+    glass, thinning toward the floor. opening = (x, y, w, h): only that part of the window lets light in (the gap
+    between two curtains, the glass under a blind); the patch, its bars and the beam narrow with it, so curtains
+    drawn open pour the light in. Returns the patch's four corners, or None when nothing is drawn"""
     L = of(L)
     x, y, w, h = win
     c = _col(L.col if col is None else col)
     al = a * min(1.0, L.k)
-    path = lambda: panes(ctx, win, bars, bar)
+    path = lambda: _open_panes(ctx, win, bars, bar, opening)
+    if opening is not None:
+        ox0, oy0 = max(x, opening[0]), max(y, opening[1])
+        ox1, oy1 = min(x + w, opening[0] + opening[2]), min(y + h, opening[1] + opening[3])
+        if ox1 - ox0 < 0.5 or oy1 - oy0 < 0.5:
+            return None
     if floor is not None:
         kx, ky, k = throw(L, x + w / 2, floor, depth_, reach)
         al, bk = a * min(1.0, k), beam * min(1.0, k)
@@ -888,11 +998,13 @@ def window(ctx, L, win, floor=None, bars=(2, 2), bar=None, col=None, a=0.5, tip=
         A = _shadow_matrix(kx, ky, floor)
         with C.bleed():
             if bk > 0.004:                                      # the lit air: from the glass down to the patch
-                cs = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+                cs = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)] if opening is None else \
+                    [(ox0, oy0), (ox1, oy0), (ox1, oy1), (ox0, oy1)]
                 ps = [A.transform_point(px, py) for px, py in cs]
                 mx, my = sum(p[0] for p in ps) / 4, sum(p[1] for p in ps) / 4
+                gx, gy = sum(p[0] for p in cs) / 4, sum(p[1] for p in cs) / 4
                 ctx.new_path(); C.poly(ctx, _hull(cs + ps))
-                ctx.set_source(C.lgrad(x + w / 2, y + h / 2, mx, my, [(0, C.alpha(c, bk)), (1, C.alpha(c, bk * 0.25))])); ctx.fill()
+                ctx.set_source(C.lgrad(gx, gy, mx, my, [(0, C.alpha(c, bk)), (1, C.alpha(c, bk * 0.25))])); ctx.fill()
             if al <= 0.004:
                 pass
             elif soft > 0.3:
@@ -1532,6 +1644,59 @@ def rim_problems(rim_fn=None):
     return bad
 
 
+SHADE_GAP = 0.6     # the inner edge of the near leg is shaded at least this share as deep as the rest of its shade
+
+
+def shade_problems(shade_fn=None):
+    """the form shade's rule read from pixels: the shade runs on to the shape's far edge, with no lit stripe where
+    another part of the shape lies near (two legs joined at the top, under a light from either side: the near
+    leg's inner edge is shaded like the rest of its shade band), and a convex shape (a ball) takes exactly the
+    plain crescent. Returns the cases; shade_fn: the shade to test (default light.shade)"""
+    fn = shade if shade_fn is None else shade_fn
+    bad = []
+    legs = lambda ctx: (lambda: (ctx.rectangle(800, 300, 240, 120), ctx.rectangle(800, 300, 90, 500), ctx.rectangle(950, 300, 90, 500)))
+    for lx, body, inner in ((60.0, (826, 870), (880, 888)), (1860.0, (970, 1014), (952, 960))):
+        s, ctx = _canvas(0.5)
+        ctx.new_path(); legs(ctx)(); ctx.set_source_rgb(0.9, 0.85, 0.8); ctx.fill()
+        before = _pixels(s)
+        fn(ctx, Light(lx, 600.0), legs(ctx), col=(0, 0, 0, 1), a=0.6)
+        d = np.abs(_pixels(s).astype(np.int16) - before).max(axis=2)
+        band = lambda x0, x1: d[int(460 * 0.5):int(780 * 0.5), int(x0 * 0.5):int(x1 * 0.5)].mean()
+        side = 'left' if lx < 960 else 'right'
+        if band(*body) < 40:
+            bad.append(f'light from the {side}: the near leg takes no form shade ({band(*body):.0f})')
+        elif band(*inner) < SHADE_GAP * band(*body):
+            bad.append(f'light from the {side}: a lit stripe down the near leg\'s inner edge ({band(*inner):.0f} against {band(*body):.0f} in its shade)')
+    s, ctx = _canvas(0.5)
+    ball = lambda: ctx.arc(960, 540, 200, 0, 2 * math.pi)
+    ctx.new_path(); ball(); ctx.set_source_rgb(0.9, 0.85, 0.8); ctx.fill()
+    fn(ctx, Light(300.0, 200.0), ball, col=(0, 0, 0, 1), a=0.6)
+    got = _pixels(s)
+    s2, ctx2 = _canvas(0.5)
+    ball2 = lambda: ctx2.arc(960, 540, 200, 0, 2 * math.pi)
+    ctx2.new_path(); ball2(); ctx2.set_source_rgb(0.9, 0.85, 0.8); ctx2.fill()
+    cut = _cut_of(ctx2, ball2)
+    ux, uy, _, _ = _toward(Light(300.0, 200.0), cut, None)
+    w = 0.3 * min(cut.box[2], cut.box[3])
+    with C.bleed():
+        _edge(ctx2, cut, ux * w, uy * w, (0, 0, 0, 1), 0.6)
+    diff = int(np.abs(got.astype(np.int16) - _pixels(s2)).max())
+    if diff > 2:
+        bad.append(f'a ball\'s form shade is no longer the plain crescent ({diff} of 255 off)')
+    C.RS = 1.0
+    return bad
+
+
+def _plain_shade(ctx, L, shape, w=None, col='ink', a=0.2, at=None):
+    """the old form shade (the shape less its copy moved toward the light), for the shade check's self-test"""
+    L = of(L)
+    cut = _cut_of(ctx, shape)
+    ux, uy, _, _ = _toward(L, cut, at)
+    w = 0.3 * min(cut.box[2], cut.box[3]) if w is None else w
+    with C.bleed():
+        _edge(ctx, cut, ux * w, uy * w, _col(col), a * min(1.0, L.k))
+
+
 FOG_CORNER = 0.1    # the most a dark room's corners may be cleared (0 dark .. 1 as lit as the bare wall)
 FOG_GAP = 0.5       # midway between two lamps the wall is cleared less than this share of beside a lamp
 FOG_HAZE = 0.25     # the most of the screen that may sit half-lit (cleared 0.25 .. 0.75): the grey fog
@@ -1788,6 +1953,8 @@ def check(verbose=True):
          'a rim drawn down every edge that faces the light (the inside of the legs, of an arm) is no longer caught'),
         ('FOG CHECK', fog_problems(), bool(fog_problems(_clear_wide)),
          'lamps whose lit middles run together into one grey wash are no longer caught'),
+        ('SHADE CHECK', shade_problems(), bool(shade_problems(_plain_shade)),
+         'a form shade that leaves a lit stripe down the near leg (a part printed inside the shade) is no longer caught'),
     ]
     for name, found, selftest, why in groups:
         if not selftest:
@@ -1816,7 +1983,7 @@ def main():
         print('ms per call at 1920x1080')
         for name, ms in timings():
             print(f'  {name:44s} {ms:6.1f}')
-    print(f'light: {len(bad)} finding{"" if len(bad) == 1 else "s"} (9 checks, each with its self-test)')
+    print(f'light: {len(bad)} finding{"" if len(bad) == 1 else "s"} (10 checks, each with its self-test)')
     sys.exit(1 if bad else 0)
 
 
