@@ -116,6 +116,42 @@ def tilt(fr, rx=0.0, ry=0.0, rz=0.0, fov=1.1):
     return fr[vi, ui]
 
 
+def perspective_swing(fr, rx=0.0, ry=0.0, fov=1.1):
+    """Project the entire frame through a 3D hinge with a calculated cover crop, not mirrored borders."""
+    if max(abs(rx), abs(ry)) < 1e-4:
+        return fr
+    if not all(np.isfinite(v) for v in (rx, ry, fov)) or max(abs(rx), abs(ry)) > .45 or not .5 <= fov <= 1.5:
+        raise ValueError('perspective swing requires finite angles within ±0.45 rad and a 0.5–1.5 rad FOV')
+    h, w = fr.shape[:2]
+    if min(h, w) < 2:
+        return fr
+    f = w / (2*np.tan(fov/2))
+    cx, cy = (w-1)/2, (h-1)/2
+    c, a, d, b = np.cos(rx), np.sin(rx), np.cos(ry), np.sin(ry)
+    rot = np.array([[d, b*a], [0, c], [-b, d*a]])
+    proj = np.column_stack([rot, [0, 0, f]])
+    proj[:2, :] *= f
+    inv = np.linalg.inv(proj)
+    corner = np.array([[-cx, cx, -cx, cx], [-cy, -cy, cy, cy], [1, 1, 1, 1]])
+    def inside(scale):
+        pts = inv @ (corner * np.array([[scale], [scale], [1]]))
+        return (pts[2] > 0).all() and (np.abs(pts[0]/pts[2]) <= cx).all() and (np.abs(pts[1]/pts[2]) <= cy).all()
+    # A projective transform maps rectangle sides to lines, so four corners suffice to bound the crop.
+    lo, hi = 0., 1.
+    for _ in range(16):
+        mid = (lo+hi)/2
+        if inside(mid):
+            lo = mid
+        else:
+            hi = mid
+    x = ((np.arange(w, dtype=np.float32)-cx)*lo)[None, :]
+    y = ((np.arange(h, dtype=np.float32)-cy)*lo)[:, None]
+    den = inv[2, 0]*x + inv[2, 1]*y + inv[2, 2]
+    xx = np.clip((inv[0, 0]*x+inv[0, 1]*y+inv[0, 2])/den+cx, 0, w-1)
+    yy = np.clip((inv[1, 0]*x+inv[1, 1]*y+inv[1, 2])/den+cy, 0, h-1)
+    return fr[np.rint(yy).astype(np.int32), np.rint(xx).astype(np.int32)]
+
+
 def shift(fr, dx, dy):
     """move the finished picture by dx, dy pixels; the strip that opens at the edge is filled with the picture's
     own mirror image. A shake done here (instead of with the camera) can never show a bare edge."""

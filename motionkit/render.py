@@ -123,8 +123,15 @@ def frame(t, scale=1.0, finish=True):
     draw(ctx, t)
     s.flush()
     fr = np.ndarray((h, w, 4), np.uint8, s.get_data()).copy()
-    post = getattr(_film, 'post', None) if finish else None
-    return post(fr, t) if post else fr
+    return _finish_frame(_film, fr, t) if finish else fr
+
+
+def _finish_frame(film, fr, t):
+    post = getattr(film, 'post', None)
+    if post:
+        fr = post(fr, t)
+    camera_finish = getattr(getattr(film, 'CAM', None), 'finish_frame', None)
+    return camera_finish(fr, t) if camera_finish else fr
 
 
 def measure(t, scale=0.25):
@@ -230,9 +237,7 @@ def check_motion(m, step=0.25, scale=0.25):
         t = float(t)
         try:
             raw = frame(t, scale, finish=False)
-            post = getattr(m, 'post', None)
-            if post:
-                post(raw.copy(), t)
+            _finish_frame(m, raw.copy(), t)
         except Exception as e:
             bad.append(f'  {t:7.2f}s  the frame cannot be drawn: {type(e).__name__}: {e}')
             prev = None; continue

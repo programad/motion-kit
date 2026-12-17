@@ -56,6 +56,28 @@ class Camera:
         past straight once and settles. The film's post() applies it: fr = fx.tilt(fr, *CAM.swing_at(t))"""
         self.swings.append((t, ry, rx, dur)); return self
 
+    def project_on_hit(self, t, ry=.22, rx=.05, dur=1.6):
+        """Schedule an overscanned projective swing, automatically applied to the finished shot by the renderer."""
+        if not all(math.isfinite(v) for v in (t, ry, rx, dur)) or dur <= 0 or max(abs(ry), abs(rx)) > .45:
+            raise ValueError('perspective hit requires finite angles up to 0.45 rad and positive duration')
+        if any(t-.25 < st+length and st-.25 < t+dur for st, _, _, length in getattr(self, '_cover_hits', ())):
+            raise ValueError('perspective hits may not overlap')
+        self._cover_hits = getattr(self, '_cover_hits', []) + [(t, ry, rx, dur)]
+        return self
+
+    def finish_frame(self, fr, t):
+        """Apply only opt-in cover swings; legacy Camera.swing still belongs to the film's post hook."""
+        for st, ry, rx, dur in getattr(self, '_cover_hits', ()):
+            if st-.25 <= t < st+dur:
+                from .fx import perspective_swing
+                if t < st:
+                    k = C.smooth(C.lin(t, st-.25, st))
+                else:
+                    u = C.lin(t, st, st+dur)
+                    k = math.cos(u*math.pi*1.5)*(1-u)**2
+                return perspective_swing(fr, rx*k, ry*k)
+        return fr
+
     def swing_at(self, t):
         """(rx, ry) of the swings at t, for fx.tilt: eased in over 0.25 s, then a damped spring back to 0"""
         rx = ry = 0.0
@@ -212,4 +234,4 @@ class Camera:
         """is the camera at rest at t (no punch, no shake in progress)?"""
         return not any(pt - 0.08 <= t < pt + dur for pt, _, dur in self.punches) and \
                not any(st <= t < st + dur for st, _, dur in self.shakes) and \
-               not any(st - 0.25 <= t < st + dur for st, _, _, dur in self.swings)
+               not any(st - 0.25 <= t < st + dur for st, _, _, dur in (*self.swings, *getattr(self, '_cover_hits', ())))

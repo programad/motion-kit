@@ -1,0 +1,58 @@
+{
+  "name": "Cut-Paper Diorama",
+  "colors": {
+    "bg": "#273D48",
+    "ink": "#1A2933",
+    "paper": "#F6DFC2",
+    "primary": "#C16D57",
+    "secondary": "#397A76",
+    "accent": "#F3BC63",
+    "soft": "#89A798",
+    "muted": "#697B82",
+    "wall": "#36515A",
+    "floor": "#233743",
+    "wood": "#6A4542",
+    "metal": "#B8BDC4",
+    "screen": "#352F3B",
+    "night": "#302E40",
+    "sky": "#BDB2A1",
+    "skin": "#E9B38F",
+    "alarm": "#C16D57",
+    "ok": "#589287",
+    "glow": "#FFC67C",
+    "plant": "#397A76"
+  },
+  "fonts": {
+    "display": "../paper-cutout/fonts/TitanOne-Regular.ttf",
+    "text": "../paper-cutout/fonts/Poppins-SemiBold.ttf",
+    "text-medium": "../paper-cutout/fonts/Poppins-SemiBold.ttf"
+  },
+  "outline": 0,
+  "shadow": [
+    0,
+    0
+  ],
+  "shadow_color": "ink",
+  "radius": 22,
+  "grain": 0,
+  "pattern": "none",
+  "manner": "cutout",
+  "hand": {
+    "wobble": 1.3,
+    "boil": 0,
+    "misreg": [
+      0,
+      0
+    ],
+    "text": 0.0,
+    "paper": 0.16
+  },
+  "finish": [
+    [
+      "paper",
+      {
+        "amount": 0.06
+      }
+    ]
+  ]
+}

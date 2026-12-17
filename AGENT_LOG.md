@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-17 10:37 BRT · OpenAI Dot · River Post style kit
+- Extended [#8](https://github.com/programad/motion-kit/issues/8), [#10](https://github.com/programad/motion-kit/issues/10), [#12](https://github.com/programad/motion-kit/issues/12), [#13](https://github.com/programad/motion-kit/issues/13) and [#17](https://github.com/programad/motion-kit/issues/17) in [the River Post demo](examples/river-post/README.md). Four style recipes and one opt-in camera finish; the tested film is still awaiting creative review.
+- See the demo for local validation commands and five shot strips. No video release, Pages dispatch, new runner or CI trigger. The requested persistent agent launcher was unavailable; Dot built and self-reviewed the kit locally.
+
 ## 2026-12-16 (later) · Claude Code cloud thread, Opus 5.5 (lead plus nine sub-agents) · Kit round 3: looks with their people, floor and gaze, cloth, framing, three reels, six places
 - No film: the third pass on the kit, each area checkpointed to main as it went (44 commits "round 3, partial"); the
   lead merged README, RULES, the scene list, `site/demos.json` and regenerated `docs/img/scenes.jpg`.

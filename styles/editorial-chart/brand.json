@@ -1,0 +1,46 @@
+{
+  "name": "Editorial Data Graphics",
+  "colors": {
+    "bg": "#F7EFE2",
+    "ink": "#292533",
+    "paper": "#FFFAF0",
+    "primary": "#812847",
+    "secondary": "#68625D",
+    "accent": "#872746",
+    "soft": "#D2BDB0",
+    "muted": "#716B66",
+    "alarm": "#892F3E",
+    "wall": "#DCC9BD",
+    "floor": "#B5A092",
+    "wood": "#94624C",
+    "metal": "#9A9892",
+    "screen": "#231923",
+    "night": "#352535",
+    "sky": "#E8C8B8",
+    "skin": "#C78369",
+    "ok": "#427967",
+    "glow": "#FFFAEE",
+    "plant": "#427967"
+  },
+  "fonts": {
+    "display": "../newsprint/fonts/AbrilFatface-Regular.ttf",
+    "text": "../newsprint/fonts/OldStandard-Bold.ttf",
+    "text-medium": "../newsprint/fonts/OldStandard-Regular.ttf"
+  },
+  "outline": 2,
+  "shadow": [
+    0,
+    0
+  ],
+  "radius": 0,
+  "grain": 0,
+  "pattern": "none",
+  "finish": [
+    [
+      "paper",
+      {
+        "amount": 0.04
+      }
+    ]
+  ]
+}
