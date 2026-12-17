@@ -730,7 +730,7 @@ def _skin_pick(L, ramp):
     return ramp[int(round(t * (len(ramp) - 1)))]
 
 
-def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, border=None, faces=None, keyed=False):
+def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, border=None, faces=None, keyed=False, hair=()):
     """the colour each material is drawn in: [(name, rgba, skin?)]. 'brand': the nearest ink of the brand, where near
     black is kept for the darkest things and the paper for the lightest, a skin takes the brand's skin of its depth,
     the tones of one colour (family) share one ink, and no part prints in the ink of a big part (PUSH: the hair, the
@@ -739,7 +739,9 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     material's edge on the silhouette; a material that is mostly edge and would sink into the page takes the nearest
     ink that stands out from it (a dark coat on a dark board). faces: the materials that hold a face (faces_of);
     when given, only they and their tones are skin. keyed: every part gets a key line that stands out from the page
-    (a print on paper), so a part in the page's own colour still reads. adj and border are not used (kept for callers)."""
+    (a print on paper), so a part in the page's own colour still reads. hair: materials that hold hair (hair_of): they
+    and their tones keep their value class even where it sinks into the page (_plan then rims them). adj and border
+    are not used (kept for callers)."""
     s = S()
     k = len(cols)
     if mode == 'one':
@@ -793,6 +795,8 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     # torso; hair, browns and greys may still take a brown ink
     skinish = np.array([is_skin(c) for _, c in pal]) if worn else np.zeros(len(pal), bool)
     vivid = np.hypot(L[:, 1], L[:, 2]) >= VIVID
+    hairf = {family[i] for i in hair}
+    cls = np.array([value_class(v) for v in PL[:, 0]])
 
     def pick(i, f, edge):
         # a garment keeps off an ink that reads as skin, where the character has skin (a red shirt on a red wall
@@ -800,6 +804,8 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         base = dh[i] if edge and sinks[int(np.argmin(d[i]))] else d[i]
         keep = skinlike | (skinish & bool(vivid[i]))
         di = base + (sinks * 10 if edge else 0) + (keep * SKINLIKE if not skin[i] else 0)
+        if f in hairf:                              # hair keeps its value class: black hair is never printed grey
+            di = di + 10 * (cls != value_class(float(L[i, 0])))
         ranked = np.argsort(di)
         j0 = ranked[0]
         got = names[j0], pal[j0][1]
@@ -816,7 +822,7 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     # frame of a walk does not repaint them (where two parts in one ink touch, the plan cuts a seam between them)
     for f in sorted(fams, key=lambda f: (f not in big, float(np.sqrt(d[head[f]].min())))):
         i = head[f]
-        edge = rim is not None and max(rim[m] for m in fams[f]) > RIM and not keyed
+        edge = rim is not None and max(rim[m] for m in fams[f]) > RIM and not keyed and f not in hairf
         if choice[i] is None:
             choice[i] = pick(i, f, edge)
         for m in fams[f]:                           # mixed toward: each tone toward its own ink, so a shade seen
@@ -836,7 +842,7 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         kk = pull * (0.6 if skin[i] else 1.0)
         mixed = tuple(float(cols[i][j] * (1 - kk) + c[j] * kk) for j in range(3)) + (1.0,)
         if rim is not None and max(rim[m] for m in fams[family[i]]) > RIM and _style.contrast(mixed, s.bg) < SINK \
-                and not skin[i]:
+                and not skin[i] and family[i] not in hairf:
             # it would vanish into the page: the same colour, lighter or darker until it stands out (white shoes on
             # a cream page go a light grey, not green); failing that, toward an ink that stands out
             ends = (pal[int(np.argmin(PL[:, 0]))][1], pal[int(np.argmax(PL[:, 0]))][1])    # the brand's darkest, lightest
@@ -946,6 +952,77 @@ FEATURE_MIN = 1.9     # a face's eyes against its skin, as figure.FEATURE_MIN (a
 SINK = 1.6            # a colour with less contrast than this against the page sinks into it (WCAG ratio)
 RIM = 0.06            # a material with more than this share of its edge on the silhouette is seen against the page
                       # (low, so a sleeve that the swinging arm uncovers does not change colour from frame to frame)
+
+
+VALUE = (0.45, 0.75)  # OKLab L that parts dark from mid and mid from light: hair keeps its class (black hair on a dark
+                      # page was printed grey and read as grey-haired)
+HAIR = dict(keep=True, rim=3.0)   # keep: hair keeps its value class (off only for the self-test); rim: px at 1080p of
+                      # the light rim that parts hair kept dark from a dark page (at least a pixel finish's cell)
+HAIR_OPTS = {'chrome': dict(shine=0.25, shade=-0.35)}     # a manner's options while it draws hair (shade: its fill darker): a chrome mirror's sky lit black
+                      # hair silver
+
+
+def value_class(L):
+    """0 dark, 1 mid, 2 light: the class of an OKLab lightness (VALUE)"""
+    return int(L >= VALUE[0]) + int(L >= VALUE[1])
+
+
+def hair_colours():
+    """the dark colours people's hair is drawn in (figure.HAIR's and each cast build's darker than VALUE[0]), less any
+    a build also wears (a navy that is one build's hair and another's trousers is a garment), as rgb rows. Only dark
+    hair: grey hair printed white still reads as grey hair, black hair printed grey does not"""
+    if 'hair-colours' not in CACHE:
+        from . import figure
+        hx = set(figure.HAIR.values())
+        worn = set()
+        for b in figure.STYLES.values():
+            p = b.get('palette') or {}
+            if p.get('hair'):
+                hx.add(p['hair'])
+            worn |= {p[key] for key in ('shirt', 'trousers', 'shoe', 'belt', 'sole') if p.get(key)}
+        rgb = [C.hexc(h)[:3] for h in sorted(hx - worn)]
+        rgb = [c for c in rgb if oklab(np.array([c], np.float32))[0, 0] < VALUE[0]]
+        CACHE['hair-colours'] = np.array(rgb, np.float32).reshape(-1, 3)
+    return CACHE['hair-colours']
+
+
+def hair_of(lab, lay, k, only=None):
+    """the materials that hold a person's dark hair: those with a share of their pixels in a hair colour
+    (hair_colours, to within 2/255). Found by colour alone, as every ink is, so it is the same in every frame and
+    from behind. only: the materials worth asking about (default all)"""
+    hc = hair_colours()
+    on = lab >= 0 if only is None else np.isin(lab, sorted(only))
+    if not len(hc) or not on.any():
+        return set()
+    ys, xs = np.nonzero(on)
+    a = lay[ys, xs, 3:4]
+    px = (lay[ys, xs, 2::-1] / np.maximum(a, 1e-6)).clip(0, 1)
+    near = np.zeros(len(ys), bool)
+    for c in hc:
+        near |= np.abs(px - c).max(-1) < 0.008
+    li = lab[ys, xs]
+    tot = np.bincount(li, minlength=k)
+    got = np.bincount(li[near], minlength=k)
+    return {i for i in range(k) if got[i] >= max(30.0 * C.RS * C.RS, 0.02 * tot[i])}
+
+
+def hair_rim(col, brand=False):
+    """the colour of the rim that parts hair kept in its value class from a page it sinks into: the manner's line where
+    it stands out from both, else (brand=True: the nearest of the brand's inks to) the hair taken toward the brand's
+    lightest ink (dark hair on a dark page: a rim light) or its darkest (light hair on a light page)"""
+    s = S()
+    lc = line_colour()
+    if _style.contrast(lc, s.bg) >= SINK and _style.contrast(lc, col) >= SINK:
+        return lc
+    pal = [c for _, c in palette() if not is_skin(c)]
+    light = (max if _style.luminance(col) <= _style.luminance(s.bg) else min)(pal, key=_style.luminance)
+    lit = 2.5                                       # a rim light: clearly apart from the page, not a line just over SINK
+    want = next((C.mixc(col, light, k) for k in (0.35, 0.45, 0.55, 0.65, 0.8) if _style.contrast(C.mixc(col, light, k), s.bg) >= lit), light)
+    if not brand:
+        return want
+    ok = [c for c in pal if _style.contrast(c, s.bg) >= lit and _style.contrast(c, col) >= lit] or [light]
+    wl = oklab(np.array([want[:3]], np.float32))[0]
+    return min(ok, key=lambda c: float(np.linalg.norm(oklab(np.array([c[:3]], np.float32))[0] - wl)))
 
 
 def allowed():
@@ -1079,8 +1156,21 @@ def _plan(ctx, lay, org, tr, at):
     adj = adjacency(lab, k)
     ob = opened(lab)
     blen = np.bincount(ob[_border(ob) & (ob >= 0)], minlength=k)
-    ink = inks(cols, areas, adjacency(ob, k), tr['inks'], tr.get('pull', 0.35), family, rim_share(lab, k), blen,
-               faces=faces_of(lab, cols), keyed=keyed(tr))
+    rims = rim_share(lab, k)
+    args = (cols, areas, adjacency(ob, k), tr['inks'], tr.get('pull', 0.35), family, rims, blen)
+    kw = dict(faces=faces_of(lab, cols), keyed=keyed(tr))
+    ink = inks(*args, **kw)
+    Lk = oklab(cols)[:, 0]
+    moved = [i for i in range(k) if value_class(float(Lk[i])) != value_class(float(oklab(np.array([ink[i][1][:3]], np.float32))[0, 0]))]
+    bg = S().bg
+    dark = {i for i in range(k) if value_class(float(Lk[i])) == 0}     # hair is dark: only a dark part may hold it
+    sunk = [i for i in range(k) if rims[i] > RIM and _style.contrast(ink[i][1], bg) < SINK]
+    ask = dark if tr['manner'] in HAIR_OPTS else dark & set(moved + sunk)
+    hair = hair_of(lab, lay, k, ask) if HAIR['keep'] and ask else set()
+    kept = hair & set(moved)
+    if kept:                                            # hair that would leave its value class keeps it, and a rim
+        ink = inks(*args, hair=kept, **kw)              # parts it from the page
+    plan['hair'] = [m_ for m_ in range(k) if family[m_] in {family[h_] for h_ in hair}]
     m = ctx.get_matrix()
     inv = cairo.Matrix(*m); inv.invert()
     ax, ay = (0.0, 0.0) if at is None else at
@@ -1125,8 +1215,33 @@ def _plan(ctx, lay, org, tr, at):
         y0, y1, x0, x1 = max(0, ys.min() - 2), ys.max() + 3, max(0, xs.min() - 2), xs.max() + 3
         for o, hs, a, th in pieces(seam[y0:y1, x0:x1]):
             plan['pieces'].append(('seam', a, i, (None, sep, False), [user(lp + (x0, y0)) for lp in [o] + hs]))
+    # hair kept dark on a dark page: a light rim along its edge on the page (the manner's line where that shows)
+    outside = lab < 0
+    for i in plan['hair']:
+        col = ink[i][1]
+        if rims[i] <= RIM or _style.contrast(col, bg) >= SINK or keyed(tr):
+            continue
+        mask = lab == i
+        th = 2.0 * areas[i] / max(1, int((mask & _border(lab)).sum()))
+        w = max(1, int(round(min(max(HAIR['rim'] * C.RS * sc ** 0.5, _cell()), 0.25 * th))))
+        band = mask & _dilate(outside, w)
+        if not band.any():
+            continue
+        rc = hair_rim(col, brand=tr['inks'] == 'brand')
+        ys, xs = np.nonzero(band)
+        y0, y1, x0, x1 = max(0, ys.min() - 2), ys.max() + 3, max(0, xs.min() - 2), xs.max() + 3
+        for o, hs, a, th_ in pieces(band[y0:y1, x0:x1]):
+            plan['pieces'].append(('rim', a, i, (None, rc, False), [user(lp + (x0, y0)) for lp in [o] + hs]))
     plan['sil'] = [user(lp) for o, hs, a, th in pieces(lay[..., 3] >= 0.5) for lp in [o] + hs]
     return plan
+
+
+def _cell():
+    """the px of a pixel finish's cell (0 when the brand's finish has none): a rim thinner than it would be lost"""
+    for st in S().finish:
+        if not isinstance(st, str) and st[0] == 'pixelate':
+            return float(st[1].get('cell', 4)) if len(st) > 1 else 4.0
+    return 0.0
 
 
 def keyed(tr):
@@ -1159,7 +1274,7 @@ def _paint(ctx, plan, tr, at):
         ctx.new_path(); sil(); C.fill(ctx, S().col(tr['base']))
     lc = line_colour()
     lc_seen = _style.contrast(lc, S().bg) >= SINK
-    order = {'block': 0, 'detail': 1, 'line': 2, 'seam': 3}
+    order = {'block': 0, 'detail': 1, 'rim': 1.5, 'line': 2, 'seam': 3}
     skin_fn = cloth_fn = None
     if tr['manner']:
         from . import manners
@@ -1177,8 +1292,10 @@ def _paint(ctx, plan, tr, at):
                 ctx.new_path(); path(); C.fill(ctx, C.mixc(S().bg, col, tr['solid']))
             fn = skin_fn if skin and skin_fn else cloth_fn if not skin and cloth_fn else look.block
             cov = None if cut is None else _coverage(plan['cols'][i], cut)
-            with _pinned(zlib.crc32(bytes(int(v * 255 + 0.5) for v in col[:3])) % 97), _no_brackets():
-                fn(ctx, path, S().paper if cov else col, shadow=tr['manner'] is not None and tr.get('parts_shadow', True))
+            hair = dict(HAIR_OPTS.get(tr['manner']) or {}) if i in plan.get('hair', ()) else {}
+            dk = hair.pop('shade', 0.0)                 # and a manner that lights every fill (a chrome mirror) starts from a darker one
+            with _pinned(zlib.crc32(bytes(int(v * 255 + 0.5) for v in col[:3])) % 97), _no_brackets(), _opts(hair):
+                fn(ctx, path, S().paper if cov else C.shade(col, dk) if dk else col, shadow=tr['manner'] is not None and tr.get('parts_shadow', True))
             if cov:                                 # a grey a threshold would turn to noise: a screen of toner instead
                 _screen(ctx, path, cov, 'dots' if skin else 'lines')
             ctx.restore()
@@ -1202,6 +1319,22 @@ def _no_brackets():
             o['brackets'] = keep
         else:
             o.pop('brackets', None)
+
+
+@contextlib.contextmanager
+def _opts(kv):
+    """the manner's options set to kv while a piece is drawn (hair: HAIR_OPTS), then put back"""
+    o = S().manner_opts
+    keep = {key: o[key] for key in kv if key in o}
+    o.update(kv)
+    try:
+        yield
+    finally:
+        for key in kv:
+            if key in keep:
+                o[key] = keep[key]
+            else:
+                o.pop(key, None)
 
 
 def screened():
@@ -1737,6 +1870,69 @@ def selftest():
     return missed
 
 
+HAIR_STYLES = ('pixel-art', 'pastel-on-black', 'stained-glass', 'art-deco', 'airbrush-chrome')   # dark pages where black
+                      # hair was printed grey
+
+
+def hair_measure(slug, cast=CAST, xs=(0.3, 0.47, 0.64), height=0.66):
+    """the cast's hair in a style, in its room and finish (as cast_frame draws it): [(who, the OKLab L of its inside
+    drawn flat, the L it is printed in, styled (medians, both through the finish), how far its outer edge stands from
+    the page (WCAG ratio, the third quartile of its outer 4 px))]"""
+    from . import figure
+    flat = cast_frame(slug, cast=cast, height=height, xs=xs, styled_on=False)
+    fr = cast_frame(slug, cast=cast, height=height, xs=xs)
+    bg = S().bg
+    lum = lambda c: 0.2126 * _lin(c[..., 0]) + 0.7152 * _lin(c[..., 1]) + 0.0722 * _lin(c[..., 2])
+    out = []
+    for i, (who, pose, ex, yaw) in enumerate(cast):
+        x, y = C.W * xs[i], C.H * 0.88
+        d = lambda c, who=who, pose=pose, ex=ex, x=x, y=y, i=i, yaw=yaw: figure.person(
+            c, x, y, C.H * height, who, pose, yaw=yaw, expr=ex, t=0.5, seed=i)
+        _, lay, (ox, oy) = capture(_surface(C.W, C.H)[1], d)
+        hc = np.array(C.hexc(figure.STYLES[who]['palette']['hair'])[:3], np.float32)
+        a = lay[..., 3]
+        on = a >= 0.5
+        rows = np.nonzero(on.any(1))[0]
+        top = np.zeros_like(on); top[:rows[0] + int(0.25 * (rows[-1] - rows[0] + 1))] = True
+        H = on & top & (np.abs(lay[..., 2::-1] / np.maximum(a, 1e-6)[..., None] - hc).max(-1) < 0.04)
+        if H.sum() < 200:
+            continue
+        inner, edge = _erode(H, 6), H & _dilate(~on, 4)
+        h, w = H.shape
+        rgb = fr[oy:oy + h, ox:ox + w, 2::-1].astype(np.float32) / 255
+        rgb0 = flat[oy:oy + h, ox:ox + w, 2::-1].astype(np.float32) / 255
+        L0, Lp = (float(np.median(oklab(c[inner])[:, 0])) for c in (rgb0, rgb))
+        lb, le = _style.luminance(bg), lum(rgb[edge])
+        ec = float(np.percentile((np.maximum(le, lb) + 0.05) / (np.minimum(le, lb) + 0.05), 75))
+        out.append((who, L0, Lp, ec))
+    _style.use(_style.Style(_style.DEFAULTS))
+    return out
+
+
+def check_hair(slugs=HAIR_STYLES):
+    """dark hair keeps its value class (VALUE: dark, mid, light) once a style has printed it, and its edge stands from
+    the page (SINK): black hair on a dark page stays black, parted from the page by a light rim or the manner's line.
+    Self-test: with HAIR['keep'] off, the black hair printed grey is caught. Returns (ok, message)"""
+    def run():
+        rows = [(slug,) + r for slug in slugs for r in hair_measure(slug) if value_class(r[1]) == 0]    # dark hair
+        bad = [r for r in rows if value_class(r[2]) != value_class(r[3]) or r[4] < SINK]
+        return rows, bad
+    rows, bad = run()
+    HAIR['keep'] = False
+    try:
+        _, bad0 = run()
+    finally:
+        HAIR['keep'] = True
+    caught = bool(bad0)
+    worst = min((r[4] for r in rows), default=0.0)
+    msg = ('hair: %d of %d dark-haired heads stay dark in %s (%s), the edge stands %.2f from the page at least '
+           '(limit %.1f); self-test: with hair not kept %d go another class, caught %s') % (
+        len(rows) - len(bad), len(rows), ', '.join(slugs),
+        '; '.join('%s %s %.2f->%.2f' % (r[0], r[1].split('-')[-1], r[2], r[3]) for r in bad) or 'none moved',
+        worst, SINK, len(bad0), caught)
+    return not bad and caught, msg
+
+
 MOTION = ('linocut', 'chalkboard', 'neon-sign', 'stained-glass', 'torn-collage')
 
 
@@ -1781,7 +1977,7 @@ def steady(slug=None, frames=8, step=3, who='pop-sam'):
         for role, a, i, (name, col, skin), loops in plan['pieces']:
             if role == 'seam':
                 continue
-            src = tuple(int(v * 255 + 0.5) for v in plan['cols'][i])
+            src = tuple(int(v * 255 + 0.5) for v in plan['cols'][i]) + (('rim',) if role == 'rim' else ())    # a hair's rim: its own
             seen.setdefault(src, set()).add(tuple(int(v * 255 + 0.5) for v in col[:3]))
     C.T = 0.5
     return sum(1 for v in seen.values() if len(v) > 1)
@@ -1819,7 +2015,7 @@ DOCS = ('docs/img/people-in-styles.jpg', 'docs/img/people-in-styles-2.jpg', 'doc
 
 def main(argv=None):
     """python -m motionkit.styled [out.png] [--docs] [--only a,b] [--check-only]: the self-test, the check of every
-    built style, and the review sheets (out-1.png.. a cell a style, out-motion.png a walk, out-kinds.png every kind
+    built style, the hair check (check_hair), and the review sheets (out-1.png.. a cell a style, out-motion.png a walk, out-kinds.png every kind
     of thing). --docs also writes docs/img/people-in-styles*.jpg. Exit 1 when a check fails."""
     import argparse
     ap = argparse.ArgumentParser(prog='python -m motionkit.styled', description=main.__doc__)
@@ -1839,6 +2035,12 @@ def main(argv=None):
               f"(median; slowest {slow['ms']:.0f} ms in {slow['slug']})")
     for b in bad:
         print('  ' + b)
+    hs = [h for h in HAIR_STYLES if h in slugs]
+    if hs:
+        hair_ok, hair_msg = check_hair(hs)
+        print(('ok   ' if hair_ok else 'FAIL ') + hair_msg, flush=True)
+        if not hair_ok:
+            bad.append(hair_msg)
     if not a.check_only:
         base = a.out[:-4] if a.out.lower().endswith(('.png', '.jpg')) else a.out
         n = 3 if len(slugs) > 24 else 1
