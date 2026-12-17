@@ -1064,15 +1064,18 @@ class Mask:
         return float((val * disc).sum() / tot)
 
 
-def _occluders(ctx, occ):
-    """draw the occluders, whatever they were given as: a function that draws them or adds their path, or a list of
-    such functions and of plain shapes: (x, y, w, h) a box, (x, y, r) a disc, [(x, y), ...] a polygon"""
+def _occluders(ctx, occ, small=None):
+    """draw the occluders, whatever they were given as: a function that draws them or adds their path, a cutout, or
+    a list of such and of plain shapes: (x, y, w, h) a box, (x, y, r) a disc, [(x, y), ...] a polygon. small: the
+    matrix from the screen's pixels to the small map's (a cutout sits in screen pixels, not in the ctx's space)"""
     items = occ if isinstance(occ, (list, tuple)) and not (occ and isinstance(occ[0], (int, float))) else [occ]
     ctx.set_source_rgba(1, 1, 1, 1)
     for it in items:
         ctx.new_path()
         if isinstance(it, Cut):
-            it.paint(ctx); continue
+            ctx.save(); ctx.set_matrix(it.m if small is None else it.m.multiply(small))
+            ctx.set_source(it.pat); ctx.paint(); ctx.restore()
+            continue
         if callable(it):
             it()
         elif len(it) == 4 and isinstance(it[0], (int, float)):
@@ -1104,7 +1107,7 @@ def occlusion(ctx, occluders, cell=CELL):
     ctx.push_group()
     try:
         with C.bleed():
-            _occluders(ctx, occluders)
+            _occluders(ctx, occluders, cairo.Matrix(k, 0, 0, k, 0, 0))
     finally:
         pat = ctx.pop_group()
         C.RS, C.LOG, C.FOCUS = rs, log, focus
@@ -1644,6 +1647,33 @@ def rim_problems(rim_fn=None):
     return bad
 
 
+def cover_problems(small=True):
+    """covered() and the rays' map read a cutout where it is drawn, at any render scale: a disc captured as a cutout
+    over a light covers it (1), one beside it does not (0), at scale 1 and 0.5. Returns the cases; small=False
+    lays the cutout without the small map's matrix (the old fault: a hand held over the sun hid nothing)"""
+    bad = []
+    for rs in (1.0, 0.5):
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(C.W * rs), int(C.H * rs))
+        ctx = cairo.Context(s); ctx.scale(rs, rs)
+        C.RS = rs
+        disc = cutout(ctx, lambda: C.circle(ctx, 1300, 400, 90, (1, 1, 1, 1)), (1180, 280, 240, 240))
+        keep = _occluders
+        if not small:
+            def _occ(ctx_, occ, small_=None):
+                return keep(ctx_, occ)
+            globals()['_occluders'] = _occ
+        try:
+            on, off = covered(ctx, Light(1300, 400, r=40), disc), covered(ctx, Light(600, 400, r=40), disc)
+        finally:
+            globals()['_occluders'] = keep
+        if on < 0.95:
+            bad.append(f'scale {rs:g}: a cutout held over the light covers {on:.0%} of it')
+        if off > 0.05:
+            bad.append(f'scale {rs:g}: a cutout beside the light covers {off:.0%} of it')
+    C.RS = 1.0
+    return bad
+
+
 SHADE_GAP = 0.6     # the inner edge of the near leg is shaded at least this share as deep as the rest of its shade
 
 
@@ -1953,6 +1983,8 @@ def check(verbose=True):
          'a rim drawn down every edge that faces the light (the inside of the legs, of an arm) is no longer caught'),
         ('FOG CHECK', fog_problems(), bool(fog_problems(_clear_wide)),
          'lamps whose lit middles run together into one grey wash are no longer caught'),
+        ('COVER CHECK', cover_problems(), bool(cover_problems(small=False)),
+         'a cutout laid on the small map at full size (a hand over the sun that hides nothing) is no longer caught'),
         ('SHADE CHECK', shade_problems(), bool(shade_problems(_plain_shade)),
          'a form shade that leaves a lit stripe down the near leg (a part printed inside the shade) is no longer caught'),
     ]
@@ -1983,7 +2015,7 @@ def main():
         print('ms per call at 1920x1080')
         for name, ms in timings():
             print(f'  {name:44s} {ms:6.1f}')
-    print(f'light: {len(bad)} finding{"" if len(bad) == 1 else "s"} (10 checks, each with its self-test)')
+    print(f'light: {len(bad)} finding{"" if len(bad) == 1 else "s"} (11 checks, each with its self-test)')
     sys.exit(1 if bad else 0)
 
 
