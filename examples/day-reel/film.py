@@ -52,8 +52,8 @@ def dressed(name, outfit, **cols):
     return st
 
 
-HER = dressed('pop-zola', 'jacket', shirt='secondary', under='paper', trousers=C.mixc(S.ink, S.secondary, 0.3))
-FRIEND = dressed('pop-mei', 'sweater', shirt=C.mixc(S.paper, S.muted, 0.25), trousers=C.mixc(S.ink, S.primary, 0.3))
+HER = dressed('pop-zola', 'jacket', shirt='coat', under='paper', trousers=C.mixc(S.ink, S.col('coat'), 0.3))
+FRIEND = dressed('pop-mei', 'sweater', shirt=C.mixc(S.paper, S.muted, 0.25), trousers=C.mixc(S.ink, S.primary, 0.3), skin='skin')
 SAM_H = F.stature(F.STYLES['pop-sam'])
 
 
@@ -180,7 +180,7 @@ def kitchen(ctx, t, lt):
 CUES += [(CLICK, 'tick')]
 _k1 = subject(HER, K_HX, K_FL, tall(HER, K_PH), yaw=30.0)
 frame(T1, FR.shot('wide', [_k1]), 'kitchen wide')
-_k1b = FR.shot('full', [_k1], zoom_k=0.72)
+_k1b = FR.shot('full', [_k1], zoom_k=0.85)
 CAM.key(T1 + 6 * BEAT, *_k1b)
 FRAMES[-1] = FR.move(FRAMES[-1], _k1b.with_(label='kitchen push'))
 
@@ -287,20 +287,22 @@ MSG1, MSG2 = T3 + 0.15, T3 + 2 * BEAT
 def message(ctx, t, lt):
     """the phone close: her friend's message pops in on beat 1, her answer flies up on beat 3"""
     A = PHONE.layout()
-    PHONE.back(ctx, t, 0.0)
+    PHONE.back(ctx, t, 0.0, blank_chat=True)
     for i, (txt, t_in, mine) in enumerate((('park at 10?', MSG1, False), ('on my way!', MSG2, True))):
         bx, by, bw, bh = A['bubbles'][i]
         k = C.out_back(C.clamp((t - t_in) / 0.35))
         if k <= 0.01:
             continue
         with C.grow_from(ctx, bx + (bw if mine else 0), by + bh, k):
-            look.card(ctx, bx, by, bw, bh, fill='secondary' if mine else 'paper', r=bh * 0.45)
+            look.card(ctx, bx, by, bw, bh, fill='coat' if mine else 'paper', r=bh * 0.45)
             C.text_lines(ctx, [txt], bx + bh * 0.4, by, bw - bh * 0.8, bh, bh * 0.42, S.col('paper' if mine else 'ink'),
                          'text', 'l')
-    PHONE.front(ctx, t, 0.0)
+    PHONE.front(ctx, t, 0.0, blank_chat=True)
 
 
 CUES += [(MSG1, 'pop'), (MSG2, 'whoosh')]
+_b = PHONE.layout()['bubbles']
+CAM.cut(T3, 1.75, C.W / 2, (_b[0][1] + _b[1][1] + _b[1][3]) / 2 - C.H * 0.02)    # the screen's top half, close
 
 
 # ================================================================================================ 4 out of the door
@@ -308,63 +310,71 @@ HAL = scenes.load('hallway')
 HA = HAL.layout()
 H_PH = HA['person_h']
 T4 = start()
-KEYS = T4 + BEAT                                   # she takes the keys
-BARK = T4 + 3 * BEAT
-DOOR_O = T4 + 5 * BEAT                             # the door opens
+KEYS = T4 + 2 * BEAT                               # she takes the keys off their hook
+BARK = T4 + 3 * BEAT                               # the dog barks at the door
+DOOR_O = T4 + 6 * BEAT                             # the door opens
 H_FY = HA['floor'] + H_PH * 0.03                   # she stands by the wall
-H_X0 = HA['keys'][0] - H_PH * 0.08
-H_X1 = HA['door'][0] + H_PH * 0.3
+H_XR = HA['hook_r'][0] + H_PH * 0.45               # she comes in from the right, past the rack
+H_XK = HA['keys'][0] + H_PH * 0.2                  # under the keys
+H_XD = HA['door'][0] + H_PH * 0.34                 # at the door
+H_DOG = (HA['door'][0] - H_PH * 0.36, HA['floor'] + H_PH * 0.05)   # the dog waits left of the door, facing her
+
+
+def hall_dial(t):
+    """the hall's dial: the rack already bare but for her red scarf, the keys on their hook until she takes them"""
+    return 0.21 if t < KEYS else 0.225
 
 
 def her_hall(t):
-    """her pose in the hall: up to the keys, a turn to the door, three steps to it, a hand to the latch"""
+    """her pose in the hall: in from the right past the rack, a hand up to the keys, across to the door, a hand to
+    the latch. Returns (pose, x, yaw, height, the hand's name or None)"""
     h = tall(HER, H_PH)
-    kx, ky = HA['keys']
-    u_up = ramp(t, T4, KEYS, C.out_cubic) * (1 - ramp(t, KEYS + 0.25, KEYS + 0.8, C.inout))
-    walk = ramp(t, T4 + 2 * BEAT, T4 + 4.4 * BEAT, C.inout)
-    x = C.mix(H_X0, H_X1, walk)
-    dist = abs(H_X1 - H_X0) * walk
-    yaw = C.mix(60.0, 160.0, ramp(t, T4 + 1.6 * BEAT, T4 + 2.4 * BEAT, C.inout))
-    if 0.0 < walk < 1.0:
-        p = F.walk(HER, dist / (h / F.stature(HER)), yaw=yaw)
-        nm = None
+    w1 = ramp(t, T4, T4 + 1.5 * BEAT, C.out_cubic)                # in to the keys
+    w2 = ramp(t, T4 + 3.2 * BEAT, T4 + 4.8 * BEAT, C.inout)       # across to the door
+    x = H_XR + (H_XK - H_XR) * w1 + (H_XD - H_XK) * w2
+    dist = abs(H_XK - H_XR) * w1 + abs(H_XD - H_XK) * w2
+    yaw = 160.0 - 30.0 * ramp(t, BARK - 0.2, BARK + 0.3) * (1 - ramp(t, T4 + 3.2 * BEAT, T4 + 3.6 * BEAT))
+    if 0.0 < w1 < 1.0 or 0.0 < w2 < 1.0:
+        return F.walk(HER, dist / (h / F.stature(HER)), yaw=yaw), x, yaw, h, None
+    rest = (x - h * 0.06, H_FY - h * 0.46)
+    if w2 >= 1.0:
+        latch = (HA['door'][0] + H_PH * 0.17, HA['floor'] - H_PH * 0.48)
+        u = ramp(t, T4 + 4.8 * BEAT, DOOR_O - 0.05, C.inout) * (1 - ramp(t, DOOR_O + 0.4, DOOR_O + 1.0, C.inout))
+        tgt = latch
     else:
-        rest = (x + h * 0.12 * math.cos(math.radians(yaw)), H_FY - h * 0.46)
-        if walk >= 1.0:
-            latch = (HA['door'][0] + H_PH * 0.17, HA['floor'] - H_PH * 0.48)
-            u = ramp(t, T4 + 4.4 * BEAT, DOOR_O, C.inout) * (1 - ramp(t, DOOR_O + 0.3, DOOR_O + 0.9, C.inout))
-            tgt = (C.mix(rest[0], latch[0], u), C.mix(rest[1], latch[1], u))
-        else:
-            tgt = (C.mix(rest[0], kx, u_up), C.mix(rest[1], ky + H_PH * 0.02, u_up))
-        p, nm, _ = AN.hand_to(HER, x, H_FY, h, tgt, 'stand', yaw=yaw)
+        tgt = (HA['keys'][0], HA['keys'][1] + H_PH * 0.03)
+        u = ramp(t, T4 + 1.4 * BEAT, KEYS, C.out_cubic) * (1 - ramp(t, KEYS + 0.2, KEYS + 0.7, C.inout))
+    p, nm, _ = AN.hand_to(HER, x, H_FY, h, (C.mix(rest[0], tgt[0], u), C.mix(rest[1], tgt[1], u)), 'stand', yaw=yaw)
     return p, x, yaw, h, nm
 
 
 @shot(8)
 def hall_out(ctx, t, lt):
-    """she takes the keys off the hook on beat 2, the dog barks at the door, she goes to it and opens it onto the
-    bright street on beat 6; her red scarf stays on the coat rack"""
+    """she comes in past the rack (her red scarf on it), takes the keys on beat 3, the dog barks on beat 4, she goes
+    to the door and opens it on beat 7: the day outside, and the first leaves blow in"""
     door = ramp(t, DOOR_O - 0.1, DOOR_O + 0.6, C.out_back)
-
-    def cast(c):
-        CA.scarf_on_hook(c, HA['hook_r'][0], HA['hook_r'][1] + H_PH * 0.02, H_PH * 0.045)
-        dx = HA['door'][0] + H_PH * 0.55
-        who(c, lambda cc: AN.animal(cc, dx, HA['hall'][1] - H_PH * 0.05, H_PH * 0.3, 'dog', pose='stand', t=t,
-                                    expr='surprised' if abs(t - BARK) < 0.4 else 'happy', talk=C.clamp(1 - abs(t - BARK) / 0.25),
-                                    flip=True), (dx, HA['hall'][1]))
-        p, x, yaw, h, nm = her_hall(t)
-        r = who(c, lambda cc: F.person(cc, x, H_FY, h, HER, p, yaw=yaw, expr='excited' if t > KEYS else 'happy'), (x, H_FY))
-        if t > KEYS and nm:
-            hx, hy = r.screen('hand' + nm)
-            props.keys(c, hx, hy + H_PH * 0.02, H_PH * 0.06) if hasattr(props, 'keys') else None
-    HAL.back(ctx, t, 0.1, door=door, post=0.0)
-    cast(ctx)
-    HAL.front(ctx, t, 0.1, door=door, post=0.0)
+    d = hall_dial(t)
+    HAL.back(ctx, t, d, door=door, post=0.0)
+    CA.scarf_on_hook(ctx, HA['hook_r'][0], HA['hook_r'][1] + H_PH * 0.02, H_PH * 0.045,
+                     swing=0.05 * math.sin(t * 2.3) * ramp(t, DOOR_O, DOOR_O + 0.8))
+    dx, dy = H_DOG
+    bark = C.clamp(1 - abs(t - BARK) / 0.22)
+    who(ctx, lambda cc: AN.animal(cc, dx, dy, H_PH * 0.28, 'dog', pose='stand', t=t, expr='happy', talk=bark,
+                                  ears='up' if bark > 0.1 else None, look_to=(H_XK, H_FY - H_PH * 0.5)), (dx, dy))
+    p, x, yaw, h, nm = her_hall(t)
+    look_at = (dx, dy - H_PH * 0.2) if BARK - 0.2 < t < T4 + 3.4 * BEAT else None
+    r = who(ctx, lambda cc: F.person(cc, x, H_FY, h, HER, p, yaw=yaw, expr='happy', look_at=look_at), (x, H_FY))
+    if t > KEYS and r is not None:
+        hx, hy = r.screen('hand' + (nm or 'R'))
+        props.keys(ctx, hx, hy + H_PH * 0.01, H_PH * 0.05, hook=False)
+    HAL.front(ctx, t, d, door=door, post=0.0)
+    CA.leaves(ctx, t, 0.5 * ramp(t, DOOR_O + 0.2, DOOR_O + 0.8), HA['door'][0] - H_PH * 0.1, HA['hook_r'][0],
+              HA['floor'] - H_PH * 0.9, HA['floor'] - H_PH * 0.2, n=8, seed=4, size=H_PH * 0.03, speed=500)
 
 
 CUES += [(KEYS, 'tick'), (BARK, 'pop'), (DOOR_O, 'whoosh')]
-_h1 = subject(HER, (H_X0 + H_X1) / 2, H_FY, tall(HER, H_PH), yaw=160.0)
-frame(T4, FR.shot('full', [_h1]), 'hall full')
+_h1 = subject(HER, H_XK - H_PH * 0.13, H_FY, tall(HER, H_PH), yaw=160.0)
+frame(T4, FR.shot('full', [_h1], zoom_k=0.85, cross=True), 'hall full')    # a new room: a new line
 
 
 # ================================================================================================ 5 left behind
@@ -377,21 +387,21 @@ def scarf_swing(t):
     d = t - SLAM
     if d < 0:
         return 0.0
-    return 0.32 * math.exp(-d / 0.55) * math.sin(d * 2 * math.pi / 0.9)
+    return 0.42 * math.exp(-d / 0.9) * math.sin(d * 2 * math.pi / 1.1)
 
 
 @shot(4)
 def left_behind(ctx, t, lt):
     """the door slams on beat 1 and the red scarf swings on the empty coat rack in the draught, and settles"""
-    HAL.back(ctx, t, 0.1, door=1.0 - ramp(t, T5 - 0.3, SLAM, C.in_cubic), post=0.0)
+    HAL.back(ctx, t, 0.225, door=1.0 - ramp(t, T5 - 0.3, SLAM, C.in_cubic), post=0.0)
     CA.scarf_on_hook(ctx, HA['hook_r'][0], HA['hook_r'][1] + H_PH * 0.02, H_PH * 0.045, swing=scarf_swing(t))
-    HAL.front(ctx, t, 0.1, door=0.0, post=0.0)
+    HAL.front(ctx, t, 0.225, door=0.0, post=0.0)
 
 
 CUES += [(SLAM, 'thud')]
 CAM.shake(SLAM, 1.4)
 hx, hy = HA['hook_r']
-frame(T5, FR.shot('insert', [FR.thing((hx - H_PH * 0.25, hy - H_PH * 0.12, hx + H_PH * 0.25, hy + H_PH * 0.75), 'scarf')]), 'the scarf')
+frame(T5, FR.shot('insert', [FR.thing((hx - H_PH * 0.16, hy - H_PH * 0.08, hx + H_PH * 0.16, hy + H_PH * 0.42), 'scarf')]), 'the scarf')
 
 
 # ================================================================================================ 6 the walk
@@ -401,7 +411,7 @@ S_PH = SA['person_h']
 T6 = start()
 GUST1 = T6 + 2 * BEAT
 S_FY = SA['walker'][1]
-S_X0 = SA['walker'][0] - S_PH * 2.4
+S_X0 = SA['walker'][0] + S_PH * 5.2                     # she walks right to left, into the wind
 WALK_V = S_PH * 0.75                                       # px a second
 
 
@@ -410,66 +420,75 @@ def wind6(t):
     return 300 + 1300 * ramp(t, GUST1 - 0.4, GUST1 + 0.3)
 
 
-BUNT = K.Bunting((SA['light'][0] + S_PH * 0.05, SA['light'][1] - S_PH * 0.3), (SA['seat'][0] + S_PH * 0.8, SA['light'][1] - S_PH * 0.35),
-                 n=9, wind=K.Wind(wind6, gusts=0.6, seed=6), t0=T6, cols=('primary', 'accent', 'paper', 'secondary'))
+BUNT = K.Bunting((S_X0 - S_PH * 5.6, S_FY - S_PH * 2.1), (S_X0 + S_PH * 0.6, S_FY - S_PH * 2.05), n=13,
+                 wind=K.Wind(wind6, gusts=0.6, seed=6), t0=T6, cols=('primary', 'accent', 'paper', 'secondary'))
+S_ZOOM = 2.2                                               # the street wide: the shop fronts, the bunting, the two of them
 
 
 @shot(8)
 def street(ctx, t, lt):
-    """she walks the dog down the street; the wind gets up on beat 3, leaves fly, the bunting snaps"""
+    """she walks the dog down the street under the bunting; the wind gets up on beat 3, leaves fly, the flags snap"""
     dist = WALK_V * lt
-    ST.back(ctx, t, 0.15, traffic=0.6)
+    ST.back(ctx, t, 0.15, traffic=0.0)
     BUNT.draw(ctx, t)
-    who(ctx, lambda cc: AN.walk_dog(cc, S_X0, S_FY, S_PH * 0.3, dist, height=tall(HER, S_PH), build=HER, t=t, pull=0.9),
-        (S_X0 + dist, S_FY))
-    ST.front(ctx, t, 0.15, traffic=0.6)
-    CA.leaves(ctx, t, ramp(t, GUST1 - 0.3, GUST1 + 0.5), 0, C.W, S_PH * 0.5, S_FY, n=16, seed=6, size=S_PH * 0.05)
+    who(ctx, lambda cc: AN.walk_dog(cc, S_X0, S_FY, S_PH * 0.3, dist, height=tall(HER, S_PH), build=HER, t=t, pull=0.9,
+                                    flip=True), (S_X0 - dist, S_FY))
+    ST.front(ctx, t, 0.15, traffic=0.0)
+    cx = S_X0 - dist
+    CA.leaves(ctx, t, ramp(t, GUST1 - 0.3, GUST1 + 0.5), cx - S_PH * 3, cx + S_PH * 3, S_FY - S_PH * 1.5, S_FY,
+              n=22, seed=6, size=S_PH * 0.055, speed=S_PH * 5)
 
 
 CUES += [(GUST1, 'whoosh'), (GUST1 + 2 * BEAT, 'whoosh')]
-_s1 = subject(HER, S_X0 + WALK_V * 2.5, S_FY, tall(HER, S_PH), F.walk(HER, 0.0, yaw=0.0), yaw=0.0)
-frame(T6, FR.shot('full', [_s1], zoom_k=0.75), 'street full')
-CAM.follow(lambda t: (S_X0 + WALK_V * (t - T6) + S_PH * 0.4, S_FY - S_PH * 0.55), T6, T6 + 8 * BEAT)
+_s1 = subject(HER, S_X0 - WALK_V * 2.5, S_FY, tall(HER, S_PH), F.walk(HER, 0.0, yaw=180.0), yaw=180.0)
+_s1f = frame(T6, FR.shot('wide', [_s1], zoom=S_ZOOM), 'street wide')
+CAM.follow(lambda t: (S_X0 - WALK_V * (t - T6) - S_PH * 0.9, _s1f[2]), T6, T6 + 8 * BEAT, blend=0.2)
 
 
 # ================================================================================================ 7 the gust
 T7 = start()
 GUST2 = T7 + 0.05
 SHIVER = T7 + 2 * BEAT
-X7 = S_X0 + WALK_V * 8 * BEAT + S_PH * 0.2
+X7 = S_X0 - WALK_V * 8 * BEAT - S_PH * 0.2
+Y7 = 120.0                                                # she faces left, three-quarter on
+COLD = F.named('arms-crossed', HER, yaw=Y7)
 
 
 def her_cold(t):
-    """the gust: the shoulders come up, a hand goes to the bare neck, a shiver"""
+    """the gust: the shoulders come up and the arms fold tight round her; a shiver"""
     h = tall(HER, S_PH)
-    u = ramp(t, GUST2, GUST2 + 0.35, C.out_back)
-    p = F.shrug(HER, u)
-    r0 = K.rig(HER, X7, S_FY, h, p, 60.0)
-    nx, ny = r0.screen('neckB')
-    rest = (X7 + h * 0.1, S_FY - h * 0.45)
-    v = ramp(t, GUST2 + 0.15, GUST2 + 0.6, C.inout)
-    p, nm, _ = AN.hand_to(HER, X7, S_FY, h, (C.mix(rest[0], nx + h * 0.02, v), C.mix(rest[1], ny + h * 0.03, v)), p, yaw=60.0)
+    u = ramp(t, GUST2, GUST2 + 0.45, C.out_back)
+    p = F.blend(F.named('stand', HER, yaw=Y7), COLD, C.clamp(u))
+    p['shoulders'] = 0.9 * u
     return p, h
 
 
 @shot(4)
 def gust(ctx, t, lt):
-    """at the crossing a gust hits: her shoulders come up, a hand goes to her bare neck, she shivers on beat 3"""
-    ST.back(ctx, t, 0.2, traffic=0.4, light='red')
+    """at the crossing a gust hits: her shoulders come up, her arms fold round her, she shivers on beat 3, a puff of
+    cold breath"""
+    ST.back(ctx, t, 0.2, traffic=0.0, light='red')
     p, h = her_cold(t)
-    jit = 2.5 * math.sin(t * 70) * ramp(t, SHIVER - 0.1, SHIVER + 0.1) * (1 - ramp(t, SHIVER + 0.5, SHIVER + 0.8))
-    who(ctx, lambda cc: AN.animal(cc, X7 + S_PH * 0.45, S_FY + 2, S_PH * 0.3, 'dog', pose='sit', t=t, expr='sad', ears='back'),
-        (X7 + S_PH * 0.45, S_FY))
-    who(ctx, lambda cc: F.person(cc, X7 + jit, S_FY, h, HER, p, yaw=60.0, expr='worried'), (X7, S_FY))
-    ST.front(ctx, t, 0.2, traffic=0.4, light='red')
-    CA.leaves(ctx, t, 1.0, X7 - S_PH * 1.5, X7 + S_PH * 1.5, S_FY - S_PH * 1.2, S_FY - S_PH * 0.1, n=10, seed=7, size=S_PH * 0.04,
-              speed=S_PH * 4)
-    vfx.emote(ctx, t, SHIVER, X7 + S_PH * 0.22, S_FY - S_PH * 1.05, 'sweat', size=S_PH * 0.14, col='secondary')
+    sh = ramp(t, SHIVER - 0.1, SHIVER + 0.1) * (1 - ramp(t, SHIVER + 0.7, SHIVER + 1.0))
+    jit = S_PH * 0.008 * math.sin(t * 70) * sh
+    who(ctx, lambda cc: F.person(cc, X7 + jit, S_FY, h, HER, p, yaw=Y7, expr='worried'), (X7, S_FY))
+    ST.front(ctx, t, 0.2, traffic=0.0, light='red')
+    z, fx, fy = FRAMES[-1][:3]
+    fw, fh = C.W / z, C.H / z
+    vfx.streaks(ctx, t, n=10, col='paper', angle=0.08, speed=2600 / z, length=(260 / z, 720 / z), lw=(3 / z, 8 / z),
+                seed=7, a=0.4 * ramp(t, GUST2 - 0.1, GUST2 + 0.2) * (1 - 0.6 * ramp(t, GUST2 + 0.8, SHIVER)),
+                box=(fx - fw / 2, fy - fh / 2, fw, fh))
+    CA.leaves(ctx, t, 1.0, fx - fw * 0.6, fx + fw * 0.6, fy - fh * 0.45, fy + fh * 0.4, n=7, seed=7, size=fh * 0.05,
+              speed=fw * 1.6)
+    r0 = K.rig(HER, X7, S_FY, h, p, Y7)
+    mx, my = r0.screen('headC')
+    vfx.puffs(ctx, t, SHIVER + 0.15, mx - h * 0.1, my + h * 0.04, n=4, col='paper', r=h * 0.016, reach=h * 0.05,
+              dur=0.9, rise=h * 0.02, seed=7, a=0.45)
 
 
 CUES += [(GUST2, 'whoosh'), (SHIVER, 'blip')]
 CAM.shake(GUST2, 0.8)
-_g1 = subject(HER, X7, S_FY, tall(HER, S_PH), F.shrug(HER, 1.0), yaw=60.0)
+_g1 = subject(HER, X7, S_FY, tall(HER, S_PH), COLD, yaw=Y7)
 frame(T7, FR.shot('medium', [_g1]), 'the gust')
 
 
@@ -480,43 +499,79 @@ P_PH = PA['person_h']
 T8 = start()
 HUG = T8 + 5 * BEAT
 X8, Y8 = PA['path'][0] - P_PH * 0.75, PA['path'][1] - P_PH * 0.04
-WIND8 = K.Wind(lambda t: 900 + 700 * ramp(t, HUG - 0.6, HUG), angle=180, gusts=0.5, seed=8, z=-0.2)
+HUG_K = tall(FRIEND, P_PH) / F.stature(FRIEND)
 
 
-def _hug_scene(t):
+def gusty(t, seed=0):
+    """how hard the wind blows the scarves at t, 0..1: a steady blow with gusts in it"""
+    return C.clamp(0.65 + 0.25 * math.sin(t * 1.7 + seed) + 0.15 * math.sin(t * 4.3 + 2 * seed))
+
+
+def _hug(t):
     """the walk-up and the hug, solved (not drawn)"""
-    return TG.solve('walk_up', t, HUG, HER, FRIEND, 15.0, k=tall(HER, P_PH) / F.stature(HER), x=X8, y=Y8, then='hug')
+    return TG.solve('walk_up', t, HUG, FRIEND, HER, 15.0, k=HUG_K, x=X8, y=Y8, then='hug')
+
+
+def dog_to_heel(ctx, t, x0, x1, y, t0, t1, size, flip=False):
+    """the dog trots from x0 to x1 between t0 and t1 and sits down there, wagging"""
+    u = ramp(t, t0, t1, C.inout)
+    x = C.mix(x0, x1, u)
+    sit = ramp(t, t1, t1 + 0.4)
+    pose = AN.blend('stand', 'sit', sit) if sit > 0 else 'stand'
+    who(ctx, lambda cc: AN.animal(cc, x, y, size, 'dog', pose=pose, t=t, dist=abs(x - x0), gait='trot', expr='happy',
+                                  settle=ramp(t, t1, t1 + 0.5, LIN), flip=flip), (x, y))
 
 
 @shot(8)
 def hug(ctx, t, lt):
     """her friend waits on the path, a yellow scarf streaming; they walk up to each other and hug on beat 6"""
     PARK.back(ctx, t, 0.3, crowd=False, rain=False)
-    dx = X8 - P_PH * 0.75
-    who(ctx, lambda cc: AN.animal(cc, dx, Y8, P_PH * 0.3, 'dog', pose='sit', t=t, expr='happy'), (dx, Y8))
-    CA.pair(ctx, 'walk_up', X8, Y8, tall(HER, P_PH), t, HUG, HER, FRIEND, 15.0, then='hug')
+    r = _hug(t)
+    dog_to_heel(ctx, t, X8 + P_PH * 1.4, X8 + P_PH * 0.5, Y8 + P_PH * 0.08, T8, T8 + 2.0, P_PH * 0.3, flip=True)
+    wrap = lambda c, rg: CA.neck_scarf(c, rg, blow=gusty(t), t=t, tail=0.5, wind=(1.0, -0.12))
+    CA.pair(ctx, 'walk_up', X8, Y8, tall(FRIEND, P_PH), t, HUG, FRIEND, HER, 15.0, then='hug', extra={'a': wrap})
     PARK.front(ctx, t, 0.3, rain=False)
-    CA.leaves(ctx, t, 0.7, 0, C.W, P_PH * 0.3, Y8, n=12, seed=8, size=P_PH * 0.04, speed=P_PH * 3)
+    CA.leaves(ctx, t, 0.7, 0, C.W, P_PH * 0.6, Y8, n=12, seed=8, size=P_PH * 0.03, speed=P_PH * 3)
 
 
 CUES += [(HUG, 'thud')]
+_p8a = FR.shot('two-shot', FR.pair(_hug(T8 + 0.6), ('friend', 'her')), size='full')
+_p8b = FR.shot('two-shot', FR.pair(_hug(HUG), ('friend', 'her')), size='medium-wide')
+frame(T8, _p8a, 'park two-shot')
+CAM.key(T8 + 0.6, *_p8a)
+CAM.key(HUG, *_p8b)
+FRAMES[-1] = FR.move(FRAMES[-1], _p8b.with_(label='the hug'))
 
 
 # ================================================================================================ 9 the scarf
 T9 = start()
 GIVE = T9 + 2 * BEAT
+SMILE = T9 + 5 * BEAT
+SCARF_SIZE = (1.4, 1.0, .45)
+G_VIEW = -30.0                                           # round to her side: her face as she takes it
+
+
+def _give(t):
+    """the hand-over, solved (not drawn)"""
+    return TG.solve('hand_over', t, GIVE, FRIEND, HER, G_VIEW, k=tall(FRIEND, P_PH) / F.stature(FRIEND), x=X8, y=Y8,
+                    thing=CA.folded_scarf(), size=SCARF_SIZE)
 
 
 @shot(8)
 def give(ctx, t, lt):
-    """her friend holds out the folded yellow scarf; her hands come up under it on beat 3; she takes it and smiles"""
+    """her friend holds out the folded yellow scarf; her hands come up under it on beat 3; she takes it and smiles
+    on beat 6"""
     PARK.back(ctx, t, 0.32, crowd=False, rain=False)
-    CA.pair(ctx, 'hand_over', X8, Y8, tall(FRIEND, P_PH), t, GIVE, FRIEND, HER, 190.0, thing=CA.folded_scarf(),
-            size=(1.6, .9, .35))
+    cold = 1 - ramp(t, GIVE, SMILE)
+    CA.pair(ctx, 'hand_over', X8, Y8, tall(FRIEND, P_PH), t, GIVE, FRIEND, HER, G_VIEW, thing=CA.folded_scarf(),
+            size=SCARF_SIZE, mood={'b': ('worried', 0.7 * cold)} if cold > 0.01 else {'b': ('laugh', 0.6 * ramp(t, SMILE, SMILE + 0.4))})
     PARK.front(ctx, t, 0.32, rain=False)
+    CA.leaves(ctx, t, 0.4, 0, C.W, P_PH * 0.6, Y8, n=8, seed=9, size=P_PH * 0.03, speed=P_PH * 3)
 
 
-CUES += [(GIVE, 'blip')]
+CUES += [(GIVE, 'blip'), (SMILE, 'pop')]
+_p9 = FR.shot('two-shot', FR.pair(_give(GIVE), ('friend', 'her')), size='medium-close')
+frame(T9, _p9, 'the scarf')
 
 
 # ================================================================================================ 10 walk home

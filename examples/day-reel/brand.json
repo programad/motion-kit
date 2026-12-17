@@ -5,7 +5,7 @@
   "ink": "#2B2522",
   "paper": "#F6ECDD",
   "primary": "#E0533B",
-  "secondary": "#3B78C4",
+  "secondary": "#2F8C7A",
   "accent": "#F3C14B",
   "soft": "#9CCB69",
   "muted": "#B7A898",
@@ -20,7 +20,8 @@
   "alarm": "#E0533B",
   "ok": "#4E9C4B",
   "glow": "#FFE6A3",
-  "plant": "#4E9C4B"
+  "plant": "#4E9C4B",
+  "coat": "#3B78C4"
  },
  "fonts": {
   "display": "../../styles/claymation/fonts/TitanOne-Regular.ttf",
