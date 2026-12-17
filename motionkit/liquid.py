@@ -226,6 +226,7 @@ SHAPES = {          # the outer right profile as (height, half width), both in v
     'jar':    dict(prof=((0, .37), (.8, .37), (.87, .31), (1, .31)), wall=.024, base=.045, view=.17, smooth=.018,
                    round_=.06),
     'flask':  dict(prof=((0, .42), (.62, .11), (1, .1)), wall=.018, base=.03, view=.15, smooth=.025, round_=.03),
+    'tube':   dict(prof=((0, .16), (.05, .16), (.07, .1), (1, .1)), wall=.02, base=.07, view=.15, smooth=.008, round_=.02),
 }
 _VESSELS = {}
 
@@ -365,11 +366,13 @@ class Fill:
     (then the surface sloshes: slosh scales it, 0 for none). The level comes from the vessel's own profile (a narrow
     neck rises faster), the surface stays level with the world when the vessel tilts, a meniscus climbs the walls.
     body colours an opaque vessel (the mug); label puts a blank band round a bottle or a jar; foam is a head (px, or
-    a function of t) on top. Draw it with draw(), or back() / liquid() / front() with your own things between."""
+    a function of t) on top; glass tints the glass (a colour name: a green bottle reads on a pale sky). Draw it with
+    draw(), or back() / liquid() / front() with your own things between."""
 
     def __init__(self, kind='glass', h=300, vol=0.5, col='water', pose=(960.0, 900.0, 0.0), slosh=1.0, t0=0.0,
-                 meniscus=1.0, body='light', label=None, foam=0.0, seed=1, tag=None):
+                 meniscus=1.0, body='light', label=None, foam=0.0, seed=1, tag=None, glass=None):
         self.V = vessel(kind, h)
+        self.glass = glass          # a colour name for tinted glass (a green bottle); None: clear
         self.kind, self.h, self.col, self.seed = kind, float(h), col, seed
         self.props = kind_ = _kind(col)
         self.vol = _const(vol)
@@ -560,10 +563,10 @@ class Fill:
             if V.opaque:
                 self._mug_back(ctx)
             else:
-                g = tone('glass')
+                g = tone(self.glass or 'glass')
                 ctx.new_path(); _poly(ctx, V.inner[::-1]); V.mouth_path(ctx)
                 ctx.set_fill_rule(cairo.FILL_RULE_WINDING)
-                C.fill(ctx, C.alpha(g, 0.16))
+                C.fill(ctx, C.alpha(g, 0.4 if self.glass else 0.16))
                 ry = V.rim * V.view
                 ctx.save(); ctx.translate(0, -V.h); ctx.scale(1, V.view)
                 ctx.new_path(); ctx.arc(0, 0, (V.rim + V.mouth) / 2, math.pi, C.TAU); ctx.restore()
@@ -662,8 +665,11 @@ class Fill:
                 if s.outline:
                     look.ink(ctx, lambda: V.mouth_path(ctx))
                 return
-            g = tone('glass')
-            wallc = C.alpha(C.mixc(g, s.paper, 0.25), 0.5)
+            g = tone(self.glass or 'glass')
+            if self.glass:                                      # tinted: the near wall colours what is behind it
+                ctx.new_path(); _poly(ctx, V.inner)
+                C.fill(ctx, C.alpha(g, 0.3))
+            wallc = C.alpha(C.mixc(g, s.paper, 0.25), 0.75 if self.glass else 0.5)
             look.block(ctx, lambda: (_poly(ctx, V.outer), _poly(ctx, V.inner[::-1])), wallc, shadow=False, outline=False)
             hs, w = V.w_out
             for f0, f1, u0, u1, al in ((0.15, 0.3, 0.12, 0.86, 0.42), (0.14, 0.2, 0.56, 0.84, 0.28)):
@@ -944,6 +950,8 @@ class Pour:
                     in_t[idx[mouth]] = t + kr[mouth] * h
                     inside = np.isfinite(in_t[idx])
                     hit = (Pa[:, 1] < sy) & (Pb[:, 1] >= sy) & (inside | ((X >= x0) & (X <= x1)))
+                    hit |= inside & (Pb[:, 1] >= sy)                # the surface rose past it in this step: it is in
+                    k = np.clip(k, 1e-6, 1.0)
                     X = np.clip(X, x0 + 1.0, x1 - 1.0)
                     rim = ~hit & ~inside & cr & (XR >= rx0) & (XR <= rx1)
                     for m_, kk, XX, YY, w_ in ((hit, k, X, sy, 1), (rim, kr, XR, ry, 3)):
@@ -1580,10 +1588,11 @@ def _in_blob(B, px, py):
 
 
 def puddle(ctx, t, x, y, w, col='water', rain=5.0, loop=4.0, seed=1, flat=0.3, sky=None, streaks=True, fall=520,
-           lean=0.1, h=None):
+           lean=0.1, h=None, glow=None):
     """a puddle on the ground centred on (x, y), w wide: a dark wet body with the sky in it, and rain on it: each
     drop seen falling the last `fall` px, then a fleck thrown up and rings that spread, clipped to the puddle. rain =
-    drops a second, on a loop of `loop` s (every drop comes back on the same spot each loop). Returns the outline"""
+    drops a second, on a loop of `loop` s (every drop comes back on the same spot each loop). glow = (x, colour) puts
+    a light's reflection in it (a street lamp at that x): a bright upright streak, its brightest part. Returns the outline"""
     s = _S()
     c = tone(col)
     h = w * flat if h is None else h
@@ -1598,6 +1607,13 @@ def puddle(ctx, t, x, y, w, col='water', rain=5.0, loop=4.0, seed=1, flat=0.3, s
         bw = w * rn.uniform(0.35, 0.6)
         bx = x - w * 0.3 + rn.uniform(-0.1, 0.25) * w + 6 * math.sin(C.TAU * t / loop + i)
         C.rect(ctx, bx, by, bw, h * 0.06 * (1.2 - 0.3 * i), C.alpha(skyc, 0.5 - 0.12 * i), h * 0.03)
+    if glow is not None:                                     # a light seen in the water: soft, then a bright core
+        gx, gc = glow
+        gc = tone(gc)
+        for k_, al in ((1.0, 0.22), (0.55, 0.45), (0.25, 0.9)):
+            ctx.save(); ctx.translate(gx + 4 * math.sin(C.TAU * t / loop), y); ctx.scale(w * 0.06 * k_, h * 0.62)
+            ctx.new_path(); ctx.arc(0, 0, 1, 0, C.TAU); ctx.restore()
+            C.fill(ctx, C.alpha(gc, al))
     n = max(1, int(round(rain * loop)))
     hits = []
     for i in range(n):                                       # where and when each drop of the loop lands
