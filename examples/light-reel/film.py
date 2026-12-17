@@ -384,9 +384,11 @@ def squint(ctx, t, lt):
     sun = light.Light(1500, 120, D.light.col, D.light.k, r=70, far=True)
     depth.sky(ctx, C.mixc(S.col('sky'), S.paper, 0.15), C.mixc(S.col('sky'), S.col('sun'), 0.5))
     sun_disc(ctx, sun, 6.0, 0.7)
-    with C.bleed():                                             # the garden far behind, soft
+    with C.bleed():                                             # the garden far behind, soft: out of focus
         C.rect(ctx, -60, 930, C.W + 120, 300, C.mixc(S.col('grass'), S.col('sky'), 0.35))
-        C.circle(ctx, 250, 900, 230, C.mixc(S.col('secondary'), S.col('sky'), 0.4))
+        for i, (bx, by, br) in enumerate(((120, 860, 170), (330, 900, 140), (40, 980, 150))):
+            light.glow(ctx, light.Light(bx + 6 * C.wob(t, 0.2, i), by, C.mixc(S.col('secondary'), S.col('sky'), 0.35), 1.0),
+                       br * 2.4, 0.9)
     z = 1.0 + 0.06 * C.inout(C.clamp(lt / (E4 - T4)))
     with view(ctx, z, 880, 640):
         p = shading(F.named('stand', ST), ramp(lt, 0.15, 0.6, C.out_back), 'L')
@@ -665,13 +667,13 @@ def switch(ctx, t, lt):
     z = 1.0 + 0.05 * C.inout(C.clamp(lt / (E8 - T8)))
     with view(ctx, z, 1000, 560):
         room(ctx, 1500)
-        light.window(ctx, moon, (1300, 120, 360, 520), bars=(2, 2), bar=22, a=0.4, throw_=160)
+        light.window(ctx, moon, (1300, 120, 360, 520), bars=(2, 2), bar=22, a=0.4 * (1 - 0.85 * kp), throw_=160)
         switch_plate(ctx, SW8[0], SW8[1], 150, on)
         fx_, fy_ = foot8()
         man = her(ctx, fx_, fy_, H8, arm8(lt), yaw=15, expr=F.expr_at([(0, 'neutral'), (1.25, 'happy')], lt), t=t,
                   box_up=1.08)
         man.paint(ctx)
-        light.dark(ctx, [light.Light(1560, 520, 'moon', 0.45), Lp], level=C.mix(0.86, 0.5, kp), reach=1700)
+        light.dark(ctx, [light.Light(1560, 520, 'moon', 0.45), Lp], level=C.mix(0.86, 0.12, kp), reach=1700)
         light.glow(ctx, Lp, 1000, 0.22)
         light.rim(ctx, moon.times(1 - kp), man, w=10)
         light.rim(ctx, Lp, man, w=12)
