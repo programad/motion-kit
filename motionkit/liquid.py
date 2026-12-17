@@ -13,6 +13,7 @@ table and stops at its edge.
     p.draw(ctx, t)                          # the glass, the stream (arcs, thins, beads at its tail), splash, the bottle
     Q.drip(ctx, t, x, y, period=1.6, to=gy) # a tap that leaks, on a loop: swell, neck, let go, fall, splat
     Q.splash(ctx, t, t0, x, y, 120)         # something lands in liquid: a crown, drops on arcs, a jet, rings
+    g.splash(ctx, t, t0, x)                 # ... in a vessel: the crown fits it, drops fall back in, rings stop at its walls
     Q.rings(ctx, t, t0, x, y, 140)          # ripples that spread and fade
     Q.puddle(ctx, t, x, y, 520, rain=5)     # a puddle in the rain: each drop seen falling, then its rings; a loop
     Q.rain(ctx, t)                          # streaks of rain over the frame (or a box); a loop
@@ -30,7 +31,9 @@ Rules it keeps (`python -m motionkit.liquid out/liquid/liquid.png` writes the sh
 self-test that proves the check catches a broken case): the level is found from the vessel's own profile, so a pour
 raises it by exactly what landed (a narrow neck rises faster); a tilted vessel keeps its liquid's area and a level
 surface; a drop keeps its area while it stretches and falls; a slosh dies away; nothing but the stream and the splash
-is drawn outside the vessel; what says it loops, loops; a spill stops at the table's edges and only grows.
+is drawn outside the vessel, and a splash in a vessel (Fill.splash, drip(into=fill)) keeps its rings on the surface
+and its crown and drops inside the walls and over the mouth; what says it loops, loops; a spill stops at the table's
+edges and only grows.
 Everything is a pure function of t: the slosh, the pour and the spill are stepped from their start at a fixed step,
 the same in every process.
 """
@@ -707,6 +710,93 @@ class Fill:
         self.front(ctx, t)
         return S_
 
+    # ----- what lands in it stays in it -----
+    def opening(self, t):
+        """where a splash in this vessel may show at t, in the world (N x 2): its inside and the column straight up
+        out of its mouth (an opaque mug: only the mouth and the column)"""
+        V = self.V
+        H = V.h
+        if V.opaque:
+            a = np.linspace(0.0, math.pi, 25)
+            near = np.stack([V.mouth * np.cos(a), -H + V.mouth * V.view * np.sin(a)], 1)
+            P = np.concatenate([near, [(-V.mouth, -H - BIG), (V.mouth, -H - BIG)]])
+        else:
+            n = len(V.inner) // 2
+            P = np.concatenate([V.inner[:n], [(V.inner[n - 1][0], -H - BIG), (V.inner[n][0], -H - BIG)], V.inner[n:]])
+        return self.world(P, t)
+
+    @contextmanager
+    def over(self, ctx, t):
+        """draw clipped to the vessel's inside and the air over its mouth: `with glass.over(ctx, t): ...`"""
+        ctx.save()
+        ctx.new_path(); _poly(ctx, self.opening(t)); ctx.clip()
+        try:
+            yield
+        finally:
+            ctx.restore()
+
+    @contextmanager
+    def on_top(self, ctx, t, S_=None):
+        """draw clipped to the liquid's surface as seen from above (rings, a floating slice): `with glass.on_top(ctx, t):`"""
+        S_ = S_ or self.surface(t)
+        if S_ is None:
+            yield None
+            return
+        top_, bot = S_['lens']
+        self._clip_inside(ctx, t)
+        ctx.new_path(); _poly(ctx, np.concatenate([top_, bot[::-1]])); ctx.clip()
+        try:
+            yield S_
+        finally:
+            ctx.restore()
+
+    def room(self, t, x=None, S_=None):
+        """(the surface's world y under x, the half width the surface leaves round x, the half width of the mouth) at
+        t: how big a splash fits here"""
+        S_ = S_ or self.surface(t)
+        if S_ is None:
+            return None
+        x = S_['x'] if x is None else x
+        y = self.surface_y(t, x, S_)
+        y = S_['y'] if y is None else y
+        hw = S_['width'] / 2 - abs(x - S_['x'])
+        return y, max(0.0, hw), max(0.0, self.V.mouth - abs(x - S_['x']))
+
+    def rings(self, ctx, t, t0, x=None, r=None, n=3, dur=1.4, col=None, a=0.75, gap=0.18, S_=None):
+        """ripples on this surface from where something touched it (world x, its middle by default) at t0: rings()
+        drawn on the surface only, so they run out to the walls and stop there (r: at most, and by default, the walls)"""
+        S_ = S_ or self.surface(t)
+        rm = self.room(t, x, S_)
+        if rm is None:
+            return
+        y, hw, _ = rm
+        x = S_['x'] if x is None else x
+        col = C.mixc(tone(self.col), _S().paper, 0.45) if col is None else col
+        with self.on_top(ctx, t, S_):
+            rings(ctx, t, t0, x, y, hw * 0.95 if r is None else min(r, hw * 0.95), col=col, n=n, dur=dur, flat=self.V.view, a=a, gap=gap)
+
+    def splash(self, ctx, t, t0, x=None, size=None, col=None, seed=1, drops=12, jet=True, ring=True, k=1.0, S_=None):
+        """something lands in this vessel's liquid at world x (its middle by default) at t0: splash() kept inside the
+        vessel. The crown fits the surface (size is at most what fits), the drops fall back through the mouth, the rings
+        run over the surface and stop at the walls. Draw it between liquid() and front(), so the glass is over it"""
+        S_ = S_ or self.surface(t)
+        rm = self.room(t, x, S_)
+        if rm is None:
+            return
+        y, hw, mw = rm
+        x = S_['x'] if x is None else x
+        col = self.col if col is None else col
+        fit = 0.9 * hw / 0.76                                   # the crown's widest rim is 0.76 of its size
+        sz = min(size if size is not None else fit, fit / max(k, 1e-6)) if hw > 0 else 0.0
+        if sz <= 0:
+            return
+        if ring:
+            self.rings(ctx, t, t0, x, n=3, dur=1.5, S_=S_, col=C.mixc(tone(col), _S().paper, 0.45),
+                       r=sz * k * 1.7)
+        with self.over(ctx, t):
+            splash(ctx, t, t0, x, y, sz, col=col, seed=seed, flat=self.V.view, drops=drops, jet=jet, ring=False, k=k,
+                   reach=0.85 * min(hw, mw))
+
 
 def tip(kind, h, x, y, t0, dur=0.55, side=1, settle=0.35):
     """a pose function for a vessel standing on (x, y) that is knocked over at t0: it turns on the edge of its foot,
@@ -1212,7 +1302,8 @@ def drip(ctx, t, x, y, period=1.6, size=12, to=None, into=None, col='water', t0=
     """a tap that leaks, on a loop of `period` s from t0: a drop swells under the nozzle at (x, y), stretches on a neck
     that thins, lets go (the neck springs back up: the next drop's start), falls with a wobble that keeps its area, and
     lands on `to` (a surface y): a flat splat with a ring of flecks (into=None), or into liquid (into='liquid': a small
-    crown, a jet, rings). size = the falling drop's radius. Returns {'land': the next landing time, 'phase': ...}"""
+    crown, a jet, rings; into=a Fill: the same, kept inside that vessel). size = the falling drop's radius.
+    Returns {'land': the next landing time, 'phase': ...}"""
     s = _S()
     c = tone(col)
     pr = kind(col)
@@ -1269,7 +1360,7 @@ def drip(ctx, t, x, y, period=1.6, size=12, to=None, into=None, col='water', t0=
             else:
                 dd = tt - tf
                 if into:
-                    _small_splash(ctx, t, t - dd, x, to, rb, c, lite, flat, seed + k - j)
+                    _small_splash(ctx, t, t - dd, x, to, rb, c, lite, flat, seed + k - j, into)
                 else:
                     _splat(ctx, dd, x, to, rb, body, lite, flat, seed + k - j, period)
     nxt = t0 + (k + (1 if tau >= tf else 0)) * period + tf
@@ -1307,7 +1398,21 @@ def _splat(ctx, d, x, y, rb, body, lite, flat, seed, period):
             C.circle(ctx, px, py, rb * rn.uniform(0.12, 0.22) * (1 - q * 2), body)
 
 
-def _small_splash(ctx, t, t0, x, y, rb, c, lite, flat, seed):
+def _small_splash(ctx, t, t0, x, y, rb, c, lite, flat, seed, fill=None):
+    if isinstance(fill, Fill):                                  # into a vessel: kept inside it (Fill.splash)
+        S_ = fill.surface(t)
+        rm = fill.room(t, x, S_)
+        if rm is None:
+            return
+        y, hw, mw = rm
+        with fill.on_top(ctx, t, S_):
+            rings(ctx, t, t0, x, y, min(rb * 9, hw * 0.95), col=C.mixc(c, _S().paper, 0.5), n=2, dur=1.0,
+                  flat=fill.V.view, lw=max(1.2, rb * 0.22))
+        if t - t0 < 0.5:
+            with fill.over(ctx, t):
+                splash(ctx, t, t0, x, y, min(rb * 4.2, 0.9 * hw / 0.76), col=c, seed=seed, flat=fill.V.view, drops=5,
+                       ring=False, reach=0.85 * min(hw, mw))
+        return
     rings(ctx, t, t0, x, y, rb * 9, col=C.mixc(c, _S().paper, 0.5), n=2, dur=1.0, flat=flat, lw=max(1.2, rb * 0.22))
     d = t - t0
     if d < 0.5:
@@ -1332,10 +1437,11 @@ def rings(ctx, t, t0, x, y, r=120, col='light', n=3, dur=1.4, flat=0.28, lw=None
         C.stroke(ctx, C.alpha(cc, al), w)
 
 
-def splash(ctx, t, t0, x, y, size=100, col='water', seed=1, flat=0.28, drops=12, jet=True, ring=True, k=1.0):
+def splash(ctx, t, t0, x, y, size=100, col='water', seed=1, flat=0.28, drops=12, jet=True, ring=True, k=1.0, reach=None):
     """something lands in liquid at (x, y) on its surface at t0: a crown rises and falls back, drops fly off its
     points on arcs and fall back in, a jet rises from the middle and throws one drop, rings spread. size ~ the
-    crown's width; k scales the whole splash (a pebble 0.5, a dive 1.5)"""
+    crown's width; k scales the whole splash (a pebble 0.5, a dive 1.5); reach: the drops come down no further than
+    this from x (px). In a vessel use Fill.splash, which keeps all of it inside"""
     d = t - t0
     if d < 0 or d > 1.8:
         return
@@ -1393,6 +1499,13 @@ def splash(ctx, t, t0, x, y, size=100, col='water', seed=1, flat=0.28, drops=12,
             vy = -sz * rr.uniform(3.2, 5.2) * (1 - 0.35 * abs(side))
             x0 = x + side * rc * 1.4
             y0 = y - sz * 0.75 * C.out_cubic(C.lin(tb, 0, 0.1)) + math.sin(a) * rc * flat
+            if reach is not None:                               # it comes down within reach: a flatter throw
+                x0 = x + C.clamp(x0 - x, -reach, reach)
+                yl = y + math.sin(a) * rc * flat * 1.5
+                tl = (-vy + math.sqrt(max(0.0, vy * vy + 2 * G * (yl - y0)))) / G
+                room = max(0.0, reach - abs(x0 - x))
+                if abs(vx) * tl > room:
+                    vx = math.copysign(room / max(tl, 1e-6), vx)
             px, py = x0 + vx * dd, y0 + vy * dd + 0.5 * G * dd * dd
             if py > y + math.sin(a) * rc * flat * 1.5:
                 continue
@@ -2079,6 +2192,63 @@ class _Unclipped(Fill):
         ctx.save()
 
 
+SPLASH_CASES = (    # kind, height, vol, liquid, the splash size asked for, the hit off the middle (px)
+    ('tall', 560, 0.58, 'soda', 200, 0), ('glass', 300, 0.5, 'water', 140, 30), ('jar', 300, 0.55, 'soda', 90, 0),
+    ('mug', 290, 0.9, 'coffee', 90, 0), ('flask', 300, 0.35, 'slime', 80, 0))
+
+
+def splash_problems(loose=False, tol=4):
+    """what lands in a vessel stays in it: the rings lie on the liquid's surface and stop at the walls, and the crown,
+    the drops and the jet show only inside the vessel and over its mouth (a tall glass asked for too big a splash, a
+    glass hit off its middle, a jar, a mug, a flask; and drips into a glass). loose=True draws the bare rings() and
+    splash() at the same spot instead (the self-test: they spread past the walls)"""
+    out = []
+    t0 = 0.2
+    times = [t0 + d for d in (0.03, 0.08, 0.15, 0.25, 0.4, 0.6, 0.9, 1.3)]
+    for kind_, h, v, col, size, dx in SPLASH_CASES:
+        f = Fill(kind_, h, vol=v, col=col, pose=(960, 960, 0.0))
+        S_ = f.surface(0.0)
+        x = S_['x'] + dx
+        y = f.surface_y(0.0, x, S_)
+        top_, bot = S_['lens']
+
+        def lens(ctx):
+            _poly(ctx, np.concatenate([top_, bot[::-1]])); ctx.fill_preserve()
+            ctx.set_line_width(4.0); ctx.stroke()
+
+        def opening(ctx):
+            _poly(ctx, f.opening(0.0)); ctx.fill_preserve()
+            ctx.set_line_width(4.0); ctx.stroke()
+        ok_r, ok_s = _mask(lens, 1920, 1080), _mask(opening, 1920, 1080)
+        worst = {}
+        for t in times:
+            if loose:
+                ring = lambda ctx: rings(ctx, t, t0, x, y, size * 1.7, col=col, n=3, dur=1.5, flat=f.V.view)
+                body = lambda ctx: splash(ctx, t, t0, x, y, size, col=col, flat=f.V.view, ring=False)
+            else:
+                ring = lambda ctx: f.rings(ctx, t, t0, x, r=size * 1.7, dur=1.5, S_=S_)
+                body = lambda ctx: f.splash(ctx, t, t0, x, size, S_=S_, ring=False)
+            for what, draw, ok in (('rings', ring, ok_r), ('splash', body, ok_s)):
+                n = int(((_mask(draw, 1920, 1080) > 0.06) & (ok < 0.5)).sum())
+                if n > tol and n > worst.get(what, (0, 0))[0]:
+                    worst[what] = (n, t - t0)
+        for what, (n, d) in worst.items():
+            where = 'off the surface' if what == 'rings' else 'outside the vessel and the air over its mouth'
+            out.append(f'{kind_} ({col}, size {size}): {n} px of its {what} {where}, {d:.2f} s after the hit')
+    g = Fill('glass', 300, vol=0.6, col='water', pose=(960, 960, 0.0))
+    S_ = g.surface(0.0)
+    ok = _mask(lambda ctx: (_poly(ctx, g.opening(0.0)), ctx.fill_preserve(), ctx.set_line_width(4.0), ctx.stroke()),
+               1920, 1080)
+    for t in np.arange(0.1, 1.5, 0.05):
+        m = _mask(lambda ctx: drip(ctx, float(t), 960, 420, period=0.7, size=24, to=S_['y'],
+                                   into='liquid' if loose else g), 1920, 1080)
+        n = int(((m > 0.06) & (ok < 0.5)).sum())
+        if n > tol:
+            out.append(f'drips into a glass at {t:.2f} s: {n} px of their rings or splash outside it')
+            break
+    return out
+
+
 def _loop_cases(k=1.0):
     return [
         ('drip', 1.4, lambda ctx, t, L: drip(ctx, t, 300, 120, period=L, size=12, to=520, t0=0.2)),
@@ -2120,6 +2290,7 @@ def check(verbose=True):
         ('DROP CHECK', drop_problems(), bool(drop_problems(_naive_hanging)), 'a drop stretched without thinning is no longer caught'),
         ('SLOSH CHECK', slosh_problems(), bool(slosh_problems(damp=0.0)), 'a slosh that never dies away is no longer caught'),
         ('CONTAIN CHECK', contain_problems(), bool(contain_problems(_Unclipped)), 'liquid drawn without its vessel\'s clip is no longer caught'),
+        ('SPLASH CHECK', splash_problems(), bool(splash_problems(loose=True)), 'rings and a splash that spread past their vessel\'s walls are no longer caught'),
         ('LOOP CHECK', loop_problems(), bool(loop_problems(1.07)), 'a sea whose waves do not close their loop is no longer caught'),
         ('SPILL CHECK', spill_problems(), bool(spill_problems(_Unbounded)), 'a puddle that ignores the table\'s edges is no longer caught'),
     ]
@@ -2303,10 +2474,10 @@ def _strips():
         cube_(ctx)
         with g9.inside(ctx, t, S2):
             fizz(ctx, t, g9, S_=S2)
-        splash(ctx, t, hit, 200, S9['y'], 90, col='soda', seed=2, flat=g9.V.view)
+        g9.splash(ctx, t, hit, 200, 90, seed=2, S_=S2)
         g9.front(ctx, t)
         return st['phase']
-    out.append(('SOMETHING DROPPED IN', 'drop_in(t, t_hit, x, height, surface) + splash(...): crown, drops, jet, rings; it bobs; the level rises',
+    out.append(('SOMETHING DROPPED IN', 'drop_in(t, t_hit, x, height, surface) + Fill.splash(...): crown, drops, jet, rings, all in the jar; it bobs; the level rises',
                 (0, 60, 400, 480), (0.3, 0.5, 0.54, 0.6, 0.68, 0.8, 1.0, 1.8), ice))
 
     # 10 rain on a puddle
