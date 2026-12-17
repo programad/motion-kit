@@ -482,7 +482,8 @@ class Scene:
     def solve(self, k=1.0, x0=0.0, y0=0.0):
         """solve both people into rigs at k px per head unit, the pair's ground point at (x0, y0)"""
         if getattr(self, 'follow', False):
-            x0 -= getattr(self, 'moved', 0.0) * math.cos(math.radians(self.view)) * k
+            sh = getattr(self, 'shift', None)          # how far the pair has gone along the screen (head units), when set
+            x0 -= (getattr(self, 'moved', 0.0) * math.cos(math.radians(self.view)) if sh is None else sh) * k
         self.k, self.x0, self.y0 = k, x0, y0
         for P in self.people():
             _solve_person(self, P)
@@ -1282,7 +1283,8 @@ def result(sc, t0=0.0):
     if sc.thing is not None:
         thing = dict(sc.thing, at=sc.screen(sc.thing['c'])[:2])
     v = math.radians(sc.view)
-    moved = (getattr(sc, 'moved', 0.0) * math.cos(v) * sc.k, 0.0)
+    sh = getattr(sc, 'shift', None)
+    moved = ((getattr(sc, 'moved', 0.0) * math.cos(v) if sh is None else sh) * sc.k, 0.0)
     return dict(a=sc.A.rig, b=sc.B.rig, boxes=boxes(sc), contact=pt, touching=touching, gap=gap, thing=thing, planned=sc.planned,
                 speaker=getattr(sc, 'speaker', None), moved=moved, wide=getattr(sc, 'wide', None),
                 hits=[(t0 + dt, nm) for dt, nm in sc.hits], phase=sc.phase, start=t0 + sc.start, end=t0 + sc.end,
@@ -2562,6 +2564,295 @@ def walk_up(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, t
     result's 'hits' with the move's own. See play()."""
     return play(ctx, 'walk_up', x, y, height, t, t0, a, b, view, then=then, then_kw=then_kw, steps=steps)
 
+# ---------------------------------------------------------------------------------------------- a move, then walk off together
+PIVOT_HALF = .4            # seconds each half of a turn by stepping takes (two halves, a step each)
+BALL_AT = .73              # the ball of a foot, this share of its length from the heel: a foot turns on it
+PIVOT_LEAD = .35           # the head leads the body's turn by this share of what is left of it
+PIVOT_PEEL = .12           # a step of the turn: the knees give over this share of it before the foot leaves the floor
+PIVOT_GIVE = 1.6           # ... by this many times a standing hip's drop (STAND_DROP), more than standing at the step's middle
+WALKOFF_STEP = (.12, .5)   # the first step of a turn by stepping is at least and at most this share of the leg
+
+
+def _end_of(kind, a, b, view=0.0, **kw):
+    """where and how a move leaves the two at its end: (end time, {who: (x, z, heading, pose, face, arm angles)})"""
+    key = ('end of', kind, a if isinstance(a, str) else id(a), b if isinstance(b, str) else id(b), round(float(view), 3),
+           repr(sorted(kw.items())))
+    if key not in _CACHE:
+        probe = Scene(a, b, view)
+        probe.kind = kind
+        MOVES[kind](probe, 0.0, **kw)
+        t = probe.end
+        sc = Scene(a, b, view)
+        sc.kind = kind
+        MOVES[kind](sc, t, **kw)
+        sc.solve(1.0)
+        out = {}
+        for P in sc.people():
+            arms = {}
+            for nm in 'RL':                          # the angles the rig drew (an arm it opened clear of the body, opened)
+                arms[nm] = {kk: v for kk, v in P.rig.p['arm' + nm].items() if kk != 'hand_dir'}
+                arms[nm]['abd'] = float(P.rig.J['anglesarm' + nm][1])
+            out[P.key] = (P.x, P.z, P.heading, dict(P.pose), dict(P.face), arms)
+        _CACHE[key] = (t, out)
+    return _CACHE[key]
+
+
+def _ball_of(P, pose, nm):
+    """the ball of foot nm (P's own frame: forward, right, down) when P stands in `pose`"""
+    base = dict(pose)
+    base['armR'], base['armL'] = dict(REST_ARM), dict(REST_ARM)
+    r = F.Rig(P.st, base, 1.0)
+    h, t = np.array(r.J['heel' + nm], float), np.array(r.J['toe' + nm], float)
+    return h + BALL_AT * (t - h)
+
+
+def _turned(h, q):
+    """a level vector (forward, right) of a frame turned h degrees, in the world (x, z)"""
+    c, s = math.cos(math.radians(h)), math.sin(math.radians(h))
+    return np.array((q[0] * c - q[1] * s, q[0] * s + q[1] * c))
+
+
+def _adiff(a, b):
+    """b - a in degrees, the short way round (-180..180)"""
+    return (b - a + 180.0) % 360.0 - 180.0
+
+
+CLEAR_FLEX = tuple(range(-40, 61, 5))       # the arm swings the clearance table covers (degrees, the trunk's frame)
+CLEAR_LEAN = (-4.0, 0.0, 3.0, 6.0, 10.0)     # ... and the leans
+
+
+def _arm_clear(P, flex, lean):
+    """the least abduction (degrees) that keeps P's upper arm clear of the body at this flex and lean, a little over
+    and smooth in both: figure opens an arm that would run into the trunk by whole degrees, a step that shows as a
+    jump of the hand, so a move that swings the arms near the body asks for this much itself"""
+    key = ('arm clear', P.uid)
+    if key not in _CACHE:
+        tab = np.zeros((len(CLEAR_FLEX), len(CLEAR_LEAN)))
+        for i, fx in enumerate(CLEAR_FLEX):
+            for j, ln in enumerate(CLEAR_LEAN):
+                r = F.Rig(P.st, F.pose(lean=ln, armR=dict(flex=fx, abd=0.0, elbow=20.0), armL=dict(flex=fx, abd=0.0, elbow=20.0)), 1.0)
+                tab[i, j] = max(float(r.J['anglesarmR'][1]), float(r.J['anglesarmL'][1]))
+        _CACHE[key] = tab
+    tab = _CACHE[key]
+    fi = C.clamp((flex - CLEAR_FLEX[0]) / 5.0, 0, len(CLEAR_FLEX) - 1.001)
+    i = int(fi)
+    lj = float(np.interp(lean, CLEAR_LEAN, range(len(CLEAR_LEAN))))
+    j = min(int(lj), len(CLEAR_LEAN) - 2)
+    u, v = fi - i, lj - j
+    # the table holds whole degrees (the rig's own, each at or over the true one); between them, read smoothly, and
+    # two degrees over that
+    return float(tab[i, j] * (1 - u) * (1 - v) + tab[i + 1, j] * u * (1 - v) + tab[i, j + 1] * (1 - u) * v + tab[i + 1, j + 1] * u * v) + 2.0
+
+
+def _pivot_pose(P, af, drop, lift=None, lean=0.0):
+    """P with the ankles af {R, L} forward, flat, the hips `drop` down; lift {nm: 0..1} raises a stepping foot off
+    the floor, its toes down a little"""
+    B = P.B
+    L = B['thigh'] + B['shin']
+    p = F.pose(drop=drop, lean=lean)
+    for nm in 'RL':
+        h = (lift or {}).get(nm, 0.0)
+        p['foot' + nm] = (af[nm], -B['ankle'] - (.26 * B['foot'] + .03 * L) * h, -13.0 * h)
+    return p
+
+
+def _spread_drop(P, spread):
+    """how far down the hips go so that both legs reach feet `spread` apart fore and aft (head units)"""
+    B = P.B
+    L = B['thigh'] + B['shin']
+    need = L - math.sqrt(max((L * F.REACH_K) ** 2 - (abs(spread) / 2 + abs(STAND_F * B['foot']) + .02) ** 2, 1e-6)) + .012
+    return max(STAND_DROP * L, need)
+
+
+def _pivot_plan(P, start, h1, first='R', step=.4, split=.5):
+    """A turn by stepping for P from `start` (x, z, heading, pose: standing) to face h1. Foot `first` steps while P
+    turns `split` of the way on the ball of the other, and comes down `step` head units ahead of it; then that one
+    steps up beside it while P turns the rest of the way on the ball of the first. A ball does not move while P
+    turns on it. Returns the plan: 'end' (x, z) where P stands at the end, 'steps' how far each foot goes."""
+    x0, z0, h0, p0 = start
+    j, k = first, ('L' if first == 'R' else 'R')
+    st = _stance(P)
+    f_st = st['footR'][0]
+    h1 = h0 + _adiff(h0, h1)
+    hm = _mix(h0, h1, split)
+    af0 = {nm: p0['foot' + nm][0] if p0.get('foot' + nm) else f_st for nm in 'RL'}
+    bs = {nm: np.array((x0, z0)) + _turned(h0, _ball_of(P, p0, nm)) for nm in 'RL'}       # the balls at the start
+    af_m = {k: f_st - step / 2, j: f_st + step / 2}
+    drop_m = _spread_drop(P, step)
+    pm = _pivot_pose(P, af_m, drop_m)
+    body_m = bs[k] - _turned(hm, _ball_of(P, pm, k))
+    land = body_m + _turned(hm, _ball_of(P, pm, j))                                       # where the first foot lands
+    body_1 = land - _turned(h1, _ball_of(P, st, j))
+    end_k = body_1 + _turned(h1, _ball_of(P, st, k))
+    return dict(first=j, other=k, h0=h0, hm=hm, h1=h1, af0=af0, af_m=af_m, af1={nm: f_st for nm in 'RL'},
+                drop0=p0['drop'] if p0.get('drop') is not None else st['drop'], drop_m=drop_m, drop1=st['drop'],
+                fix=(bs[k], land), lean0=p0.get('lean') or 0.0, end=(float(body_1[0]), float(body_1[1])),
+                steps=(float(np.linalg.norm(land - bs[j])), float(np.linalg.norm(end_k - bs[k]))), step=step, split=split,
+                give=PIVOT_GIVE * STAND_DROP * (P.B['thigh'] + P.B['shin']))
+
+
+def _pivot_at(P, plan, u):
+    """P at u (0..1) of its planned turn by stepping: sets P.x, P.z, P.heading and P.planted, returns the pose (the
+    head leads the turn)"""
+    u = C.clamp(u)
+    half = 0 if u < .5 else 1
+    w = F.smooth(u * 2 - half)
+    j, k = plan['first'], plan['other']
+    piv, free = (k, j) if half == 0 else (j, k)
+    if half == 0:
+        h = _mix(plan['h0'], plan['hm'], w)
+        af = {nm: _mix(plan['af0'][nm], plan['af_m'][nm], w) for nm in 'RL'}
+        drop = _mix(plan['drop0'], plan['drop_m'], w)
+    else:
+        h = _mix(plan['hm'], plan['h1'], w)
+        af = {nm: _mix(plan['af_m'][nm], plan['af1'][nm], w) for nm in 'RL'}
+        drop = _mix(plan['drop_m'], plan['drop1'], w)
+    wl = C.clamp((w - PIVOT_PEEL) / (1 - PIVOT_PEEL))      # the knees give first, then the foot leaves the floor
+    lift = {free: math.sin(math.pi * wl) ** 1.2 * F.smooth(C.clamp(wl / .3)) if 0 < wl < 1 else 0.0}
+    drop += plan['give'] * math.sin(math.pi * w) ** 2
+    p = _pivot_pose(P, af, drop, lift, lean=plan['lean0'] * (1 - F.smooth(C.clamp(u / .5))) + 2.0 * math.sin(math.pi * u) ** 2)
+    q = plan['fix'][half] - _turned(h, _ball_of(P, p, piv))
+    P.x, P.z, P.heading = float(q[0]), float(q[1]), h
+    P.planted = {piv: 'ball', free: False if 0 < w < 1 else 'flat'}
+    p['turn'] = PIVOT_LEAD * _adiff(h, plan['h1']) * F.smooth(C.clamp(u / .3))
+    return p
+
+
+def _pivot_to(P, start, h1, first, target, lo, hi):
+    """the plan of P's turn by stepping (_pivot_plan) that ends nearest the world point `target` (x, z): for each
+    split of the turn between the two steps, the first step's length (between lo and hi) that comes nearest, the
+    split nearest the middle where two come as near"""
+    target = np.asarray(target, float)
+    best = None
+    for split in np.linspace(.25, .85, 13):
+        e0 = np.array(_pivot_plan(P, start, h1, first, lo, split)['end'])
+        e1 = np.array(_pivot_plan(P, start, h1, first, hi, split)['end'])
+        dv = (e1 - e0) / (hi - lo)
+        s = C.clamp(lo + float(np.dot(target - e0, dv)) / max(float(np.dot(dv, dv)), 1e-9), lo, hi)
+        plan = _pivot_plan(P, start, h1, first, s, float(split))
+        err = float(np.linalg.norm(np.array(plan['end']) - target)) + .05 * abs(split - .5)
+        if best is None or err < best[0]:
+            best = (err, plan)
+    return best[1]
+
+
+@_move('walk_off')
+def _walk_off(sc, tau, first='handshake', first_kw=None, to=90.0, steps=4, stop=False, look=True, follow=False):
+    """the move `first` (its contact at t0), then from where it leaves them both turn by stepping to face `to`
+    (degrees in the world: 90 toward the lens at view 0, -90 away from it) and walk off side by side. Each turns
+    on the ball of the foot on the inside of the turn while the other foot steps round, then on that one while the
+    first comes up beside it: no foot slides, and the one left behind takes the longer step, so they set off level.
+    The walk starts from standing on the foot the turn left free, both on the same beat, mirrored (the arms between
+    them swing together and never meet): `steps` steps, then a stop (stop) or on."""
+    A, B = sc.A, sc.B
+    a_, b_ = (P.uid if isinstance(P.uid, str) else P.st for P in (A, B))
+    fkw = dict(first_kw or {})
+    t_turn, ends = _end_of(first, a_, b_, sc.view, **fkw)
+    probe = Scene(a_, b_, sc.view)
+    probe.kind = first
+    MOVES[first](probe, 0.0, **fkw)
+    T = 1.0 / CADENCE
+    t_go = t_turn + 2 * PIVOT_HALF              # the turn is done: the walk starts from standing
+    t_w = t_go + .75 * T                        # the walk's first heel strike
+    fwd = np.array((math.cos(math.radians(to)), math.sin(math.radians(to))))
+    legs = {P.key: P.B['thigh'] + P.B['shin'] for P in (A, B)}
+    lo_, hi_ = min(legs.values()), max(legs.values())
+    double = hi_ / lo_ > 1.55
+    walk_step = F.STEP * (hi_ + (lo_ * 2 if double else lo_)) / 2
+
+    def make():
+        starts = {P.key: ends[P.key][:4] for P in (A, B)}
+        firsts = {P.key: 'R' if _adiff(starts[P.key][2], to) > 0 else 'L' for P in (A, B)}     # the inside foot
+        # where they end: side by side across the way they go, as far apart as a stroll's two, about the middle of
+        # where they stood; level, halfway between where each gets on a short first step
+        across = np.array((-fwd[1], fwd[0]))
+        mid = np.mean([np.array(starts[P.key][:2]) for P in (A, B)], axis=0)
+        wide = lambda P: max(max(r[1] for r in P.st['torso']), P.B['shW']) + P.B['wUpper']
+        gap = wide(A) + wide(B) + .16
+        along = np.mean([float(np.dot(_pivot_plan(P, starts[P.key], to, firsts[P.key], WALKOFF_STEP[0] * legs[P.key])['end'], fwd))
+                         for P in (A, B)])
+        out = {}
+        for P in (A, B):
+            side = 1.0 if float(np.dot(np.array(starts[P.key][:2]) - mid, across)) >= 0 else -1.0
+            tgt = mid - fwd * float(np.dot(mid, fwd)) + fwd * along + across * side * gap / 2
+            out[P.key] = _pivot_to(P, starts[P.key], to, firsts[P.key], tgt, WALKOFF_STEP[0] * legs[P.key],
+                                   WALKOFF_STEP[1] * legs[P.key])
+        return out
+    plans = _memo(sc, ('walk off', first, repr(sorted(fkw.items())), round(float(to), 3), round(sc.view, 3)), make)
+    end = t_w + steps * T + (.75 * T + .4 if stop else 0.0)
+    walk_hits = [(t_w + i * T, 'step') for i in range(steps + 1)] + ([(t_w + steps * T + .75 * T, 'stop')] if stop else [])
+    hits = list(probe.hits) + [(t_turn + PIVOT_HALF, 'step'), (t_go, 'step')] + walk_hits
+    sc.follow, sc.moved, sc.shift = follow, 0.0, 0.0
+    if tau < t_turn:                             # the first move as it is
+        kind = sc.kind
+        sc.kind = first
+        MOVES[first](sc, tau, **fkw)
+        sc.kind = kind
+    else:
+        sc.things, sc.thing, sc.contacts, sc.meets = [], None, [], []
+        walked = []
+        for P, Q in ((A, B), (B, A)):
+            pose0, face0, arms0 = ends[P.key][3:]
+            pl = plans[P.key]
+            if tau < t_go:                       # the turn by stepping
+                u = (tau - t_turn) / (t_go - t_turn)
+                p = _pivot_at(P, pl, u)
+                k_in = F.smooth(C.clamp(u / .35))
+                p['nod'] = (pose0.get('nod') or 0.0) * (1 - k_in)
+                p['turn'] += (pose0.get('turn') or 0.0) * (1 - k_in)
+                # the arms swing a little with the steps, out where they clear the body
+                sway = 6.0 * math.sin(2 * math.pi * u) * math.sin(math.pi * u) ** 2 * (1 if pl['first'] == 'R' else -1)
+                for nm, sg in (('R', 1.0), ('L', -1.0)):
+                    fl = REST_ARM['flex'] + sg * sway
+                    p['arm' + nm] = _ang_mix(arms0[nm], dict(REST_ARM, flex=fl, abd=max(REST_ARM['abd'], _arm_clear(P, fl, p['lean']))), k_in)
+                P.face = {kk: _mix(vv, F.EXPR['happy'][kk], k_in) for kk, vv in face0.items()}
+                walked.append(0.0)
+            else:                                # the walk, from standing where the turn ended
+                mine = walk_step / 2 if double and legs[P.key] == lo_ else walk_step
+                dist, w = _walk_on(tau - t_w, walk_step / T, T, steps, True, stop)
+                # the gait's own distance: at the start the foot the turn put down last is planted where it is (a
+                # standing foot's place), the other foot walks first
+                off = walk_step / 2 - mine / 2 - STAND_F * P.B['foot'] + (mine if pl['other'] == 'R' else 0.0)
+                p = _gait(P, dist + off, mine)
+                swing = {nm: dict(p['arm' + nm]) for nm in 'RL'}
+                if w < 1.0:
+                    c = ((dist + off) / (2 * mine)) % 1.0
+                    p = _blend_stand(P, p, w, 'R' if c >= .5 else 'L')
+                for nm in 'RL':                  # from the arms the turn left into the swing, clear of the body
+                    a_ = _ang_mix(REST_ARM, swing[nm], w)
+                    p['arm' + nm] = dict(a_, abd=max(a_['abd'], _arm_clear(P, a_['flex'], p['lean'])))
+                gone = dist + walk_step / 2
+                P.x, P.z, P.heading = pl['end'][0] + fwd[0] * gone, pl['end'][1] + fwd[1] * gone, float(to)
+                rgt = P.right()
+                sgn = 1.0 if (Q.x - P.x) * rgt[0] + (Q.z - P.z) * rgt[1] > 0 else -1.0     # the other on P's right
+                glance = _bump((tau - t_w) % 3.4, (1.0 if P is A else 2.0) - .5, (1.0 if P is A else 2.0) + .9) * w if look else 0.0
+                p['turn'] = sgn * 22 * glance
+                p['nod'] = _look_at(P, Q, .35) * glance
+                P.face = _face(_face('neutral', 'happy', .75), None, 0.0, lookX=sgn * .4 * glance)
+                walked.append(gone)
+            P.pose = p
+            P.arms = {nm: {'ang': p['arm' + nm]} for nm in 'RL'}
+        sc.moved = sum(walked) / 2
+        sc.shift = sc.moved * (fwd[0] * math.cos(math.radians(sc.view)) - fwd[1] * math.sin(math.radians(sc.view)))
+        sc.point = np.array(((A.x + B.x) / 2, (A.z + B.z) / 2, 0.0))
+        _phase(sc, tau, [(t_turn + PIVOT_HALF, 'turn, first step'), (t_go, 'turn, second step'), (t_w, 'set off'),
+                         (end - (.75 * T + .4 if stop else 0.0), 'walk'), (0, 'stop' if stop else 'walk')])
+    sc.start, sc.end, sc.hits = probe.start, end, hits
+    sc.seams = [t_turn, t_turn + PIVOT_HALF, t_go]
+
+
+def walk_off(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, first='handshake', first_kw=None, to=90.0,
+             steps=4, stop=False, look=True, follow=False):
+    """A move that ends with the two facing each other (`first`: handshake, high_five, fist_bump, hug, shoulder),
+    then both turn by stepping to face `to` (degrees: 90 toward the lens at view 0, -90 away; at view -35 the walk
+    goes right with the faces seen, at view 35 left) and walk off side by side, with no cut and no foot that slides:
+    each turns on the ball of the inside foot while the other steps round, then on that one, and they set off level
+    from standing on the same beat. t0 is the first move's contact. 'moved' in the result says how far they have
+    walked along the screen (px); follow=True keeps them in place instead (move the ground by it). See play()."""
+    return play(ctx, 'walk_off', x, y, height, t, t0, a, b, view, first=first, first_kw=first_kw, to=to, steps=steps,
+                stop=stop, look=look, follow=follow)
+
+
 # ---------------------------------------------------------------------------------------------- a toast
 GLASS = (.19, .7)          # a glass's radius and height, in the holder's hand lengths
 GLASS_HOLD = .38           # where on its height the hand's middle holds it (from the bottom)
@@ -2688,10 +2979,11 @@ def _path_bow(a, b, u, bow, ease=F.smooth):
 
 
 @_move('toast')
-def _toast(sc, tau, sip=True):
+def _toast(sc, tau, sip=True, drink='accent'):
     """both hold a glass; a small dip, the glasses rise and meet rim to rim between them at t0 (the clink), stay a
     beat and come back a little; then each brings the glass to the lips, tips it and drinks (sip=False: they lower
-    it), and lowers it again. The glasses come to the middle on arcs, b's a hair later than a's"""
+    it), and lowers it again. The glasses come to the middle on arcs, b's a hair later than a's. drink: the brand
+    colour of what is in them"""
     A, B = sc.A, sc.B
     t_dip, t_up, t_back, t_hold = -.95, -.72, .32, .62
     t_lip, t_tip, t_down, home = 1.2, 1.85, 2.15, 2.8
@@ -2818,7 +3110,7 @@ def _toast(sc, tau, sip=True):
             ax = hd.t
             base = mid - ax * h * GLASS_HOLD
             info[P.key] = (base, ax, r, h)
-            sc.things.append(dict(draw=lambda ctx, cam, g=(base, ax, r, h): draw_glass(ctx, cam, *g),
+            sc.things.append(dict(draw=lambda ctx, cam, g=(base, ax, r, h): draw_glass(ctx, cam, *g, col=drink),
                                   vols=[O.Capsule(tuple(base + ax * r), tuple(base + ax * (h - r)), r)],
                                   shapes=[HD.Cylinder(base, ax, r, h)], after=[P.key + '.handR']))
         sc.thing = dict(c=(info['a'][0] + info['b'][0]) / 2, size=(2 * info['a'][2], 2 * info['a'][2], info['a'][3]), held_by='both',
@@ -2838,12 +3130,12 @@ def _glass_args(g):
     return base, ax, r, h
 
 
-def toast(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, sip=True):
+def toast(ctx, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, sip=True, drink='accent'):
     """Two people toast: each holds a glass with a drink in it (the drink's top stays level as it tips), a small dip,
     the glasses rise on arcs and meet rim to rim at t0 (put the clink's sound at r['hits']), come back a little, then
-    each drinks (sip=False: they lower the glass). The result's 'thing' has 'glasses' {who: (base, axis, r, h)}.
-    See play()."""
-    return play(ctx, 'toast', x, y, height, t, t0, a, b, view, sip=sip)
+    each drinks (sip=False: they lower the glass). drink: the brand colour of the drink (one that stands out from
+    the place behind). The result's 'thing' has 'glasses' {who: (base, axis, r, h)}. See play()."""
+    return play(ctx, 'toast', x, y, height, t, t0, a, b, view, sip=sip, drink=drink)
 
 
 
@@ -4449,8 +4741,13 @@ TOL = dict(
     face=.4,          # while a face is turned to the lens, the better seen of the two faces keeps this share in sight
     look=10.0,        # a head that looks at a thing points within this of it (degrees)
     turn_step=7.0,    # a head's nod or turn and the trunk's lean change by less than this in one frame (degrees)
+    seam=.004,        # where one part of a move hands over to the next (sc.seams), no joint jumps further than this
+    seam_v=.9,        # ... nor changes its speed by more than this a second (head units: a hitch of .03 in a frame)
 )
 JERK_SPEED = .75      # a hand on a fast arc changes its movement by up to this share of it each frame; a pop by more
+SEAM_DT = .004        # the seam check compares where each joint is a hair either side of a seam, and this far on
+SEAM_JOINTS = ('hipR', 'hipL', 'kneeR', 'kneeL', 'ankleR', 'ankleL', 'heelR', 'heelL', 'toeR', 'toeL', 'neckB', 'headC', 'shR',
+               'shL', 'elbowR', 'elbowL', 'wristR', 'wristL', 'handR', 'handL')     # the joints the seam check follows
 PAIRS = (('pop-sam', 'pop-iris'), ('pop-sam', 'pop-nana'), ('pop-max', 'pop-rui'), ('pop-bruno', 'pop-nana'))   # a pair, tall with short, broad with slim, big with short
 VIEWS = (0.0, 35.0, -35.0)     # the first is measured at every frame; the others for what depends on the view
 INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), ('fist bump', 'fist_bump', {}),
@@ -4461,7 +4758,8 @@ INTERACTIONS = (('handshake', 'handshake', {}), ('high five', 'high_five', {}), 
                 ('walk up, hug', 'walk_up', {'then': 'hug'}),
                 ('high five, wide', 'high_five', {'views': (60.0, -60.0)}), ('help up', 'help_up', {}),
                 ('carry', 'carry', {}), ('pass across', 'pass_across', {}), ('walk up, toast', 'walk_up', {'then': 'toast'}),
-                ('walk up, hand over', 'walk_up', {'then': 'hand_over'}), ('dance turn', 'dance_turn', {}))
+                ('walk up, hand over', 'walk_up', {'then': 'hand_over'}), ('dance turn', 'dance_turn', {}),
+                ('walk off', 'walk_off', {}), ('hug, walk off', 'walk_off', {'first': 'hug'}))
 CHECK_VIEWS = {'high five, wide': (60.0, -60.0)}      # a move checked from other views than VIEWS
 WIDE_VIEWS = {'high five': (60.0, -60.0)}            # ... and from these too where its plan says it clears them (its 'wide')
 
@@ -4499,7 +4797,7 @@ def _facts(sc, t):
                 f['wrist'] = max(f['wrist'], math.degrees(math.acos(C.clamp(float(np.dot(fore, hd.d)), -1, 1))))
             st = P.planted.get(nm)
             heel, toe = P.J('heel' + nm), P.J('toe' + nm)
-            f['feet'][P.key + nm] = (st, heel, toe)
+            f['feet'][P.key + nm] = (st, heel, toe, heel + BALL_AT * (toe - heel))      # a foot turning on its ball: 'ball'
         low = max(max(P.J(j + nm)[2] for j in ('heel', 'toe')) for nm in 'RL')
         f['off'][P.key] = low                      # y of the lowest point of both feet (0 the ground, negative in the air)
         f['bones'][P.key] = dict(P.rig.bone_lengths())
@@ -4599,6 +4897,7 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
     reach, run = None, 0
     reach_from = getattr(probe, 'reach_from', None)   # a hand carried still before this (a walk with a thing in hand) is no reach
     i_from = 0
+    seams = list(getattr(probe, 'seams', ()))        # where one part of the move hands over to the next
     pulled = None                                  # the pull's (most the puller leans back, straightest elbow)
     for i in range(n0, n1 + 1):
         t = i / fps
@@ -4658,16 +4957,16 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
             m['ground'] = max(m['ground'], abs(low))
             if abs(low) > TOL['ground']:
                 fails.append(('ground', '%s is %.3f %s the ground at %.2f s' % (key, abs(low), 'above' if low < 0 else 'below', t)))
-        for key, (st, heel, toe) in f['feet'].items():
-            for part, q in (('heel', heel), ('toe', toe)):
+        for key, (st, heel, toe, ball) in f['feet'].items():
+            for part, q in (('heel', heel), ('toe', toe), ('ball', ball)):
                 if st in ('flat', part) and abs(q[2]) > TOL['ground']:
                     m['ground'] = max(m['ground'], abs(q[2]))
                     fails.append(('ground', "%s's planted %s is %.3f off the ground at %.2f s" % (key, part, abs(q[2]), t)))
         if hist:
             g = hist[-1]
-            for key, (st, heel, toe) in f['feet'].items():
-                st0, heel0, toe0 = g['feet'][key]
-                for part, q, q0 in (('heel', heel, heel0), ('toe', toe, toe0)):
+            for key, (st, heel, toe, ball) in f['feet'].items():
+                st0, heel0, toe0, ball0 = g['feet'][key]
+                for part, q, q0 in (('heel', heel, heel0), ('toe', toe, toe0), ('ball', ball, ball0)):
                     if st in ('flat', part) and st0 in ('flat', part):
                         sl = float(np.linalg.norm(q - q0))
                         m['slide'] = max(m['slide'], sl)
@@ -4730,6 +5029,25 @@ def measure(kind, a='pop-sam', b='pop-iris', view=0.0, tamper=None, fps=FPS, ord
                 fails.append(('arc', '%s travels %.2f to the contact on a straight line (bows %.1f%%)' % (key, r['way'], 100 * r['arc'])))
             if r['ease'] > TOL['ease']:
                 fails.append(('arc', '%s starts at %.0f%% of its top speed (no ease in)' % (key, 100 * r['ease'])))
+    m['seam'], m['seam_v'] = 0.0, 0.0
+    for s in seams:                                # both sides of a seam, a hair apart: where each joint is, how fast
+        jt = {}
+        for dt in (-SEAM_DT - 1e-6, -1e-6, 1e-6, SEAM_DT + 1e-6):
+            sc = Scene(a, b, view)
+            sc.kind = kind
+            MOVES[kind](sc, s + dt, **kw)
+            if tamper is not None:
+                tamper(sc, int(round(s * fps)) - n0, s + dt)
+            sc.solve(REF_K, 0.0, 0.0)
+            jt[dt > 0, abs(dt) > 1e-5] = {P.key + '.' + nm: P.J(nm) for P in sc.people() for nm in SEAM_JOINTS}
+        for nm, q in jt[True, False].items():
+            jump = float(np.linalg.norm(q - jt[False, False][nm]))
+            dv = float(np.linalg.norm((jt[True, True][nm] - q) - (jt[False, False][nm] - jt[False, True][nm]))) / SEAM_DT
+            if jump > m['seam'] and jump > TOL['seam']:
+                fails.append(('seam', '%s jumps %.3f at the seam at %.2f s' % (nm, jump, s)))
+            if dv > m['seam_v'] and dv > TOL['seam_v']:
+                fails.append(('seam', '%s changes speed by %.2f a second at the seam at %.2f s' % (nm, dv, s)))
+            m['seam'], m['seam_v'] = max(m['seam'], jump), max(m['seam_v'], dv)
     if pulled is not None:
         m['pull_back'], m['pull_elbow'] = pulled
         if pulled[0] < TOL['pull']:
@@ -4793,12 +5111,14 @@ def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
         bad = sum(1 for f_ in fails if f_[0] == label)
         out('  %-13s %d runs: touch %.1f px, depth %.3f, in body %.3f, foot slide %.3f, off ground %.3f, limb %.4f, '
             'hand %.2f/frame (jump %.2f), head %.2f (jump %.3f), wrist %.0f deg, skins %.1f px apart %.3f in, '
-            'arm on a face %.0f%%, best face hidden %.0f%%, reach bow short %.3f ease %.2f, look off %.0f deg: %s'
+            'arm on a face %.0f%%, best face hidden %.0f%%, reach bow short %.3f ease %.2f, look off %.0f deg%s: %s'
             % (label, n, worst.get('touch_px', 0), worst.get('touch_depth', 0), worst.get('inside', 0), worst.get('slide', 0),
                worst.get('ground', 0), worst.get('bone', 0), worst.get('hand_step', 0), worst.get('hand_jerk', 0),
                worst.get('head_step', 0), worst.get('head_jerk', 0), worst.get('wrist', 0), worst.get('meet', 0) * REF_K,
                worst.get('press', 0), 100 * worst.get('face_arm', 0), 100 * worst.get('face_hidden', 0), worst.get('arc_short', 0),
-               worst.get('ease', 0), worst.get('look', 0), 'ok' if not bad else '%d FAILED' % bad))
+               worst.get('ease', 0), worst.get('look', 0),
+               ', seams %.3f apart (speed %.2f)' % (worst['seam'], worst.get('seam_v', 0)) if 'seam' in worst else '',
+               'ok' if not bad else '%d FAILED' % bad))
     for label, chk, detail in fails:
         out('  FAIL %s / %s: %s' % (label, chk, detail))
     return len(todo), fails
@@ -5029,6 +5349,37 @@ def selftest(out=None):
         missed.append('a box carried with one end high was not caught by the level check (it reported %s)' % sorted({c for c, _ in m['failures']}))
     if out:
         out('  self-test %-28s -> %s' % ('a carried box that tips', 'caught by level' if ok else 'NOT CAUGHT'))
+    # the walk off: a pop or a hitch where the turn hands over to the walk (a footfall: the pop check rests there,
+    # the seam check does not), and a body that spins on the spot instead of turning on the ball of a foot
+    probe = Scene(a, b, 0.0)
+    probe.kind = 'walk_off'
+    MOVES['walk_off'](probe, 0.0)
+    t_turn, t_go = probe.seams[0], probe.seams[-1]
+    start = {}
+
+    def lurch(sc, i, t):                       # the trunk a degree further over from the first frame of the walk
+        if t >= t_go:
+            sc.A.pose['lean'] = float(sc.A.pose.get('lean') or 0.0) + 1.0
+
+    def hitch(sc, i, t):                       # ... starts to lean on at once (30 degrees a second), no ease
+        if t >= t_go:
+            sc.A.pose['lean'] = float(sc.A.pose.get('lean') or 0.0) + 30.0 * (t - t_go)
+
+    def spin(sc, i, t):                        # the body turns about its own middle: the balls of the feet slide
+        if t <= t_turn:
+            start['at'] = (sc.A.x, sc.A.z)
+        elif t < t_go and 'at' in start:
+            sc.A.x, sc.A.z = start['at']
+    clean = measure('walk_off', a, b, order_every=0)['failures']
+    for label, chk, tamper, word in (('a lurch where the walk starts', 'seam', lurch, 'jumps'),
+                                     ('a hitch where the walk starts', 'seam', hitch, 'speed'),
+                                     ('a body that spins on the spot', 'slide', spin, 'slid')):
+        m = measure('walk_off', a, b, tamper=tamper, order_every=0)
+        ok = not clean and any(c == chk and word in d for c, d in m['failures'])
+        if not ok:
+            missed.append('%s was not caught by the %s check (it reported %s)' % (label, chk, sorted({c for c, _ in m['failures']})))
+        if out:
+            out('  self-test %-28s -> %s' % (label, 'caught by ' + chk if ok else 'NOT CAUGHT'))
     m = measure('shoulder', 'pop-leo', 'pop-sam', order_every=0)
     ok = any(c == 'reach' for c, _ in m['failures'])
     if not ok:
@@ -5140,6 +5491,22 @@ STRIPS3 = (
         ('dance turn', 'dance_turn', {}, 'pop-max', 'pop-rui', 35.0, (-2.35, -1.6, -1.1, -.75, -.4, 0.0, .45, 1.5)),
         ('dance turn', 'dance_turn', {}, 'pop-bruno', 'pop-nana', -35.0, (-2.35, -1.6, -1.1, -.75, -.4, 0.0, .45, 1.5)))),
 )
+# round 4: a move, then a turn by stepping into a walk side by side
+WALK_OFF_T = (1.5, 2.04, 2.24, 2.44, 2.64, 2.84, 3.25, 3.8)
+STRIPS4 = (
+    ('walk-off', 'TOGETHER: a handshake or a hug, then both turn by stepping (on the ball of the inside foot, then the other) and '
+                 'walk off side by side', (
+        ('handshake, walk off', 'walk_off', {}, 'pop-sam', 'pop-iris', -35.0, WALK_OFF_T),
+        ('handshake, walk off away', 'walk_off', {'to': -90.0}, 'pop-bruno', 'pop-nana', -35.0, WALK_OFF_T),
+        ('hug, walk off', 'walk_off', {'first': 'hug'}, 'pop-sam', 'pop-nana', 35.0, tuple(t + .42 for t in WALK_OFF_T)),
+        ('hug, walk off', 'walk_off', {'first': 'hug'}, 'pop-max', 'pop-rui', 0.0, tuple(t + .42 for t in WALK_OFF_T)))),
+)
+FLOOR4_TITLE = ('TOGETHER: the feet of a walk off seen from above (a planted foot is outlined, a foot in the air faint; a fan is '
+                'a foot turning on its ball)')
+FLOOR4 = (('handshake, walk off', 'walk_off', {}, 'pop-sam', 'pop-iris', 1.9, 4.6),
+          ('handshake, walk off away', 'walk_off', {'to': -90.0}, 'pop-bruno', 'pop-nana', 1.9, 4.6),
+          ('hug, walk off', 'walk_off', {'first': 'hug'}, 'pop-sam', 'pop-nana', 2.3, 5.0),
+          ('hug, walk off', 'walk_off', {'first': 'hug'}, 'pop-max', 'pop-rui', 2.3, 5.0))
 CLOSE3_TITLE = 'TOGETHER, round 3: the new contacts close up'
 CLOSE3 = (
     ('the grip', 'help_up', {}, 'pop-sam', 'pop-iris', 0.0, .2, 0), ('the pull', 'help_up', {}, 'pop-max', 'pop-rui', 35.0, .62, 0),
@@ -5188,7 +5555,7 @@ def sheets(base, out=None, only=None):
     os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
     made, clash = [], []
     left, top = 32, 64
-    for name, title, rows in STRIPS + STRIPS2 + STRIPS3:
+    for name, title, rows in STRIPS + STRIPS2 + STRIPS3 + STRIPS4:
         if only is not None and name not in only:
             continue
         W, H = left * 2 + CELL_W * 8, top + ROW_H * len(rows) + 16
@@ -5232,7 +5599,65 @@ def sheets(base, out=None, only=None):
         if not cells or (only is not None and suffix[1:-4] not in only):
             continue
         clash += _close_sheet(stem + suffix, title, cells, made, out)
+    if only is None or 'walk-off-floor' in only:
+        clash += _floor_sheet(stem + '-walk-off-floor.png', FLOOR4_TITLE, FLOOR4, made, out)
     return made, clash
+
+
+def _floor_plan(ctx, kind, kw, a, b, x, y, k, t0, t1, fps=FPS):
+    """the feet of a move from above, frame by frame from t0 to t1: (x, y) the world's middle on the page, k px a
+    head unit, +X to the right and +Z (toward the lens at view 0) up; a in the brand's primary, b in its secondary"""
+    S = look.S()
+    for i in range(int(math.floor(t0 * fps)), int(math.ceil(t1 * fps)) + 1):
+        sc = solve(kind, i / fps, 0.0, a, b, 0.0, 1.0, **kw)
+        for P, col in ((sc.A, 'primary'), (sc.B, 'secondary')):
+            for nm in 'RL':
+                st = P.planted.get(nm)
+                h, t = P.J('heel' + nm), P.J('toe' + nm)
+                d = (t - h)[:2]
+                n = np.array((-d[1], d[0])) / max(float(np.linalg.norm(d)), 1e-9) * .17 * P.B['foot']
+                pts = [h[:2] + n, t[:2] + .75 * n, t[:2] - .75 * n, h[:2] - n]
+                ctx.save()
+                ctx.move_to(x + pts[0][0] * k, y - pts[0][1] * k)
+                for q in pts[1:]:
+                    ctx.line_to(x + q[0] * k, y - q[1] * k)
+                ctx.close_path()
+                c = S.col(col if st else 'muted')
+                if st:
+                    C.src(ctx, (c[0], c[1], c[2], .85))
+                    ctx.set_line_width(1.0)
+                    ctx.stroke()
+                else:
+                    C.src(ctx, (c[0], c[1], c[2], .12))
+                    ctx.fill()
+                ctx.restore()
+
+
+def _floor_sheet(path, title, cells, made, out=None, left=32, top=64):
+    """one sheet of floor plans (_floor_plan), four a row; returns the captions that collide"""
+    S = look.S()
+    cw, ch, k = 440, 470, 70.0
+    W, H = left * 2 + cw * len(cells), top + ch + 40
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    ctx = cairo.Context(surf)
+    C.src(ctx, S.bg)
+    ctx.paint()
+    caps = []
+    _cap(ctx, caps, title, left, 40, W - 2 * left, 22, 'ink', 'display')
+    for i, (label, kind, kw, a, b, t0, t1) in enumerate(cells):
+        x0 = left + i * cw
+        ctx.save()
+        ctx.rectangle(x0 + 4, top, cw - 8, ch)
+        ctx.clip()
+        _floor_plan(ctx, kind, kw, a, b, x0 + cw / 2, top + ch * (.3 if kw.get('to', 90.0) < 0 else .7), k, t0, t1)
+        ctx.restore()
+        _cap(ctx, caps, '%s: %s, %s' % (label, a[4:], b[4:]), x0 + 6, top + ch + 14, cw - 12, 12, 'ink', 'mono')
+        _cap(ctx, caps, '%+.2f to %+.2f s, from above' % (t0, t1), x0 + 6, top + ch + 30, cw - 12, 12, 'muted', 'mono')
+    surf.write_to_png(path)
+    made.append(path)
+    if out:
+        out(path)
+    return _overlaps(caps, [])
 
 
 def _close_sheet(path, title, cells, made, out=None, left=32, top=64):
