@@ -17,5 +17,9 @@ down=False, rail=None)` gives `(x, y, h, pose, kw)` for `figure.person(ctx, x, y
 on the balustrade (`rail='R'` going up, `'L'` going down) front() draws the rail over the hand: call
 `figure.hand_over(ctx, rig, nm)` after it; pass the climber's build as `rail_for=` to back() and front() so the rail
 is at that hand's height. Stand people on `hall`, `mid` and `landing` with `pitch=scene.PITCH`. The steps are a
-grown-up's (pop-sam's tread and rise); a child build does not climb them cleanly. `scene.stairs_report()` measures it: every planted heel and toe on its
-drawn tread within a pixel, every hand within a few pixels of its rail.
+grown-up's (pop-sam's tread and rise). A child climbs them with the same call: where its straight leg would fall short
+of a step (the rise is two fifths of pop-leo's leg), `on_stairs` lowers its hip just enough, eased in and out over a
+third of a tread, so the knees bend deeper and every toe stays on its tread (a grown-up's pose is left exactly as it
+was). A short-legged cartoon build (`cute`: the rise is three fifths of its leg) cannot take them a step at a time:
+stand it on `hall`, `mid` or `landing`. `scene.stairs_report()` measures it, the child included: every planted heel
+and toe on its drawn tread within a pixel, every hand within a few pixels of its rail.

@@ -16,8 +16,15 @@ Options: boxes=False, rail_for=build, light (0..1: the timer light, overriding t
 Anchors: hall (feet: the foot of the stairs), mid (feet: on the fourth tread), landing (feet: on the landing, before
 the door), door (the upstairs threshold), window (box), floor (the hall floor's line at the foot), person_h, stairs
 (dict: origin, k, yaw, pitch, n, tread, rise, and the rails' lines across the flight).
-stairs_report() checks every planted sole against its drawn tread and every hand against its rail, on the screen.
+The steps are a grown-up's (pop-sam's tread and rise). A child climbs them too: where its straight leg would fall short
+of a step (the rise is two fifths of pop-leo's leg), on_stairs lowers its hip just enough, eased in and out over a
+third of a tread, so its knees bend deeper and every toe stays on its tread; a grown-up's pose is left as it is. A
+short-legged cartoon build ('cute': the rise is three fifths of its leg) cannot take them a step at a time: stand it
+on hall, mid or landing, where any build stands on a tread.
+stairs_report() checks every planted sole against its drawn tread and every hand against its rail, on the screen, the
+child's too.
 """
+import functools
 import math
 import cairo
 from motionkit import core as C, look, amb, props, figure as F
@@ -130,6 +137,8 @@ def on_stairs(dist, build='pop-sam', down=False, rail=None, lane=0.5):
     P, tread, rise = G['P'], G['tread'], G['rise']
     st = F.STYLES[build]
     pose = F.flight(st, dist, n=N, down=down, tread=tread, rise=rise, rail=rail)
+    if REACH['fix'] and _short(build):                    # a child: the hip comes down where a leg cannot reach its step
+        pose = _reach(build, pose, dist, down, rail)
     B = st['build']
     off = B['shW'] + .17 * (B['upper'] + B['fore'])        # how far from the rail the body walks (figure.flight)
     near = (rail == 'R') != down
@@ -140,6 +149,95 @@ def on_stairs(dist, build='pop-sam', down=False, rail=None, lane=0.5):
     y += lift * P.k * (1 - _CP)                           # person() lifts by '_lift' straight up; the camera is pitched
     h = A['person_h'] * F.height_of(build) / F.height_of(REF)
     return x, y, h, pose, {'yaw': YAW + (180.0 if down else 0.0), 'pitch': PITCH}
+
+
+REACH = dict(fix=True, ease=0.3, grid=48)              # the self-test turns the fix off; ease: the dip's half-width (treads)
+
+
+def _need(st, p):
+    """how far (hu) the hip of flight pose p must come down for both legs to reach their feet (<= 0: they reach)"""
+    B = st['build']
+    leg = B['thigh'] + B['shin']
+    L = leg * F.REACH_K                                   # how far the rig straightens a leg
+    hip = -(B['ankle'] + leg) + p['drop']
+    return max((ay - hip) - math.sqrt(L * L - af * af) if abs(af) < L else -1.0 for af, ay, _ in (p['footR'], p['footL']))
+
+
+@functools.lru_cache(maxsize=32)
+def _sink(build, down):
+    """(d0, step, [hu]): how far a short leg's hip comes down along the flight, on a grid of 1/48 tread from 3 treads
+    before it to N + 4 treads: each dip a leg asks for, eased in and out over REACH['ease'] treads (the body sinks
+    into the long step and rises out of it, no jerk); all nought for a leg that always reaches"""
+    st = F.STYLES[build]
+    _, tread, rise = _steps()
+    g = REACH['grid']
+    h, d0, n = tread / g, -3 * tread, (N + 7) * g + 1
+    need = [max(0.0, _need(st, F.flight(st, d0 + i * h, n=N, down=down, tread=tread, rise=rise))) for i in range(n)]
+    w = max(1, int(round(REACH['ease'] * g)))
+    ker = [math.cos(math.pi * j / w / 2) ** 2 for j in range(-w, w + 1)]
+    return d0, h, tuple(max(need[i + j] * ker[j + w] for j in range(-w, w + 1) if 0 <= i + j < n) for i in range(n))
+
+
+@functools.lru_cache(maxsize=64)
+def _short(build):
+    """True when a build's leg is too short for these steps somewhere on the flight, up or down (a child: a grown-up's
+    rise is two fifths of its leg, so a straight leg cannot keep its toe on the step it pushes off or reach the one it
+    steps down to); no grown-up build is"""
+    st = F.STYLES[build]
+    B = st['build']
+    leg = B['thigh'] + B['shin']
+    _, tread, rise = _steps()
+    for down in (False, True):
+        for i in range(12 * (N + 5) + 1):
+            p = F.flight(st, (i / 12 - 2.5) * tread, n=N, down=down, tread=tread, rise=rise)
+            hip = -(B['ankle'] + leg) + p['drop']
+            if any(math.hypot(p['foot' + nm][0], p['foot' + nm][1] - hip) > leg for nm in 'RL'):
+                return True
+    return False
+
+
+def _reach(build, p, dist, down=False, rail=None):
+    """flight pose p at dist with the hip lowered as _sink() eases it (at least as far as the legs ask), so a short
+    leg reaches its feet: no toe leaves its step early or lands late; a planted foot whose ankle would then fold past
+    its limit rises further onto its toe, and a hand on a rail is put back on it"""
+    st = F.STYLES[build]
+    B = st['build']
+    d0, h, env = _sink(build, down)
+    u = (dist - d0) / h
+    i = int(math.floor(u))
+    if 1 <= i < len(env) - 2:                             # Catmull-Rom between the grid's points: smooth in dist
+        a_, b_, c_, e_ = env[i - 1:i + 3]
+        t = u - i
+        sink = b_ + 0.5 * t * (c_ - a_ + t * (2 * a_ - 5 * b_ + 4 * c_ - e_ + t * (3 * (b_ - c_) + e_ - a_)))
+    else:
+        sink = 0.0
+    sink = max(sink, _need(st, p), 0.0)
+    if sink <= 0:
+        return p
+    q = dict(p, drop=p['drop'] + sink)
+    leg = B['thigh'] + B['shin']
+    hip = -(B['ankle'] + leg) + q['drop']
+    fl, a = B['foot'] - B['heel'], B['ankle']
+    top = F.LIMITS['ankle'][1] - 2
+    for nm in 'RL':
+        if p['_contact'][nm][0] != 'toe':
+            continue
+        af, ay, pitch = q['foot' + nm]
+        th = math.radians(pitch)
+        toe = (af + math.cos(th) * fl + math.sin(th) * a, ay - math.sin(th) * fl + math.cos(th) * a)
+        for _ in range(4):                                # the heel rises about the toe until the ankle is inside its limit
+            flex, knee = F.ik2((0.0, 0.0, hip), (af, 0, ay), B['thigh'], B['shin'], +1)
+            over = pitch - (flex - knee) - top
+            if over <= 0:
+                break
+            pitch -= over
+            th = math.radians(pitch)
+            af, ay = toe[0] - math.cos(th) * fl - math.sin(th) * a, toe[1] + math.sin(th) * fl - math.cos(th) * a
+        q['foot' + nm] = (af, ay, pitch)
+    if rail in ('R', 'L'):                                # the hand back on the rail, as figure.flight put it there
+        q['arm' + rail] = dict(pron=0)
+        F.arm_to(st, q, rail, p['_touch']['hand on the rail'][1], pole=(-.35, .45, 1.0))
+    return q
 
 
 def framings():
@@ -599,10 +697,10 @@ def front(ctx, t, dial=0.0, **o):
                 _box(ctx, P, f, s_, h, df, ds, dh, _box_col(i), a, i)
 
 
-def stairs_report(builds=('pop-sam', 'pop-iris', 'pop-bruno', 'pop'), steps=90, tol=1.0, _lift_fix=True):
+def stairs_report(builds=('pop-sam', 'pop-iris', 'pop-bruno', 'pop', 'pop-leo'), steps=90, tol=1.0, _lift_fix=True):
     """problems (strings, empty when sound) of a person on the flight, on the screen: every planted heel and toe of
     figure.flight drawn by on_stairs() must sit on its drawn tread within tol px, and a hand on a rail on the rail
-    drawn for its build, going up and down with no rail, the balustrade or the wall rail"""
+    drawn for its build, going up and down with no rail, the balustrade or the wall rail; the child (pop-leo) too"""
     bad = []
     A = layout()
     G = A['_']
@@ -643,5 +741,12 @@ def stairs_report(builds=('pop-sam', 'pop-iris', 'pop-bruno', 'pop'), steps=90, 
 
 
 def stairs_selftest():
-    """True when stairs_report passes the scene and catches a broken copy (a person lifted without the pitch's fix)"""
-    return not stairs_report(('pop-sam',), steps=30) and bool(stairs_report(('pop-sam',), steps=30, _lift_fix=False))
+    """True when stairs_report passes the scene and catches two broken copies: a person lifted without the pitch's
+    fix, and a child whose hip is not lowered where its leg falls short of the step"""
+    if stairs_report(('pop-sam', 'pop-leo'), steps=30) or not stairs_report(('pop-sam',), steps=30, _lift_fix=False):
+        return False
+    REACH['fix'] = False
+    try:
+        return bool(stairs_report(('pop-leo',), steps=30))
+    finally:
+        REACH['fix'] = True

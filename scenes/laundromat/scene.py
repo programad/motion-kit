@@ -3,15 +3,19 @@ stacked two high beside them, a shelf of soap over the washers, a strip of high 
 of joined plastic seats in front, a laundry cart, and a folding table with a change machine behind it.
 
 The film seats people on the row of seats: `sit('seat_l', build)` and `sit('seat_r', build)` give the point and height
-for figure.person(..., 'sit-chair', yaw=90), facing the camera, while the washing goes round behind them; it stands
+for figure.person(..., 'sit-chair', yaw=90), facing the camera, while the washing goes round behind them. Two people:
+`a, b = pair(left, right)` picks their seats by their builds (side by side, each sitting a little toward its own end
+with `sit(a, left, beside=right)`, or, for two broad builds, the end seat with the middle one empty: then pass
+end=True to back() and the full basket waits on the floor; seat_check() measures it at full size). The film stands
 someone at the folding table on `fold` (feet; the table is drawn over the legs by front()) and puts the cast's own
 washer at `washer` (the middle of its door) and dryer at `dryer`. dial 0: a Sunday morning, the shop just open, one
 early washer already turning, a full basket on the end seat. Then the cast's wash goes in and round, the other
 machines fill and empty, the wash moves to the dryer and tumbles there, the clothes come out and the folded pile grows
 on the table; dial 1: late at night, the high windows dark, most machines still, the folded pile done and the basket
 full again, one stranger's machine still going, and a lost sock on the floor. Options: crowd=False (no other
-machines run), wash (0..1, the cast's washer running, overriding the dial's). Anchors: seat_l, seat_r (seat tops),
-fold (feet behind the table), washer, dryer (door middles), table (the middle of the table top), floor, person_h.
+machines run), wash (0..1, the cast's washer running, overriding the dial's), end (someone sits on the end seat).
+Anchors: seat_l, seat_r, seat_end (seat tops), fold (feet behind the table), washer, dryer (door middles), table (the
+middle of the table top), floor, person_h.
 """
 import math
 from motionkit import core as C, look, amb, props
@@ -22,6 +26,8 @@ TABLE_H = 0.5                                            # the folding table's t
 STANDINS = {'seat_l': ('seated', 1.0), 'seat_r': ('seated', 1.0), 'fold': 'stand'}
 SHEET = {'close': {}}
 MINE = 1                                                 # which washer is the cast's
+GAP = 0.01                                               # the least room between two people side by side (person heights)
+NUDGE = 0.04                                             # how far a person may sit off the middle of the seat, away from a neighbour
 MYDRYER = 1                                              # and which dryer
 
 
@@ -51,6 +57,7 @@ def layout():
     A = {'floor': fl, 'person_h': ph}
     A['seat_l'] = (seats[0], yf - ph * SEAT_H)
     A['seat_r'] = (seats[1], yf - ph * SEAT_H)
+    A['seat_end'] = (seats[2], yf - ph * SEAT_H)          # the end seat: for a second person too broad for seat_r
     A['washer'] = (washers[MINE], fl - pw * 0.06 - pw * 0.5 * 0.42)
     dxx, drow = dryers[MYDRYER]
     A['dryer'] = (dxx, fl - pw * (0.04 + 0.56 * drow) - pw * 0.54 * 0.42)
@@ -61,14 +68,138 @@ def layout():
     return A
 
 
-def sit(name, build='pop-sam', pose='sit-chair'):
-    """(x, y, h) for a person on seat_l or seat_r: figure.person(ctx, x, y, h, build, pose, yaw=90) rests the hips on
-    the seat, facing the camera"""
+def sit(name, build='pop-sam', pose='sit-chair', beside=None):
+    """(x, y, h) for a person on seat_l, seat_r or seat_end: figure.person(ctx, x, y, h, build, pose, yaw=90) rests
+    the hips on the seat, facing the camera. beside: the build on the next seat (seat_l and seat_r side by side, as
+    pair() gives them): each sits as far toward its own end of the seat as GAP between them asks, NUDGE at most"""
     from motionkit import figure as F
     A = layout()
     x, top = A[name]
     h = A['person_h'] * F.height_of(build) / F.height_of('pop-sam')
+    if beside and name in ('seat_l', 'seat_r'):
+        r = room(build, beside, None, pose) if name == 'seat_l' else room(beside, build, None, pose)
+        x += (-1 if name == 'seat_l' else 1) * A['person_h'] * C.clamp((GAP - r) / 2, 0.0, NUDGE)
     return x, top - F.seat_y(build, 0.0, h, pose), h
+
+
+_PROFILES = {}
+
+
+def _profile(build, pose='sit-chair'):
+    """how far a person seated on these seats reaches left and right of the seat's middle, row by row from above the
+    head to the floor, in person heights (drawn once per build and pose): (left, right) lists, None where empty"""
+    key = (build, pose)
+    if key not in _PROFILES:
+        import cairo
+        import numpy as np
+        from motionkit import figure as F
+        ph, cx, top = 400.0, 400, 560                    # drawn at a person height of 400 px, the seat top at 560
+        h = ph * F.height_of(build) / F.height_of('pop-sam')
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 2 * cx, 700)
+        F.person(cairo.Context(s), cx, top - F.seat_y(build, 0.0, h, pose), h, build, pose, yaw=90)
+        s.flush()
+        a = np.ndarray((700, 2 * cx), np.uint32, s.get_data(), strides=(s.get_stride(), 4)) >> 24 > 128
+        lt, rt = [], []
+        for row in a:
+            xs = np.flatnonzero(row)
+            lt.append((cx - xs[0]) / ph if len(xs) else None)
+            rt.append((xs[-1] + 1 - cx) / ph if len(xs) else None)
+        _PROFILES[key] = (lt, rt)
+    return _PROFILES[key]
+
+
+def room(left, right, pitch=None, pose='sit-chair'):
+    """the least room (person heights) between two people seated side by side, `left` on the left seat and `right`
+    `pitch` person heights to its right (default: seat_l to seat_r); below nought they overlap"""
+    A = layout()
+    if pitch is None:
+        pitch = (A['seat_r'][0] - A['seat_l'][0]) / A['person_h']
+    _, rt = _profile(left, pose)
+    lt, _ = _profile(right, pose)
+    return min((pitch - a - b for a, b in zip(rt, lt) if a is not None and b is not None), default=pitch)
+
+
+def pair(left, right, pose='sit-chair'):
+    """the anchors for two people on the row of seats: ('seat_l', 'seat_r') when they fit side by side with GAP
+    between them, each moved up to NUDGE toward its own end of the seat (sit(..., beside=the other)), else ('seat_l',
+    'seat_end') with the middle seat left empty (two broad builds: an arm would lie over the neighbour's); then pass
+    end=True to back(), so the basket waits on the floor, not on the end seat"""
+    return ('seat_l', 'seat_r') if room(left, right, None, pose) + 2 * NUDGE >= GAP - 1e-9 else ('seat_l', 'seat_end')
+
+
+def seat_check(builds=None, place=None, end=True):
+    """problems (strings, empty when sound) of the row of seats at this screen size: every two of the cast (`builds`,
+    default figure.CAST_ORDER), seated as pair() and sit(..., beside=) place them, drawn at full size, keep at least
+    half of GAP apart on every row (no arm over a neighbour's), nobody sits more than NUDGE off a seat's middle, and
+    back(end=True) keeps the end seat clear of the basket. place(left, right) -> two (x, y, h): the self-test's
+    broken copy; end: what back() is told when the end seat is taken"""
+    import cairo
+    import numpy as np
+    from motionkit import figure as F
+    builds = list(builds or F.CAST_ORDER)
+    A = layout()
+    ph = A['person_h']
+    bad = []
+    ext = {}                                              # (build, anchor) -> rows (left, right of the anchor), px
+
+    def rows(b, name):
+        if (b, name) not in ext:
+            x, y, h = sit(name, b)
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, C.W, C.H)
+            F.person(cairo.Context(surf), x, y, h, b, 'sit-chair', yaw=90)
+            surf.flush()
+            a = np.ndarray((C.H, C.W), np.uint32, surf.get_data(), strides=(surf.get_stride(), 4)) >> 24 > 128
+            any_ = a.any(1)
+            lo = np.where(any_, a.argmax(1), 0).astype(float)
+            hi = np.where(any_, C.W - a[:, ::-1].argmax(1), 0).astype(float)
+            ext[(b, name)] = (any_, x - lo, hi - x, x)
+        return ext[(b, name)]
+    for lb in builds:
+        for rb in builds:
+            if place:
+                (xl, _, _), (xr, _, _) = place(lb, rb)
+                nl, nr = 'seat_l', 'seat_r'
+            else:
+                nl, nr = pair(lb, rb)
+                xl, xr = sit(nl, lb, beside=rb)[0], sit(nr, rb, beside=lb)[0]
+            on_l, _, rl, x0l = rows(lb, nl)
+            on_r, lr, _, x0r = rows(rb, nr)
+            both = on_l & on_r
+            if not both.any():
+                continue
+            gap = float(((xr - lr) - (xl + rl))[both].min())
+            if gap < 0.5 * GAP * ph:
+                bad.append(f'{lb} on {nl} and {rb} on {nr}: {gap:.1f} px apart at the closest (at least {0.5 * GAP * ph:.1f})')
+            for nm, x, x0 in ((nl, xl, x0l), (nr, xr, x0r)):
+                if abs(x - x0) > NUDGE * ph + 1e-6:
+                    bad.append(f'{lb} and {rb}: the one on {nm} sits {abs(x - x0) / ph:.3f} off the seat (NUDGE {NUDGE})')
+    xe, top = A['seat_end']
+    sw = ph * 0.29
+    box = (int(xe - sw * 0.38), int(top - ph * 0.28), int(xe + sw * 0.38), int(top - ph * 0.02))
+
+    def seat_pixels(dial):
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, C.W, C.H)
+        back(cairo.Context(surf), 1.0, dial, end=end)
+        surf.flush()
+        a = np.ndarray((C.H, C.W, 4), np.uint8, surf.get_data(), strides=(surf.get_stride(), 4, 1))
+        return a[box[1]:box[3], box[0]:box[2], :3].astype(int)
+    for dial, ref in ((0.0, 0.5), (1.0, 0.92)):            # midday and the late evening: the basket is not on the seat then
+        d = float(np.abs(seat_pixels(dial) - seat_pixels(ref)).mean())
+        if d > 1.0:
+            bad.append(f'back(end={end}) at dial {dial:g}: the end seat is not clear (it differs from dial {ref:g}, '
+                       f'when no basket is on it, by {d:.1f})')
+    return bad
+
+
+def seat_selftest():
+    """True when seat_check passes the scene and catches two broken copies: two people always on seat_l and seat_r at
+    the seats' middles (a broad build's arm over its neighbour's), and the basket left on the end seat"""
+    some = ('pop-sam', 'pop-max', 'pop-bruno', 'pop-tom', 'pop-mei')
+    if seat_check(some):
+        return False
+    if not seat_check(some, place=lambda l, r: (sit('seat_l', l), sit('seat_r', r))):
+        return False
+    return any('end seat' in b for b in seat_check(('pop-sam',), end=False))
 
 
 def framings():
@@ -90,13 +221,14 @@ def framings():
 
 def _day(d, o):
     """the Sunday as numbers: hours (half past eight in the morning to eleven at night), night (0..1), mine (the cast's washer running), dry (the dryer tumbling), pile (how
-    much is folded), basket (on the seat 1 / on the floor 0), others (how busy the other machines are), sock"""
+    much is folded), basket (on the seat 1 / on the floor 0), others (how busy the other machines are), sock, end
+    (someone sits on the end seat: the full basket waits on the floor beside it)"""
     return dict(hours=8.5 + 14.5 * d, night=C.smooth(C.clamp((d - 0.62) / 0.3)),
                 mine=C.clamp(o.get('wash', C.clamp((d - 0.1) * 60) * (1 - C.clamp((d - 0.45) * 60)))),
                 dry=C.clamp((d - 0.48) * 60) * (1 - C.clamp((d - 0.72) * 60)),
                 pile=C.clamp((d - 0.74) / 0.18), basket=1.0 - C.clamp((d - 0.1) * 60) + C.clamp((d - 0.93) * 60),
                 others=C.clamp(math.sin(math.pi * C.clamp((d - 0.05) / 0.85)) * 1.6) if o.get('crowd', True) else 0.0,
-                sock=C.clamp((d - 0.73) * 60), crowd=o.get('crowd', True))
+                sock=C.clamp((d - 0.73) * 60), crowd=o.get('crowd', True), end=bool(o.get('end', False)))
 
 
 def back(ctx, t, dial=0.0, **o):
@@ -398,10 +530,10 @@ def _seats(ctx, A, s, t, S):
     for x in xs:
         look.block(ctx, lambda x=x: C.rrect(ctx, x - sw * 0.46, top - ph * 0.33, sw * 0.92, ph * 0.3, ph * 0.06), C.mixc(col, s.ink, 0.08), shadow=False)
         look.block(ctx, lambda x=x: C.rrect(ctx, x - sw * 0.48, top - ph * 0.015, sw * 0.96, ph * 0.05, ph * 0.02), col, shadow=False)
-    if S['basket'] > 0.5:                                             # the laundry basket on the end seat
+    if S['basket'] > 0.5 and not S['end']:                            # the laundry basket on the end seat
         _basket(ctx, xs[-1], top - ph * 0.015, ph * 0.22, ph, s, 1.0)
-    elif S['pile'] < 0.5:                                             # on the floor by the seats while it washes
-        _basket(ctx, xs[-1] + sw * 0.9, yf, ph * 0.22, ph, s, 0.0)
+    elif S['basket'] > 0.5 or S['pile'] < 0.5:                        # on the floor by the seats while it washes, or
+        _basket(ctx, xs[-1] + sw * 0.9, yf, ph * 0.22, ph, s, 1.0 if S['basket'] > 0.5 else 0.0)   # someone sits there
 
 
 def _basket(ctx, x, y, w, ph, s, full):
