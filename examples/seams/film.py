@@ -213,10 +213,15 @@ NAMES = dict(zip(CUTS, ['BRUSH', 'IRIS', 'WHIP PAN', 'PUSH THROUGH', 'MIST VEIL'
 
 def overlay(ctx, t):
     """the name of the seam just passed, in a pill at the top left, after the seam and gone before the next"""
+    def chip(name, x):
+        """the pill centred on x, moved right if its left end would leave the safe area"""
+        x = max(x, C.W * 0.05 + C.pill_size(name, 34, 'display')[0] / 2)
+        look.pill(ctx, name, x, 110, 34, 'ink', 'paper', 'display')
+
     for tc, name in NAMES.items():
         a = C.smooth(C.lin(t, tc + 0.2, tc + 0.55)) * (1 - C.smooth(C.lin(t, tc + BAR - 0.75, tc + BAR - 0.4)))
         if a > 0.004:
-            C.group(ctx, lambda name=name: look.pill(ctx, name, 260, 110, 34, 'ink', 'paper', 'display'), a)
+            C.group(ctx, lambda name=name: chip(name, 260), a)
     a = 1 - C.smooth(C.lin(t, 2.2, 2.6))
     if a > 0.004:
-        C.group(ctx, lambda: look.pill(ctx, 'TRANSITIONS ON THE BAR', 340, 110, 34, 'ink', 'paper', 'display'), a)
+        C.group(ctx, lambda: chip('TRANSITIONS ON THE BAR', 340), a)
