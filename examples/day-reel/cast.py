@@ -73,6 +73,30 @@ def _keep_pass(ctx, sc, keep, things=True):
     outer.restore()
 
 
+def layer(ctx, box, draw):
+    """draw(c) on a pixel layer of its own over box (x0, y0, x1, y1, in ctx's units), then laid on ctx: for a drawing
+    that cuts with an operator (figure.lie trims the body flat on the surface it lies on), which a recording surface
+    cannot bound, so look.character would lose it. Returns what draw returns"""
+    x0, y0, x1, y1 = box
+    corners = [ctx.user_to_device(x_, y_) for x_ in (x0, x1) for y_ in (y0, y1)]
+    dx0, dy0 = int(math.floor(min(p[0] for p in corners))), int(math.floor(min(p[1] for p in corners)))
+    dx1, dy1 = int(math.ceil(max(p[0] for p in corners))), int(math.ceil(max(p[1] for p in corners)))
+    if dx1 <= dx0 or dy1 <= dy0:
+        return None
+    img = cairo.ImageSurface(cairo.FORMAT_ARGB32, dx1 - dx0, dy1 - dy0)
+    c = cairo.Context(img)
+    m = ctx.get_matrix()
+    c.set_matrix(cairo.Matrix(m.xx, m.yx, m.xy, m.yy, m.x0 - dx0, m.y0 - dy0))
+    out = draw(c)
+    img.flush()
+    ctx.save()
+    ctx.identity_matrix()
+    ctx.set_source_surface(img, dx0, dy0)
+    ctx.paint()
+    ctx.restore()
+    return out
+
+
 def pair(ctx, kind, x, y, height, t, t0, a, b, view=0.0, styled=True, extra=None, mood=None, **kw):
     """a together move drawn in the brand's look one person at a time (look.character traces each on its own, so
     two skins never share an ink): the farther one first, its soft shadow under the nearer one. A held thing is
@@ -107,23 +131,25 @@ def pair(ctx, kind, x, y, height, t, t0, a, b, view=0.0, styled=True, extra=None
 
 
 def folded_scarf(cols=('accent', 'paper')):
-    """a hand_over thing: a knitted scarf folded in a thick flat pad, striped across (cols), its two tails hanging
-    from the middle of the fold"""
+    """a hand_over thing: a knitted scarf folded over a hand, a soft thick pad striped across (cols) with a short
+    fringed end hanging down over each side"""
     def draw(ctx, info):
         s = look.S()
         f0, f1, s0, s1, y0, y1 = info['box']
         cam = info['cam']
         th = y1 - y0
-        fm = (f0 + f1) / 2
-        for q, L in ((-0.16, 3.2), (0.04, 2.4)):            # the tails, behind the pad
-            a, b = fm + (f1 - f0) * q, fm + (f1 - f0) * (q + 0.12)
-            WD.box(ctx, cam, a, b, s0 + (s1 - s0) * 0.1, s1 - (s1 - s0) * 0.1, y1, y1 + th * L, s.col(cols[0]))
-            WD.box(ctx, cam, a, b, s0 + (s1 - s0) * 0.1, s1 - (s1 - s0) * 0.1, y1 + th * (L - 0.35), y1 + th * L, s.col(cols[1]))
-        n = 7
+        L = (f1 - f0) * 0.12
+        for a, b in ((f0, f0 + L), (f1 - L, f1)):           # the two ends hang down past the pad, then the fringe
+            WD.box(ctx, cam, a, b, s0 + (s1 - s0) * 0.06, s1 - (s1 - s0) * 0.06, y1, y1 + th * 2.2, s.col(cols[0]))
+            WD.box(ctx, cam, a, b, s0 + (s1 - s0) * 0.06, s1 - (s1 - s0) * 0.06, y1 + th * 1.5, y1 + th * 1.75, s.col(cols[1]))
+            for q in range(4):
+                c0 = s0 + (s1 - s0) * (0.12 + 0.22 * q)
+                WD.box(ctx, cam, a + L * 0.3, b - L * 0.3, c0, c0 + (s1 - s0) * 0.06, y1 + th * 2.2, y1 + th * 2.6, s.col(cols[0]))
+        n = 9
         for i in range(n):
             a = f0 + (f1 - f0) * i / n
             b = f0 + (f1 - f0) * (i + 1) / n
-            WD.box(ctx, cam, a, b, s0, s1, y0, y1, s.col(cols[1] if i in (2, 4) else cols[0]))
+            WD.box(ctx, cam, a, b, s0, s1, y0, y1, s.col(cols[1] if i in (2, 6) else cols[0]))
     return draw
 
 

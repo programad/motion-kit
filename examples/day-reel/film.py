@@ -114,7 +114,7 @@ K_HX = KA['kettle'][0] - K_PH * 0.36                                         # l
 KETTLE = (KA['_']['kx'], KA['counter'], K_PH * 0.2)                         # the scene's kettle: x, worktop, height
 MUG_X, MUG_Y, MUG_H = KA['window'][0] + KA['window'][2] - K_PH * 0.2, KA['counter'], K_PH * 0.13
 PHONE_X = MUG_X + K_PH * 0.17
-DOG_K = (KA['kettle'][0] + K_PH * 0.62, KA['floor'] + K_PH * 0.42)          # the dog asleep on the kitchen floor
+DOG_K = (KA['kettle'][0] + K_PH * 0.62, KA['floor'] + K_PH * 0.23)          # the dog asleep on the kitchen floor
 T1 = start()
 CLICK = T1 + 4 * BEAT                                                       # the kettle clicks off
 
@@ -281,26 +281,38 @@ frame(T2, FR.shot('insert', [FR.thing((MUG_X - KH * 1.9, MUG_Y - MUG_H - KH * 1.
 PHONE = scenes.load('phone-screen')
 T3 = start()
 MSG1, MSG2 = T3 + 0.15, T3 + 2 * BEAT
+LOCK = T3 + 3.2 * BEAT                                  # she locks the phone and goes
 
 
 @shot(4)
 def message(ctx, t, lt):
-    """the phone close: her friend's message pops in on beat 1, her answer flies up on beat 3"""
+    """the phone close: her friend's message pops in on beat 1, her answer flies up on beat 3; she locks the screen
+    before the cut (no words ride the whip)"""
     A = PHONE.layout()
     PHONE.back(ctx, t, 0.0, blank_chat=True)
-    for i, (txt, t_in, mine) in enumerate((('park at 10?', MSG1, False), ('on my way!', MSG2, True))):
-        bx, by, bw, bh = A['bubbles'][i]
-        k = C.out_back(C.clamp((t - t_in) / 0.35))
-        if k <= 0.01:
-            continue
-        with C.grow_from(ctx, bx + (bw if mine else 0), by + bh, k):
-            look.card(ctx, bx, by, bw, bh, fill='coat' if mine else 'paper', r=bh * 0.45)
-            C.text_lines(ctx, [txt], bx + bh * 0.4, by, bw - bh * 0.8, bh, bh * 0.42, S.col('paper' if mine else 'ink'),
-                         'text', 'l')
+    off = ramp(t, LOCK, LOCK + 0.2)
+
+    def bubbles():
+        for i, (txt, t_in, mine) in enumerate((('park at 10?', MSG1, False), ('on my way!', MSG2, True))):
+            bx, by, bw, bh = A['bubbles'][i]
+            k = C.out_back(C.clamp((t - t_in) / 0.35))
+            if k <= 0.01:
+                continue
+            with C.grow_from(ctx, bx + (bw if mine else 0), by + bh, k):
+                look.card(ctx, bx, by, bw, bh, fill='coat' if mine else 'paper', r=bh * 0.45)
+                C.text_lines(ctx, [txt], bx + bh * 0.4, by, bw - bh * 0.8, bh, bh * 0.42,
+                             S.col('paper' if mine else 'ink'), 'text', 'l')
+    if off < 0.99:
+        C.group(ctx, bubbles, 1.0 - off)
+    if off > 0.01:                                       # the screen goes dark
+        sx, sy, sw, sh = A['screen']
+        ctx.new_path()
+        C.rrect(ctx, sx, sy, sw, sh, sw * 0.2)
+        C.fill(ctx, C.alpha(S.col('screen'), 0.97 * off))
     PHONE.front(ctx, t, 0.0, blank_chat=True)
 
 
-CUES += [(MSG1, 'pop'), (MSG2, 'whoosh')]
+CUES += [(MSG1, 'pop'), (MSG2, 'whoosh'), (LOCK, 'tick')]
 _b = PHONE.layout()['bubbles']
 CAM.cut(T3, 1.75, C.W / 2, (_b[0][1] + _b[1][1] + _b[1][3]) / 2 - C.H * 0.02)    # the screen's top half, close
 
@@ -576,77 +588,187 @@ frame(T9, _p9, 'the scarf')
 
 # ================================================================================================ 10 walk home
 T10 = start()
-LAMP = T10 + 4 * BEAT
-X10 = PA['path'][0] + P_PH * 0.2
+LAMP = T10 + 4 * BEAT                                    # the park lamp comes on as they pass under it
+V10 = P_PH * 0.42                                        # px a second: a stroll
+X10 = P_PH * 0.55                                        # she starts at the left and walks right, toward the sun
+Y10 = PA['path'][1] - P_PH * 0.02
+YAW10 = 25.0
+H10 = tall(HER, P_PH)
+D10 = light.day(0.72, horizon=PA['_']['hz'])            # late afternoon: the sun low on the right, the way they walk
+
+
+def walked10(t):
+    """px she has walked by t (she stands before the shot starts, while the dissolve brings it in)"""
+    return V10 * max(0.0, t - T10)
+
+
+def her_rig10(t):
+    """her solved rig at t, walking right (the cloth scarf hangs on it)"""
+    d = walked10(t)
+    return K.rig(HER, X10 + d, Y10, H10, F.walk(HER, d / (H10 / F.stature(HER)), yaw=YAW10), YAW10)
+
+
+SCARF10 = K.Scarf(her_rig10, wind=K.Wind(lambda t: 1300 + 400 * math.sin(t * 1.3), angle=180, gusts=0.5, seed=10),
+                  t0=T10, cols=('accent', 'accent', 'paper'), length=0.44)
+
+
+def park_dusk(t):
+    """the park's dial: a clear late afternoon (the hour's tint comes from light.day)"""
+    return 0.36
+
+
+def sunlit(ctx, draw, x, y, h, L, w=1.3):
+    """a styled figure under the low sun: its long shadow on the path, its shade and its warm rim (w: the box's
+    width in heights)"""
+    cut = light.cutout(ctx, lambda: who(ctx, draw, (x, y)), light.box(x, y, h, w=h * w))
+    light.lit(ctx, L, cut, ground=y, shadow=0.28, shade_a=0.16, rim_w=5.0)
 
 
 @shot(8)
 def dusk(ctx, t, lt):
-    """the two walk home through the park at dusk, the yellow scarf flying from her neck; the lamp comes on"""
-    PARK.back(ctx, t, 0.62, crowd=False, rain=False)
-    TG.play(ctx, 'stroll', X10, Y8, tall(HER, P_PH) * 0.9, t, T10 + 0.2, HER, FRIEND, 220.0, steps=9, start=True)
-    PARK.front(ctx, t, 0.62, rain=False)
+    """the two walk home through the park toward the low sun, the yellow scarf streaming behind her; the lamp comes
+    on as they pass under it (beat 5)"""
+    d = walked10(t)
+    pd = park_dusk(t)
+    PARK.back(ctx, t, pd, crowd=False, rain=False)
+    L = D10.light
+    light.ambient(ctx, D10, a=4.0)                       # the land goes warm and low as the sun sinks
+    light.glow(ctx, L, r=P_PH * 1.6, a=0.45)
+    hf = tall(FRIEND, P_PH) * 0.97
+    xf, yf = X10 + d - P_PH * 0.5, Y10 - P_PH * 0.05
+    kf = hf / F.stature(FRIEND)
+    sunlit(ctx, lambda cc: F.person(cc, xf, yf, hf, FRIEND, F.walk(FRIEND, d / kf + 0.4, yaw=YAW10), yaw=YAW10,
+                                    expr='happy', look_at=(X10 + d, Y10 - H10 * 0.9)), xf, yf, hf, L)
+    r = her_rig10(t)
+    sunlit(ctx, lambda cc: K.wear(cc, t, [SCARF10], HER, X10 + d, Y10, H10, pose=r.p, yaw=YAW10, expr='happy'),
+           X10 + d, Y10, H10, L)
+    dx, dy = X10 + d + P_PH * 0.75, Y10 + P_PH * 0.06
+    sunlit(ctx, lambda cc: AN.animal(cc, dx, dy, P_PH * 0.3, 'dog', pose='stand', t=t, dist=d, expr='happy'),
+           dx, dy, P_PH * 0.3, L, w=4.0)
+    PARK.front(ctx, t, pd, rain=False)
+    lx, ly = PA['lamp']
+    light.glow(ctx, light.Light(lx, ly, 'lamp', k=light.warm_up(t, LAMP), r=P_PH * 0.04), r=P_PH * 0.5, a=0.7)
 
 
 CUES += [(LAMP, 'ding')]
+_d1 = subject(HER, X10 + V10 * 2.5, Y10, H10, F.walk(HER, 0.0, yaw=YAW10), yaw=YAW10)
+_d1f = frame(T10, FR.shot('wide', [_d1], zoom=1.3, cross=True), 'park walk')     # the way home runs the other way
+CAM.follow(lambda t: (X10 + walked10(t) + P_PH * 0.5, _d1f[2]), T10, T10 + 8 * BEAT, blend=0.2)
 
 
 # ================================================================================================ 11 home
 T11 = start()
+SEE = T11 + 2 * BEAT                                     # she sees the red scarf on the rack
+I_X0, I_X1 = HA['door'][0], HA['door'][0] + H_PH * 0.45
+NIGHT_HALL = 0.955                                       # the hall's dial: night outside, the porch light on
 
 
 @shot(4)
 def home(ctx, t, lt):
-    """she comes in out of the dark in the yellow scarf, sees the red one still on the rack and laughs"""
-    door = 1.0 - ramp(t, T11 + 3 * BEAT, T11 + 4 * BEAT)
-    HAL.back(ctx, t, 0.9, door=1.0, lamp=1.0, post=0.0)
+    """night: she comes in at the door in the yellow scarf, sees the red one still on the rack on beat 3 and laughs,
+    pointing at it"""
+    door = 1.0 - ramp(t, T11 + 2.6 * BEAT, T11 + 3.6 * BEAT, C.inout)
+    HAL.back(ctx, t, NIGHT_HALL, door=door, lamp=1.0, post=0.0)
     CA.scarf_on_hook(ctx, HA['hook_r'][0], HA['hook_r'][1] + H_PH * 0.02, H_PH * 0.045)
-    x, y = HA['door'][0], HA['door'][1]
-    h = tall(HER, H_PH) * 0.96
+    h = tall(HER, H_PH)
+    w = ramp(t, T11 - 0.2, T11 + 1.4 * BEAT, C.out_cubic)
+    x = C.mix(I_X0, I_X1, w)
+    y = C.mix(HA['door'][1], H_FY, w)
+    yaw = C.mix(30.0, 60.0, ramp(t, SEE - 0.3, SEE + 0.2))
+    if 0.0 < w < 1.0:
+        p = F.walk(HER, abs(x - I_X0) / (h / F.stature(HER)), yaw=yaw)
+    else:
+        p = F.blend(F.named('stand', HER, yaw=yaw), F.named('point-at', HER, yaw=yaw), ramp(t, SEE + 0.1, SEE + 0.45, C.out_back))
+    hook = (HA['hook_r'][0], HA['hook_r'][1] + H_PH * 0.15)
 
     def draw(cc):
-        r = F.person(cc, x, y, h, HER, 'stand', yaw=90.0, expr='laugh' if t > T11 + 2 * BEAT else 'neutral',
-                     look_at=HA['hook_r'] if t > T11 + 1.5 * BEAT else None)
+        r = F.person(cc, x, y, h, HER, p, yaw=yaw, expr='laugh' if t > SEE + 0.15 else 'happy',
+                     look_at=hook if t > SEE - 0.3 else None)
         CA.neck_scarf(cc, r, tail=0.5)
         return r
     who(ctx, draw, (x, y))
-    HAL.front(ctx, t, 0.9, door=1.0, lamp=1.0, post=0.0)
+    HAL.front(ctx, t, NIGHT_HALL, door=door, lamp=1.0, post=0.0)
+
+
+CUES += [(T11 + 0.1, 'thud'), (SEE, 'pop')]
+_i1 = subject(HER, I_X1, H_FY, tall(HER, H_PH), yaw=60.0)
+frame(T11, FR.shot('medium-wide', [_i1]), 'hall at night')
 
 
 # ================================================================================================ 12 the sofa
 LIV = scenes.load('living-room')
 LA = LIV.layout()
+L_PH = LA['person_h']
 T12 = start()
-LEAP0 = T12 + 4 * BEAT
-LAND = LEAP0 + 1.5
-DROP = T12 + 8 * BEAT
-TITLE = T12 + 9 * BEAT
+TROT = T12 + 0.5 * BEAT                                  # the dog comes in with the red scarf
+LEAP0 = T12 + 2.6 * BEAT                                 # it leaps; it lands on beat 4
+DROP = T12 + 6 * BEAT                                    # it drops the scarf on her on beat 7
+TITLE = T12 + 7 * BEAT                                   # the title on beat 8, held to the end
+SOFA_X, SOFA_Y = LA['seat_m'][0] - L_PH * 0.05, LA['seat_m'][1] + L_PH * 0.04    # her hips on the seat
+LH = tall(HER, L_PH) * 1.05
+LAMP12 = light.Light(LA['_']['lamp'][0], LA['floor'] - L_PH * 1.3, 'lamp', k=1.0, r=L_PH * 0.05)
+DOG_TO = (LA['seat_r'][0] + L_PH * 0.28, LA['seat_r'][1] + L_PH * 0.04)          # the sofa's right end, by her feet
+DOG_FROM = (DOG_TO[0] + L_PH * 0.9, LA['floor'] + L_PH * 0.28)
+
+
+def red_scarf_hanging(ctx, x, y, w, t):
+    """the red scarf held at its middle (in the dog's mouth): two tails swinging under (x, y)"""
+    CA.scarf_on_hook(ctx, x, y, w, swing=0.12 * math.sin(t * 6.0), cols=('primary', 'paper'), fold=0.85)
 
 
 @shot(12)
 def sofa(ctx, t, lt):
-    """she lies on the sofa in the yellow scarf; the dog leaps up with the red scarf and drops it on her; the title"""
+    """night: she lies on the sofa in the yellow scarf, eyes shut; the dog trots in with the red scarf, leaps up on
+    beat 5, drops it on her on beat 9; she laughs; the title on beat 10, held"""
     LIV.back(ctx, t, 0.27)
-    sx, sy = LA['seat_l'][0] - LA['person_h'] * 0.1, LA['seat_l'][1] + LA['person_h'] * 0.02
-    h = tall(HER, LA['person_h']) * 1.1
 
-    def draw(cc):
-        r = F.lie(cc, sx + h * 0.3, sy, h, HER, on='back', head='left', pillow=h * 0.08, knee=True,
-                  expr='laugh' if t > DROP else 'happy')
-        CA.neck_scarf(cc, r, tail=0.4, lie=True)
+    def her(cc):
+        r = CA.layer(cc, (SOFA_X - LH * 0.8, SOFA_Y - LH * 0.6, SOFA_X + LH * 0.8, SOFA_Y + LH * 0.2),
+                     lambda c: F.lie(c, SOFA_X, SOFA_Y, LH, HER, on='back', head='left', pillow=LH * 0.09, knee=True,
+                                     expr='laugh' if t > DROP + 0.15 else 'sleepy'))
+        CA.neck_scarf(cc, r, tail=0.35, lie=True)
+        if t > DROP:                                      # the red scarf, dropped across her
+            k = C.out_back(ramp(t, DROP, DROP + 0.35, LIN))
+            hx, hy = r.screen('hipR')
+            sx, sy = r.screen('shR')
+            mx, my = C.mix(hx, sx, 0.55), C.mix(hy, sy, 0.55) - LH * 0.04
+            with C.at(cc, mx, my - LH * 0.15 * (1 - k), rot=0.3 * (1 - k)):        # it lands across her, the tails over her side
+                CA.scarf_on_hook(cc, 0, 0, LH * 0.04, cols=('primary', 'paper'), fold=0.75)
         return r
-    who(ctx, draw, (sx, sy))
-    u = C.clamp((t - LEAP0) / 1.5)
-    fx, fy = LA['seat_r'][0] + LA['person_h'] * 0.9, LA['floor'] + LA['person_h'] * 0.3
-    who(ctx, lambda cc: AN.leap(cc, fx, fy, LA['person_h'] * 0.3, 'dog', u=u, to=LA['seat_r'], t=t, flip=True), (fx, fy))
+    who(ctx, her, (SOFA_X, SOFA_Y))
+    u = ramp(t, LEAP0, LEAP0 + 1.5, LIN)
+    walk = ramp(t, TROT, LEAP0, C.inout)
+    fx = C.mix(C.W + L_PH * 0.9, DOG_FROM[0], walk)       # in from off the right edge
+    holding = t < DROP
+
+    def dog(cc):
+        g = AN.leap(cc, fx, DOG_FROM[1], L_PH * 0.3, 'dog', u=u, to=DOG_TO, t=t, flip=True, end='sit',
+                    expr='happy', dist=None if u > 0 else (C.W + L_PH * 0.9 - DOG_FROM[0]) * walk)
+        if holding:
+            mx, my = AN.anchor(g['animal'], 'mouth')
+            red_scarf_hanging(cc, mx, my, L_PH * 0.03, t)
+        return g
+    who(ctx, dog, (fx, DOG_FROM[1]))
     LIV.front(ctx, t, 0.27)
-    k = C.land(t, TITLE)
+    light.dark(ctx, LAMP12, level=0.45, reach=L_PH * 2.4)
+    light.glow(ctx, LAMP12, r=L_PH * 0.5, a=0.5)
+
+
+def overlay(ctx, t):
+    """the title on a clay plaque, steady over the last shot (the camera does not move it)"""
+    k = C.out_back(ramp(t, TITLE, TITLE + 0.45, LIN))
     if k > 0.01:
-        with C.at(ctx, C.W / 2, C.H * 0.2, scale=0.6 + 0.4 * k):
-            look.title(ctx, 'a windy day', 0, 50, 120, 'paper')
+        size = C.H * 0.085
+        w = C.text_w('a windy day', size, 'display') + size * 1.2
+        h = size * 1.75
+        with C.at(ctx, C.W / 2, C.H * 0.16, scale=0.5 + 0.5 * k):
+            look.card(ctx, -w / 2, -h / 2, w, h, fill='paper', r=h * 0.35, shadow=True)
+            look.title(ctx, 'a windy day', 0, size * 0.5, size, 'primary')
 
 
-CUES += [(LAND, 'thud'), (DROP, 'pop'), (TITLE, 'ding')]
+CUES += [(LEAP0 + 1.1, 'thud'), (DROP, 'pop'), (TITLE, 'ding')]
+CAM.cut(T12, 1.0, C.W / 2, C.H / 2)
+CAM.key(DROP, 1.9, LA['seat_m'][0] + L_PH * 0.3, LA['seat_m'][1] - L_PH * 0.3)          # a slow push in on the two of them
 
 DUR = SHOTS[-1][1]
 TRACK = Track(**music.grid(DUR, 'cozy', BPM))
