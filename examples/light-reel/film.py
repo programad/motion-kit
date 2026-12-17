@@ -125,7 +125,7 @@ def ramp(t, t0, t1, fn=C.smooth):
 
 
 BALL = (660, 985, 36)                       # the garden's ball and pot, in the dawn and the noon shots
-POT = (1010, 900, 170)
+POT = (950, 900, 170)
 
 
 def garden_things(ctx, t):
