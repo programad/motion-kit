@@ -1,4 +1,4 @@
-"""Mascot lab: short clips that try Rive/Spine-style animation in Motion Kit on one mascot (cast.Sprout):
+"""Mascot lab: short clips that try Rive/Spine-style animation in Motion Kit on one mascot (cast.Pom):
 the rig made visible, idle, a hop, a big jump, a wave and an IK reach, a head turn through eight feelings, a sung
 line, a spoken Portuguese line and three lip-sync methods side by side.
 
@@ -22,7 +22,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
 from motionkit import rig, lips  # noqa: E402
 from motionkit.rig import keys, smooth, lerp, ellipse, States  # noqa: E402
-from cast import Sprout, FACES, POSE  # noqa: E402
+from cast import Pom, FACES, POSE  # noqa: E402
 from lab_util import palette  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
@@ -59,13 +59,13 @@ def clip_xray():
         return dict(lean=0.22 * math.sin(t * 1.6), bend=0.18 * math.sin(t * 1.6 - 0.8), nod=0.12 * math.sin(t * 1.6 - 1.5),
                     sq=0.12 * math.sin(t * 3.2) ** 3, turn=0.8 * math.sin(t * 0.8), smile=0.6,
                     lx=-34 - 60 * max(0, math.sin(t * 1.1)), ly=108 - 150 * max(0, math.sin(t * 1.1)))
-    m = Sprout(pose, W * 0.5, GROUND, 1.25)
+    m = Pom(pose, W * 0.5, GROUND, 1.25)
 
     def draw(cv, t):
         floor(cv, t)
         m.draw(cv, t, xray=True)
-        label(cv, 'The rig: 4 bones bend ONE outline (skinned Bezier points)')
-        cv.text('pink: bones   blue: outline points that follow them   ears: springs', 40, 100, 22, 'muted', 'l')
+        label(cv, 'The rig: 4 bones bend ONE soft body (no outlines)')
+        cv.text('pink: bones   purple: body points that follow them   ears and tuft: springs', 40, 100, 22, 'muted', 'l')
     return 8.0, draw, None
 
 
@@ -79,7 +79,7 @@ def clip_idle():
         br = math.sin(t * math.tau / 2.6)
         return dict(sq=0.03 * br, lean=0.04 * math.sin(t * 0.9), nod=0.05 * math.sin(t * 0.9 - 0.6) + lx * 0.06,
                     turn=lx * 0.35, look_x=lx, look_y=ly, smile=0.5, ly=108 - 6 * br, ry=108 - 6 * br)
-    m = Sprout(pose, W * 0.5, GROUND, 1.2)
+    m = Pom(pose, W * 0.5, GROUND, 1.2)
 
     def draw(cv, t):
         floor(cv, t)
@@ -108,12 +108,12 @@ def hop_pose(t, x0=-420, speed=150, period=0.5, h=70):
 
 def clip_hop():
     """a procedural hop across the floor, ears on springs"""
-    m = Sprout(lambda t: hop_pose(t), W * 0.5, GROUND, 0.95)
+    m = Pom(lambda t: hop_pose(t), W * 0.5, GROUND, 0.95)
 
     def draw(cv, t):
         floor(cv, t)
         m.draw(cv, t)
-        label(cv, 'Hop: squash on contact, stretch in the air, ears lag (spring physics)')
+        label(cv, 'Hop: squash, stretch, the body jiggles, ears and tuft lag')
     return 6.0, draw, None
 
 
@@ -131,10 +131,11 @@ def clip_jump():
         joy = keys([(0, 0), (1.9, 0), (2.1, 1), (3.0, 1), (3.3, 0)], t)
         f = face('surprised', keys([(0, 0), (0.6, 0), (0.75, 1), (1.4, 1), (1.6, 0)], t))
         f.update({k: v for k, v in face('joy', joy).items() if joy > 0.01})
+        f.pop('sq', None)
         return dict(y=keys(y, t), sq=keys(sq, t), nod=0.12 * crouch - 0.08 * keys([(0, 0), (0.7, 1), (1.2, 0)], t),
                     lx=ax, ly=ay, rx=-ax, ry=ay, look_y=0.4 * crouch - 0.6 * keys([(0, 0), (0.7, 1), (1.3, 0)], t),
                     **f)
-    m = Sprout(pose, W * 0.5, GROUND, 0.85)
+    m = Pom(pose, W * 0.5, GROUND, 0.85)
 
     def draw(cv, t):
         floor(cv, t)
@@ -151,8 +152,10 @@ def star(cv, x, y, r, rot=0.0):
         rr = r if i % 2 == 0 else r * 0.48
         pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
     sh = rig.smooth_closed(pts, 0.25)
-    cv.fill(sh, 'accent')
-    cv.stroke(sh, 'ink', 6)
+    cv.fill(sh, 'accent_dark')
+    cv.clip(sh)
+    cv.fill(sh.with_pts(sh.pts + np.array([-r * 0.12, -r * 0.16])), 'accent')
+    cv.unclip()
 
 
 def clip_reach():
@@ -184,19 +187,18 @@ def clip_reach():
         if lift > 0:                                    # the caught star goes up, held high
             d.update(rx=lerp(rx, 60, lift), ry=lerp(ry, -160, lift), rbend=-1)
         return d
-    m = Sprout(pose, cx, GROUND, 1.0)
+    m = Pom(pose, cx, GROUND, 1.0)
 
     def draw(cv, t):
         floor(cv, t)
-        if t >= 4.6:                                    # caught: drawn first, so the mitten closes over it
-            m.world(t)
-            h = m.hand_at(t)
-            star(cv, h[0], h[1] - 22, 34, 4.6 * 0.8 + (t - 4.6) * 2)
         m.draw(cv, t)
+        if t >= 4.6:                                    # caught: it rides on the tip of the arm
+            h = m.hand_at(t)
+            star(cv, h[0], h[1] - 26, 34, 4.6 * 0.8 + (t - 4.6) * 2)
         if t < 4.6:
             p = star_at(t)
             star(cv, p[0], p[1], 34, t * 0.8)
-        label(cv, 'Wave, then reach: two-bone IK takes the hand to a moving target')
+        label(cv, 'Wave, then reach: the arm aims at a moving star and catches it')
     return 7.0, draw, None
 
 
@@ -223,7 +225,7 @@ def clip_feel():
 
     def pose(t):
         return sm.at(t)[0]
-    m = Sprout(pose, W * 0.5, GROUND, 1.15)
+    m = Pom(pose, W * 0.5, GROUND, 1.15)
 
     def draw(cv, t):
         floor(cv, t)
@@ -232,6 +234,33 @@ def clip_feel():
         label(cv, 'Feelings: a state machine cross-fades face, body and turn')
         cv.text(name, W - 60, 120, 44, 'primary_dark', 'r')
     return len(names) * 1.1 + 0.6, draw, None
+
+
+def clip_look():
+    """a firefly drifts round; eyes lead, the head and body follow, ears and tuft swing (Rive pointer-follow)"""
+    def fly(t):
+        return np.array([W * 0.5 + 420 * math.sin(t * 0.9), 300 + 150 * math.sin(t * 1.7 + 0.6)])
+    cx, cy = W * 0.5, GROUND - 170
+
+    def pose(t):
+        f = fly(t)
+        dx, dy = (f[0] - cx) / 420, (f[1] - cy) / 220
+        near = math.exp(-((f[0] - cx) ** 2) / 9000)
+        return dict(look_x=max(-1, min(1, dx * 1.2)), look_y=max(-1, min(1, dy)), turn=0.55 * dx,
+                    nod=0.12 * dy, lean=0.06 * dx, smile=0.6 + 0.4 * near, cheek=0.6 + 0.4 * near,
+                    brow=0.3 * near, sq=-0.05 * near,
+                    rx=60 + 80 * max(dx, 0) * near, ry=80 - 180 * near * (dx > 0))
+    m = Pom(pose, cx, GROUND, 1.15, soft=True)
+
+    def draw(cv, t):
+        floor(cv, t)
+        m.draw(cv, t)
+        f = fly(t)
+        glow = rig.ellipse(f[0], f[1], 26, 26)
+        cv.gradient(glow, 'radial', (f[0], f[1], 0, f[0], f[1], 26), [(0, 'accent', 0.9), (1, 'accent', 0)])
+        cv.fill(rig.ellipse(f[0], f[1], 7, 7), 'accent_dark')
+        label(cv, 'Look: eyes lead, head and body follow a moving thing')
+    return 8.0, draw, None
 
 
 def clip_sing():
@@ -263,7 +292,7 @@ def clip_sing():
                     lean=0.1 * sway, nod=-0.06 * sway + 0.05 * hit, turn=0.25 * sway,
                     lx=-60 - 40 * hit, ly=-40 + 60 * (n % 2), rx=60 + 40 * hit, ry=20 - 60 * (n % 2),
                     smile=0.8, brow=0.2 + 0.5 * loud * m['k'], look_x=0.3 * sway, cheek=0.9)
-    mm = Sprout(pose, W * 0.5, GROUND, 1.1)
+    mm = Pom(pose, W * 0.5, GROUND, 1.1, soft=True)
 
     def draw(cv, t):
         floor(cv, t)
@@ -290,7 +319,7 @@ def clip_compare():
     ms = []
     for i, (name, L) in enumerate(tracks):
         x = W * (i + 0.5) / len(tracks)
-        ms.append((name, L, Sprout(lambda t: dict(smile=0.5, sq=0.02 * math.sin(t * 2.4 + i)), x, GROUND + 40, 0.78,
+        ms.append((name, L, Pom(lambda t: dict(smile=0.5, sq=0.02 * math.sin(t * 2.4 + i)), x, GROUND + 40, 0.78,
                                    seed=i)))
 
     def draw(cv, t):
@@ -320,7 +349,7 @@ def clip_pt(audio, words_path, t0, t1):
         return dict(lean=0.05 * g, nod=0.05 * math.sin(t * 2.1) - 0.04 * loud, turn=0.3 * g, look_x=0.3 * g,
                     brow=0.15 + 0.35 * loud, smile=0.35,
                     lx=-80 - 20 * math.sin(t * 2.6), ly=20 + 40 * math.sin(t * 1.7), rx=34, ry=108)
-    m = Sprout(pose, W * 0.5, GROUND, 1.1)
+    m = Pom(pose, W * 0.5, GROUND, 1.1, soft=True)
 
     def draw(cv, t):
         floor(cv, t)
@@ -332,9 +361,11 @@ def clip_pt(audio, words_path, t0, t1):
     return t1 - t0, draw, (audio, t0, t1)
 
 
-CLIPS = dict(xray=clip_xray, idle=clip_idle, hop=clip_hop, jump=clip_jump, reach=clip_reach, feel=clip_feel,
+CLIPS = dict(xray=clip_xray, idle=clip_idle, look=clip_look, hop=clip_hop, jump=clip_jump, reach=clip_reach, feel=clip_feel,
              sing=clip_sing, compare=clip_compare)
 NOTES = dict(
+    look='Soft look (gradients). Rive characters follow the pointer: the eyes move first, then the head turns, '
+         'then the body leans; ears and tuft swing behind. The arm waves when the firefly comes close.',
     xray='Four bones (root, hips, belly, head) bend one smooth outline: every Bezier anchor and handle follows the '
          'bones by weight (auto weights, like Spine). The face slides round the body for the head turn (parallax), '
          'the ears are two-segment springs, the arms are two-bone IK.',
@@ -357,7 +388,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes (ç, ão, nh, lh, r) plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(xray='The rig', idle='Idle', hop='Hop', jump='Jump', reach='Wave and reach', feel='Feelings',
+TITLES = dict(xray='The rig', idle='Idle', look='Follow with the eyes', hop='Hop', jump='Jump', reach='Wave and reach', feel='Feelings',
               sing='Sings (English)', compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 
 

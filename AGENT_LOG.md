@@ -2,6 +2,16 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-18 15:35 BRT · Claude Code cloud thread, Opus 5.5 · Mascot round 2: soft and borderless, learnt from Rive
+- Owner on the first mascot: "terrible and full of hard borders, that's not how Rive mascots work; take inspiration
+  from Duolingo-style light, cute mascots and from Rive's code". Rule added in docs/RULES.md (Characters).
+- Studied rive-runtime (skinning, elastic ease, blend states, joysticks) and played its sample characters with
+  @rive-app/canvas in headless Chromium (strips only; third-party files not copied). Findings in docs/MASCOT-RIG.md.
+- `rig`: `elastic_out` (Rive's ElasticEase), `'elastic'`/`'bouncy'` keys, `gradient()` on both canvases and the
+  web player. Lab: Pom replaces Sprout (borderless, flat or soft gradients, jiggling body, trailing nub arms, lagged
+  turn, springy tuft and ears, smiling lower lids); new "follow with the eyes" clip. Preview page updated.
+- Next: the owner's verdict on Pom; hand-drawn key poses for turn and look blended by an input (Rive joysticks).
+
 ## 2026-12-18 15:20 BRT · Claude Code cloud thread, Opus 5.5 · Rive/Spine-style mascot rig and phoneme lip sync
 - An exploration the owner asked for: get closer to Rive/Spine mascot animation (bones, mesh deformation, physics,
   state machines) and sync mouths to spoken and sung voices. Findings and next steps: `docs/MASCOT-RIG.md`.

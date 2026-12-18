@@ -386,7 +386,8 @@ class Follow:
 # ---------------------------------------------------------------- poses, keys, states
 def keys(track, t):
     """a keyframed value: track = [(t, value, ease_name_into_this_key)], ease in 'linear', 'smooth', 'out', 'in',
-    'back' (overshoot), 'hold' (step). Values may be numbers or tuples."""
+    'back' (overshoot), 'elastic' and 'bouncy' (Rive's elastic ease), 'hold' (step). Values may be numbers or
+    tuples."""
     if t <= track[0][0]:
         return track[0][1]
     for (t0, v0, *_), (t1, v1, *e) in zip(track, track[1:]):
@@ -404,9 +405,25 @@ def _back(u, s=1.7):
     return u * u * ((s + 1) * u + s) + 1
 
 
+def elastic_out(u, amplitude=1.0, period=0.4):
+    """Rive's ElasticEase.easeOut (rive-runtime src/animation/elastic_ease.cpp): overshoots and rings to rest.
+    amplitude < 1 softens the first swing, period is the ring length as a share of the move"""
+    if u <= 0:
+        return 0.0
+    if u >= 1:
+        return 1.0
+    s = period / 4 if amplitude < 1 else period / TAU * math.asin(1 / amplitude)
+    a = amplitude
+    if amplitude < 1 and u < abs(s):
+        l = u / abs(s)
+        a = amplitude * l + (1 - l)
+    return a * 2 ** (-10 * u) * math.sin((u - s) * TAU / period) + 1
+
+
 EASES = {
     'linear': lambda u: u, 'smooth': smooth, 'out': lambda u: 1 - (1 - u) ** 3, 'in': lambda u: u ** 3,
-    'back': _back, 'hold': lambda u: 0.0 if u < 1 else 1.0,
+    'back': _back, 'hold': lambda u: 0.0 if u < 1 else 1.0, 'elastic': elastic_out,
+    'bouncy': lambda u: elastic_out(u, 0.6, 0.5),
 }
 
 
@@ -498,6 +515,17 @@ class CairoCanvas(Canvas):
         self.ctx.set_line_join(cairo.LINE_JOIN_ROUND)
         self.ctx.stroke()
 
+    def gradient(self, s, kind, geom, stops):
+        """fill a shape with a 'radial' (x0, y0, r0, x1, y1, r1) or 'linear' (x0, y0, x1, y1) gradient;
+        stops [(offset, colour, alpha)]"""
+        import cairo
+        self._path(s)
+        g = cairo.RadialGradient(*geom) if kind == 'radial' else cairo.LinearGradient(*geom)
+        for off, c, a in stops:
+            g.add_color_stop_rgba(off, *self.rgba(c, a))
+        self.ctx.set_source(g)
+        self.ctx.fill()
+
     def clip(self, s):
         """clip what follows to a shape until unclip()"""
         self.ctx.save()
@@ -550,6 +578,14 @@ class RecordCanvas(Canvas):
     def stroke(self, s, color, width, a=1.0):
         """stroke a shape with round caps and joins"""
         self.ops.append([self._style('s', self.rgba(color, a), width), _svg(s)])
+
+    def gradient(self, s, kind, geom, stops):
+        """a gradient fill, kept inline (its geometry changes every frame)"""
+        st = []
+        for off, c, a in stops:
+            r, g, b, al = self.rgba(c, a)
+            st.append([round(off, 3), f'rgba({int(r * 255)},{int(g * 255)},{int(b * 255)},{al:.3f})'])
+        self.ops.append(['g', _svg(s), kind[0], [round(v, 1) for v in geom], st])
 
     def clip(self, s):
         """clip what follows to a shape until unclip()"""
@@ -613,7 +649,7 @@ async function pick(i){
   playing=false;playB.textContent='Play';
   cur=CLIPS[i];if(typeof cur.data==='string'){note.textContent='loading...';cur.data=await (await fetch(cur.data)).json();}
   const d=cur.data;cv.width=d.w;cv.height=d.h;dur=d.frames.length/d.fps;
-  paths=d.frames.map(f=>f.map(op=>op[0]==='u'||op[0]==='t'?op:[op[0],new Path2D(op[1])]));
+  paths=d.frames.map(f=>f.map(op=>op[0]==='u'||op[0]==='t'?op:op[0]==='g'?['g',new Path2D(op[1]),op[2],op[3],op[4]]:[op[0],new Path2D(op[1])]));
   audio=cur.audio?new Audio(cur.audio):null;if(audio){audio.preload='auto';audio.onended=()=>{playing=false;playB.textContent='Play';};}
   [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;draw(0);
 }
@@ -623,6 +659,8 @@ function draw(t){
   for(const op of paths[n]){
     if(op[0]==='c'){cx.save();cx.clip(op[1]);continue;}
     if(op[0]==='u'){cx.restore();continue;}
+    if(op[0]==='g'){const g=op[3];const gr=op[2]==='r'?cx.createRadialGradient(g[0],g[1],g[2],g[3],g[4],g[5]):cx.createLinearGradient(g[0],g[1],g[2],g[3]);
+      for(const s of op[4])gr.addColorStop(s[0],s[1]);cx.fillStyle=gr;cx.fill(op[1]);continue;}
     if(op[0]==='t'){const st=d.styles[op[5]];cx.fillStyle=st[1];cx.font='700 '+op[4]+'px system-ui,sans-serif';
       cx.textAlign={c:'center',l:'left',r:'right'}[op[6]];cx.fillText(op[1],op[2],op[3]);continue;}
     const st=d.styles[op[0]];

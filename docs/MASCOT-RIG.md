@@ -36,9 +36,32 @@ copied that model rather than Spine's image meshes.
   time (stressed and long vowels longer, so a sung note holds its vowel), and **Rhubarb Lip Sync** on the audio;
   a loudness envelope that scales the jaw; a damped spring on every mouth parameter, lips leading the sound by
   35 ms, closures (m, b, p) held long enough to read.
-- `examples/mascot-lab/`: Sprout (review sheet: `docs/img/mascot-lab-cast.jpg`) (an original round mascot, `cast.py` draws its review sheet) and nine clips
+- `examples/mascot-lab/`: Pom (review sheet: `docs/img/mascot-lab-cast.jpg`), an original round mascot, and ten clips
   (`lab.py`): the rig made visible, idle, hop, jump, wave and IK reach, eight feelings through a state machine,
   a sung English line danced on its tracked beats, a pt-BR spoken line, and three lip-sync methods side by side.
+
+## Round 2: soft and borderless (owner remark, 18 Dec)
+
+The first mascot (Sprout) had thick ink outlines and noodle arms; the owner called it terrible: "full of hard
+borders, that's not how Rive mascots work". So we studied Rive itself:
+
+- **Their code** (github.com/rive-app/rive-runtime, MIT): skinning is the same linear blend as ours (bone world x
+  inverse bind, up to four bones a vertex, weights in 8 bits); keys ease with cubic curves or an **elastic ease**
+  (ported as `rig.elastic_out`, `'elastic'`/`'bouncy'` in `rig.keys`); blend states mix animations by an input
+  (1D and direct), and joysticks scrub two animations from an x/y input: **a head turn or a look in Rive is
+  key poses drawn by hand and blended**, not geometry. Rive has no physics; secondary motion is keyed or scripted.
+- **Their sample characters** (the `.riv` files in rive-runtime and rive-wasm, played with `@rive-app/canvas` in
+  headless Chromium and filmed as strips): a soft bird, a kids' monster, three avatars, a juice glass, a soldier.
+  The cute ones share: no outlines, form from tone (shade, highlight, gradients), big eyes with two highlights,
+  tiny limbs, one round head-body, a loop that never stops (bob, sway, blink, a happy squint), and overshoot on
+  every change.
+- **What changed here**: Pom replaces Sprout (`examples/mascot-lab/cast.py`): borderless, flat or soft (radial
+  gradients, `soft=True`), nub arms that aim and trail (a damped follow per arm), a jiggling body (an underdamped
+  follow on the squash), lagged lean/nod/turn, a springy tuft and ears, eyes with a rising lower lid when it
+  smiles, brows that appear only when they act. Canvases gained `gradient()` (cairo and the web player).
+- Not reached from here: rive.app's community library (the network blocks it). The sample files are third-party
+  art in Rive's repos: studied, not copied or shipped.
+- Next for the look: hand-drawn key poses for the turn and the look, blended by an input like a Rive joystick.
 
 ## How good it is (honest)
 

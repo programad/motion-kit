@@ -1,7 +1,8 @@
 # Mascot lab
 
-Rive/Spine-style animation tried on one original mascot, Sprout: bones that bend one vector outline, spring ears,
-IK arms, a parallax head turn, a state machine of feelings and phoneme lip sync. Findings: `docs/MASCOT-RIG.md`.
+Rive-style animation tried on one original mascot, Pom: round, soft and borderless (flat or gradient), bones that
+bend one body, a body that jiggles, nub arms that trail, springy ears and tuft, a head turn, a state machine of
+feelings and phoneme lip sync. Findings: `docs/MASCOT-RIG.md`.
 
 ```
 python examples/mascot-lab/cast.py out/cast.png          # the review sheet: faces, mouth shapes, turns, squash

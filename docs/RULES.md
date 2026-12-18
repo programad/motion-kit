@@ -257,6 +257,16 @@ broken; the others are for whoever writes the film (you, or Claude).
 
 ## Characters
 
+### Rigged mascots are soft and borderless (owner, 18 Dec 2026)
+- Owner, on the first rigged mascot: "that mascot is terrible and full of hard borders. That's not how Rive
+  mascots work." A rigged mascot (`motionkit.rig`, `examples/mascot-lab`) has **no ink outline**: its form comes
+  from a darker shade crescent, a highlight and a lighter belly (or a radial gradient for the soft look), its
+  parts read by tone (arms a step darker than the body), big glossy eyes, nub limbs, head and body as one shape.
+- It moves like a Rive character: the body jiggles after a landing (an underdamped follow on the squash), arms,
+  ears and tufts trail the move, eyes lead a look and the head and body follow, eases overshoot (`'elastic'`,
+  `'bouncy'` in `rig.keys`).
+- Look at soft mascots before drawing one: the Rive runtime's own sample files (see `docs/MASCOT-RIG.md`).
+
 ### Keep one drawing style through the gag (owner review, 12 Dec 2026)
 
 When a cast sheet is approved, compare the actual live poses with the sheet. Check the opening wide shot,
