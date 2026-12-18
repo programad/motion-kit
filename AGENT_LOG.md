@@ -2,6 +2,17 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-18 18:10 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 5: merged designed shapes, fixed paint order, pop check
+- Owner on round 4: "still terrible... just ellipses... things changing a layer position, very abrupt, very violent,
+  sometimes flickering... merging shapes, shape shifting". Rules in docs/RULES.md (three rules and a check).
+- `puppet.draw` rewritten: fixed paint order with depth dissolves (no sorting), same-colour forms merged into one
+  outline (`merge`, needs shapely: added to requirements.txt), `head_shape` (front and side outlines that morph),
+  `plate` (ears, spikes, chest tuft), `Blob.patch` (a face as a region of the head). `rig` fills take an offset.
+- `examples/mascot-lab/lab.py --pops`: fails on any frame where a solid blob changes at once. All clips pass.
+- Stands: rig, lips, puppet checks pass; pops none; sheets and strips looked at; page plays headless. Not watched at
+  speed or with sound. The designs are still the weak part (see docs/MASCOT-RIG.md, Round 5).
+- Next: the owner's verdict; designed bodies, hands and feet (outlines, not balls); a tuner page.
+
 ## 2026-12-18 16:45 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 4: puppets posed in 3D, every angle, cycles
 - Owner on the four flat mascots: arms "just hanging in different colors in front of their bodies"; wants more
   complex mascots and to fine tune "all the angles, positions, animations, cycles". Rules in docs/RULES.md.

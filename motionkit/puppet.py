@@ -29,7 +29,11 @@ import math
 import numpy as np
 
 from . import rig
-from .rig import Shape, ellipse, smooth_closed, tube, lerp, mat, Follow, smooth, hull
+from shapely.geometry import Point, Polygon
+from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
+
+from .rig import Shape, ellipse, smooth_closed, tube, lerp, mat, Follow, smooth, hull  # noqa: F401
 
 
 # ---------------------------------------------------------------- 3D helpers
@@ -87,6 +91,22 @@ def hose(a, b, c, ra, rb, rc, n=4):
     return out
 
 
+def soft_chain(nodes, sub=4):
+    """[(point, radius)] with `sub` steps between neighbours on a smooth curve through them (a tail, a long ear)"""
+    P = [np.asarray(q, float) for q, _ in nodes]
+    R = [float(r) for _, r in nodes]
+    n, out = len(P), []
+    for i in range(n - 1):
+        p0, p1, p2, p3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, n - 1)]
+        for j in range(sub):
+            u = j / sub
+            q = 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u +
+                       (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+            out.append((q, lerp(R[i], R[i + 1], smooth(u))))
+    out.append((P[-1], R[-1]))
+    return out
+
+
 def _dir(lon, lat):
     """a unit direction on a head: lon degrees round from the front (+ toward +x), lat degrees up"""
     lo, la = math.radians(lon), math.radians(lat)
@@ -130,11 +150,139 @@ class Blob:
         N /= np.linalg.norm(N, axis=1, keepdims=True)
         return (self.c[None, :] + N @ self.M.T)[:, :2]
 
+    def patch(self, lon, lat, rx, ry, n=32):
+        """the area of an oval region OF the surface round (lon, lat), as seen: the part that has turned away is cut
+        off along the outline, so the region slides to the edge and closes as the form turns (a face on a head)"""
+        lo, la = math.radians(lon), math.radians(lat)
+        nrm = _dir(lon, lat)
+        t1 = np.array([math.cos(lo), 0.0, -math.sin(lo)])
+        t2 = np.array([math.sin(lo) * math.sin(la), math.cos(la), math.cos(lo) * math.sin(la)])
+        a = np.arange(n) * math.tau / n
+        N = nrm[None, :] + np.outer(rx * np.cos(a) / self.rho, t1) + np.outer(ry * np.sin(a) / self.rho, t2)
+        N /= np.linalg.norm(N, axis=1, keepdims=True)
+        g = self.R[2] / self.radii                           # facing of a direction N is N . g
+        gh = g / np.linalg.norm(g)
+        f = N @ gh
+        vis = f >= 0
+        to2 = lambda D: (np.atleast_2d(D) @ self.M.T)[:, :2] + self.c[:2]
+        if vis.all():
+            return Polygon(to2(N)).buffer(0)
+        if not vis.any():
+            return Polygon()
+        k0 = next(i for i in range(n) if vis[i] and not vis[i - 1])      # the visible run of the region's edge
+        run = []
+        i = k0
+        while vis[i % n]:
+            run.append(i % n)
+            i += 1
+        cut = lambda ia, ib: _unit(N[ia] + (N[ib] - N[ia]) * (f[ia] / (f[ia] - f[ib])))   # where the edge crosses
+        enter, leave = cut(run[0], (run[0] - 1) % n), cut(run[-1], (run[-1] + 1) % n)
+        e1 = _unit(nrm - gh * float(nrm @ gh))               # on the outline, toward the region's middle
+        e2 = np.cross(gh, e1)
+        ang = lambda D: math.atan2(float(D @ e2), float(D @ e1))
+        a0, a1 = ang(leave), ang(enter)                      # back along the outline through the middle (angle 0)
+        arc = [math.cos(a) * e1 + math.sin(a) * e2 for a in np.linspace(a0, a1, 14)[1:-1]]
+        return Polygon(to2(np.array([enter] + [N[j] for j in run] + [leave] + arc))).buffer(0)
+
     def disc(self, lon, lat, rx, ry=None, du=0.0, dv=0.0, n=10):
         """an ellipse of radii rx, ry laid on the surface round (lon, lat), shifted (du, dv) pixels: a shape"""
         ry = rx if ry is None else ry
         a = np.arange(n) * math.tau / n
         return smooth_closed(self.wrap(lon, lat, np.c_[du + rx * np.cos(a), dv + ry * np.sin(a)]), 1.0)
+
+
+# ---------------------------------------------------------------- forms that merge
+def circles(items):
+    """the area of a chain of balls [(point, radius)] seen flat: every circle and the band between neighbours"""
+    cs = [Point(float(q[0]), float(q[1])).buffer(max(float(r), 0.5), quad_segs=10) for q, r in items]
+    return unary_union(cs + [unary_union([a, b]).convex_hull for a, b in zip(cs, cs[1:])])
+
+
+def blob_geom(blob, n=44):
+    """the area of a Blob's outline"""
+    A = blob.M[:2]
+    vals, vecs = np.linalg.eigh(A @ A.T)
+    a = np.arange(n) * math.tau / n
+    P = (vecs * np.sqrt(np.maximum(vals, 1e-9))) @ np.stack([np.cos(a), np.sin(a)])
+    return Polygon((P.T + blob.c[:2])).buffer(0)
+
+
+def merge(geoms, join=6.0):
+    """forms of one colour as ONE area: their union, with every inward corner where two forms meet filled by
+    a curve of radius `join` (a head flows into its ears, an arm into the body). Vector all the way: it does not
+    shimmer from frame to frame."""
+    u = unary_union([g for g in geoms if not g.is_empty])
+    if join > 0:
+        u = u.buffer(join, quad_segs=5).buffer(-join, quad_segs=5)
+    return u.simplify(0.3)
+
+
+def to_shape(g):
+    """an area as a rig.Shape (straight segments short enough to read as curves; holes stay holes)"""
+    cmds = []
+    for poly in getattr(g, 'geoms', [g]):
+        if poly.is_empty or poly.geom_type != 'Polygon':
+            continue
+        poly = poly.simplify(0.3)                              # under a third of a pixel: not seen, half the points
+        if poly.is_empty or poly.geom_type != 'Polygon':
+            continue
+        poly = orient(poly, -1.0)
+        for ring in [poly.exterior] + list(poly.interiors):
+            xy = list(ring.coords)[:-1]
+            cmds += [('M', *xy[0])] + [('L', *q) for q in xy[1:]] + [('Z',)]
+    return Shape(cmds)
+
+
+def _wave(ctrl, deg):
+    """a periodic curve through [(degrees, value)] control points, eased between them"""
+    if not ctrl:
+        return 1.0
+    c = sorted((a % 360.0, v) for a, v in ctrl)
+    c = [(c[-1][0] - 360.0, c[-1][1])] + c + [(c[0][0] + 360.0, c[0][1])]
+    deg = deg % 360.0
+    for (a0, v0), (a1, v1) in zip(c, c[1:]):
+        if a0 <= deg <= a1:
+            return lerp(v0, v1, smooth((deg - a0) / max(a1 - a0, 1e-9)))
+    return c[0][1]
+
+
+def head_geom(Rh, centre, radii, shape=None, n=96):
+    """a head's outline as an area. Without `shape` it is the ellipsoid's outline. With shape = dict(front=[(deg,
+    k)], side=[(deg, k)]) the outline is DESIGNED: k scales the radius at each angle round the head (0 = its +x
+    side, 90 = down) for the front view and for the side view (drawn facing +x), and the two are blended by how
+    far the head is turned, so cheek tufts, a chin or a brow ridge appear, slide and vanish as it turns."""
+    if not shape:
+        return blob_geom(Blob(centre, Rh, radii))
+    yaw = math.atan2(Rh[0, 2], Rh[2, 2])
+    w = math.sin(yaw) ** 2
+    a, b, c = radii
+    rx = math.sqrt((a * math.cos(yaw)) ** 2 + (c * math.sin(yaw)) ** 2)
+    roll = math.atan2(-Rh[0, 1], Rh[1, 1])
+    cr, sr = math.cos(roll), math.sin(roll)
+    pts = []
+    for i in range(n):
+        deg = i * 360.0 / n
+        m = lerp(_wave(shape.get('front'), deg), _wave(shape.get('side'), deg if math.sin(yaw) >= 0 else 180.0 - deg), w)
+        x, y = rx * m * math.cos(math.radians(deg)), b * m * math.sin(math.radians(deg))
+        pts.append((centre[0] + cr * x - sr * y, centre[1] + sr * x + cr * y))
+    return Polygon(pts).buffer(0)
+
+
+EAR_POINT = [(-1.0, 0.0), (-0.98, 0.3), (-0.72, 0.62), (-0.3, 0.9), (-0.05, 1.0), (0.12, 0.98), (0.45, 0.78),
+             (0.8, 0.45), (0.98, 0.18), (1.0, 0.0)]
+
+
+def plate(base, tip, U, outline, thin=0.42):
+    """a flat designed shape standing in space (an ear, a fin, a leaf): outline points (u -1..1 across, v 0..1
+    from base to tip) on the plane through base and tip with half width U (a 3D vector). Seen edge on it keeps
+    `thin` of its width, so it never vanishes."""
+    b, V = np.asarray(base, float)[:2], (np.asarray(tip, float) - np.asarray(base, float))[:2]
+    n = np.array([-V[1], V[0]]) / max(float(np.linalg.norm(V)), 1e-6)
+    wU = float(np.dot(np.asarray(U, float)[:2], n))
+    full = float(np.linalg.norm(U))
+    if abs(wU) < thin * full:
+        wU = thin * full * (1.0 if wU >= 0 else -1.0)
+    return Polygon([b + n * wU * u + V * v for u, v in outline]).buffer(0)
 
 
 # ---------------------------------------------------------------- pose and design
@@ -169,9 +317,12 @@ DESIGN = dict(
     torso=(50.0, 56.0, 44.0),    # radii: pelvis, belly, chest
     split_hips=False,            # True: the pelvis is its own form in the 'hips' colour (shorts under a shirt)
     belly=None,                  # (lat, rx, ry): a lighter patch on the belly
+    bib=None,                    # [(x, y), ...]: a designed chest patch (fluff, a bib) on the front of the belly
+    head_shape=None,             # dict(front=[(deg, k)], side=[(deg, k)]): a designed head outline (see head_geom)
     neck=20.0, head_up=62.0, head_fwd=4.0,           # chest to neck, neck to head centre (up, forward)
     head=(94.0, 84.0, 86.0),     # head radii: across, up, front to back
-    face=None,                   # dict(up, fwd, radii): a face form in front of the head (skin under hair)
+    face=None,                   # dict(up, fwd, radii, patch=(lat, rx, ry)): a face in front of the head (skin
+                                 # under hair): a form that shows in profile plus a region of the head's surface
     snout=None,                  # dict(up, fwd, radii): a muzzle or beak base on the head
     beak=None,                   # dict(up, fwd, radii): a beak whose lower half drops with the jaw
     nose=None,                   # (lat, rx, ry): a nose on the snout (or the head)
@@ -398,237 +549,293 @@ class Puppet:
 
     # ---- drawing
     def draw(self, cv, t, mouth=None, xray=False):
-        """draw the puppet at t, back to front by depth; mouth from lips.Lips.at(t) or None; xray shows joints"""
+        """draw the puppet at t; mouth from lips.Lips.at(t) or None; xray shows joints. The order of the layers
+        is FIXED (it never flips between frames). Forms of one colour are merged into one outline with soft
+        joins; a part that can be in front or behind (an arm, the tail, a snout, a scarf) is drawn behind and
+        again in front with an opacity that follows its depth, so a change of side is a short dissolve."""
         J, p = self.solve(t)
         d, S = self.d, self.S
         M3 = self._screen(p)
         col = self.col
         sh_of = lambda c: self._shade_of(cv, c)
-        out = lambda shape: shape.transformed(M3)
-        circ = lambda items: out(hull([(q[0], q[1], r) for q, r in items]))
+        out = lambda g: (g if isinstance(g, Shape) else to_shape(g)).transformed(M3)
+        front = lambda dz, band=16.0: smooth(min(max(dz / band + 0.5, 0.0), 1.0))
 
-        def shaded(shape, colour, lift=10.0):
-            """a borderless form: its colour with one shade band along the lower edge"""
+        def paint(g, colour, a=1.0, lift=0.0):
+            """fill a form; with lift, one shade band along its lower edge. Returns its screen shape."""
+            if g.is_empty or a <= 0.01:
+                return None
+            shp = out(g)
             shade = sh_of(colour)
-            if shade == colour:
-                cv.fill(shape, colour)
+            if lift and shade != colour and a > 0.99:
+                cv.fill(shp, shade)
+                cv.clip(shp)
+                cv.fill(shp, colour, 1.0, (0.0, -lift * S))
+                cv.unclip()
+            else:
+                cv.fill(shp, colour, a)
+            return shp
+
+        def contact(g, onto, a, dx=3.0, dy=7.0):
+            """the soft shade a form in front leaves on the forms behind it"""
+            if a <= 0.004 or g.is_empty:
                 return
-            cv.fill(shape, shade)
-            cv.clip(shape)
-            P = shape.pts
-            cx = (P[:, 0].min() + P[:, 0].max()) / 2
-            cv.fill(shape.transformed(np.array([[1.03, 0, -0.03 * cx], [0, 1, -lift * S], [0, 0, 1]])), colour)
-            cv.unclip()
+            shp = out(g)
+            for o in onto:
+                if o is not None:
+                    cv.clip(o)
+                    cv.fill(shp, 'shadow', a, (dx * S, dy * S))
+                    cv.unclip()
 
-        def contact(shape, onto, dx=3.0, dy=7.0, a=0.13):
-            """the soft shade a form in front leaves on the form behind it"""
-            cv.clip(onto)
-            cv.fill(shape.transformed(mat(dx * S, dy * S)), 'shadow', a)
-            cv.unclip()
+        def buckets(items):
+            """[(colour, geom)] -> [(colour, merged geom)] in order of first appearance"""
+            order, by = [], {}
+            for c, g in items:
+                if c not in by:
+                    by[c] = []
+                    order.append(c)
+                by[c].append(g)
+            return [(c, merge(by[c], 3.0)) for c in order]
 
-        parts = []                                           # (depth, draw function)
-        lift = max(0.0, -p['y'])
-        g = 1 / (1 + lift / 160)
+        lift_y = max(0.0, -p['y'])
+        g_ = 1 / (1 + lift_y / 160)
         feet_x = [J['ankl'][0], J['ankr'][0]]
         gx = self.X + (p['x'] + (min(feet_x) + max(feet_x)) / 2 * 0.5) * S
-        gw = (max(d['torso']) * 0.9 + (max(feet_x) - min(feet_x)) * 0.3 + 26) * S * g
-        cv.fill(ellipse(gx, self.Y + 2 * S, gw, 12 * S * g), 'shadow', 0.10 * g + 0.03)
+        gw = (max(d['torso']) * 0.9 + (max(feet_x) - min(feet_x)) * 0.3 + 26) * S * g_
+        cv.fill(ellipse(gx, self.Y + 2 * S, gw, 12 * S * g_), 'shadow', 0.10 * g_ + 0.03)
 
-        # torso
+        C = col('body')
+        tz, hz = float(J['belly'][2]), float(J['head'][2])
+        under, core, over = [], [], []                       # body level: (colour, geom) / geoms / (colour, geom, alpha)
+        put = lambda c, g: core.append(g) if c == C else under.append((c, g))
+
+        # ---------------- gather the body level
         tr = d['torso']
         ts = [(J['pelvis'], tr[0]), (J['belly'], tr[1]), (J['chest'], tr[2])]
-        torso = circ(ts if not d['split_hips'] else ts[1:])
-        hips = circ(ts[:1])
-        tz = J['belly'][2]
-        belly_blob = Blob(J['belly'], J['Rb'], (tr[1], tr[1], tr[1]))
-
-        def draw_torso():
-            if d['split_hips']:
-                shaded(hips, col('hips'), 6)
-            shaded(torso, col('body'))
-            if d['belly'] and belly_blob.facing(0, d['belly'][0]) > 0.05:
-                cv.clip(torso)
-                cv.fill(out(belly_blob.disc(0, d['belly'][0], d['belly'][1], d['belly'][2])), col('belly'))
-                cv.unclip()
-        parts.append((tz, draw_torso))
-
-        # legs and feet
-        for sd, k in ((-1, 'l'), (1, 'r')):
-            lr = d['leg_r']
-            pts = hose(J['hip' + k], J['knee' + k], J['ank' + k], *lr)
-            up, lo = circ(pts[:5]), circ(pts[4:])
-            lz = (J['knee' + k][2] + J['ank' + k][2]) / 2 - 4
-
-            def draw_leg(up=up, lo=lo):
-                shaded(lo, col('leg'), 4)
-                shaded(up, col('thigh'), 4)
-            parts.append((min(lz, tz - 1) if not d['split_hips'] else lz, draw_leg))
+        g_torso = circles(ts if not d['split_hips'] else ts[1:])
+        core.append(g_torso)
+        legs = []
+        for k in 'lr':
+            pts = hose(J['hip' + k], J['knee' + k], J['ank' + k], *d['leg_r'])
             Rf = J['Rt'] @ rot_x(p[k + 'ft'])
             fb = Blob(J['ank' + k] + Rf @ np.array([0, 0, d['foot_fwd']]), Rf, d['foot'])
-            parts.append((fb.c[2] + 2, lambda fb=fb: shaded(out(fb.outline()), col('foot'), 4)))
-
-        # tail
+            legs.append((circles(pts[:5]), circles(pts[4:]), blob_geom(fb)))
+        for th, shin, foot in legs:
+            put(col('leg'), shin)
+        for th, shin, foot in legs:
+            put(col('foot'), foot)
+        if d['split_hips']:
+            put(col('hips'), circles(ts[:1]))
+        for th, shin, foot in legs:
+            put(col('thigh'), th)
+        g_tail = tail_nodes = None
         if d['tail']:
             tl = d['tail']
             n = len(tl['r'])
-            nodes = [(J[f'tail{k}'], tl['r'][k]) for k in range(n)]
-            fine = []
-            for (a, ra), (b, rb) in zip(nodes, nodes[1:]):
-                fine += [(lerp(a, b, u), lerp(ra, rb, u)) for u in (0.0, 0.5)]
-            fine.append(nodes[-1])
-            tshape = circ(fine)
-            tipn = tl.get('tip', 0)
-            tipshape = circ(fine[-(2 * tipn):]) if tipn else None
-            zt = float(np.mean([q[2] for q, _ in nodes[1:]]))
-
-            def draw_tail():
-                shaded(tshape, col('tail'), 6)
-                if tipshape is not None:
-                    cv.fill(tipshape, col('tail_tip'))
-                if tl.get('spikes'):
-                    r, c = tl['spikes']
-                    for q, rr in nodes[1:-1]:
-                        cv.fill(out(ellipse(q[0], q[1] - rr - r * 0.3, r, r)), c)
-            parts.append((zt, draw_tail))
-
-        # back spikes
+            tail_nodes = [(J[f'tail{k}'], tl['r'][k]) for k in range(n)]
+            fine = soft_chain(tail_nodes, 4)
+            g_tail = circles(fine)
+            put(col('tail'), g_tail)
+            k_tail = front(float(np.mean([q[2] for q, _ in tail_nodes[1:]])) - tz)
+        spikes = []                                          # (geom, level 'body' | 'head' | 'tail', depth)
         if d['spikes']:
             sp = d['spikes']
-            pts3 = [J['pelvis'] + J['Rb'] @ np.array([0, -tr[0] * 0.2, -tr[0]]),
-                    J['belly'] + J['Rb'] @ np.array([0, -8, -tr[1] - d['belly_fwd']]),
-                    J['chest'] + J['Rc'] @ np.array([0, -10, -tr[2]])]
             hb0 = Blob(J['head'], J['Rh'], d['head'])
-            pts3 += [hb0.at(180, la) for la in sp.get('lats', (10, 45, 78))]
-            for q in pts3:
-                q = q + _unit(q - J['belly']) * sp['r'] * 0.25
-                parts.append((q[2] - 1, lambda q=q: cv.fill(out(ellipse(q[0], q[1], sp['r'], sp['r'])), sp['col'])))
-
-        # arms
-        for sd, k in ((-1, 'l'), (1, 'r')):
+            spots = [(J['pelvis'] + J['Rb'] @ np.array([0, -tr[0] * 0.25, -tr[0]]), J['Rb'], 'body'),
+                     (J['belly'] + J['Rb'] @ np.array([0, -6, -tr[1] - d['belly_fwd']]), J['Rb'], 'body'),
+                     (J['chest'] + J['Rc'] @ np.array([0, -8, -tr[2]]), J['Rc'], 'body')]
+            spots += [(hb0.at(180, la), J['Rh'] @ rot_x(math.radians(-la)), 'head') for la in sp.get('lats', (10, 45, 78))]
+            for q, R, lv in spots:
+                up_, back_ = R @ np.array([0, -1.0, 0]), R @ np.array([0, 0, -1.0])
+                tri = [q + up_ * sp['r'] * 0.9 - back_ * 3, q + back_ * sp['r'] * 1.5, q - up_ * sp['r'] * 0.9 - back_ * 3]
+                spikes.append((Polygon([v[:2] for v in tri]).buffer(0).buffer(3.5, quad_segs=3), lv, q[2]))
+            for g, lv, z in spikes:
+                if lv == 'body':
+                    under.append((sp['col'], g))
+        arms = []
+        for k in 'lr':
             ar = d['arm_r']
             root = lerp(J['sh' + k], J['chest'], 0.35)        # the arm starts inside the shoulder
             pts = [(root, ar[0])] + hose(J['sh' + k], J['el' + k], J['hand' + k], *ar)
-            up, lo = circ(pts[:6]), circ(pts[5:-1])
-            hand = circ(pts[-2:])
-            whole = circ(pts)
-            az = (J['el' + k][2] + 2 * J['hand' + k][2]) / 3 - 6
+            g_up, g_lo = circles(pts[:6]), circles(pts[5:-1])
+            g_hand = circles([(pts[-1][0], ar[2] * 1.12)])
+            az = (J['el' + k][2] + 2 * J['hand' + k][2]) / 3
+            arms.append((g_up, g_lo, g_hand, az))
+            for c, g in ((col('sleeve'), g_up), (col('arm'), g_lo), (col('hand'), g_hand)):
+                put(c, g)
+        head_x = []                                          # head level extras: (colour, geom, depth, entry)
+        for i, e in enumerate(d['extras']):
+            if e['kind'] == 'chain':
+                pts = [(J[f'x{i}_{k}'], e['r'][k]) for k in range(len(e['pts']))]
+                g, z = circles(pts), float(np.mean([q[2] for q, _ in pts]))
+            elif e['kind'] == 'ball':
+                g, z = circles([(J[f'x{i}'], e['r'])]), float(J[f'x{i}'][2])
+            else:
+                R = dict(head=J['Rh'], chest=J['Rc'], pelvis=J['Rb'], neck=J['Rc'])[e['on']]
+                bl = Blob(J[f'x{i}'], R, e['radii'])
+                g, z = blob_geom(bl), float(bl.c[2])
+            if e['on'] == 'head':
+                head_x.append((e['col'], g, z + e.get('z', 0.0), e))
+            else:
+                under.append((e['col'], g))
+                over.append((e['col'], g, front(z + e.get('z', 0.0) - tz), e.get('lift', 4)))
 
-            def draw_arm(up=up, lo=lo, hand=hand, whole=whole, az=az):
-                if az > tz:
-                    contact(whole, torso)
-                shaded(up, col('sleeve'), 4)
-                if col('arm') != col('sleeve') or col('hand') != col('arm'):
-                    cv.fill(lo, col('arm'))
-                    cv.fill(hand, col('hand'))
-                else:
-                    shaded(whole, col('arm'), 4)
-            parts.append((az, draw_arm))
+        # ---------------- paint the body level
+        for c, g in buckets(under):
+            paint(g, c, 1.0, 4)
+        g_core = merge(core, d.get('join', 9.0))
+        core_shape = paint(g_core, C, 1.0, 10)
+        torso_shape = out(g_torso)
+        if d['tail']:
+            tl = d['tail']
+            extra = False
+            if tl.get('tip'):
+                paint(circles(fine[-(4 * tl['tip'] + 1):]), col('tail_tip'))
+                extra = True
+            if tl.get('spikes'):
+                r, c = tl['spikes']
+                for (q, rr), (q2, _) in zip(tail_nodes[1:-1], tail_nodes[2:]):
+                    along = _unit((q2 - q)[:2])
+                    nrm = np.array([along[1], -along[0]]) * (1 if along[0] <= 0 else -1)
+                    if nrm[1] > 0:
+                        nrm = -nrm
+                    b = q[:2] + nrm * rr * 0.8
+                    paint(Polygon([b - along * r * 0.9, b + nrm * r * 1.5, b + along * r * 0.9]).buffer(0).buffer(3.0, quad_segs=3), c)
+                extra = True
+            if extra and k_tail < 0.99:                      # the body covers the tail's markings again
+                cv.fill(torso_shape, C, 1.0 - k_tail)
+        cv.clip(torso_shape)
+        if d['belly'] and Blob(J['belly'], J['Rb'], (tr[1],) * 3).facing(0, d['belly'][0]) > 0.05:
+            bb = Blob(J['belly'], J['Rb'], (tr[1],) * 3)
+            cv.fill(out(bb.disc(0, d['belly'][0], d['belly'][1], d['belly'][2])), col('belly'))
+        if d['bib']:
+            fz_b = float(J['Rb'][2, 2])
+            if fz_b > 0.15:
+                o3 = J['belly'] + J['Rb'] @ np.array([0, 0, tr[1] * 0.9])
+                pts2 = [(o3 + J['Rb'] @ np.array([x, y, -abs(x) * 0.35]))[:2] for x, y in d['bib']]
+                bib = Polygon(pts2).buffer(0)
+                bib = bib.buffer(-2.0).buffer(4.0, quad_segs=3).buffer(-2.0)
+                paint(bib, col('belly'), smooth(min(max((fz_b - 0.15) * 5, 0.0), 1.0)))
+        cv.unclip()
+        for g, lv, z in spikes:
+            if lv == 'body':
+                paint(g, d['spikes']['col'], front(z - tz - 0.7 * tr[1]))   # over the back only seen from behind
+        for c, g, a, lf in over:
+            paint(g, c, a, lf)
 
-        # head, face, snout, ears, hair
+        # ---------------- gather and paint the head level
         hb = Blob(J['head'], J['Rh'], d['head'])
-        head_shape = out(hb.outline())
-        hz = J['head'][2] + 14
+        Hc = col('head')
+        fz = float(J['Rh'][2, 2])                             # > 0 when the face looks toward the viewer
         host = hb
         if d['face']:
             f = d['face']
             host = Blob(J['head'] + J['Rh'] @ np.array([0, -f['up'], f['fwd']]), J['Rh'], f['radii'])
-        host_shape = out(host.outline())
         snout = None
         if d['snout']:
             sn = d['snout']
             snout = Blob(host.c + J['Rh'] @ np.array([0, -sn['up'], sn['fwd']]), J['Rh'], sn['radii'])
-        fz = float(J['Rh'][2, 2])                             # > 0 when the face looks toward the viewer
-
-        def draw_head():
-            contact(head_shape, torso, 0, 9, 0.12)
-            shaded(head_shape, col('head'))
-            if not d['face']:
-                self._face(cv, t, p, host, host_shape, out, snout is None, mouth)
-
-        def draw_face():
-            cv.fill(host_shape, col('face'))
-            self._face(cv, t, p, host, host_shape, out, snout is None, mouth)
-        parts.append((hz, draw_head))
+        hunder, hcore = [], [head_geom(J['Rh'], J['head'], d['head'], d['head_shape'])]
+        hput = lambda c, g: hcore.append(g) if c == Hc else hunder.append((c, g))
+        ear_in = []
+        if d['ears']:
+            e = d['ears']
+            for sd in (-1, 1):
+                b, mid, tip = J[f'ear_base{sd}'], J[f'ear_mid{sd}'], J[f'ear_tip{sd}']
+                back = b + _unit(J['head'] - b) * e['r'] * 0.9
+                if e['kind'] == 'point':
+                    lo_ = math.radians(sd * e['lon'])
+                    U = J['Rh'] @ np.array([math.cos(lo_), 0.0, -math.sin(lo_)]) * e['r']
+                    hput(col('ear'), plate(back, tip, U, EAR_POINT))
+                    ear_in.append(plate(lerp(back, tip, 0.22), lerp(back, tip, 0.86), U * e.get('inner', 0.5), EAR_POINT))
+                elif e['kind'] == 'round':
+                    hput(col('ear'), circles([(back, e['r'] * 0.8), (tip, e['r'])]))
+                    ear_in.append(circles([(tip + J['Rh'][:, 2] * 3, e['r'] * e.get('inner', 0.55))]))
+                else:
+                    rs = e.get('rs', (0.8, 1.0, 0.7))
+                    hput(col('ear'), circles([(back, e['r'] * rs[0]), (b, e['r'] * rs[0]), (mid, e['r'] * rs[1]),
+                                              (tip, e['r'] * rs[2])]))
+                    k_in = e.get('inner', 0.5)
+                    ear_in.append(circles([(lerp(b, mid, 0.5), e['r'] * rs[0] * k_in), (mid, e['r'] * rs[1] * k_in),
+                                           (lerp(mid, tip, 0.75), e['r'] * rs[2] * k_in)]))
+        if d['hair']:
+            h = d['hair']
+            for k in range(h.get('n', 3)):
+                a, b = J[f'hair_base{k}'], J[f'hair{k}']
+                hput(col('hair'), circles([(a, h['r']), (lerp(a, b, 0.5), h['r'] * 0.9), (b, h['r'] * 0.55)]))
         if d['face']:
-            parts.append((hz + (0.5 if host.c[2] - hb.c[2] > -0.25 * d['face']['fwd'] else -0.5), draw_face))
+            hunder.append((col('face'), blob_geom(host)))
         if snout is not None:
-            sshape = out(snout.outline())
-
-            def draw_snout():
-                if fz > -0.2:
-                    contact(sshape, host_shape, 0, 6, 0.10)
-                cv.fill(sshape, col('snout'))
-                if d['nose']:
-                    la, rx_, ry_ = d['nose']
-                    if fz > -0.35:                        # a ball on the tip, so a profile shows it too
-                        nb = Blob(snout.at(0, la, -ry_ * 0.35), J['Rh'], (rx_, ry_, rx_))
-                        cv.fill(out(nb.outline()), col('nose'))
-                self._mouth(cv, p, snout, sshape, out, mouth)
-            parts.append((hz + (snout.c[2] - hb.c[2]) * 1.5, draw_snout))
+            hput(col('snout'), blob_geom(snout))
+        beak = None
         if d['beak']:
             bk = d['beak']
-            m, _ = self._mouth_params(p, mouth)
-            drop = (m['open'] * 0.5 + m['round'] * 0.12)
+            m_, _ = self._mouth_params(p, mouth)
+            drop = (m_['open'] * 0.5 + m_['round'] * 0.12)
             ctr = host.c + J['Rh'] @ np.array([0, -bk['up'], bk['fwd']])
             top = Blob(ctr, J['Rh'], bk['radii'])
             Rl = J['Rh'] @ rot_x(drop)
             low = Blob(ctr + J['Rh'] @ np.array([0, bk['radii'][1] * 0.35, -bk['radii'][2] * 0.2]) +
                        Rl @ np.array([0, bk['radii'][1] * 0.25, bk['radii'][2] * 0.12]), Rl,
                        np.array(bk['radii']) * (0.82, 0.6, 0.86))
+            beak = (blob_geom(top), blob_geom(low), drop, front(ctr[2] - hz + 0.45 * bk['fwd'], 0.5 * bk['fwd']))
+            hunder += [(col('beak_low'), beak[1]), (col('beak'), beak[0])]
+        for g, lv, z in spikes:
+            if lv == 'head':
+                hunder.append((d['spikes']['col'], g))
+        for c, g, z, e in head_x:
+            hput(c, g)
+        g_head = merge(hcore, d.get('head_join', 6.0))
+        contact(g_head, [core_shape] + [None], 0.12, 0, 9)
+        for c, g in buckets(hunder):
+            paint(g, c)
+        head_shape = paint(g_head, Hc, 1.0, 10)
+        for g in ear_in:
+            if fz > 0.2 and d['ears'].get('inner', 0.5):
+                paint(g, col('ear_in'), min(1.0, (fz - 0.2) * 4))
+        host_shape = head_shape
+        if d['face']:
+            f = d['face']                                    # the face is a region OF the head: it turns away by
+            lat0, prx, pry = f.get('patch', (0.0, f['radii'][0], f['radii'][1]))   # closing against the edge
+            slide_f = -f.get('slide', 32.0) * float(J['Rh'][0, 2])   # it turns a little slower than the head
+            paint(hb.patch(slide_f, lat0, prx, pry).intersection(g_head), col('face'))
+            host_shape = out(blob_geom(host))
+            if fz > -0.3:
+                self._face(cv, t, p, host, host_shape, out, snout is None, mouth)
+        elif head_shape is not None:
+            self._face(cv, t, p, host, head_shape, out, snout is None, mouth)
+        if snout is not None:
+            sn = d['snout']
+            ks = front(snout.c[2] - hz + 0.3 * sn['fwd'], 0.5 * sn['fwd'])
+            g_sn = blob_geom(snout)
+            contact(g_sn, [host_shape], 0.10 * ks, 0, 6)
+            sshape = paint(g_sn, col('snout'), ks)
+            if ks > 0.5 and sshape is not None:
+                if d['nose'] and fz > -0.35:                  # a ball on the tip, so a profile shows it too
+                    la, rx_, ry_ = d['nose']
+                    paint(blob_geom(Blob(snout.at(0, la, -ry_ * 0.35), J['Rh'], (rx_, ry_, rx_))), col('nose'))
+                self._mouth(cv, p, snout, sshape, out, mouth)
+        if beak is not None:
+            if beak[2] > 0.03:
+                paint(beak[1], col('beak_low'), beak[3])
+            paint(beak[0], col('beak'), beak[3])
+        for g, lv, z in spikes:
+            if lv == 'head':
+                paint(g, d['spikes']['col'], front(z - hz - 0.6 * d['head'][2]))
+        for c, g, z, e in head_x:
+            if c != Hc:
+                paint(g, c, front(z - hz), e.get('lift', 4))
 
-            def draw_beak():
-                if drop > 0.03:
-                    cv.fill(out(low.outline()), col('beak_low'))
-                cv.fill(out(top.outline()), col('beak'))
-            parts.append((hz + (ctr[2] - hb.c[2]) * 1.5, draw_beak))
-        if d['ears']:
-            e = d['ears']
-            for sd in (-1, 1):
-                b, mid, tip = J[f'ear_base{sd}'], J[f'ear_mid{sd}'], J[f'ear_tip{sd}']
-                back = b + _unit(J['head'] - b) * e['r'] * 0.9
-                if e['kind'] == 'round':
-                    es = circ([(back, e['r'] * 0.8), (tip, e['r'])])
-                    ins = circ([(tip + J['Rh'][:, 2] * 3, e['r'] * e.get('inner', 0.55))])
-                else:
-                    rs = e.get('rs', (1.0, 1.0, 0.24)) if e['kind'] == 'point' else e.get('rs', (0.8, 1.0, 0.7))
-                    es = circ([(back, e['r'] * rs[0]), (b, e['r'] * rs[0]), (mid, e['r'] * rs[1]),
-                               (tip, e['r'] * rs[2])])
-                    k_in = e.get('inner', 0.5)
-                    ins = circ([(lerp(b, mid, 0.5), e['r'] * rs[0] * k_in), (mid, e['r'] * rs[1] * k_in),
-                                (lerp(mid, tip, 0.75), e['r'] * rs[2] * k_in)])
-
-                def draw_ear(es=es, ins=ins):
-                    cv.fill(es, col('ear'))
-                    if fz > 0.25 and e.get('inner', 0.5):
-                        cv.fill(ins, col('ear_in'), min(1.0, (fz - 0.25) * 4))
-                parts.append((hz - 3 + min(mid[2] - J['head'][2], 0.0) * 0.01, draw_ear))   # behind the head
-        if d['hair']:
-            h = d['hair']
-            for k in range(h.get('n', 3)):
-                a, b = J[f'hair_base{k}'], J[f'hair{k}']
-                hs = circ([(a, h['r']), (lerp(a, b, 0.5), h['r'] * 0.9), (b, h['r'] * 0.55)])
-                parts.append((b[2] + hz - J['head'][2] - 1, lambda hs=hs: cv.fill(hs, col('hair'))))
-
-        # extras
-        for i, e in enumerate(d['extras']):
-            zb = e.get('z', 0.0) + (hz - J['head'][2] if e['on'] == 'head' else 0.0)
-            if e['kind'] == 'chain':
-                pts = [(J[f'x{i}_{k}'], e['r'][k]) for k in range(len(e['pts']))]
-                shp = circ(pts)
-                z = float(np.mean([q[2] for q, _ in pts]))
-            elif e['kind'] == 'ball':
-                q = J[f'x{i}']
-                shp, z = circ([(q, e['r'])]), q[2]
-            else:
-                R = dict(head=J['Rh'], chest=J['Rc'], pelvis=J['Rb'], neck=J['Rc'])[e['on']]
-                bl = Blob(J[f'x{i}'], R, e['radii'])
-                shp, z = out(bl.outline()), bl.c[2]
-            parts.append((z + zb, lambda shp=shp, e=e: shaded(shp, e['col'], e.get('lift', 5))))
-
-        for _, fn in sorted(parts, key=lambda q: q[0]):
-            fn()
+        # ---------------- arms that are in front
+        for g_up, g_lo, g_hand, az in arms:
+            k = front(az - tz - 20)                           # decided at rest: beside the body, not over it
+            whole = unary_union([g_up, g_lo, g_hand])
+            contact(whole, [core_shape, head_shape], 0.13 * k)
+            for c, g in ((col('sleeve'), g_up), (col('arm'), g_lo), (col('hand'), g_hand)):
+                paint(g, c, k if c == C else front(az - tz + 22))
         if xray:
             cv.guides(lambda: self._xray(cv, J, M3))
+
 
     def _face(self, cv, t, p, host, host_shape, out, with_mouth, mouth):
         """eyes, lids, brows and cheeks laid on the head's surface (they turn with it and hide behind its edge)"""

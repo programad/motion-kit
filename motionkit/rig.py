@@ -557,11 +557,16 @@ class CairoCanvas(Canvas):
             else:
                 ctx.close_path()
 
-    def fill(self, s, color, a=1.0):
-        """fill a shape in one colour"""
+    def fill(self, s, color, a=1.0, offset=None):
+        """fill a shape in one colour, moved by offset (dx, dy) when given"""
+        if offset:
+            self.ctx.save()
+            self.ctx.translate(*offset)
         self._path(s)
         self.ctx.set_source_rgba(*self.rgba(color, a))
         self.ctx.fill()
+        if offset:
+            self.ctx.restore()
 
     def stroke(self, s, color, width, a=1.0):
         """stroke a shape with round caps and joins"""
@@ -640,9 +645,10 @@ class RecordCanvas(Canvas):
             self.paths.append(p)
         return self._pid[p]
 
-    def fill(self, s, color, a=1.0):
-        """fill a shape in one colour"""
-        self.ops.append([self._style('f', self.rgba(color, a)), self._path(s)])
+    def fill(self, s, color, a=1.0, offset=None):
+        """fill a shape in one colour, moved by offset (dx, dy) when given (the path is stored once)"""
+        op = [self._style('f', self.rgba(color, a)), self._path(s)]
+        self.ops.append(op + [round(offset[0], 1), round(offset[1], 1)] if offset else op)
 
     def stroke(self, s, color, width, a=1.0):
         """stroke a shape with round caps and joins"""
@@ -767,7 +773,7 @@ function paint(n){
     if(op[0]==='g'){const g=op[3];const gr=op[2]==='r'?cx.createRadialGradient(g[0],g[1],g[2],g[3],g[4],g[5]):cx.createLinearGradient(g[0],g[1],g[2],g[3]);
       for(const s of op[4])gr.addColorStop(s[0],s[1]);cx.fillStyle=gr;cx.fill(P);continue;}
     const st=d.styles[op[0]];
-    if(st[0]==='f'){cx.fillStyle=st[1];cx.fill(P);}
+    if(st[0]==='f'){cx.fillStyle=st[1];if(op.length>2){cx.save();cx.translate(op[2],op[3]);cx.fill(P);cx.restore();}else cx.fill(P);}
     else{cx.strokeStyle=st[1];cx.lineWidth=st[2];cx.lineCap='round';cx.lineJoin='round';cx.stroke(P);}
   }
 }

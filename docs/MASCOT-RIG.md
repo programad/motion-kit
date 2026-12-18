@@ -110,6 +110,32 @@ Open: clothes are colours by part (no collar, no skirt); hands are mittens; no f
 with the arm over it reads only by the contact shade; nobody has watched the cycles at speed; a pose editor with
 sliders (a live page that re-poses on the Mac) would make fine tuning by the owner possible.
 
+## Round 5: merged, designed shapes and a paint order that never flips (owner: "just ellipses", "violent" layer changes, 18 Dec)
+
+- **Why it popped**: round 4 sorted parts by depth every frame, so two parts at nearly the same depth swapped from
+  one frame to the next. Rive cannot blend draw order either (its docs: draw order keys are hold keys, "Draw Order
+  cannot be interpolated"); a Rive artist keys the switch on a frame where it does not show. We have no artist
+  placing those keys, so the order is now **fixed** (body level, head level, arms in front) and a part that changes
+  side is drawn behind always and in front with an opacity that follows its depth: a dissolve over a few frames.
+  Rest poses are biased so nothing sits half way.
+- **Merging**: all forms of one colour at one level become one area (`puppet.merge`, shapely): their union, then a
+  closing (grow, shrink) that fills inward corners with a curve. Ears flow into the head, the dinosaur's snout into
+  its head, arms, thighs and tail into the body, a child's bunches into her hair. It is vector all the way (no
+  raster, no shimmer). Occlusion inside one colour is told by the contact shade only.
+- **Shape shifting**: `head_shape` gives a head a designed outline for the front and one for the side, blended by
+  the turn (the fox's cheek tufts slide and become one tuft at the back of the jaw); `plate` stands a designed flat
+  shape in space (pointed ears, back spikes, the chest tuft) and keeps a minimum width edge on; `Blob.patch` makes a
+  face a region of the head's surface that closes against the outline as the head turns, sliding a little slower
+  than the head.
+- **The pop check** (`lab.py --pops`) compares neighbouring frames at quarter size, erodes what changed so moving
+  edges vanish and counts what is left. First run: a face region that jumped near the back view, a dance pose that
+  jumped on every bar, and the old face dissolve; all fixed. It does not see pops smaller than about 24 px.
+- Recordings: a fill can carry an offset, so a shade band reuses its outline's path.
+
+Still basic, said plainly: bodies and limbs are still balls and hoses under the merge, hands are mittens, feet
+are ovals, tails are tapered hoses, and every design here was written as numbers by an agent that cannot watch it
+move. The engine can now carry designed outlines; the designs themselves are the weak part.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

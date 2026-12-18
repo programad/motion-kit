@@ -279,6 +279,22 @@ broken; the others are for whoever writes the film (you, or Claude).
   beside or behind the body at rest, and comes in front only when the hand comes forward, where a soft contact
   shade (never a second colour, never a line) separates it. A different colour on a limb means something real: a
   sock, a sleeve, skin below a sleeve.
+- Fourth remark, same day, on the ball-and-tube puppets: "still terrible. We need more complex shapes. Right now
+  you're just using ellipses... I still see too many things changing a layer position, and it's very abrupt, very
+  violent... sometimes it's flickering... merging shapes, shape shifting." Three rules:
+  - **The paint order of a character never changes between frames.** No sorting by depth. A part that can be in
+    front or behind (an arm, a tail, a snout, a scarf) is drawn behind and again in front with an opacity that
+    follows its depth, and its rest pose must be decided (fully behind or fully in front, never half). Rive itself
+    can only key draw order as a hard switch; its artists hide the switch, we dissolve it.
+  - **Forms of one colour are ONE outline** (`puppet.merge`): the union, with the inward corners where forms meet
+    filled by a curve. Ears flow into the head, arms and tail into the body. No stack of separate ellipses.
+  - **Silhouettes are designed and they morph with the view**: a head outline with its front and side shapes
+    (`head_shape`), flat designed shapes standing in space (`puppet.plate`: ears, spikes, a chest tuft), a face that
+    is a region of the head and closes against its edge as the head turns (`Blob.patch`). A bare ellipse is a
+    placeholder, not a design.
+  - The check: `python examples/mascot-lab/lab.py --pops` draws every frame of every clip and fails on any frame
+    where a solid blob changes at once (a flipped layer, a part that appears, a pose that jumps). Run it before any
+    preview. It found three real pops on its first run.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

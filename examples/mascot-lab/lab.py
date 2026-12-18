@@ -248,7 +248,7 @@ def clip_sing():
         dbar, nb = since(bars, t)
         hit = math.exp(-db * 9)                                     # a bounce on every beat
         side = 1 if nb % 2 else -1
-        sway = side * smooth(min(dbar / 0.4, 1))
+        sway = side * (2 * smooth(min(dbar / 0.4, 1)) - 1)       # from the other side, never a jump
         loud = L.loud(t)
         odd = n % 2
         return dict(bob=12 * hit, sq=0.05 * hit, turn=30 * sway, lean=0.07 * sway, head_roll=-0.1 * sway,
@@ -387,18 +387,64 @@ def sheet(name, dur, draw, out):
     surf.write_to_png(out)
 
 
+def pops(names, step=1):
+    """the pop check: draw every frame of each clip small and compare neighbours. A frame that changes much more
+    than the frames round it is a pop (a layer that flips, a part that appears): listed with its time."""
+    import cairo
+    bad = []
+    sc = 0.25
+    for nm in names:
+        res = CLIPS[nm]()
+        dur, draw = res[0], res[1]
+        if len(res) > 3 and 'grid' in res[3]:
+            continue
+        prev, diffs = None, []
+        for i in range(0, int(dur * FPS), step):
+            surf = cairo.ImageSurface(cairo.FORMAT_RGB24, int(W * sc), int(H * sc))
+            ctx = cairo.Context(surf)
+            ctx.scale(sc, sc)
+            ctx.set_source_rgba(*PAL['bg'])
+            ctx.paint()
+            cv = rig.CairoCanvas(ctx, PAL)
+            cv.show_guides = False
+            draw(cv, i / FPS)
+            a = np.frombuffer(surf.get_data(), np.uint8).reshape(int(H * sc), -1, 4)[:, :, :3].astype(np.int16)
+            if prev is not None:
+                ch = np.abs(a - prev).max(axis=2) > 40
+                er = ch.copy()                               # keep only what changed as a BLOB: a moving edge is a
+                for dy in range(-POP_R, POP_R + 1):          # thin strip and erodes away, a flipped layer does not
+                    for dx in range(-POP_R, POP_R + 1):
+                        er &= np.roll(np.roll(ch, dy, 0), dx, 1)
+                diffs.append(int(er.sum()))
+            prev = a
+        worst = max(diffs) if diffs else 0
+        for i, n in enumerate(diffs):
+            if n > POP_AREA:
+                bad.append(f'{nm}: pop at {(i + 1) * step / FPS:.2f} s (a blob of {n} quarter-pixels changes in one frame)')
+        print(f'pops {nm}: worst blob {worst} (limit {POP_AREA})')
+    print('\n'.join(bad) if bad else 'pops: none')
+    return bad
+
+
+POP_R = 3                  # at quarter size: a strip up to 6 px wide (24 px of the film) is motion, not a pop
+POP_AREA = 12              # more solid changed pixels than this in one frame is a pop
+
+
 def main():
     """the command line: --sheet and/or --page for some or all clips"""
     ap = argparse.ArgumentParser()
     ap.add_argument('--sheet')
     ap.add_argument('--page')
     ap.add_argument('--only')
+    ap.add_argument('--pops', action='store_true', help='check every clip for frames that pop')
     ap.add_argument('--pt-audio')
     ap.add_argument('--pt-words')
     ap.add_argument('--pt-from', type=float, default=0.0)
     ap.add_argument('--pt-to', type=float, default=10.0)
     a = ap.parse_args()
     names = a.only.split(',') if a.only else list(CLIPS) + (['pt'] if a.pt_audio else [])
+    if a.pops:
+        sys.exit(1 if pops([n for n in names if n != 'pt']) else 0)
     page = []
     for nm in names:
         if nm == 'pt':

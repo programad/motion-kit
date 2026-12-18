@@ -10,6 +10,7 @@ methods). Findings: `docs/MASCOT-RIG.md`.
 python examples/mascot-lab/cast.py out/cast              # per character: angles, feelings and poses sheets
 python examples/mascot-lab/lab.py --sheet out/lab        # eight stills per clip
 python examples/mascot-lab/lab.py --page out/lab-page    # a page that plays every clip live, with sound
+python examples/mascot-lab/lab.py --pops                 # every frame of every clip: fails on a layer flip or a jump
 ```
 
 Lip sync needs `espeak-ng` on PATH for phonemes (letters otherwise); the comparison clip also uses Rhubarb Lip
