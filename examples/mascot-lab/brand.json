@@ -1,0 +1,26 @@
+{
+  "name": "Mascot Lab",
+  "colors": {
+    "bg": "#FFF6E6",
+    "floor": "#F3E3C6",
+    "ink": "#2A2140",
+    "paper": "#FFFFFF",
+    "primary": "#7CCB5E",
+    "primary_dark": "#4E9A3D",
+    "belly": "#E9F7C8",
+    "secondary": "#FF8A5B",
+    "accent": "#FFC531",
+    "soft": "#B9A5FF",
+    "muted": "#9C93B0",
+    "cheek": "#FF6F9A",
+    "mouth": "#5B1F3A",
+    "tongue": "#FF6F8E",
+    "sky": "#8FD3FF",
+    "bone": "#FF3D7F",
+    "lattice": "#2E9BFF"
+  },
+  "outline": 7,
+  "bold_outline": true,
+  "pattern": "none",
+  "grain": 0
+}

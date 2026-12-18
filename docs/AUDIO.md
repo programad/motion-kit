@@ -143,6 +143,15 @@ The renderer mixes everything and normalises to -14 LUFS. Look a word up with th
 is said more than once: `T.at('one user', after=cut[17])`. A voice-over film cuts on the beats of its music bed:
 `Track.load('timing/promo', beats_from='timing/bed', beats_offset=-5.6)` when the bed starts 5.6 s into its file.
 
+## Lip sync for a mascot
+
+`motionkit.lips` turns word timings into the nine cartoon mouth shapes. With `espeak-ng` installed (free,
+`apt install espeak-ng` or `brew install espeak-ng`) it reads each word as phonemes in its language
+(`lips.from_words(words, 'pt-br')`); without it, letters. `lips.envelope(audio)` lets loudness open the jaw: use a
+vocal stem for a song, a full mix opens it on the drums. Rhubarb Lip Sync (free, MIT, set `RHUBARB` to its binary)
+reads the mouth shapes from the audio itself (`lips.from_rhubarb`). Worked example: `examples/mascot-lab`;
+findings: `docs/MASCOT-RIG.md`.
+
 ## Before you publish
 
 - Check that your plan allows commercial use of the voice and the music. Free plans of ElevenLabs and Suno do not,

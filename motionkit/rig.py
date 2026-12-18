@@ -1,0 +1,689 @@
+"""Rig: Rive/Spine-style skeletal animation for vector mascots: bones, skinned Bezier outlines, a warp lattice,
+two-bone IK, spring physics and a pose mixer, drawn through one small canvas that renders with cairo or records
+vector frames for a web player.
+
+    from motionkit import rig
+    sk = rig.Skeleton([rig.Bone('root', None, 0, 0), rig.Bone('spine', 'root', 0, -60, length=60), ...])
+    world = sk.solve({'spine': dict(rot=0.1), 'root': dict(x=960, y=800, sy=0.9, sx=1.1)})
+    body = rig.Skin(outline, sk)                    # outline: cubic segments in the setup pose; auto weights
+    cv = rig.CairoCanvas(ctx)                       # or rig.RecordCanvas() for the web player
+    cv.fill(body.deform(world), 'primary')
+
+What each piece is (and which tool it learns from):
+  Skeleton / Bone   a tree of local transforms (x, y, rot, sx, sy) solved to world matrices (Spine, Rive bones)
+  Skin              a closed path whose Bezier anchors AND handles follow bones by weight (Rive: bones bend vector
+                    paths), so a bent spine bends the outline smoothly instead of hinging two pieces
+  Warp              a lattice deformer over a box (Live2D warp deformers): head turns, bulges, breathing
+  ik2               analytic two-bone IK: a hand reaches a point, an elbow bends the chosen way (Spine/Rive IK)
+  Spring            damped spring physics run from t=0 at a fixed step, so a frame drawn alone is the same as in
+                    a run (Spine 4.2 physics constraints): ears, antennae, tails lag and overshoot
+  mix / States      blend pose dicts by weight, cross-fade between named states on a timeline (Rive state
+                    machine blend states, Spine AnimationState mixing)
+  Canvas            fill / stroke / clip of plain path lists; CairoCanvas draws, RecordCanvas keeps compact SVG
+                    path strings for `rig.player_page()` (a live vector page with sound, like a Rive runtime)
+"""
+import json
+import math
+
+import numpy as np
+
+TAU = math.tau
+K = 0.5522847498                                    # cubic circle handle length
+
+
+# ---------------------------------------------------------------- affine helpers (3x3, column vectors)
+def mat(x=0.0, y=0.0, rot=0.0, sx=1.0, sy=1.0, shear=0.0):
+    """a 3x3 affine: translate * rotate * shear * scale"""
+    c, s = math.cos(rot), math.sin(rot)
+    R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
+    H = np.array([[1, math.tan(shear), 0], [0, 1, 0], [0, 0, 1.0]])
+    S = np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1.0]])
+    T = np.array([[1, 0, x], [0, 1, y], [0, 0, 1.0]])
+    return T @ R @ H @ S
+
+
+def apply(M, pts):
+    """transform an (n, 2) array of points by M"""
+    pts = np.asarray(pts, float)
+    return pts @ M[:2, :2].T + M[:2, 2]
+
+
+def lerp(a, b, k):
+    """a + (b - a) * k, for numbers or arrays"""
+    return a + (b - a) * k
+
+
+def smooth(x):
+    """smoothstep of x clamped to 0..1"""
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+
+# ---------------------------------------------------------------- paths
+# A path is a list of commands: ('M', x, y) ('L', x, y) ('C', x1, y1, x2, y2, x, y) ('Z',).
+# A "shape" is the same thing as an (n, 2) point array plus the command letters, so it can be deformed in bulk.
+
+class Shape:
+    """a path as letters + one point array, so skinning or warping moves every anchor and handle at once"""
+
+    def __init__(self, cmds):
+        self.ops, pts = [], []
+        for c in cmds:
+            self.ops.append(c[0])
+            pts.extend(zip(c[1::2], c[2::2]))
+        self.pts = np.array(pts, float).reshape(-1, 2)
+
+    def with_pts(self, pts):
+        """the same path letters with new points (what a deformer returns)"""
+        s = Shape.__new__(Shape)
+        s.ops, s.pts = self.ops, np.asarray(pts, float)
+        return s
+
+    def cmds(self):
+        """the path back as a command list"""
+        out, i = [], 0
+        for op in self.ops:
+            n = {'M': 1, 'L': 1, 'C': 3, 'Z': 0}[op]
+            out.append((op, *self.pts[i:i + n].ravel()))
+            i += n
+        return out
+
+    def transformed(self, M):
+        """the shape moved by a 3x3 affine"""
+        return self.with_pts(apply(M, self.pts))
+
+
+def ellipse(cx, cy, rx, ry, rot=0.0):
+    """a closed ellipse as four cubic segments"""
+    c = [('M', rx, 0), ('C', rx, ry * K, rx * K, ry, 0, ry), ('C', -rx * K, ry, -rx, ry * K, -rx, 0),
+         ('C', -rx, -ry * K, -rx * K, -ry, 0, -ry), ('C', rx * K, -ry, rx, -ry * K, rx, 0), ('Z',)]
+    return Shape(c).transformed(mat(cx, cy, rot))
+
+
+def smooth_closed(pts, tension=1.0):
+    """a closed Catmull-Rom curve through pts, as cubic segments (handles at tension/6 of the chord)"""
+    pts = [tuple(p) for p in pts]
+    n = len(pts)
+    cmds = [('M', *pts[0])]
+    for i in range(n):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        k = tension / 6
+        c1 = (p1[0] + (p2[0] - p0[0]) * k, p1[1] + (p2[1] - p0[1]) * k)
+        c2 = (p2[0] - (p3[0] - p1[0]) * k, p2[1] - (p3[1] - p1[1]) * k)
+        cmds.append(('C', *c1, *c2, *p2))
+    cmds.append(('Z',))
+    return Shape(cmds)
+
+
+def smooth_open(pts, tension=1.0):
+    """an open Catmull-Rom curve through pts"""
+    pts = [tuple(p) for p in pts]
+    n = len(pts)
+    cmds = [('M', *pts[0])]
+    for i in range(n - 1):
+        p0, p1, p2 = pts[max(i - 1, 0)], pts[i], pts[i + 1]
+        p3 = pts[min(i + 2, n - 1)]
+        k = tension / 6
+        cmds.append(('C', p1[0] + (p2[0] - p0[0]) * k, p1[1] + (p2[1] - p0[1]) * k,
+                     p2[0] - (p3[0] - p1[0]) * k, p2[1] - (p3[1] - p1[1]) * k, *p2))
+    return Shape(cmds)
+
+
+def tube(points, widths):
+    """a closed outline around a polyline with a width at each point, round at both ends (an arm, a leg, a tail)"""
+    P = np.asarray(points, float)
+    W = np.asarray(widths, float) / 2
+    n = len(P)
+    tang = np.gradient(P, axis=0)
+    tang /= np.maximum(np.linalg.norm(tang, axis=1, keepdims=True), 1e-9)
+    nrm = np.stack([-tang[:, 1], tang[:, 0]], 1)
+    left = P + nrm * W[:, None]
+    right = P - nrm * W[:, None]
+    ring = list(left)
+    a0, a1 = math.atan2(nrm[-1, 1], nrm[-1, 0]), math.atan2(-nrm[-1, 1], -nrm[-1, 0])
+    for j in range(1, 6):                                     # round cap at the end
+        a = a0 - math.pi * j / 6
+        ring.append(P[-1] + W[-1] * np.array([math.cos(a), math.sin(a)]))
+    ring += list(right[::-1])
+    a0 = math.atan2(-nrm[0, 1], -nrm[0, 0])
+    for j in range(1, 6):
+        a = a0 - math.pi * j / 6
+        ring.append(P[0] + W[0] * np.array([math.cos(a), math.sin(a)]))
+    return smooth_closed(ring, 0.9)
+
+
+def bezier_points(p0, p1, p2, p3, n):
+    """n points along one cubic segment"""
+    t = np.linspace(0, 1, n)[:, None]
+    return ((1 - t) ** 3) * p0 + 3 * ((1 - t) ** 2) * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3
+
+
+# ---------------------------------------------------------------- bones
+class Bone:
+    """one bone: its parent, its setup offset (x, y) from the parent, setup rotation and length along its +x"""
+
+    def __init__(self, name, parent, x=0.0, y=0.0, rot=0.0, length=0.0, inherit_scale=True):
+        self.name, self.parent, self.x, self.y, self.rot, self.length = name, parent, x, y, rot, length
+        self.inherit_scale = inherit_scale
+
+
+class Skeleton:
+    """bones in parent-first order; solve(pose) gives world matrices; setup() the bind pose"""
+
+    def __init__(self, bones):
+        self.bones = list(bones)
+        self.by = {b.name: b for b in self.bones}
+        self._setup = self.solve({})
+        self.inv_setup = {n: np.linalg.inv(M) for n, M in self._setup.items()}
+
+    def local(self, b, p):
+        """a bone's local matrix: its setup offset plus the pose's offsets"""
+        return mat(b.x + p.get('x', 0.0), b.y + p.get('y', 0.0), b.rot + p.get('rot', 0.0),
+                   p.get('sx', 1.0), p.get('sy', 1.0), p.get('shear', 0.0))
+
+    def solve(self, pose):
+        """world matrices for a pose: {bone: dict(x, y, rot, sx, sy, shear)} offsets from the setup pose"""
+        W = {}
+        for b in self.bones:
+            L = self.local(b, pose.get(b.name, {}))
+            if b.parent is None:
+                W[b.name] = L
+            else:
+                P = W[b.parent]
+                if not b.inherit_scale:                   # keep the parent's rotation and position, drop its scale
+                    a = math.atan2(P[1, 0], P[0, 0])
+                    P = mat(P[0, 2], P[1, 2], a)
+                W[b.name] = P @ L
+        return W
+
+    def setup(self):
+        """world matrices of the setup (bind) pose"""
+        return self._setup
+
+    def head(self, W, name):
+        """the world point where a bone starts"""
+        return W[name][:2, 2].copy()
+
+    def tip(self, W, name):
+        """the world point where a bone ends (its length along its own x)"""
+        return apply(W[name], [[self.by[name].length, 0]])[0]
+
+    def angle(self, W, name):
+        """a bone's world angle (radians)"""
+        M = W[name]
+        return math.atan2(M[1, 0], M[0, 0])
+
+
+def auto_weights(pts, sk, bones, falloff=2.0, top=3):
+    """Spine-style automatic weights: each point leans on the bones nearest to it (inverse distance to the bone
+    segment, raised to falloff, best `top` kept, normalised). Returns an (n, len(bones)) array."""
+    S = sk.setup()
+    segs = []
+    for nm in bones:
+        a = sk.head(S, nm)
+        b = sk.tip(S, nm) if sk.by[nm].length > 0 else a
+        segs.append((a, b))
+    P = np.asarray(pts, float)
+    D = np.zeros((len(P), len(bones)))
+    for j, (a, b) in enumerate(segs):
+        ab = b - a
+        L2 = max(float(ab @ ab), 1e-9)
+        u = np.clip(((P - a) @ ab) / L2, 0, 1)
+        q = a + u[:, None] * ab
+        D[:, j] = np.linalg.norm(P - q, axis=1)
+    Wt = 1.0 / np.maximum(D, 1.0) ** falloff
+    if top < len(bones):
+        keep = np.argsort(-Wt, axis=1)[:, :top]
+        mask = np.zeros_like(Wt, bool)
+        np.put_along_axis(mask, keep, True, axis=1)
+        Wt = np.where(mask, Wt, 0)
+    return Wt / Wt.sum(axis=1, keepdims=True)
+
+
+class Skin:
+    """a Shape bound to bones: every point (anchor and handle) moves by the weighted bone motion (linear blend
+    skinning). weights: an (n, k) array or None for auto_weights."""
+
+    def __init__(self, shape, sk, bones, weights=None, falloff=2.0, top=3):
+        self.shape, self.sk, self.bones = shape, sk, list(bones)
+        self.w = auto_weights(shape.pts, sk, self.bones, falloff, top) if weights is None else np.asarray(weights)
+
+    def deform(self, W):
+        """the shape with every point moved by its weighted bones (linear blend skinning)"""
+        P = np.c_[self.shape.pts, np.ones(len(self.shape.pts))]
+        out = np.zeros((len(P), 2))
+        for j, nm in enumerate(self.bones):
+            M = W[nm] @ self.sk.inv_setup[nm]
+            out += self.w[:, j:j + 1] * (P @ M.T)[:, :2]
+        return self.shape.with_pts(out)
+
+
+# ---------------------------------------------------------------- warp lattice (Live2D-style)
+class Warp:
+    """a lattice over the box (x0, y0, x1, y1) with nx * ny control points; move the points (offsets in px) and
+    every shape passed through it bends with them (bilinear within each cell, so it is smooth enough at 4x4)"""
+
+    def __init__(self, box, nx=4, ny=4):
+        self.box, self.nx, self.ny = box, nx, ny
+        self.off = np.zeros((ny, nx, 2))
+
+    def set(self, fn):
+        """fn(u, v) -> (dx, dy) for each lattice point at u, v in 0..1"""
+        for j in range(self.ny):
+            for i in range(self.nx):
+                self.off[j, i] = fn(i / (self.nx - 1), j / (self.ny - 1))
+        return self
+
+    def points(self, pts):
+        """points moved by the lattice (bilinear in each cell)"""
+        x0, y0, x1, y1 = self.box
+        P = np.asarray(pts, float)
+        u = np.clip((P[:, 0] - x0) / (x1 - x0), 0, 1) * (self.nx - 1)
+        v = np.clip((P[:, 1] - y0) / (y1 - y0), 0, 1) * (self.ny - 1)
+        i = np.minimum(u.astype(int), self.nx - 2)
+        j = np.minimum(v.astype(int), self.ny - 2)
+        fu, fv = (u - i)[:, None], (v - j)[:, None]
+        o = self.off
+        d = (o[j, i] * (1 - fu) * (1 - fv) + o[j, i + 1] * fu * (1 - fv) + o[j + 1, i] * (1 - fu) * fv
+             + o[j + 1, i + 1] * fu * fv)
+        return P + d
+
+    def __call__(self, shape):
+        return shape.with_pts(self.points(shape.pts))
+
+
+# ---------------------------------------------------------------- IK
+def ik2(root, target, l1, l2, bend=1.0):
+    """two-bone IK: from the root point toward target with segment lengths l1, l2. bend +1 or -1 picks the elbow
+    side. Returns (elbow, end) points; when the target is out of reach the arm points straight at it."""
+    root, target = np.asarray(root, float), np.asarray(target, float)
+    d = target - root
+    dist = float(np.linalg.norm(d))
+    dist_c = min(max(dist, abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3)
+    base = math.atan2(d[1], d[0])
+    cos_a = (l1 * l1 + dist_c * dist_c - l2 * l2) / (2 * l1 * dist_c)
+    a = math.acos(min(max(cos_a, -1), 1))
+    ang = base - bend * a
+    elbow = root + l1 * np.array([math.cos(ang), math.sin(ang)])
+    e2 = target - elbow
+    end = elbow + l2 * e2 / max(np.linalg.norm(e2), 1e-9)
+    return elbow, end
+
+
+# ---------------------------------------------------------------- physics
+class Spring:
+    """a pendulum on a moving anchor, run from t=0 at a fixed step and cached, so random access is exact.
+    anchor(t) -> (x, y) world point; rest(t) -> rest angle (radians, world); length in px.
+    stiffness pulls the angle back to rest, damping bleeds speed, inertia is how much the anchor's acceleration
+    swings it (Spine 4.2 physics: inertia, strength, damping), gravity pulls down, wind pushes sideways."""
+
+    def __init__(self, anchor, rest, length, stiffness=90.0, damping=7.0, inertia=1.0, gravity=0.0, wind=None,
+                 step=1 / 240, limit=1.2):
+        self.anchor, self.rest, self.L = anchor, rest, length
+        self.k, self.c, self.inertia, self.g, self.wind = stiffness, damping, inertia, gravity, wind
+        self.dt, self.limit = step, limit
+        self._t, self._s = [0.0], [(0.0, 0.0)]        # steps done: (offset angle from rest, angular speed)
+        self._prev = None
+
+    def _acc(self, t):
+        h = self.dt
+        a0, a1, a2 = (np.asarray(self.anchor(max(t + d, 0.0)), float) for d in (-h, 0, h))
+        return (a2 - 2 * a1 + a0) / (h * h)
+
+    def angle_at(self, t):
+        """the spring's world angle at t (rest plus the simulated swing)"""
+        n = int(t / self.dt)
+        while len(self._s) <= n:
+            i = len(self._s) - 1
+            tt = i * self.dt
+            th, om = self._s[-1]
+            world = self.rest(tt) + th
+            acc = self._acc(tt) * self.inertia
+            dirv = np.array([math.cos(world), math.sin(world)])
+            perp = np.array([-dirv[1], dirv[0]])
+            force = -(acc @ perp) / self.L                       # the anchor's acceleration swings it back
+            force += self.g * math.cos(world) / self.L           # gravity pulls a sideways spring down
+            if self.wind:
+                force += self.wind(tt) @ perp / self.L
+            alpha = -self.k * th - self.c * om + force
+            om += alpha * self.dt
+            th += om * self.dt
+            th = max(-self.limit, min(self.limit, th))
+            self._s.append((th, om))
+        i = min(n, len(self._s) - 1)
+        th = self._s[i][0]
+        if i + 1 < len(self._s):
+            f = t / self.dt - n
+            th = lerp(th, self._s[i + 1][0], f)
+        return self.rest(t) + th
+
+
+class Follow:
+    """a critically damped follower of a target signal f(t) (a value that chases another with weight), run from
+    t0 at a fixed step and cached. freq in Hz: higher follows tighter. zeta 1 = no overshoot, < 1 overshoots."""
+
+    def __init__(self, f, freq=4.0, zeta=1.0, step=1 / 240, t0=0.0):
+        self.f, self.w, self.z, self.dt, self.t0 = f, TAU * freq, zeta, step, t0
+        x0 = np.atleast_1d(np.asarray(f(t0), float))
+        self._x = [x0.copy()]
+        self._v = np.zeros_like(x0)
+
+    def at(self, t):
+        """the value at t (simulated from the start at the fixed step, cached)"""
+        n = max(int((t - self.t0) / self.dt), 0)
+        while len(self._x) <= n + 1:
+            x = self._x[-1]
+            tt = self.t0 + (len(self._x) - 1) * self.dt
+            g = np.atleast_1d(np.asarray(self.f(tt), float))
+            a = self.w * self.w * (g - x) - 2 * self.z * self.w * self._v
+            self._v = self._v + a * self.dt
+            self._x.append(x + self._v * self.dt)
+        f = (t - self.t0) / self.dt - n
+        v = self._x[n] * (1 - f) + self._x[n + 1] * f
+        return v if v.size > 1 else float(v[0])
+
+
+# ---------------------------------------------------------------- poses, keys, states
+def keys(track, t):
+    """a keyframed value: track = [(t, value, ease_name_into_this_key)], ease in 'linear', 'smooth', 'out', 'in',
+    'back' (overshoot), 'hold' (step). Values may be numbers or tuples."""
+    if t <= track[0][0]:
+        return track[0][1]
+    for (t0, v0, *_), (t1, v1, *e) in zip(track, track[1:]):
+        if t <= t1:
+            u = (t - t0) / max(t1 - t0, 1e-9)
+            u = EASES[e[0] if e else 'smooth'](u)
+            if isinstance(v0, (tuple, list)):
+                return tuple(lerp(a, b, u) for a, b in zip(v0, v1))
+            return lerp(v0, v1, u)
+    return track[-1][1]
+
+
+def _back(u, s=1.7):
+    u -= 1
+    return u * u * ((s + 1) * u + s) + 1
+
+
+EASES = {
+    'linear': lambda u: u, 'smooth': smooth, 'out': lambda u: 1 - (1 - u) ** 3, 'in': lambda u: u ** 3,
+    'back': _back, 'hold': lambda u: 0.0 if u < 1 else 1.0,
+}
+
+
+def mix(poses, weights):
+    """a weighted blend of flat pose dicts ({channel: number}); channels missing from one pose count as that
+    pose's default (taken from the first pose that has it)"""
+    tot = sum(weights) or 1.0
+    keys_ = set().union(*poses)
+    out = {}
+    for k in keys_:
+        dflt = next(p[k] for p in poses if k in p)
+        out[k] = sum(w * p.get(k, dflt) for p, w in zip(poses, weights)) / tot
+    return out
+
+
+class States:
+    """a state machine on a timeline: plan = [(t, 'state'), ...]; each state is fn(t_local, t) -> pose dict.
+    A change cross-fades over `fade` seconds (blend state) so nothing pops; the new state's clock starts at its
+    own entry time, so a one-shot (jump, wave) plays from its start."""
+
+    def __init__(self, states, plan, fade=0.3):
+        self.states, self.plan, self.fade = states, sorted(plan), fade
+
+    def at(self, t):
+        """(pose, state name) at t: the current state, cross-faded from the one before during `fade`"""
+        i = max([j for j, (t0, _) in enumerate(self.plan) if t0 <= t] or [0])
+        t0, name = self.plan[i]
+        cur = self.states[name](max(t - t0, 0.0), t)
+        if i == 0 or t - t0 >= self.fade:
+            return cur, name
+        pt0, pname = self.plan[i - 1]
+        prev = self.states[pname](t - pt0, t)
+        return mix([prev, cur], [1 - smooth((t - t0) / self.fade), smooth((t - t0) / self.fade)]), name
+
+
+# ---------------------------------------------------------------- canvases
+class Canvas:
+    """fill / stroke / clip on Shapes or command lists, in one colour per call. Colours are brand names or
+    (r, g, b[, a]) tuples 0..1; the palette maps names to tuples."""
+
+    def __init__(self, palette=None):
+        self.palette = palette or {}
+
+    def rgba(self, c, a=1.0):
+        """a colour name or tuple as (r, g, b, a) with an extra alpha"""
+        if isinstance(c, str):
+            c = self.palette[c]
+        c = tuple(c)
+        return (*c[:3], (c[3] if len(c) > 3 else 1.0) * a)
+
+
+def _cmds(s):
+    return s.cmds() if isinstance(s, Shape) else s
+
+
+class CairoCanvas(Canvas):
+    """draws straight onto a cairo context (films, review sheets)"""
+
+    def __init__(self, ctx, palette=None):
+        super().__init__(palette)
+        self.ctx = ctx
+
+    def _path(self, s):
+        ctx = self.ctx
+        ctx.new_path()
+        for c in _cmds(s):
+            if c[0] == 'M':
+                ctx.move_to(*c[1:])
+            elif c[0] == 'L':
+                ctx.line_to(*c[1:])
+            elif c[0] == 'C':
+                ctx.curve_to(*c[1:])
+            else:
+                ctx.close_path()
+
+    def fill(self, s, color, a=1.0):
+        """fill a shape in one colour"""
+        self._path(s)
+        self.ctx.set_source_rgba(*self.rgba(color, a))
+        self.ctx.fill()
+
+    def stroke(self, s, color, width, a=1.0):
+        """stroke a shape with round caps and joins"""
+        import cairo
+        self._path(s)
+        self.ctx.set_source_rgba(*self.rgba(color, a))
+        self.ctx.set_line_width(width)
+        self.ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        self.ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        self.ctx.stroke()
+
+    def clip(self, s):
+        """clip what follows to a shape until unclip()"""
+        self.ctx.save()
+        self._path(s)
+        self.ctx.clip()
+
+    def unclip(self):
+        """end the last clip()"""
+        self.ctx.restore()
+
+    def text(self, s, x, y, size, color, align='c', a=1.0, bold=True):
+        """a line of text (labels on review sheets and lab clips)"""
+        import cairo
+        ctx = self.ctx
+        ctx.select_font_face('sans-serif', cairo.FONT_SLANT_NORMAL,
+                             cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+        ctx.set_font_size(size)
+        w = ctx.text_extents(s).x_advance
+        ctx.move_to(x - {'c': w / 2, 'l': 0, 'r': w}[align], y)
+        ctx.set_source_rgba(*self.rgba(color, a))
+        ctx.show_text(s)
+
+
+def _svg(s, nd=1):
+    out = []
+    for c in _cmds(s):
+        out.append(c[0] + ' '.join(f'{v:.{nd}f}'.rstrip('0').rstrip('.') for v in c[1:]))
+    return ''.join(out)
+
+
+class RecordCanvas(Canvas):
+    """keeps each frame as a list of ops with SVG path strings, for player_page(): a live vector page"""
+
+    def __init__(self, palette=None):
+        super().__init__(palette)
+        self.frames, self.ops, self.styles, self._sid = [], [], [], {}
+
+    def _style(self, kind, rgba, width=0):
+        key = (kind, tuple(round(v, 3) for v in rgba), round(width, 1))
+        if key not in self._sid:
+            self._sid[key] = len(self.styles)
+            r, g, b, a = rgba
+            self.styles.append([kind, f'rgba({int(r * 255)},{int(g * 255)},{int(b * 255)},{a:.3f})', round(width, 1)])
+        return self._sid[key]
+
+    def fill(self, s, color, a=1.0):
+        """fill a shape in one colour"""
+        self.ops.append([self._style('f', self.rgba(color, a)), _svg(s)])
+
+    def stroke(self, s, color, width, a=1.0):
+        """stroke a shape with round caps and joins"""
+        self.ops.append([self._style('s', self.rgba(color, a), width), _svg(s)])
+
+    def clip(self, s):
+        """clip what follows to a shape until unclip()"""
+        self.ops.append(['c', _svg(s)])
+
+    def unclip(self):
+        """end the last clip()"""
+        self.ops.append(['u'])
+
+    def text(self, s, x, y, size, color, align='c', a=1.0, bold=True):
+        """a line of text (labels on review sheets and lab clips)"""
+        self.ops.append(['t', s, round(x, 1), round(y, 1), size, self._style('f', self.rgba(color, a)), align])
+
+    def end_frame(self):
+        """close the frame being recorded and start the next"""
+        self.frames.append(self.ops)
+        self.ops = []
+
+    def data(self, w, h, fps, bg):
+        """the recording as a dict for player_page (styles shared, frames as op lists)"""
+        return dict(w=w, h=h, fps=fps, bg=bg, styles=self.styles, frames=self.frames)
+
+
+def player_page(clips, title='Rig player'):
+    """one HTML page that plays recorded clips live (canvas + Path2D, the sound as the clock). clips: list of
+    dict(name, sub, note, data=<RecordCanvas.data()> or the URL of its JSON, audio='<url or ''>')."""
+    return _PLAYER.replace('__TITLE__', title).replace('__CLIPS__', json.dumps(clips, separators=(',', ':')))
+
+
+_PLAYER = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A player for short mascot animation tests: pick a clip on the left and play it; each frame is drawn live as vector paths on a canvas, with its sound. A round green cartoon creature idles, hops, jumps, reaches with IK, changes feelings, sings and talks with lip sync, like a Rive or Spine runtime demo.">
+<style>
+:root{--bg:#14151c;--fg:#f3efe6;--mut:#9a98a8;--acc:#ffc531}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+header{padding:14px 18px 6px}h1{font-size:18px;margin:0 0 2px}header p{margin:0;color:var(--mut)}
+main{display:grid;grid-template-columns:260px 1fr;gap:14px;padding:12px 18px 24px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+nav button{display:block;width:100%;text-align:left;background:#20222c;color:var(--fg);border:1px solid #2c2f3b;
+border-radius:10px;padding:9px 11px;margin:0 0 7px;cursor:pointer;font:inherit}
+nav button.on{border-color:var(--acc);background:#2a2618}
+nav small{display:block;color:var(--mut);font-size:12px}
+canvas{width:100%;height:auto;border-radius:12px;background:#000;display:block}
+.bar{display:flex;gap:10px;align-items:center;margin-top:8px}
+.bar button{background:var(--acc);border:0;border-radius:8px;padding:7px 14px;font-weight:700;cursor:pointer}
+.bar input{flex:1}#note{color:var(--mut);margin-top:8px;white-space:pre-wrap}
+</style></head><body>
+<header><h1>__TITLE__</h1><p>Every frame is vector paths drawn live in your browser; the sound is the clock.</p></header>
+<main><nav id="list"></nav><section><canvas id="cv"></canvas>
+<div class="bar"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0">
+<span id="time">0.0 s</span></div><div id="note"></div></section></main>
+<script>
+const CLIPS=__CLIPS__;
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const list=document.getElementById('list'),seek=document.getElementById('seek'),tm=document.getElementById('time');
+const playB=document.getElementById('play'),note=document.getElementById('note');
+let cur=null,paths=null,audio=null,playing=false,t0=0,start=0,dur=1;
+async function pick(i){
+  if(audio){audio.pause();}
+  playing=false;playB.textContent='Play';
+  cur=CLIPS[i];if(typeof cur.data==='string'){note.textContent='loading...';cur.data=await (await fetch(cur.data)).json();}
+  const d=cur.data;cv.width=d.w;cv.height=d.h;dur=d.frames.length/d.fps;
+  paths=d.frames.map(f=>f.map(op=>op[0]==='u'||op[0]==='t'?op:[op[0],new Path2D(op[1])]));
+  audio=cur.audio?new Audio(cur.audio):null;if(audio){audio.preload='auto';audio.onended=()=>{playing=false;playB.textContent='Play';};}
+  [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;draw(0);
+}
+function draw(t){
+  const d=cur.data;let n=Math.min(Math.floor(t*d.fps),d.frames.length-1);if(n<0)n=0;
+  cx.setTransform(1,0,0,1,0,0);cx.fillStyle=d.bg;cx.fillRect(0,0,d.w,d.h);
+  for(const op of paths[n]){
+    if(op[0]==='c'){cx.save();cx.clip(op[1]);continue;}
+    if(op[0]==='u'){cx.restore();continue;}
+    if(op[0]==='t'){const st=d.styles[op[5]];cx.fillStyle=st[1];cx.font='700 '+op[4]+'px system-ui,sans-serif';
+      cx.textAlign={c:'center',l:'left',r:'right'}[op[6]];cx.fillText(op[1],op[2],op[3]);continue;}
+    const st=d.styles[op[0]];
+    if(st[0]==='f'){cx.fillStyle=st[1];cx.fill(op[1]);}
+    else{cx.strokeStyle=st[1];cx.lineWidth=st[2];cx.lineCap='round';cx.lineJoin='round';cx.stroke(op[1]);}
+  }
+  seek.value=Math.round(1000*t/dur);tm.textContent=t.toFixed(1)+' s / '+dur.toFixed(1)+' s';
+}
+function now(){return audio?audio.currentTime:t0+(performance.now()-start)/1000;}
+function loop(){if(!playing)return;let t=now();if(t>=dur){t=dur;playing=false;playB.textContent='Play';}draw(t);
+  if(playing)requestAnimationFrame(loop);}
+playB.onclick=()=>{if(playing){playing=false;t0=now();if(audio)audio.pause();playB.textContent='Play';return;}
+  if(t0>=dur-0.05)t0=0;playing=true;playB.textContent='Pause';
+  if(audio){audio.currentTime=t0;audio.play();}else{start=performance.now();}requestAnimationFrame(loop);};
+seek.oninput=()=>{t0=seek.value/1000*dur;if(audio)audio.currentTime=t0;start=performance.now();if(!playing)draw(t0);};
+CLIPS.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML=c.name+'<small>'+(c.sub||'')+'</small>';
+  b.onclick=()=>pick(i);list.appendChild(b);});
+pick(0);
+</script></body></html>
+"""
+
+
+# ---------------------------------------------------------------- checks
+def check():
+    """self-tests: a skin at the setup pose is its own shape, IK reaches a reachable point and points at an
+    unreachable one, a spring read out of order equals one read in order, a follower settles on its target"""
+    probs = []
+    sk = Skeleton([Bone('root', None, 0, 0), Bone('a', 'root', 0, 0, rot=-math.pi / 2, length=100),
+                   Bone('b', 'a', 100, 0, length=100)])
+    shape = smooth_closed([(-40, 0), (40, 0), (40, -200), (-40, -200)])
+    sk_ = Skin(shape, sk, ['root', 'a', 'b'])
+    if np.abs(sk_.deform(sk.setup()).pts - shape.pts).max() > 1e-6:
+        probs.append('skin: the setup pose moves the shape')
+    bent = sk_.deform(sk.solve({'b': dict(rot=0.6)})).pts
+    if bent[:, 0].max() <= shape.pts[:, 0].max() + 5:
+        probs.append('skin: bending the top bone does not bend the outline')
+    e, h = ik2((0, 0), (80, 60), 70, 70, 1)
+    if np.hypot(h[0] - 80, h[1] - 60) > 1e-3:
+        probs.append('ik2: misses a reachable target')
+    if abs(np.hypot(*e) - 70) > 1e-6:
+        probs.append('ik2: the upper bone changed length')
+    e, h = ik2((0, 0), (500, 0), 70, 70, 1)
+    if abs(h[1]) > 1.0 or h[0] < 135:
+        probs.append('ik2: an unreachable target is not pointed at')
+    mk = lambda: Spring(lambda t: (300 * smooth(t), 0.0), lambda t: -math.pi / 2, 50)
+    s1, s2 = mk(), mk()
+    seq = [s1.angle_at(i / 30) for i in range(60)]
+    if abs(s2.angle_at(59 / 30) - seq[-1]) > 1e-9 or max(abs(a + math.pi / 2) for a in seq) < 0.01:
+        probs.append('spring: out-of-order read differs, or it never swings')
+    f = Follow(lambda t: 1.0 if t > 0.1 else 0.0, freq=5)
+    if abs(f.at(2.0) - 1.0) > 1e-3:
+        probs.append('follow: does not settle on its target')
+    st = States({'a': lambda tl, t: {'v': 0.0}, 'b': lambda tl, t: {'v': 1.0}}, [(0, 'a'), (1, 'b')], fade=0.4)
+    vs = [st.at(1 + i / 100)[0]['v'] for i in range(50)]
+    if max(abs(x - y) for x, y in zip(vs, vs[1:])) > 0.06 or vs[-1] != 1.0:
+        probs.append('states: a change pops instead of cross-fading')
+    return probs
+
+
+if __name__ == '__main__':
+    import sys
+    p = check()
+    print('\n'.join(p) if p else 'rig: all checks pass')
+    sys.exit(1 if p else 0)

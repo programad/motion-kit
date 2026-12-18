@@ -2,6 +2,23 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-18 15:20 BRT · Claude Code cloud thread, Opus 5.5 · Rive/Spine-style mascot rig and phoneme lip sync
+- An exploration the owner asked for: get closer to Rive/Spine mascot animation (bones, mesh deformation, physics,
+  state machines) and sync mouths to spoken and sung voices. Findings and next steps: `docs/MASCOT-RIG.md`.
+- New `motionkit/rig.py` (skeleton, skinned Bezier outlines with auto weights, warp lattice, two-bone IK, spring
+  physics and a damped follower exact under random access, keys, mix, a state machine with cross-fades, a canvas
+  that draws with cairo or records vector frames, `player_page()` a live page with sound). `python -m motionkit.rig`.
+- New `motionkit/lips.py`: Rhubarb's nine mouth shapes from espeak-ng phonemes (en, pt-br, ...), from Rhubarb Lip
+  Sync on the audio, or from letters; loudness on the jaw; a damped spring per mouth parameter; closures that read.
+  `python -m motionkit.lips`. Both optional tools, both free; letters when missing.
+- New `examples/mascot-lab` (Sprout, an original mascot; nine clips: rig x-ray, idle, hop, jump, IK reach, feelings,
+  sung English on the beats, three lip-sync methods, a pt-BR line whose audio is passed in and not committed).
+  README rows, make-video skill and AUDIO.md point to it.
+- Stands: self-tests pass; clips reviewed as stills; the page loads and plays in headless Chromium. Not watched at
+  speed with sound. A preview page was shared with the owner (not in git). No film, no render.
+- Next: the owner's verdict on the preview; a kids-song test with a vocal stem; move Sprout's face, mouth and limbs
+  into the kit so a new mascot is an outline and colours; maybe a small JS runtime for interactive pages.
+
 ## 2026-12-17 23:15 BRT · Claude Code cloud sub-agent, Opus 5.5 · Beats from the drum stem ([#22](https://github.com/programad/motion-kit/issues/22))
 - `python -m motionkit.beats song.mp3 timing --stem drums.wav`: tempo and bar lines from the mix, beats tracked on
   the stem's onsets; prints both fit lines and how far the bars sit from the stem beats (warns over 0.05 s or on a

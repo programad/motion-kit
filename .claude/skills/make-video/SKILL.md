@@ -153,6 +153,7 @@ Write the chosen scenes into the brief.
 
 Then the cast. Search before drawing: `python -m motionkit.catalog <words>` for each character, prop and screen. Reuse what
 exists; people are drawn with `motionkit.figure.person` (builds, poses, a walk, 23 eased expressions, hairstyles, outfits (`outfit=`, a suit included), a sash of office (`sash=`), period hats (`hat=`) and a high collar (`collar='high'`), facial hair (`facial=`), a mixed cast, lip sync with `figure.talk` and `speech.mouth_at`, `rim='auto'` on dark scenes: `python -m motionkit.figure out/figures.png` shows them all and checks them), never by hand.
+A mascot that sings, talks or must feel alive (a kids' song, a brand character) is rigged with `motionkit.rig` (bones that bend one outline, spring ears, IK, a state machine of feelings) and its mouth driven by `motionkit.lips` (espeak-ng phonemes for English or Portuguese, loudness, optional Rhubarb); start from `examples/mascot-lab` and `docs/MASCOT-RIG.md`.
 Draw what is missing in the film's `cast.py` with a review sheet (original designs only, one size per
 character, a menu of named expressions). Render the sheet, look at it yourself, then show it and take remarks.
 
