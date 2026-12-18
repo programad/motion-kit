@@ -36,7 +36,7 @@ copied that model rather than Spine's image meshes.
   time (stressed and long vowels longer, so a sung note holds its vowel), and **Rhubarb Lip Sync** on the audio;
   a loudness envelope that scales the jaw; a damped spring on every mouth parameter, lips leading the sound by
   35 ms, closures (m, b, p) held long enough to read.
-- `examples/mascot-lab/`: Pom (review sheet: `docs/img/mascot-lab-cast.jpg`), an original round mascot, and ten clips
+- `examples/mascot-lab/`: four original mascots (review sheet: `docs/img/mascot-lab-cast.jpg`) and eleven clips
   (`lab.py`): the rig made visible, idle, hop, jump, wave and IK reach, eight feelings through a state machine,
   a sung English line danced on its tracked beats, a pt-BR spoken line, and three lip-sync methods side by side.
 
@@ -62,6 +62,15 @@ borders, that's not how Rive mascots work". So we studied Rive itself:
 - Not reached from here: rive.app's community library (the network blocks it). The sample files are third-party
   art in Rive's repos: studied, not copied or shipped.
 - Next for the look: hand-drawn key poses for the turn and the look, blended by an input like a Rive joystick.
+
+## Round 3: four flat mascots and a guides switch (owner: "still terrible", 18 Dec)
+
+Pom's gradients, highlight blob, shark-fin tuft and long tube arms read as cheap. `cast.py` is now one `Mascot`
+class over short design records (`DESIGNS`): Pom (bear cub), Pip (chick, a beak that sings), Mochi (bunny, long
+two-segment spring ears) and Fig (frog, eyes in bumps). Each is one flat body with a thin shade band at the base,
+low close eyes (white or glossy dots), a small mouth, stub arms, small feet. A new mascot is ~6 lines of numbers
+plus its colours in `brand.json`. Captions and the rig overlay go through `cv.guides()`; the page hides them
+unless "Guides" is ticked. The owner's verdict on these four is open.
 
 ## How good it is (honest)
 

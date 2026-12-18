@@ -467,6 +467,14 @@ class Canvas:
     def __init__(self, palette=None):
         self.palette = palette or {}
 
+    show_guides = True
+
+    def guides(self, fn):
+        """draw labels, captions or rig overlays through fn(): a cairo canvas skips them when show_guides is
+        False; a recording marks them so the web player can hide them (its Guides switch, off by default)"""
+        if self.show_guides:
+            fn()
+
     def rgba(self, c, a=1.0):
         """a colour name or tuple as (r, g, b, a) with an extra alpha"""
         if isinstance(c, str):
@@ -599,6 +607,12 @@ class RecordCanvas(Canvas):
         """a line of text (labels on review sheets and lab clips)"""
         self.ops.append(['t', s, round(x, 1), round(y, 1), size, self._style('f', self.rgba(color, a)), align])
 
+    def guides(self, fn):
+        """record fn()'s drawing between guide marks, for the player's Guides switch"""
+        self.ops.append(['G'])
+        fn()
+        self.ops.append(['E'])
+
     def end_frame(self):
         """close the frame being recorded and start the next"""
         self.frames.append(self.ops)
@@ -618,7 +632,7 @@ def player_page(clips, title='Rig player'):
 _PLAYER = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__TITLE__</title>
-<meta name="claude:search" content="A player for short mascot animation tests: pick a clip on the left and play it; each frame is drawn live as vector paths on a canvas, with its sound. A round green cartoon creature idles, hops, jumps, reaches with IK, changes feelings, sings and talks with lip sync, like a Rive or Spine runtime demo.">
+<meta name="claude:search" content="A player for short animation clips: pick a clip on the left and play it; each frame is drawn live as vector paths on a canvas, with its sound. A Guides switch shows or hides captions and rig overlays. Like a Rive or Spine runtime demo for cartoon mascots.">
 <style>
 :root{--bg:#14151c;--fg:#f3efe6;--mut:#9a98a8;--acc:#ffc531}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
@@ -637,26 +651,31 @@ canvas{width:100%;height:auto;border-radius:12px;background:#000;display:block}
 <header><h1>__TITLE__</h1><p>Every frame is vector paths drawn live in your browser; the sound is the clock.</p></header>
 <main><nav id="list"></nav><section><canvas id="cv"></canvas>
 <div class="bar"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0">
-<span id="time">0.0 s</span></div><div id="note"></div></section></main>
+<span id="time">0.0 s</span><label style="color:var(--mut);white-space:nowrap"><input id="guides" type="checkbox" style="flex:none"> Guides</label></div><div id="note"></div></section></main>
 <script>
 const CLIPS=__CLIPS__;
 const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 const list=document.getElementById('list'),seek=document.getElementById('seek'),tm=document.getElementById('time');
-const playB=document.getElementById('play'),note=document.getElementById('note');
+const playB=document.getElementById('play'),note=document.getElementById('note'),guides=document.getElementById('guides');
+guides.onchange=()=>{if(!playing)draw(now());};
 let cur=null,paths=null,audio=null,playing=false,t0=0,start=0,dur=1;
 async function pick(i){
   if(audio){audio.pause();}
   playing=false;playB.textContent='Play';
   cur=CLIPS[i];if(typeof cur.data==='string'){note.textContent='loading...';cur.data=await (await fetch(cur.data)).json();}
   const d=cur.data;cv.width=d.w;cv.height=d.h;dur=d.frames.length/d.fps;
-  paths=d.frames.map(f=>f.map(op=>op[0]==='u'||op[0]==='t'?op:op[0]==='g'?['g',new Path2D(op[1]),op[2],op[3],op[4]]:[op[0],new Path2D(op[1])]));
+  paths=d.frames.map(f=>f.map(op=>op[0]==='u'||op[0]==='t'||op[0]==='G'||op[0]==='E'?op:op[0]==='g'?['g',new Path2D(op[1]),op[2],op[3],op[4]]:[op[0],new Path2D(op[1])]));
   audio=cur.audio?new Audio(cur.audio):null;if(audio){audio.preload='auto';audio.onended=()=>{playing=false;playB.textContent='Play';};}
   [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;draw(0);
 }
 function draw(t){
   const d=cur.data;let n=Math.min(Math.floor(t*d.fps),d.frames.length-1);if(n<0)n=0;
   cx.setTransform(1,0,0,1,0,0);cx.fillStyle=d.bg;cx.fillRect(0,0,d.w,d.h);
+  let skip=false;
   for(const op of paths[n]){
+    if(op[0]==='G'){skip=!guides.checked;continue;}
+    if(op[0]==='E'){skip=false;continue;}
+    if(skip)continue;
     if(op[0]==='c'){cx.save();cx.clip(op[1]);continue;}
     if(op[0]==='u'){cx.restore();continue;}
     if(op[0]==='g'){const g=op[3];const gr=op[2]==='r'?cx.createRadialGradient(g[0],g[1],g[2],g[3],g[4],g[5]):cx.createLinearGradient(g[0],g[1],g[2],g[3]);
@@ -669,10 +688,10 @@ function draw(t){
   }
   seek.value=Math.round(1000*t/dur);tm.textContent=t.toFixed(1)+' s / '+dur.toFixed(1)+' s';
 }
-function now(){return audio?audio.currentTime:t0+(performance.now()-start)/1000;}
+function now(){return playing?(audio?audio.currentTime:t0+(performance.now()-start)/1000):t0;}
 function loop(){if(!playing)return;let t=now();if(t>=dur){t=dur;playing=false;playB.textContent='Play';}draw(t);
   if(playing)requestAnimationFrame(loop);}
-playB.onclick=()=>{if(playing){playing=false;t0=now();if(audio)audio.pause();playB.textContent='Play';return;}
+playB.onclick=()=>{if(playing){t0=now();playing=false;if(audio)audio.pause();playB.textContent='Play';return;}
   if(t0>=dur-0.05)t0=0;playing=true;playB.textContent='Pause';
   if(audio){audio.currentTime=t0;audio.play();}else{start=performance.now();}requestAnimationFrame(loop);};
 seek.oninput=()=>{t0=seek.value/1000*dur;if(audio)audio.currentTime=t0;start=performance.now();if(!playing)draw(t0);};

@@ -2,6 +2,14 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-18 15:55 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 3: four flat mascots, guides switch
+- Owner on Pom: "still terrible... maybe we need a way to disable those guidance affordances". `cast.py` is now
+  `Mascot(design, ...)` over `DESIGNS` (Pom bear cub, Pip chick with a beak, Mochi bunny with spring ears, Fig frog):
+  flat bodies, one shade band, low close eyes, stub arms. `rig` canvases gained `guides(fn)`; the web player hides
+  captions and the rig overlay unless "Guides" is ticked. New clip "The cast". Rule lines in docs/RULES.md.
+- Stands: rig and lips checks pass; stills reviewed, page plays headless; not watched with sound. Verdict open.
+- Next: the owner picks a direction (or gives a reference mascot); then key poses for the turn, and a kids-song test.
+
 ## 2026-12-18 15:35 BRT · Claude Code cloud thread, Opus 5.5 · Mascot round 2: soft and borderless, learnt from Rive
 - Owner on the first mascot: "terrible and full of hard borders, that's not how Rive mascots work; take inspiration
   from Duolingo-style light, cute mascots and from Rive's code". Rule added in docs/RULES.md (Characters).

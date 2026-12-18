@@ -1,11 +1,12 @@
 # Mascot lab
 
-Rive-style animation tried on one original mascot, Pom: round, soft and borderless (flat or gradient), bones that
-bend one body, a body that jiggles, nub arms that trail, springy ears and tuft, a head turn, a state machine of
-feelings and phoneme lip sync. Findings: `docs/MASCOT-RIG.md`.
+Rive-style animation tried on four original soft, borderless mascots drawn by one class (`cast.Mascot`: Pom the
+bear cub, Pip the chick, Mochi the bunny, Fig the frog): bones that bend one body, a body that jiggles, stub arms
+that trail, spring ears, a head turn, a state machine of feelings and phoneme lip sync. Findings:
+`docs/MASCOT-RIG.md`.
 
 ```
-python examples/mascot-lab/cast.py out/cast.png          # the review sheet: faces, mouth shapes, turns, squash
+python examples/mascot-lab/cast.py out/cast              # one wide review sheet per mascot
 python examples/mascot-lab/lab.py --sheet out/lab        # eight stills per clip
 python examples/mascot-lab/lab.py --page out/lab-page    # a page that plays every clip live, with sound
 ```

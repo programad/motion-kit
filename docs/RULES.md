@@ -265,6 +265,13 @@ broken; the others are for whoever writes the film (you, or Claude).
 - It moves like a Rive character: the body jiggles after a landing (an underdamped follow on the squash), arms,
   ears and tufts trail the move, eyes lead a look and the head and body follow, eases overshoot (`'elastic'`,
   `'bouncy'` in `rig.keys`).
+- Second remark, same day, on a mascot with gradients, a highlight blob and long tube arms: "still terrible".
+  What passed our own eye next: **one flat round body with one thin shade band along its base** (no gradient, no
+  highlight blob), eyes set low and close (white with a big pupil, or plain glossy dots), a small mouth, stub
+  arms tucked against the body a tone darker, small feet half under the body, and a part that swings (long ears,
+  a tuft). Offer several candidates on one line-up before polishing one (`examples/mascot-lab`, "The cast").
+- **Captions, labels and rig overlays are guides** (owner: "we need a way to disable those guidance
+  affordances"): draw them through `cv.guides(...)`; the web player hides them unless its Guides box is ticked.
 - Look at soft mascots before drawing one: the Rive runtime's own sample files (see `docs/MASCOT-RIG.md`).
 
 ### Keep one drawing style through the gag (owner review, 12 Dec 2026)
