@@ -122,6 +122,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
 - **Beats come from the waveform**, never from a BPM grid, and the map is checked by its fit, not by ear: its
   beats fit the song better than the same beats half a beat later (`motionkit.beats` warns otherwise).
+- **A drum stem gives the beats, the mix gives the bars**: with `--stem`, read both fit lines and the bar distance
+  (`motionkit.beats` warns when a bar line is over 0.05 s from every stem beat); `"onsets"` in beats.json says
+  which map a film is on. **check** (`python -m motionkit.beats --check`)
 - **Scene changes sit on bar lines** (`T.bar_near`); cuts inside a scene sit on beats. When a sung line starts
   on the pickup before the bar, a seam may turn the picture with the voice: list that cut in `OFFBEAT` with the
   reason, so the exception stays visible.

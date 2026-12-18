@@ -92,7 +92,15 @@ python -m motionkit.beats song.mp3 timing                           # writes tim
 python -m motionkit.beats song.mp3 timing --bpm 128                 # if your music tool tells you the tempo
 python -m motionkit.beats song.mp3 timing --downbeat 2              # if the bars start one beat late
 python -m motionkit.beats song.mp3 --score timing/beats.json        # check any beat map against the song
+python -m motionkit.beats song.mp3 timing --stem drums.wav          # beats from the drum stem, bars from the mix
 ```
+
+**With a drum stem** (`--stem`, as long as the mix and starting with it): the tempo and the bar lines still come
+from the mix, and the beats are tracked on the stem's onsets at that tempo, so camera punches and effect hits land
+on clean drum hits. It prints the fit line of both maps (`mix:` and `stem:`), and how far the mix's bar lines sit
+from the stem's beats; it warns when that is over 0.05 s or the lengths differ, which means the stem is not aligned.
+`beats.json` says which one its beats came from (`"onsets": "stem"`). `--score map.json --stem drums.wav` scores a
+map against both.
 
 How it finds them, with numpy and ffmpeg only:
 

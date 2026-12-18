@@ -447,7 +447,8 @@ The BPM alone is not enough: it says how fast, not where. Laid as a plain grid f
 tempos drift up to a second off by the end of a song, and a cut must sit within 0.05 s. So the tool tracks every
 beat, and prints a fit score (how much stronger the sound is at its beats than on average; 1 is chance, the
 examples score 2.8 to 3.7). It warns when the same beats half a beat later fit better, which means the map is on
-the off-beats. A BPM from your music tool still helps as a hint: `--bpm 128`.
+the off-beats. A BPM from your music tool still helps as a hint: `--bpm 128`. With a drum stem, `--stem drums.wav`
+takes the beats from the stem's hits, keeps the bars from the mix, and prints the fit line of both.
 
 Then a film asks the timings and never types a second:
 

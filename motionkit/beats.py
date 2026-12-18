@@ -4,6 +4,8 @@
     python -m motionkit.beats song.mp3 timing/song --bpm 128  # if you know the tempo (your music tool often says)
     python -m motionkit.beats song.mp3 timing/song --downbeat 2   # if the bars start one beat late, shift them
     python -m motionkit.beats song.mp3 --score timing/song/beats.json  # how well an existing beat map fits the song
+    python -m motionkit.beats song.mp3 timing/song --stem drums.wav   # the beats from the drum stem, the bars from the mix
+    python -m motionkit.beats --check                         # the self-check, on synthetic audio
 
 How: an onset envelope (how much new sound arrives in each 12 ms), the tempo from its autocorrelation, then the
 chain of beats that best follows the envelope at that tempo (dynamic programming, after D. Ellis, 2007). Bar lines
@@ -14,8 +16,13 @@ song's average moment (1 = chance). The examples' maps score 2.8 to 3.7; a plain
 beat scores 0.6 to 1.6 and drifts as much as a second off by the end of a song. The same beats moved half a beat
 later must score lower, or the map sits on the off-beats: the tool prints both and warns. If your music tool gives
 you its own beat map, score that too and keep the better one.
+
+With a drum stem (`--stem`, the same length as the mix and starting with it), the tempo and the bar lines still come
+from the mix, and the beats are tracked on the stem's onsets at that tempo: cleaner hits for camera punches and
+effect hits. It prints the fit line of both maps, and how far the mix's bar lines sit from the stem's beats;
+beats.json says which one its beats came from (`"onsets": "mix"` or `"stem"`).
 """
-import argparse, json, os, subprocess
+import argparse, json, os, subprocess, tempfile, wave
 import numpy as np
 
 SR, HOP, NFFT = 22050, 256, 1024
@@ -112,37 +119,155 @@ def fit_report(env, beats):
     return f'fit {on:.2f} (the same beats half a beat later: {off:.2f}; 1 = chance){warn}'
 
 
-def analyse(path, bpm=None, downbeat=None):
-    """a song file to {bpm, beats, bars}"""
+def analyse(path, bpm=None, downbeat=None, stem=None):
+    """a song file to {bpm, beats, bars}. stem: a drum stem of the same song; its onsets give the beats, the mix
+    still gives the tempo and the bar lines"""
     x = load_audio(path)
     mag = spectrogram(x)
     env = onset_envelope(mag)
     bpm = tempo(env, bpm)
     b = track(env, bpm)
     br, phase = bars(b, mag, None if downbeat is None else (downbeat - 1) % 4)
-    return {'bpm': round(float(bpm), 2), 'duration': round(len(x) / SR, 3), 'downbeat_phase': int(phase) + 1,
-            'fit': fit_report(env, b), 'beats': [round(float(v), 3) for v in b], 'bars': [round(float(v), 3) for v in br]}
+    d = {'bpm': round(float(bpm), 2), 'duration': round(len(x) / SR, 3), 'downbeat_phase': int(phase) + 1,
+         'onsets': 'mix', 'fit': fit_report(env, b)}
+    if stem:
+        xs = load_audio(stem)
+        env_s = onset_envelope(spectrogram(xs))
+        bs = track(env_s, bpm)                           # the mix's tempo, the stem's hits
+        d.update(onsets='stem', fit_mix=d.pop('fit'), fit=fit_report(env_s, bs),
+                 bar_gap=round(float(max(np.abs(bs - t).min() for t in br)), 3),
+                 length_gap=round(abs(len(xs) - len(x)) / SR, 3))
+        b = bs
+    d.update(beats=[round(float(v), 3) for v in b], bars=[round(float(v), 3) for v in br])
+    return d
+
+
+def report_lines(d):
+    """the fit lines to print for an analysis: one for the mix, and one for the stem when there is one"""
+    if d['onsets'] == 'mix':
+        return [d['fit']]
+    out = [f"mix:  {d['fit_mix']}", f"stem: {d['fit']}   <- the beats in beats.json",
+           f"bars: the mix's; the farthest is {d['bar_gap']:.3f}s from a stem beat"]
+    if d['bar_gap'] > 0.05:
+        out.append('  WARNING: a bar line sits more than 0.05 s from every stem beat. Is the stem aligned with the mix?')
+    if d['length_gap'] > 0.1:
+        out.append(f"  WARNING: the stem and the mix differ in length by {d['length_gap']:.2f}s; they should start together.")
+    return out
+
+
+def _synth(folder, bpm=120.0, start=0.3, bars_n=12):
+    """a synthetic song for the self-check: mix.wav (drums under off-grid chord stabs and noise) and drums.wav (the
+    drums alone), with the true beat and bar times"""
+    rng = np.random.default_rng(7)
+    period = 60 / bpm
+    n = int(SR * (start + bars_n * 4 * period + 1.0))
+    t = np.arange(n) / SR
+    drums, other = np.zeros(n), np.zeros(n)
+    beats = start + period * np.arange(bars_n * 4)
+
+    def put(sig, at, burst):
+        i = int(at * SR)
+        k = min(len(burst), n - i)
+        sig[i:i + k] += burst[:k]
+    u = np.arange(int(0.25 * SR)) / SR
+    kick = np.sin(2 * np.pi * (55 + 60 * np.exp(-u * 30)) * u) * np.exp(-u * 12)
+    snare = rng.standard_normal(len(u)) * np.exp(-u * 25) * 0.6
+    for j, bt in enumerate(beats):
+        put(drums, bt, kick if j % 4 == 0 else snare if j % 2 else 0.5 * kick)
+        if j % 4 == 0:                                   # a bass note on the one
+            put(other, bt, 0.5 * np.sin(2 * np.pi * 70 * u) * np.exp(-u * 4))
+    v = np.arange(int(0.4 * SR)) / SR
+    for at in rng.uniform(start, t[-1] - 0.5, bars_n * 3):   # chord stabs with no regard for the beat
+        put(other, at, 0.12 * sum(np.sin(2 * np.pi * f * v) for f in (330, 415, 494, 660)) * np.exp(-v * 6))
+    other += 0.05 * rng.standard_normal(n)
+    paths = {}
+    for name, sig in (('mix', drums + other), ('drums', drums)):
+        sig = sig / np.abs(sig).max() * 0.9
+        paths[name] = os.path.join(folder, name + '.wav')
+        with wave.open(paths[name], 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+            w.writeframes((sig * 32767).astype('<i2').tobytes())
+    return paths, beats, beats[::4]
+
+
+def check():
+    """the self-check on synthetic audio: the stem path gives beats on the drum hits and bars from the mix, and
+    reports both fit lines; the mix-only path is unchanged. Returns the problems found ([] = pass)"""
+    bad = []
+    with tempfile.TemporaryDirectory() as folder:
+        paths, true_beats, true_bars = _synth(folder)
+
+        def off(found, truth):                           # how far each true time is from the nearest found one
+            found = np.asarray(found)
+            return np.array([np.abs(found - v).min() for v in truth])
+        d = analyse(paths['mix'], stem=paths['drums'])
+        lines = report_lines(d)
+        print('\n'.join(lines))
+        if d['onsets'] != 'stem' or 'fit_mix' not in d:
+            bad.append('the stem analysis does not say its beats came from the stem, or lost the mix fit line')
+        if not (len(lines) >= 3 and lines[0].startswith('mix:') and lines[1].startswith('stem:')):
+            bad.append('the report does not print the fit line of both maps')
+        if abs(d['bpm'] - 120) > 1.5:
+            bad.append(f"tempo {d['bpm']} is not 120")
+        e = off(d['beats'], true_beats[1:-1])
+        if np.percentile(e, 90) > 0.05:                  # a cut sits within 0.05 s of a beat (docs/RULES.md)
+            bad.append(f'stem beats off the drum hits: 90 % within {np.percentile(e, 90):.3f}s (want 0.05)')
+        e = off(d['bars'], true_bars[1:-1])
+        if e.max() > 0.05:
+            bad.append(f'bars off the downbeats by up to {e.max():.3f}s')
+        if d['bar_gap'] > 0.05 or d['length_gap'] > 0.1:
+            bad.append('a stem warning on an aligned stem of the same length')
+        if 'WARNING' in d['fit']:
+            bad.append('the stem map fits better half a beat later')
+        late = os.path.join(folder, 'late.wav')            # the same stem 0.2 s late must be called out
+        y = np.concatenate([np.zeros(int(0.2 * SR), np.float32), load_audio(paths['drums'])])
+        with wave.open(late, 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+            w.writeframes((y * 32767).astype('<i2').tobytes())
+        d2 = analyse(paths['mix'], stem=late)
+        if sum('WARNING' in x for x in report_lines(d2)) < 2:
+            bad.append('a stem 0.2 s late is not warned about (bar lines and length)')
+        m = analyse(paths['mix'])
+        moved = np.median([np.asarray(d2['beats'])[np.abs(np.asarray(d2['beats']) - v).argmin()] - v
+                           for v in m['beats'][2:-2]])
+        if abs(moved - 0.2) > 0.03:                      # the beats follow the stem's hits, not the mix's
+            bad.append(f'with a stem 0.2 s late the beats moved {moved:.3f}s: they do not come from the stem')
+        if m['onsets'] != 'mix' or 'fit_mix' in m or len(report_lines(m)) != 1:
+            bad.append('the mix-only analysis changed shape')
+        if m['bars'] != d['bars']:
+            bad.append('the bars with a stem are not the mix bars')
+    print('beats check:', 'clean' if not bad else '\n  '.join(['problems'] + bad))
+    return bad
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description='beats.json for a song')
-    ap.add_argument('audio'); ap.add_argument('out_dir', nargs='?')
+    ap.add_argument('audio', nargs='?'); ap.add_argument('out_dir', nargs='?')
     ap.add_argument('--bpm', type=float, help='the tempo, if you know it (searched within 4 %%)')
     ap.add_argument('--downbeat', type=int, help='which beat (1-4) of the tracked beats is the first of a bar')
+    ap.add_argument('--stem', metavar='DRUMS', help='a drum stem of the song: beats from its onsets, bars from the mix')
     ap.add_argument('--score', metavar='BEATS_JSON', help='only score an existing beat map against the song')
+    ap.add_argument('--check', action='store_true', help='the self-check, on synthetic audio')
     a = ap.parse_args()
+    if a.check:
+        raise SystemExit(1 if check() else 0)
+    if not a.audio:
+        ap.error('give the song file')
     if a.score:
-        env = onset_envelope(spectrogram(load_audio(a.audio)))
         b = json.load(open(a.score))['beats']
-        print(f'{len(b)} beats in {a.score}: {fit_report(env, b)}')
+        for name, path in [('mix', a.audio)] + ([('stem', a.stem)] if a.stem else []):
+            env = onset_envelope(spectrogram(load_audio(path)))
+            print(f"{len(b)} beats in {a.score}{', against the ' + name if a.stem else ''}: {fit_report(env, b)}")
         raise SystemExit(0)
     if not a.out_dir:
         ap.error('give the folder to write beats.json into')
-    d = analyse(a.audio, a.bpm, a.downbeat)
-    report = d.pop('fit')
+    d = analyse(a.audio, a.bpm, a.downbeat, a.stem)
+    lines = report_lines(d)
+    d = {k: v for k, v in d.items() if k not in ('fit', 'fit_mix', 'bar_gap', 'length_gap')}
     os.makedirs(a.out_dir, exist_ok=True)
     with open(os.path.join(a.out_dir, 'beats.json'), 'w') as f:
         json.dump(d, f)
     gaps = np.diff(d['beats'])
     print(f"{d['bpm']} bpm, {len(d['beats'])} beats, {len(d['bars'])} bars, first beat {d['beats'][0]}s, "
-          f"beat gap {gaps.mean():.3f}s +/- {gaps.std():.3f}s -> {a.out_dir}/beats.json\n{report}")
+          f"beat gap {gaps.mean():.3f}s +/- {gaps.std():.3f}s -> {a.out_dir}/beats.json")
+    print('\n'.join(lines))

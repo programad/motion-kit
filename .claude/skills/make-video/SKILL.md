@@ -135,8 +135,9 @@ Show the draft, take their changes, and save it in the brief. Do not generate au
 
 Follow `docs/AUDIO.md`. Make or bring the audio into `films/<slug>/audio/`, and write `timing/words.json` (the
 time of every word) and, for any music, `timing/beats.json` with `python -m motionkit.beats`. Read its fit line:
-if it warns, try `--bpm` or the music tool's own beat map. Check the words against the script or lyrics line by
-line and tell them which lines you are unsure of. With no sound at all, there are no beats: place things by
+if it warns, try `--bpm` or the music tool's own beat map. With a drum stem, add `--stem drums.wav` (beats from
+the stem, bars from the mix) and read both fit lines. Check the words against the script or lyrics line by line
+and tell them which lines you are unsure of. With no sound at all, there are no beats: place things by
 reading time, and skip this step.
 
 ## 7. Places, cast and props

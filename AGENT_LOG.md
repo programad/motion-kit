@@ -2,6 +2,14 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-17 23:15 BRT · Claude Code cloud sub-agent, Opus 5.5 · Beats from the drum stem ([#22](https://github.com/programad/motion-kit/issues/22))
+- `python -m motionkit.beats song.mp3 timing --stem drums.wav`: tempo and bar lines from the mix, beats tracked on
+  the stem's onsets; prints both fit lines and how far the bars sit from the stem beats (warns over 0.05 s or on a
+  length mismatch); beats.json carries `"onsets"`. New `python -m motionkit.beats --check` on synthetic audio.
+  Docs: AUDIO.md, RULES.md, README, make-video skill. The mix-only output is unchanged (goat-on-my-car, same map).
+- Open on #22: the review "strip on three hits" needs a real song with a drum stem and a film; none in the repo.
+  Seen, not changed: beats come out about 0.03 s early, and a beat before the first two periods is dropped.
+
 ## 2026-12-17 22:30 UTC · Claude Code cloud thread, Opus 5.5 (lead plus seven sub-agents) · Kit round 4, stopped by the owner
 - No film for the owner: the fourth pass on the kit, each area checkpointed to main as it went ("round 4, partial");
   the lead merged the round's README, RULES and scene-list text from the agents' reports. Stopped here at the owner's
