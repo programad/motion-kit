@@ -273,6 +273,18 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Captions, labels and rig overlays are guides** (owner: "we need a way to disable those guidance
   affordances"): draw them through `cv.guides(...)`; the web player hides them unless its Guides box is ticked.
 - Look at soft mascots before drawing one: the Rive runtime's own sample files (see `docs/MASCOT-RIG.md`).
+- Third remark, same day, on the four flat mascots: "I don't like how their arms are just hanging in different
+  colors in front of their bodies. We need to try more complex mascots... fine tune all the angles, positions,
+  animations, cycles." So: **an arm is the body's own colour and belongs to it**: it starts inside the shoulder, sits
+  beside or behind the body at rest, and comes in front only when the hand comes forward, where a soft contact
+  shade (never a second colour, never a line) separates it. A different colour on a limb means something real: a
+  sock, a sleeve, skin below a sleeve.
+- **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
+  elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
+  `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and
+  in mid step, feelings with the head turned, body poses at three-quarter and side
+  (`python examples/mascot-lab/cast.py out/cast`). A cycle (walk, run) is one function that must be right at every
+  turn; show it on a turntable.
 
 ### Keep one drawing style through the gag (owner review, 12 Dec 2026)
 

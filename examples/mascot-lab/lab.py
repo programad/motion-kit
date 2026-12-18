@@ -1,11 +1,11 @@
-"""Mascot lab: short clips that try Rive/Spine-style animation in Motion Kit on one mascot (cast.Pom):
-the rig made visible, idle, a hop, a big jump, a wave and an IK reach, a head turn through eight feelings, a sung
-line, a spoken Portuguese line and three lip-sync methods side by side.
+"""Mascot lab: short clips that try Rive/Spine-style character animation in Motion Kit on four puppets
+(cast.py on motionkit.puppet): every angle from one rig, walk and run cycles, poses, feelings, a pointer-follow
+grid, a sung line, a spoken Portuguese line and three lip-sync methods side by side.
 
     python examples/mascot-lab/lab.py --sheet out/lab           # a contact strip per clip (PNG) to review
     python examples/mascot-lab/lab.py --page out/lab-page       # index.html + audio: every clip plays live,
                                                                 # vector paths drawn in the browser, sound as clock
-    python examples/mascot-lab/lab.py --only jump,hop ...       # some clips
+    python examples/mascot-lab/lab.py --only walk,cycles ...    # some clips
 Options: --pt-audio <mp3> --pt-words <words.json> --pt-from S --pt-to S   a Portuguese spoken line (not in git)
 """
 import argparse
@@ -20,9 +20,10 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
-from motionkit import rig, lips  # noqa: E402
-from motionkit.rig import keys, smooth, lerp, ellipse, States  # noqa: E402
-from cast import Mascot, FACES, POSE  # noqa: E402
+from motionkit import rig, lips, puppet  # noqa: E402
+from motionkit.rig import smooth, lerp, States  # noqa: E402
+from motionkit.puppet import Puppet, POSE, walk, run, idle, wave  # noqa: E402
+from cast import CAST, FACES, POSES  # noqa: E402
 from lab_util import palette  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
@@ -51,250 +52,182 @@ def gtext(cv, *a, **k):
     cv.guides(lambda: cv.text(*a, **k))
 
 
-def face(name, k=1.0):
-    """a feeling's face channels, k of the way from neutral"""
-    f = FACES[name]
-    return {c: lerp(POSE[c], v, k) for c, v in f.items()}
+def full(p):
+    """a pose with every channel (POSE defaults under it), so two poses blend channel by channel"""
+    return {**POSE, **p}
 
 
-# ---------------------------------------------------------------- clips: each returns (duration, draw(cv, t), audio)
+def blend(a, b, k):
+    """pose a to pose b by k (0..1), channel by channel"""
+    a, b = full(a), full(b)
+    return {c: lerp(a[c], b[c], k) for c in POSE}
+
+
+def pulse(t, t0, t1, fade=0.3):
+    """0..1: on between t0 and t1 with soft edges"""
+    return smooth(min(max((t - t0) / fade, 0.0), 1.0)) * (1 - smooth(min(max((t - t1) / fade, 0.0), 1.0)))
+
+
+# ---------------------------------------------------------------- clips: each returns (duration, draw(cv, t), audio[, extra])
 def clip_cast():
-    """the four mascots side by side: each breathes on its own clock, they wave one after another, then hop"""
-    names = ['pom', 'pip', 'mochi', 'fig']
-    ms = []
-    for i, n in enumerate(names):
+    """the four puppets side by side, alive: each turns a little, looks round and waves in turn"""
+    ps = []
+    for i, n in enumerate(CAST):
         def pose(t, i=i):
-            br = math.sin(t * math.tau / (2.4 + 0.3 * i) + i)
-            wave = keys([(0, 0), (0.8 + i * 1.0, 0), (1.1 + i * 1.0, 1), (1.9 + i * 1.0, 1), (2.2 + i * 1.0, 0)], t)
-            hop = max(0.0, math.sin((t - 5.2 - i * 0.12) * math.pi / 0.5)) if 5.2 + i * 0.12 < t < 6.7 + i * 0.12 else 0.0
-            joy = 1.0 if hop > 0.05 else 0.0
-            return dict(sq=0.03 * br - 0.1 * hop + (0.12 if 0 < hop < 0.25 else 0), y=-70 * hop,
-                        lean=0.03 * math.sin(t * 0.9 + i), turn=0.25 * math.sin(t * 0.6 + i * 1.7),
-                        look_x=0.5 * math.sin(t * 0.6 + i * 1.7), smile=0.5 + 0.5 * wave, joy=joy,
-                        open=0.5 * joy, rx=lerp(14, 60 + 25 * math.sin(t * 10), wave), ry=lerp(100, -90, wave),
-                        lx=lerp(-14, -60, hop), ly=lerp(100, -100, hop))
-        ms.append(Mascot(n, pose, W * (i + 0.5) / 4, GROUND, 0.92, seed=i))
+            p = idle(t, i * 1.7)
+            p.update(turn=28 * math.sin(t * 0.8 + i * 1.3), head_yaw=0.35 * math.sin(t * 1.1 + i * 2.1),
+                     look_x=0.6 * math.sin(t * 1.1 + i * 2.1), smile=0.7)
+            u = (t - 1.0 - i * 1.6) % 8.0
+            if u < 1.7:
+                p.update(wave(u, 'r' if i % 2 else 'l'))
+            return p
+        ps.append(Puppet(CAST[n], pose, W * (i + 0.5) / 4, GROUND, 0.94, seed=i))
 
     def draw(cv, t):
         floor(cv, t)
-        for m in ms:
-            m.draw(cv, t)
-        label(cv, 'Four mascots, one rig: Pom, Pip, Mochi, Fig')
-    return 7.5, draw, None
+        for p in ps:
+            p.draw(cv, t)
+            gtext(cv, p.name.capitalize(), p.X, 96, 28, 'ink')
+        label(cv, 'The cast: four puppets posed in 3D, drawn flat', y=44, size=24)
+    return 8.0, draw, None, dict(loop=True)
 
 
-def clip_xray():
-    """the rig made visible: bones and outline points over a bending, turning body"""
+def clip_turn():
+    """a turntable: all four walk in place while they turn through 360 degrees"""
+    ps = [Puppet(CAST[n], lambda t, i=i: dict(walk(t, phase=i * 0.2), turn=t * 45.0), W * (i + 0.5) / 4, GROUND, 0.94,
+                 seed=i) for i, n in enumerate(CAST)]
+
+    def draw(cv, t):
+        floor(cv, t)
+        for p in ps:
+            p.draw(cv, t)
+        label(cv, f'Turntable: one walk cycle seen from every side ({int(t * 45) % 360} degrees)')
+    return 8.0, draw, None, dict(loop=True)
+
+
+def clip_follow():
+    """a 13 x 7 grid of stills picked by the pointer: the eyes lead, the head turns and tips, the body follows"""
+    nx, ny = 13, 7
+
+    def frame(i):
+        u = (i % nx) / (nx - 1) * 2 - 1
+        v = (i // nx) / (ny - 1) * 2 - 1
+        return dict(turn=26 * u, head_yaw=0.62 * u, head_pitch=0.34 * v, look_x=u, look_y=v, twist=0.2 * u,
+                    lean=0.05 * u, head_roll=0.08 * u * v, smile=0.7 - 0.3 * abs(v), brow=-0.5 * v, ear=0.25 * v,
+                    tail=0.5 * u, blink=0.0, jiggle=0.0)
+
+    def draw(cv, t):
+        floor(cv, t)
+        f = frame(int(round(t * FPS)))
+        for k, n in enumerate(('miso', 'lia')):              # a new puppet per still: nothing trails between them
+            Puppet(CAST[n], lambda t: f, W * (0.3 + 0.4 * k), GROUND, 1.1).draw(cv, 0.0)
+        label(cv, 'Follow: move the pointer over the picture')
+    return nx * ny / FPS, draw, None, dict(grid=[nx, ny])
+
+
+def clip_walk():
+    """Miso walks in from the left in profile, stops, turns to us, waves, turns and walks on"""
+    speed = 2 * 48 * 1.05 / 0.8
+    t1 = 4.6
+    t3, t4, end = t1 + 2.9, t1 + 3.5, t1 * 2 + 3.7
+    going = lambda t: 1 - pulse(t, t1 - 0.25, t4 - 0.1, 0.35)
+    xs = np.cumsum([going(i / 120) * speed / 120 for i in range(int(end * 120) + 2)])
+    x0 = W / 2 - xs[int(t1 * 120)] - 6
+
     def pose(t):
-        return dict(lean=0.12 * math.sin(t * 1.6), bend=0.1 * math.sin(t * 1.6 - 0.8), nod=0.08 * math.sin(t * 1.6 - 1.5),
-                    sq=0.1 * math.sin(t * 3.2) ** 3, turn=0.5 * math.sin(t * 0.8), smile=0.6,
-                    lx=-34 - 60 * max(0, math.sin(t * 1.1)), ly=108 - 150 * max(0, math.sin(t * 1.1)))
-    m = Mascot('pom', pose, W * 0.5, GROUND, 1.25)
+        g = going(t)
+        p = blend(idle(t), walk(t, 0.8, 48), g)
+        k = pulse(t, t1 + 0.1, t3, 0.5)
+        p['turn'] = 90 * (1 - k)
+        p['x'] = (x0 + xs[int(t * 120)] - W / 2) / 1.05
+        u = t - (t1 + 0.7)
+        if 0 < u < 1.7:
+            p.update(wave(u))
+        p['smile'] = 0.6 + 0.4 * k
+        p['look_x'] = 0.5 * (1 - k)
+        return p
+    m = Puppet(CAST['miso'], pose, W / 2, GROUND, 1.05)
+
+    def draw(cv, t):
+        floor(cv, t)
+        m.draw(cv, t)
+        label(cv, 'Walk in, turn, wave, walk on: one rig, the turn is one number')
+    return end, draw, None, dict(loop=True)
+
+
+def clip_cycles():
+    """four cycles in place: a walk in profile, a waddle, a run in profile and a run at three-quarter"""
+    def waddle(t):
+        p = walk(t, 0.62, 22, 9, 3, swing=0.12)
+        p.update(lean=0.13 * math.sin(math.tau * t / 0.62 + math.pi / 2), sway=9 * -math.sin(math.tau * t / 0.62 + math.pi / 2),
+                 lhx=0.7, lhy=0.7, rhx=0.7, rhy=0.7, turn=62, head_roll=-0.08 * math.sin(math.tau * t / 0.62 + math.pi / 2))
+        return p
+    spec = [('miso', lambda t: dict(walk(t), turn=90), 'walk'), ('bibo', waddle, 'waddle'),
+            ('tuck', lambda t: dict(run(t), turn=90), 'run'), ('lia', lambda t: dict(run(t, 0.46), turn=40, smile=1.0), 'run')]
+    ps = [(Puppet(CAST[n], f, W * (i + 0.5) / 4, GROUND, 0.94, seed=i), name) for i, (n, f, name) in enumerate(spec)]
+
+    def draw(cv, t):
+        floor(cv, t)
+        for p, name in ps:
+            p.draw(cv, t)
+            gtext(cv, name, p.X, 110, 28, 'ink')
+        label(cv, 'Cycles: walk, waddle, run (feet planted by IK, arms against legs)', y=44, size=24)
+    return 7.2, draw, None, dict(loop=True)
+
+
+def _states(table, hold, turn, extra=None):
+    names = list(table)
+    states = {}
+    for i, n in enumerate(names):
+        def st(tl, t, n=n, i=i):
+            p = full(dict(idle(t), **table[n]))
+            p['turn'] = turn(i) if callable(turn) else turn
+            if extra:
+                p.update(extra(n, tl))
+            return p
+        states[n] = st
+    return names, States(states, [(i * hold, n) for i, n in enumerate(names)], fade=0.38)
+
+
+def clip_poses():
+    """Lia goes through body poses as states that cross-fade"""
+    names, sm = _states(POSES, 1.25, lambda i: 30 if i % 2 == 0 else -30)
+    m = Puppet(CAST['lia'], lambda t: sm.at(t)[0], W / 2, GROUND, 1.25)
+
+    def draw(cv, t):
+        floor(cv, t)
+        m.draw(cv, t)
+        label(cv, 'Poses: states that cross-fade (hands are placed by IK)')
+        gtext(cv, sm.at(max(t - 0.18, 0))[1], W - 60, 120, 44, 'primary_dark', 'r')
+    return len(names) * 1.25 + 0.5, draw, None, dict(loop=True)
+
+
+def clip_feel():
+    """Tuck goes through eight feelings as states, turning his head between them"""
+    names, sm = _states(FACES, 1.15, 20, lambda n, tl: dict(head_yaw=0.3 * math.sin(tl * 2.0)))
+    m = Puppet(CAST['tuck'], lambda t: sm.at(t)[0], W / 2, GROUND + 10, 1.3)
+
+    def draw(cv, t):
+        floor(cv, t)
+        m.draw(cv, t)
+        label(cv, 'Feelings: face, head, ears and body change together')
+        gtext(cv, sm.at(max(t - 0.18, 0))[1], W - 60, 120, 44, 'primary_dark', 'r')
+    return len(names) * 1.15 + 0.5, draw, None, dict(loop=True)
+
+
+def clip_rig():
+    """Miso walking and turning with the joints drawn (a guide: turn Guides on)"""
+    m = Puppet(CAST['miso'], lambda t: dict(walk(t), turn=90 - 90 * pulse(t, 2.0, 5.0, 1.2)), W / 2, GROUND, 1.2)
 
     def draw(cv, t):
         floor(cv, t)
         m.draw(cv, t, xray=True)
-        label(cv, 'The rig: 4 bones bend ONE soft body (no outlines)')
-        gtext(cv, 'pink: bones   purple: body points that follow them   ears: springs', 40, 100, 22, 'muted', 'l')
-    return 8.0, draw, None
-
-
-def clip_idle():
-    """idle: breathing, sway, glances, blinks"""
-    look = [(0, (0, 0)), (1.2, (0, 0)), (1.5, (0.8, -0.2)), (3.0, (0.8, -0.2)), (3.3, (-0.7, 0.1)), (4.6, (-0.7, 0.1)),
-            (4.9, (0, 0))]
-
-    def pose(t):
-        lx, ly = keys(look, t)
-        br = math.sin(t * math.tau / 2.6)
-        return dict(sq=0.03 * br, lean=0.04 * math.sin(t * 0.9), nod=0.05 * math.sin(t * 0.9 - 0.6) + lx * 0.06,
-                    turn=lx * 0.35, look_x=lx, look_y=ly, smile=0.5, ly=108 - 6 * br, ry=108 - 6 * br)
-    m = Mascot('pom', pose, W * 0.5, GROUND, 1.2)
-
-    def draw(cv, t):
-        floor(cv, t)
-        m.draw(cv, t)
-        label(cv, 'Idle: breathing squash, weight sway, glances lead with the eyes')
-    return 6.5, draw, None
-
-
-def hop_pose(t, x0=-420, speed=150, period=0.5, h=70):
-    """a hop cycle: x advances, each hop squashes on the ground, stretches up, lands"""
-    x = x0 + speed * t
-    u = (t % period) / period
-    ground = 0.22                                       # share of the cycle on the ground
-    if u < ground:
-        g = u / ground
-        sq = 0.22 * math.sin(math.pi * g)               # squash then push off
-        y = 0.0
-    else:
-        a = (u - ground) / (1 - ground)
-        y = -h * 4 * a * (1 - a)
-        sq = -0.12 * math.cos(math.pi * a) * (1 - abs(2 * a - 1))
-    sw = math.sin(t / period * math.tau)
-    return dict(x=x, y=y, sq=sq, lean=0.12, nod=-0.06, bend=0.04 * sw, lx=-70 - 30 * sw, ly=70,
-                rx=60 + 30 * sw, ry=70, smile=0.8, look_x=0.5, lfoot=0, rfoot=0)
-
-
-def clip_hop():
-    """a procedural hop across the floor, ears on springs"""
-    m = Mascot('mochi', lambda t: hop_pose(t), W * 0.5, GROUND, 0.95)
-
-    def draw(cv, t):
-        floor(cv, t)
-        m.draw(cv, t)
-        label(cv, 'Hop: squash, stretch, the body jiggles, ears and tuft lag')
-    return 6.0, draw, None
-
-
-def clip_jump():
-    """one keyframed jump with anticipation, squash and stretch, then a cheer"""
-    y = [(0, 0), (0.55, 0), (0.75, -130, 'out'), (1.05, -200, 'out'), (1.35, -130, 'in'), (1.52, 0, 'in'), (6, 0)]
-    sq = [(0, 0), (0.25, 0), (0.55, 0.3, 'smooth'), (0.68, -0.28, 'out'), (1.0, -0.02), (1.3, -0.04),
-          (1.46, -0.18, 'in'), (1.56, 0.34, 'out'), (1.72, -0.08, 'smooth'), (1.9, 0.04), (2.05, 0)]
-    arms = [(0, (-34, 108)), (0.3, (-50, 110)), (0.55, (-80, 60)), (0.7, (-70, -140), 'back'), (1.4, (-70, -140)),
-            (1.6, (-120, 20), 'out'), (2.2, (-90, -150), 'back'), (2.8, (-90, -150)), (3.4, (-34, 108))]
-
-    def pose(t):
-        ax, ay = keys(arms, t)
-        crouch = keys([(0, 0), (0.25, 0), (0.55, 1), (0.68, 0)], t)
-        joy = keys([(0, 0), (1.9, 0), (2.1, 1), (3.0, 1), (3.3, 0)], t)
-        f = face('surprised', keys([(0, 0), (0.6, 0), (0.75, 1), (1.4, 1), (1.6, 0)], t))
-        f.update({k: v for k, v in face('joy', joy).items() if joy > 0.01})
-        f.pop('sq', None)
-        return dict(y=keys(y, t), sq=keys(sq, t), nod=0.12 * crouch - 0.08 * keys([(0, 0), (0.7, 1), (1.2, 0)], t),
-                    lx=ax, ly=ay, rx=-ax, ry=ay, look_y=0.4 * crouch - 0.6 * keys([(0, 0), (0.7, 1), (1.3, 0)], t),
-                    **f)
-    m = Mascot('fig', pose, W * 0.5, GROUND, 0.85)
-
-    def draw(cv, t):
-        floor(cv, t)
-        m.draw(cv, t)
-        label(cv, 'Jump: anticipation, stretch, hang, squash, overshoot, cheer')
-    return 4.0, draw, None
-
-
-def star(cv, x, y, r, rot=0.0):
-    """a five-point star prop"""
-    pts = []
-    for i in range(10):
-        a = rot - math.pi / 2 + i * math.pi / 5
-        rr = r if i % 2 == 0 else r * 0.48
-        pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
-    sh = rig.smooth_closed(pts, 0.25)
-    cv.fill(sh, 'accent_dark')
-    cv.clip(sh)
-    cv.fill(sh.with_pts(sh.pts + np.array([-r * 0.12, -r * 0.16])), 'accent')
-    cv.unclip()
-
-
-def clip_reach():
-    """a wave, then an IK reach to a drifting star that is caught and held up"""
-    cx = W * 0.42
-
-    def star_at(t):
-        """the star drifts in, bobs, and is caught at 4.6 s; then it is in the hand"""
-        u = smooth((t - 1.8) / 2.0)
-        x = lerp(W + 80, cx + 260, u) + 30 * math.sin(t * 2.1)
-        y = lerp(200, 270, u) + 22 * math.sin(t * 3.3)
-        return np.array([x, y])
-
-    def pose(t):
-        wave = keys([(0, 0), (0.3, 1), (2.2, 1), (2.5, 0)], t)
-        reach = keys([(0, 0), (3.2, 0), (4.4, 1, 'smooth'), (8, 1)], t)
-        sx, sy = star_at(min(t, 4.6))
-        lean = 0.22 * keys([(0, 0), (3.2, 0), (4.4, 1), (4.8, 1), (5.4, 0.2)], t)
-        f = face('curious', keys([(0, 0), (2.0, 0), (2.4, 1), (4.5, 1), (4.7, 0)], t))
-        if t > 4.6:
-            f = face('joy', smooth((t - 4.6) / 0.25))
-        rx = lerp(34, 70 + 30 * math.sin(t * 9), wave)
-        ry = lerp(108, -150, wave)
-        lift = keys([(0, 0), (4.8, 0), (5.4, 1)], t)
-        d = dict(rx=rx, ry=ry, rbend=lerp(1, -1, wave), reach=reach * (1 - lift), reach_x=sx, reach_y=sy + 8,
-                 lean=lean, nod=-0.1 * reach, turn=0.35 * reach + 0.2 * wave,
-                 look_x=0.8 * keys([(0, 0), (2.0, 0), (2.4, 1)], t), look_y=-0.5 * reach)
-        d.update({k: v for k, v in f.items() if k not in ('look_x', 'look_y')})
-        if lift > 0:                                    # the caught star goes up, held high
-            d.update(rx=lerp(rx, 60, lift), ry=lerp(ry, -160, lift), rbend=-1)
-        return d
-    m = Mascot('pip', pose, cx, GROUND, 1.0)
-
-    def draw(cv, t):
-        floor(cv, t)
-        m.draw(cv, t)
-        if t >= 4.6:                                    # caught: it rides on the tip of the arm
-            h = m.hand_at(t)
-            star(cv, h[0], h[1] - 26, 34, 4.6 * 0.8 + (t - 4.6) * 2)
-        if t < 4.6:
-            p = star_at(t)
-            star(cv, p[0], p[1], 34, t * 0.8)
-        label(cv, 'Wave, then reach: the arm aims at a moving star and catches it')
-    return 7.0, draw, None
-
-
-def clip_feel():
-    """eight feelings through a state machine with cross-fades"""
-    names = ['curious', 'happy', 'surprised', 'sad', 'angry', 'joy', 'sleepy', 'happy']
-    turns = [0.6, 0.0, -0.3, -0.5, 0.2, 0.0, 0.3, -0.6]
-    body = dict(sad=dict(nod=0.18, sq=0.06, lx=-26, ly=112, rx=26, ry=112),
-                angry=dict(lean=0.06, lx=-60, ly=40, rx=60, ry=40),
-                surprised=dict(sq=-0.08, lx=-90, ly=-60, rx=90, ry=-60),
-                joy=dict(sq=-0.05, lx=-80, ly=-150, rx=80, ry=-150),
-                sleepy=dict(nod=0.12, lean=-0.05), happy=dict(lx=-60, ly=80, rx=60, ry=80))
-    states = {}
-    for i, n in enumerate(names):
-        def st(tl, t, n=n, i=i):
-            d = dict(FACES[n])
-            d.update(body.get(n, {}))
-            d['turn'] = turns[i]
-            d['sq'] = d.get('sq', 0) + 0.02 * math.sin(t * 2.4)
-            return {k: d.get(k, POSE[k]) for k in POSE}
-        states[n + str(i)] = st
-    plan = [(i * 1.1, n + str(i)) for i, n in enumerate(names)]
-    sm = States(states, plan, fade=0.35)
-
-    def pose(t):
-        return sm.at(t)[0]
-    m = Mascot('mochi', pose, W * 0.5, GROUND, 1.15)
-
-    def draw(cv, t):
-        floor(cv, t)
-        m.draw(cv, t)
-        name = sm.at(max(t - 0.18, 0))[1].rstrip('0123456789')
-        label(cv, 'Feelings: a state machine cross-fades face, body and turn')
-        gtext(cv, name, W - 60, 120, 44, 'primary_dark', 'r')
-    return len(names) * 1.1 + 0.6, draw, None
-
-
-def clip_look():
-    """a firefly drifts round; eyes lead, the head and body follow, ears and tuft swing (Rive pointer-follow)"""
-    def fly(t):
-        return np.array([W * 0.5 + 420 * math.sin(t * 0.9), 300 + 150 * math.sin(t * 1.7 + 0.6)])
-    cx, cy = W * 0.5, GROUND - 170
-
-    def pose(t):
-        f = fly(t)
-        dx, dy = (f[0] - cx) / 420, (f[1] - cy) / 220
-        near = math.exp(-((f[0] - cx) ** 2) / 9000)
-        return dict(look_x=max(-1, min(1, dx * 1.2)), look_y=max(-1, min(1, dy)), turn=0.55 * dx,
-                    nod=0.12 * dy, lean=0.06 * dx, smile=0.6 + 0.4 * near, cheek=0.6 + 0.4 * near,
-                    brow=0.3 * near, sq=-0.05 * near,
-                    rx=60 + 80 * max(dx, 0) * near, ry=80 - 180 * near * (dx > 0))
-    m = Mascot('pom', pose, cx, GROUND, 1.15)
-
-    def draw(cv, t):
-        floor(cv, t)
-        m.draw(cv, t)
-        f = fly(t)
-        glow = rig.ellipse(f[0], f[1], 26, 26)
-        cv.gradient(glow, 'radial', (f[0], f[1], 0, f[0], f[1], 26), [(0, 'accent', 0.9), (1, 'accent', 0)])
-        cv.fill(rig.ellipse(f[0], f[1], 7, 7), 'accent_dark')
-        label(cv, 'Look: eyes lead, head and body follow a moving thing')
-    return 8.0, draw, None
+        label(cv, 'The rig: joints in space, limbs by IK, tail and ears trail on springs')
+    return 7.2, draw, None, dict(loop=True)
 
 
 def clip_sing():
-    """the goat chorus sung with phoneme lip sync and loudness, dancing on its beats"""
+    """the goat chorus sung by Bibo with phoneme lip sync and loudness, dancing on its beats"""
     g = GOAT
     words = lips.load_words(g['words'], g['t0'], g['t1'])
     t0 = g['t0']
@@ -316,13 +249,14 @@ def clip_sing():
         hit = math.exp(-db * 9)                                     # a bounce on every beat
         side = 1 if nb % 2 else -1
         sway = side * smooth(min(dbar / 0.4, 1))
-        m = L.at(t)
         loud = L.loud(t)
-        return dict(sq=0.14 * hit - 0.03, y=-14 * math.exp(-((db - 0.18) ** 2) / 0.006),
-                    lean=0.1 * sway, nod=-0.06 * sway + 0.05 * hit, turn=0.25 * sway,
-                    lx=-60 - 40 * hit, ly=-40 + 60 * (n % 2), rx=60 + 40 * hit, ry=20 - 60 * (n % 2),
-                    smile=0.8, brow=0.45 * loud * m['k'], look_x=0.3 * sway, cheek=0.9)
-    mm = Mascot('pip', pose, W * 0.5, GROUND, 1.1)
+        odd = n % 2
+        return dict(bob=12 * hit, sq=0.05 * hit, turn=30 * sway, lean=0.07 * sway, head_roll=-0.1 * sway,
+                    head_yaw=-0.25 * sway, twist=0.15 * sway,
+                    lhx=0.85, lhy=0.25 - 0.55 * hit * odd, lhz=0.2, rhx=0.85, rhy=0.25 - 0.55 * hit * (1 - odd), rhz=0.2,
+                    lfy=12 * hit * odd, rfy=12 * hit * (1 - odd), smile=0.8, brow=0.45 * loud, look_x=0.3 * sway,
+                    cheek=0.9, tail=0.5 * sway)
+    mm = Puppet(CAST['bibo'], pose, W * 0.5, GROUND, 1.3)
 
     def draw(cv, t):
         floor(cv, t)
@@ -330,7 +264,7 @@ def clip_sing():
         label(cv, 'Sings: phonemes (espeak-ng) + loudness, dances on the tracked beats')
         cur = [w for w, s, e in words if s - t0 - 0.05 <= t <= e - t0 + 0.25]
         if cur:
-            gtext(cv, cur[-1], W / 2, 150, 40, 'primary_dark')
+            gtext(cv, cur[-1], W / 2, 130, 40, 'primary_dark')
     return g['t1'] - g['t0'], draw, (g['audio'], g['t0'], g['t1'])
 
 
@@ -340,7 +274,7 @@ def clip_compare():
     words = lips.load_words(k['words'], k['t0'], k['t1'])
     env = lips.envelope(k['audio'], k['t0'], k['t1'])
     text = ' '.join(w for w, _, _ in words)
-    tracks = [('letters (kit today)', lips.Lips(lips.from_words(words, mode='letters'))),
+    tracks = [('letters (kit before)', lips.Lips(lips.from_words(words, mode='letters'))),
               ('phonemes + loudness', lips.Lips(lips.from_words(words, 'en-us'), env))]
     try:
         tracks.append(('Rhubarb (from the audio)', lips.Lips(lips.from_rhubarb(k['audio'], text, 'en', k['t0'], k['t1']))))
@@ -349,25 +283,25 @@ def clip_compare():
     ms = []
     for i, (name, L) in enumerate(tracks):
         x = W * (i + 0.5) / len(tracks)
-        ms.append((name, L, Mascot('pom', lambda t: dict(smile=0.5, sq=0.02 * math.sin(t * 2.4 + i)), x, GROUND + 40, 0.78,
-                                   seed=i)))
+        ms.append((name, L, Puppet(CAST['lia'], lambda t, i=i: dict(idle(t, i), smile=0.5, turn=-14 + 14 * i), x,
+                                   GROUND + 50, 1.3, seed=i)))
 
     def draw(cv, t):
         floor(cv, t)
         for name, L, m in ms:
             mm = L.at(t)
             m.draw(cv, t, mouth=mm)
-            gtext(cv, name, m.X, 150, 26, 'ink')
-            gtext(cv, mm['shape'], m.X, 190, 26, 'muted')
-        label(cv, 'One spoken line, three lip-sync methods')
+            gtext(cv, name, m.X, 120, 26, 'ink')
+            gtext(cv, mm['shape'], m.X, 156, 26, 'muted')
+        label(cv, 'One spoken line, three lip-sync methods', y=50)
         cur = [w for w, s, e in words if s - 0.05 <= t <= e + 0.25]
         if cur:
-            gtext(cv, cur[-1], W - 40, 62, 30, 'primary_dark', 'r')
+            gtext(cv, cur[-1], W - 40, 50, 30, 'primary_dark', 'r')
     return k['t1'] - k['t0'], draw, (k['audio'], k['t0'], k['t1'])
 
 
 def clip_pt(audio, words_path, t0, t1):
-    """a Portuguese spoken line with pt-BR phonemes (audio passed in, not in git)"""
+    """a Portuguese spoken line with pt-BR phonemes (audio passed in, not in git), Miso talking with his hands"""
     words = lips.load_words(words_path, t0, t1)
     segs = lips.from_words([(w, s - t0, e - t0) for w, s, e in words], 'pt-br')
     env = lips.envelope(audio, t0, t1)
@@ -376,10 +310,13 @@ def clip_pt(audio, words_path, t0, t1):
     def pose(t):
         g = math.sin(t * 1.3)
         loud = L.loud(t)
-        return dict(lean=0.05 * g, nod=0.05 * math.sin(t * 2.1) - 0.04 * loud, turn=0.3 * g, look_x=0.3 * g,
-                    brow=0.4 * loud, smile=0.35,
-                    lx=-80 - 20 * math.sin(t * 2.6), ly=20 + 40 * math.sin(t * 1.7), rx=34, ry=108)
-    m = Mascot('pom', pose, W * 0.5, GROUND, 1.1)
+        p = idle(t)
+        p.update(turn=24 * g, head_yaw=0.2 * math.sin(t * 2.1), head_pitch=-0.06 * loud, look_x=0.3 * g,
+                 brow=0.4 * loud, smile=0.35, twist=0.1 * g,
+                 lhx=0.55 + 0.15 * math.sin(t * 2.6), lhy=0.35 - 0.25 * loud, lhz=0.5,
+                 rhx=0.5 - 0.1 * math.sin(t * 2.2), rhy=0.45 - 0.2 * loud * math.sin(t * 3.1) ** 2, rhz=0.5)
+        return p
+    m = Puppet(CAST['miso'], pose, W * 0.5, GROUND, 1.25)
 
     def draw(cv, t):
         floor(cv, t)
@@ -387,40 +324,39 @@ def clip_pt(audio, words_path, t0, t1):
         label(cv, 'Fala (pt-BR): espeak-ng Portuguese phonemes + loudness')
         cur = [w for w, s, e in words if s - t0 - 0.05 <= t <= e - t0 + 0.25]
         if cur:
-            gtext(cv, cur[-1], W / 2, 150, 40, 'primary_dark')
+            gtext(cv, cur[-1], W / 2, 110, 40, 'primary_dark')
     return t1 - t0, draw, (audio, t0, t1)
 
 
-CLIPS = dict(cast=clip_cast, xray=clip_xray, idle=clip_idle, look=clip_look, hop=clip_hop, jump=clip_jump, reach=clip_reach, feel=clip_feel,
-             sing=clip_sing, compare=clip_compare)
+CLIPS = dict(cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+             feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
-    cast='Four original mascots drawn by one class from four short design records: a bear cub, a chick with a '
-         'beak, a bunny with long spring ears and a frog. Turn on Guides for labels.',
-    look='Rive characters follow the pointer: the eyes move first, then the head turns, '
-         'then the body leans; ears and tuft swing behind. The arm waves when the firefly comes close.',
-    xray='Turn on Guides to see the rig: four bones (root, hips, belly, head) bend one smooth body, every curve '
-         'point follows the bones by weight. The face slides round the body for the turn, the ears are springs.',
-    idle='Breathing is a small squash that keeps volume; the weight sways; the eyes lead a glance and the head '
-         'follows. Nothing is keyed by hand except the glance times.',
-    hop='One procedural hop cycle: squash on contact, push off, stretch up, land. The ears are not animated: '
-        'the spring physics reacts to the body\'s acceleration.',
-    jump='Keyframes with easing: anticipation crouch, stretch on launch, hang, stretch on the fall, squash on '
-         'landing with an overshoot, then a cheer. The ears lag and settle on their own.',
-    reach='A wave, then a star floats in and the hand follows it with two-bone IK while the body leans toward '
-          'it; caught, the star rides in the mitten.',
-    feel='Eight feelings as states of a small state machine; each change cross-fades face, arms, squash and '
-         'turn over 0.35 s (Rive blend states).',
-    sing='Sound on. English sung line: espeak-ng phonemes spread over each word (the vowel holds on long notes), '
-         'loudness scales the jaw, a damped spring smooths the mouth. The body bounces on tracked beats and sways '
-         'on bars. This is a full mix (no vocal stem), so loudness is rough.',
+    cast='Four original puppets from four design records: a fox, a penguin, a dinosaur and a child. Each is balls '
+         'and soft tubes placed in space and drawn flat, so the arms belong to the body (same colour, starting '
+         'inside the shoulder) and every part hides behind the right thing.',
+    turn='Scrub the bar to stop at any angle. Nothing is redrawn per view: the snout, tail, spikes, hair and hat '
+         'are forms in space, and the face is laid on the head, so it turns and hides behind its edge.',
+    follow='No play button here: move the pointer (or a finger) over the picture. 91 stills in a 13 x 7 grid, picked '
+           'by where the pointer is, the way a Rive pointer input drives a blend.',
+    walk='The walk cycle plants each foot with IK and carries the body over it; the travel speed is tied to the '
+         'stride so the feet do not slide. The turn to the viewer is the same rig turned by one number.',
+    cycles='Each cycle is a pose function of time that works at any angle and on any design: the same walk code '
+           'moves a fox and (with a wider sway) a penguin; the same run moves a dinosaur and a child.',
+    poses='Each pose is a short dict (where the hands go, how the body bends). The state machine cross-fades them.',
+    feel='Eight feelings as states. The face is on the head\'s surface, so it stays right while the head turns.',
+    rig='Turn on Guides to see the joints. Elbows and knees come from IK with a hint for which way they bend; the '
+        'tail, ears and scarf follow their places with weight, simulated from the first frame so any frame is exact.',
+    sing='Sound on. English sung line: espeak-ng phonemes spread over each word, loudness scales the jaw; the beak\'s '
+         'lower half drops. The body bounces on tracked beats and sways on bars. This is a full mix (no vocal '
+         'stem), so loudness is rough.',
     compare='Sound on. The same line three ways: the kit\'s old letter rules, espeak-ng phonemes plus loudness, '
-            'and Rhubarb Lip Sync reading the audio. The letter under each name is the current mouth shape '
-            '(A closed, B teeth, C open, D wide, E round, F pucker, G f/v, H l, X rest).',
-    pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes (ç, ão, nh, lh, r) plus loudness. '
+            'and Rhubarb Lip Sync reading the audio. With Guides on, the letter under each name is the mouth shape.',
+    pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(cast='The cast', xray='The rig', idle='Idle', look='Follow with the eyes', hop='Hop', jump='Jump', reach='Wave and reach', feel='Feelings',
-              sing='Sings (English)', compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
+TITLES = dict(cast='The cast', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+              cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
+              compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 
 
 def frames(dur, every=None):
@@ -451,7 +387,7 @@ def sheet(name, dur, draw, out):
     surf.write_to_png(out)
 
 
-def run():
+def main():
     """the command line: --sheet and/or --page for some or all clips"""
     ap = argparse.ArgumentParser()
     ap.add_argument('--sheet')
@@ -466,9 +402,11 @@ def run():
     page = []
     for nm in names:
         if nm == 'pt':
-            dur, draw, audio = clip_pt(a.pt_audio, a.pt_words, a.pt_from, a.pt_to)
+            res = clip_pt(a.pt_audio, a.pt_words, a.pt_from, a.pt_to)
         else:
-            dur, draw, audio = CLIPS[nm]()
+            res = CLIPS[nm]()
+        dur, draw, audio = res[:3]
+        extra = res[3] if len(res) > 3 else {}
         if a.sheet:
             os.makedirs(a.sheet, exist_ok=True)
             sheet(nm, dur, draw, os.path.join(a.sheet, f'{nm}.png'))
@@ -489,7 +427,8 @@ def run():
             data = rc.data(W, H, FPS, 'rgb(255,246,230)')
             fn = f'{nm}.json'
             json.dump(data, open(os.path.join(a.page, fn), 'w'), separators=(',', ':'))
-            page.append(dict(name=TITLES.get(nm, nm), sub=f'{dur:.1f} s' + (' · sound' if audio else ''),
+            page.append(dict(extra, name=TITLES.get(nm, nm),
+                             sub='pointer' if 'grid' in extra else f'{dur:.1f} s' + (' · sound' if audio else ''),
                              data=fn, audio=src, note=NOTES.get(nm, '')))
             print('page', nm, len(rc.frames), 'frames', os.path.getsize(os.path.join(a.page, fn)) // 1024, 'KB')
     if a.page:
@@ -497,4 +436,4 @@ def run():
 
 
 if __name__ == '__main__':
-    run()
+    main()

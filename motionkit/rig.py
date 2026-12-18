@@ -152,6 +152,56 @@ def tube(points, widths):
     return smooth_closed(ring, 0.9)
 
 
+def _hull_cmds(C):
+    cmds = []
+    for x, y, r in C:
+        cmds += ellipse(x, y, r, r).cmds()
+    for (x1, y1, r1), (x2, y2, r2) in zip(C, C[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        d = math.hypot(dx, dy)
+        if d <= abs(r1 - r2) + 1e-6:
+            continue
+        ux, uy, k = dx / d, dy / d, (r1 - r2) / d
+        h = math.sqrt(max(1 - k * k, 0.0))
+        na, nb = (ux * k - uy * h, uy * k + ux * h), (ux * k + uy * h, uy * k - ux * h)
+        q = [(x1 + r1 * na[0], y1 + r1 * na[1]), (x2 + r2 * na[0], y2 + r2 * na[1]),
+             (x2 + r2 * nb[0], y2 + r2 * nb[1]), (x1 + r1 * nb[0], y1 + r1 * nb[1])]
+        area = sum(q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1] for i in range(4))
+        if area < 0:                                           # the same winding as the circles, so they union
+            q = q[::-1]
+        cmds += [('M', *q[0]), ('L', *q[1]), ('L', *q[2]), ('L', *q[3]), ('Z',)]
+    return cmds
+
+
+class Hull(Shape):
+    """one shape round a chain of circles: every circle plus the band between neighbours. Unlike tube() it stays
+    whole when the chain is seen end on (an arm pointing at the camera). It remembers its circles through a scale
+    and a move, so a recording stores three numbers a circle instead of a path."""
+
+    def __init__(self, circles, T=(1.0, 1.0, 0.0, 0.0), _base=None):
+        self.circles = np.array([(x, y, max(r, 0.01)) for x, y, r in circles], float).reshape(-1, 3)
+        self.T = tuple(float(v) for v in T)
+        if _base is None:
+            b = Shape(_hull_cmds([tuple(c) for c in self.circles]))
+            _base = (b.ops, b.pts)
+        self._base = _base
+        self.ops = _base[0]
+        self.pts = _base[1] * np.array(self.T[:2]) + np.array(self.T[2:])
+
+    def transformed(self, M):
+        """the hull moved by a 3x3 affine; it stays a Hull when the affine only scales and moves"""
+        if abs(M[0][1]) > 1e-12 or abs(M[1][0]) > 1e-12 or M[0][0] <= 0 or M[1][1] <= 0:
+            return Shape.transformed(self, M)
+        sx, sy, tx, ty = self.T
+        return Hull(self.circles, (M[0][0] * sx, M[1][1] * sy, M[0][0] * tx + M[0][2], M[1][1] * ty + M[1][2]),
+                    self._base)
+
+
+def hull(circles):
+    """one shape round a chain of circles [(x, y, r), ...] (a Hull): a limb, a tail, a body made of balls"""
+    return Hull(circles)
+
+
 def bezier_points(p0, p1, p2, p3, n):
     """n points along one cubic segment"""
     t = np.linspace(0, 1, n)[:, None]
@@ -558,6 +608,9 @@ class CairoCanvas(Canvas):
 
 
 def _svg(s, nd=1):
+    if isinstance(s, Hull):                                  # 'H sx sy tx ty x y r x y r ...': the player rebuilds it
+        f = lambda v, n=nd: f'{v:.{n}f}'.rstrip('0').rstrip('.') if '.' in f'{v:.{n}f}' else f'{v:.{n}f}'
+        return 'H' + ' '.join([f(v, 4) for v in s.T[:2]] + [f(v) for v in s.T[2:]] + [f(v) for v in s.circles.ravel()])
     out = []
     for c in _cmds(s):
         out.append(c[0] + ' '.join(f'{v:.{nd}f}'.rstrip('0').rstrip('.') for v in c[1:]))
@@ -570,6 +623,7 @@ class RecordCanvas(Canvas):
     def __init__(self, palette=None):
         super().__init__(palette)
         self.frames, self.ops, self.styles, self._sid = [], [], [], {}
+        self.paths, self._pid = [], {}                       # every path string once; ops hold its index
 
     def _style(self, kind, rgba, width=0):
         key = (kind, tuple(round(v, 3) for v in rgba), round(width, 1))
@@ -579,13 +633,20 @@ class RecordCanvas(Canvas):
             self.styles.append([kind, f'rgba({int(r * 255)},{int(g * 255)},{int(b * 255)},{a:.3f})', round(width, 1)])
         return self._sid[key]
 
+    def _path(self, s):
+        p = _svg(s)
+        if p not in self._pid:
+            self._pid[p] = len(self.paths)
+            self.paths.append(p)
+        return self._pid[p]
+
     def fill(self, s, color, a=1.0):
         """fill a shape in one colour"""
-        self.ops.append([self._style('f', self.rgba(color, a)), _svg(s)])
+        self.ops.append([self._style('f', self.rgba(color, a)), self._path(s)])
 
     def stroke(self, s, color, width, a=1.0):
         """stroke a shape with round caps and joins"""
-        self.ops.append([self._style('s', self.rgba(color, a), width), _svg(s)])
+        self.ops.append([self._style('s', self.rgba(color, a), width), self._path(s)])
 
     def gradient(self, s, kind, geom, stops):
         """a gradient fill, kept inline (its geometry changes every frame)"""
@@ -593,11 +654,11 @@ class RecordCanvas(Canvas):
         for off, c, a in stops:
             r, g, b, al = self.rgba(c, a)
             st.append([round(off, 3), f'rgba({int(r * 255)},{int(g * 255)},{int(b * 255)},{al:.3f})'])
-        self.ops.append(['g', _svg(s), kind[0], [round(v, 1) for v in geom], st])
+        self.ops.append(['g', self._path(s), kind[0], [round(v, 1) for v in geom], st])
 
     def clip(self, s):
         """clip what follows to a shape until unclip()"""
-        self.ops.append(['c', _svg(s)])
+        self.ops.append(['c', self._path(s)])
 
     def unclip(self):
         """end the last clip()"""
@@ -620,12 +681,14 @@ class RecordCanvas(Canvas):
 
     def data(self, w, h, fps, bg):
         """the recording as a dict for player_page (styles shared, frames as op lists)"""
-        return dict(w=w, h=h, fps=fps, bg=bg, styles=self.styles, frames=self.frames)
+        return dict(w=w, h=h, fps=fps, bg=bg, styles=self.styles, paths=self.paths, frames=self.frames)
 
 
 def player_page(clips, title='Rig player'):
     """one HTML page that plays recorded clips live (canvas + Path2D, the sound as the clock). clips: list of
-    dict(name, sub, note, data=<RecordCanvas.data()> or the URL of its JSON, audio='<url or ''>')."""
+    dict(name, sub, note, data=<RecordCanvas.data()> or the URL of its JSON, audio='<url or ''>', loop=True to
+    repeat a silent clip, grid=[nx, ny] for a clip whose nx * ny frames are picked by the pointer's place over the
+    picture: a Rive pointer-follow input)."""
     return _PLAYER.replace('__TITLE__', title).replace('__CLIPS__', json.dumps(clips, separators=(',', ':')))
 
 
@@ -657,41 +720,65 @@ const CLIPS=__CLIPS__;
 const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 const list=document.getElementById('list'),seek=document.getElementById('seek'),tm=document.getElementById('time');
 const playB=document.getElementById('play'),note=document.getElementById('note'),guides=document.getElementById('guides');
-guides.onchange=()=>{if(!playing)draw(now());};
+guides.onchange=()=>{if(!playing){if(cur.grid)paint(lastN);else draw(now());}};
 let cur=null,paths=null,audio=null,playing=false,t0=0,start=0,dur=1;
 async function pick(i){
   if(audio){audio.pause();}
   playing=false;playB.textContent='Play';
   cur=CLIPS[i];if(typeof cur.data==='string'){note.textContent='loading...';cur.data=await (await fetch(cur.data)).json();}
   const d=cur.data;cv.width=d.w;cv.height=d.h;dur=d.frames.length/d.fps;
-  paths=d.frames.map(f=>f.map(op=>op[0]==='u'||op[0]==='t'||op[0]==='G'||op[0]==='E'?op:op[0]==='g'?['g',new Path2D(op[1]),op[2],op[3],op[4]]:[op[0],new Path2D(op[1])]));
   audio=cur.audio?new Audio(cur.audio):null;if(audio){audio.preload='auto';audio.onended=()=>{playing=false;playB.textContent='Play';};}
-  [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;draw(0);
+  [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;
+  playB.style.visibility=seek.style.visibility=tm.style.visibility=cur.grid?'hidden':'visible';
+  if(cur.grid)paint(Math.floor(d.frames.length/2));else draw(0);
 }
 function draw(t){
-  const d=cur.data;let n=Math.min(Math.floor(t*d.fps),d.frames.length-1);if(n<0)n=0;
+  const d=cur.data;let n=Math.min(Math.floor(t*d.fps),d.frames.length-1);if(n<0)n=0;paint(n);
+  seek.value=Math.round(1000*t/dur);tm.textContent=t.toFixed(1)+' s / '+dur.toFixed(1)+' s';
+}
+let lastN=0;
+function mk(s){
+  if(s[0]!=='H')return new Path2D(s);
+  const a=s.slice(1).split(' ').map(Number),p=new Path2D(),sx=a[0],sy=a[1],tx=a[2],ty=a[3],n=(a.length-4)/3;
+  for(let i=0;i<n;i++){const x=a[4+3*i],y=a[5+3*i],r=a[6+3*i];
+    p.moveTo(tx+sx*(x+r),ty+sy*y);p.ellipse(tx+sx*x,ty+sy*y,sx*r,sy*r,0,0,6.283185307);p.closePath();
+    if(i+1<n){const x2=a[7+3*i],y2=a[8+3*i],r2=a[9+3*i],dx=x2-x,dy=y2-y,dd=Math.hypot(dx,dy);
+      if(dd>Math.abs(r-r2)+1e-6){const ux=dx/dd,uy=dy/dd,k=(r-r2)/dd,h=Math.sqrt(Math.max(1-k*k,0));
+        const ax=ux*k-uy*h,ay=uy*k+ux*h,bx=ux*k+uy*h,by=uy*k-ux*h;
+        let q=[[x+r*ax,y+r*ay],[x2+r2*ax,y2+r2*ay],[x2+r2*bx,y2+r2*by],[x+r*bx,y+r*by]],ar=0;
+        for(let j=0;j<4;j++)ar+=q[j][0]*q[(j+1)%4][1]-q[(j+1)%4][0]*q[j][1];
+        if(ar<0)q.reverse();
+        p.moveTo(tx+sx*q[0][0],ty+sy*q[0][1]);for(let j=1;j<4;j++)p.lineTo(tx+sx*q[j][0],ty+sy*q[j][1]);p.closePath();}}}
+  return p;
+}
+function paint(n){
+  const d=cur.data;lastN=n;
   cx.setTransform(1,0,0,1,0,0);cx.fillStyle=d.bg;cx.fillRect(0,0,d.w,d.h);
   let skip=false;
-  for(const op of paths[n]){
+  for(const op of d.frames[n]){
     if(op[0]==='G'){skip=!guides.checked;continue;}
     if(op[0]==='E'){skip=false;continue;}
     if(skip)continue;
-    if(op[0]==='c'){cx.save();cx.clip(op[1]);continue;}
     if(op[0]==='u'){cx.restore();continue;}
-    if(op[0]==='g'){const g=op[3];const gr=op[2]==='r'?cx.createRadialGradient(g[0],g[1],g[2],g[3],g[4],g[5]):cx.createLinearGradient(g[0],g[1],g[2],g[3]);
-      for(const s of op[4])gr.addColorStop(s[0],s[1]);cx.fillStyle=gr;cx.fill(op[1]);continue;}
     if(op[0]==='t'){const st=d.styles[op[5]];cx.fillStyle=st[1];cx.font='700 '+op[4]+'px system-ui,sans-serif';
       cx.textAlign={c:'center',l:'left',r:'right'}[op[6]];cx.fillText(op[1],op[2],op[3]);continue;}
+    const P=mk(d.paths[op[1]]);
+    if(op[0]==='c'){cx.save();cx.clip(P);continue;}
+    if(op[0]==='g'){const g=op[3];const gr=op[2]==='r'?cx.createRadialGradient(g[0],g[1],g[2],g[3],g[4],g[5]):cx.createLinearGradient(g[0],g[1],g[2],g[3]);
+      for(const s of op[4])gr.addColorStop(s[0],s[1]);cx.fillStyle=gr;cx.fill(P);continue;}
     const st=d.styles[op[0]];
-    if(st[0]==='f'){cx.fillStyle=st[1];cx.fill(op[1]);}
-    else{cx.strokeStyle=st[1];cx.lineWidth=st[2];cx.lineCap='round';cx.lineJoin='round';cx.stroke(op[1]);}
+    if(st[0]==='f'){cx.fillStyle=st[1];cx.fill(P);}
+    else{cx.strokeStyle=st[1];cx.lineWidth=st[2];cx.lineCap='round';cx.lineJoin='round';cx.stroke(P);}
   }
-  seek.value=Math.round(1000*t/dur);tm.textContent=t.toFixed(1)+' s / '+dur.toFixed(1)+' s';
 }
+cv.style.touchAction='none';
+cv.addEventListener('pointermove',e=>{if(!cur||!cur.grid)return;const r=cv.getBoundingClientRect(),g=cur.grid;
+  const i=Math.max(0,Math.min(g[0]-1,Math.floor((e.clientX-r.left)/r.width*g[0])));
+  const j=Math.max(0,Math.min(g[1]-1,Math.floor((e.clientY-r.top)/r.height*g[1])));paint(j*g[0]+i);});
 function now(){return playing?(audio?audio.currentTime:t0+(performance.now()-start)/1000):t0;}
-function loop(){if(!playing)return;let t=now();if(t>=dur){t=dur;playing=false;playB.textContent='Play';}draw(t);
+function loop(){if(!playing)return;let t=now();if(t>=dur){if(cur.loop&&!audio){t0=0;start=performance.now();t=0;}else{t=dur;playing=false;playB.textContent='Play';}}draw(t);
   if(playing)requestAnimationFrame(loop);}
-playB.onclick=()=>{if(playing){t0=now();playing=false;if(audio)audio.pause();playB.textContent='Play';return;}
+playB.onclick=()=>{if(cur.grid)return;if(playing){t0=now();playing=false;if(audio)audio.pause();playB.textContent='Play';return;}
   if(t0>=dur-0.05)t0=0;playing=true;playB.textContent='Pause';
   if(audio){audio.currentTime=t0;audio.play();}else{start=performance.now();}requestAnimationFrame(loop);};
 seek.oninput=()=>{t0=seek.value/1000*dur;if(audio)audio.currentTime=t0;start=performance.now();if(!playing)draw(t0);};

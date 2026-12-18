@@ -72,6 +72,44 @@ low close eyes (white or glossy dots), a small mouth, stub arms, small feet. A n
 plus its colours in `brand.json`. Captions and the rig overlay go through `cv.guides()`; the page hides them
 unless "Guides" is ticked. The owner's verdict on these four is open.
 
+## Round 4: whole characters posed in 3D (owner: arms "hanging in different colors", "more complex mascots", 18 Dec)
+
+The four flat mascots were front-view blobs: a face that slid sideways for a "turn", stub arms pasted on in a second
+tone. The owner asked for more complex mascots and for all the angles, positions and cycles. Rive and Spine get
+angles from an artist who draws the front, three-quarter and side views and a blend between them. We have no artist
+in the loop, so `motionkit/puppet.py` goes the other way:
+
+- A character is **balls and soft tubes in space** (pelvis, belly, chest, head, snout or beak, ears, tail, arms and
+  legs with elbows and knees, hair, extras), described by one design dict. `turn` (degrees) rotates it; an
+  orthographic projection flattens it; parts are painted back to front by depth. Front, three-quarter, side and back
+  come from the same numbers, and a walk made once is right from every side.
+- The **face is laid on the head's surface** (`Blob.wrap`, `Blob.disc`): eyes, lids, brows, cheeks and mouth turn
+  with the head, squeeze near its edge and hide behind it. Two cartoon cheats: the mouth and the eyes slide a little
+  toward the viewer, so a profile keeps a whole eye and a mouth.
+- **Arms belong to the body**: the body's colour, starting inside the shoulder, beside or behind the torso at rest;
+  in front of it they leave a soft contact shade. The head does the same on the chest, the snout on the face.
+- **Hands and feet are placed** (3D two-bone IK with a hint for the elbow or knee); limbs are rubber hoses through
+  the joints. `walk` and `run` plant the feet and move everything else from the cycle's phase; `idle`, `wave`.
+- Tail, ears, hair, a scarf's end and a hat's bobble **follow their place with weight** in 3D (`rig.Follow`, exact
+  for a frame drawn alone) and keep their length.
+- `rig.hull` (circles plus the bands between them) replaces `rig.tube` for limbs: it stays whole when a limb points
+  at the camera. A recording stores a hull as three numbers a circle and every path once, which took the lab page
+  from 239 MB to 44 MB.
+- The web player loops silent clips and has a **pointer-follow** clip type (a grid of stills picked by the pointer).
+
+What the first sheets taught (mistakes worth keeping):
+- Ears drawn by depth covered the eyes from the front; ears go behind the head, always.
+- A stub arm cannot wave past a big head: arms need to reach beyond the head's half width (or the wave is hidden).
+- A leg longer than the hip height stands with bent knees; set leg length to hip height minus the foot.
+- A separate face form (skin under hair, a penguin's white face) flickers if sorted by depth near profile; it is
+  drawn after the head until it is clearly behind.
+- A nose and a mouth drawn ON a snout vanish in profile: the nose is a ball on the tip, the mouth slides round.
+- Path data explodes with circles as Beziers; record primitives, not paths.
+
+Open: clothes are colours by part (no collar, no skirt); hands are mittens; no fingers; the side view of a body
+with the arm over it reads only by the contact shade; nobody has watched the cycles at speed; a pose editor with
+sliders (a live page that re-poses on the Mac) would make fine tuning by the owner possible.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

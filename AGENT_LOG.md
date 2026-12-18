@@ -2,6 +2,20 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-18 16:45 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 4: puppets posed in 3D, every angle, cycles
+- Owner on the four flat mascots: arms "just hanging in different colors in front of their bodies"; wants more
+  complex mascots and to fine tune "all the angles, positions, animations, cycles". Rules in docs/RULES.md.
+- New `motionkit/puppet.py`: a mascot as balls and tubes in space drawn flat (design dict, `turn` for any angle,
+  3D IK hands and feet, face on the head's surface, depth-sorted parts, contact shades, trailing tail/ears/hair,
+  `walk`, `run`, `idle`, `wave`); `python -m motionkit.puppet`. `rig.hull`/`rig.Hull`; the recorder stores each
+  path once and hulls as circles; the player loops and has pointer-follow grids.
+- `examples/mascot-lab`: `cast.py` is now four puppets (Miso fox, Bibo penguin, Tuck dinosaur, Lia child) with
+  angles/feelings/poses sheets; `lab.py` has 11 new clips (turntable, follow, walk-turn-wave, cycles, poses,
+  feelings, rig, sing, compare, pt). The old blob mascots are gone. Findings: docs/MASCOT-RIG.md, Round 4.
+- Stands: rig, lips and puppet checks pass; sheets and strips looked at; the page loads and plays headless with no
+  errors; nobody has watched it at speed or with sound. The owner's verdict is open.
+- Next: his remarks on the four; then a pose/design tuner with sliders, fingers and clothes shapes, a kids-song test.
+
 ## 2026-12-18 15:55 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 3: four flat mascots, guides switch
 - Owner on Pom: "still terrible... maybe we need a way to disable those guidance affordances". `cast.py` is now
   `Mascot(design, ...)` over `DESIGNS` (Pom bear cub, Pip chick with a beak, Mochi bunny with spring ears, Fig frog):
