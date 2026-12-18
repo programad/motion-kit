@@ -163,6 +163,9 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
   base is nearly flat (`NECK_BASE`). Check `shoulder_problems` + self-test in `python -m motionkit.figure`.
 - Review sheets split into short, wide images (owner: a tall image can't be zoomed): project folder motion-kit/collars/.
 
+## 2026-12-14 11:55 (Brasília) · Codex, GPT-6 · Agent guidance
+- Scoped production guidance to the stage at hand while keeping review and approval requirements. See [AGENTS.md](AGENTS.md). Local instructions only. No release or publishing action. Continue the prior project handoff below.
+
 ## 2026-12-14 14:45 UTC · Claude Code cloud thread, Opus 5.5 · Collars, lapels and ties turn with the body; party hat
 - Owner, 14 Dec (Pós-Quântico preview): collars drawn as if facing the camera on turned bodies, lapels lying over the
   shoulder, the tie reading over the coat, a jacket misaligned round a T-shirt, party hats on foreheads.
