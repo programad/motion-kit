@@ -97,6 +97,49 @@ root of the far-arm, shadow, mouth and tusk bugs.
   over itself, a tail round the body).
 - **DrawingSpinUp, SIGGRAPH Asia 2024**: contours depend on the view; remove them and redraw after the turn.
 
+## Rive files taken apart (owner: "find Rive files on the internet to explore and learn")
+
+Fourteen sample files from Rive's own public repositories (rive-runtime test assets, rive-ios, rive-android,
+rive-flutter, rive-react, rive-wasm, rive-unity-examples) were played in Rive's official web runtime
+(`@rive-app/canvas`, frames captured headless) and read object by object with `tools/rive_anatomy.py` (type tables
+from rive-runtime's generated headers). Downloaded to a scratch folder for study and deleted; none is in this repo.
+No owl or bird in vector exists among them (`birb.riv` is pictures of a 3D render, `bird.riv` is an old format).
+
+**A full 360-degree head turn (`zombie_skins.riv`, artboard `Head_animation`, animation `Rot_1`).** One round
+skull outline that never changes; 120 frames for a whole turn; driven by a number input (`numRot3D`) through a 1D
+blend. Everything else is 2D transforms of the features, keyed by hand:
+
+| part | what is keyed over the turn (front 60, profile 90, back 120, other profile 150) |
+|---|---|
+| eyes, mouth | x slides 0, +55, -55, 0; **scaleX 1, 0.02 at each profile**, so the face is squashed to a sliver at the silhouette edge |
+| face draw rule | a stepped switch to "behind the head colour" at frame 90 and back at 150: **exactly when the face is a sliver** |
+| ears | x -64 to +64 and **scaleX 1 to -1** (the ear mirrors through zero as it passes the profile); draw rule switched at frames 66 and 114 |
+| hair tufts | x swings +-45 with a rotation; draw rule switched at the back (frame 120) |
+| back of the head | x moves the opposite way (0, -55, +57) and squashes to 0.08: the far side slides against the face |
+| shading | the fill colour is keyed light to dark as a side turns away; a trimmed outline stroke slides round the rim |
+| shadow | a rotation constraint ties it to the head |
+
+So the "3D" turn is: features on x = R sin(turn), scaleX = cos(turn), the far side moving the other way, mirror
+flips through zero, and a stepped draw-order switch at the frame where the part is a sliver. No mesh, no 3D.
+
+**A four-legged body (`centaur_v2.riv`, artboard `Character`).** A horse body with a person's torso, drawn side-on:
+- every leg is a chain of 3 bones from the hip (thigh, shin, cannon) with **two IK constraints**: one plants the
+  hoof on its target, the second (one parent bone, `invertDirection`) bends the hock the other way, the zigzag of a
+  real animal leg. 16 IK constraints in the file, 17 root bones, 16 skins: each leg is one outline bent by its bones.
+- far legs and the tail have their own **draw rules** (placed after a named shape), clipping shapes cut the joins.
+- the torso is a bone chain (belly, chest, head); the head follows the bow at 50 % (rotation constraint), the jaw
+  is two bones, the mouth follows the jaw at 130 % (translation constraint) for a little overshoot.
+
+**Others.** The holiday bear: 65 shapes, 17 clipping shapes (the hands are clip sources so paws hold the gift),
+draw rules on the arms. The kids-app monster: 6 joysticks (squash and stretch, two arms, hair, blink) blend
+timelines. The avatars: transform and distance constraints keep the face parts on the face.
+
+**What this adds for the kit.** (1) The face turn above is a recipe we can copy exactly: x by sin, scaleX by cos to
+a sliver, far side opposite, mirror flip, stepped order switch at the sliver, colour keys for the shade side.
+(2) Animal bodies are bone chains per limb with two-stage IK (plant, then bend the other way) and one skinned
+outline per limb; a body plan is the list of chains (two legs, four legs, six legs, none), not one humanoid kit.
+(3) Draw rules live on each far limb and tail, switched by the angle.
+
 ## What it means here, per bug (ranked)
 
 1. **Far arm on the camera side.** Give each limb a depth anchor: z = r cos(yaw + slot angle) from its shoulder on

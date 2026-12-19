@@ -123,6 +123,13 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Next: a real quadruped (leg chains with IK, head carried forward), wings and a house in front of a long body
   from behind, a slithering snake, the story layer. The owner's verdict on this round is open.
 
+## 2026-12-19 13:50 BRT · Claude Code on the owner's Mac, Opus 5.5 · Rive files taken apart
+- Owner: "find Rive files on the internet to explore and learn" (a real owl with wings, like Duolingo). Played 14 of
+  Rive's public sample files in its web runtime and read them with a new `tools/rive_anatomy.py`. Findings in
+  docs/MASCOT-RESEARCH.md ("Rive files taken apart"): a 360-degree head turn key by key, a four-legged body.
+  No Rive file is in the repo. No code in motionkit/ changed (the cloud thread owns it).
+- Next: copy the head-turn recipe and the body plans (bone chains per limb, two-stage IK) into drawn.py.
+
 ## 2026-12-19 12:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 11: far arm, tusks, muzzle kinds, garden animals
 - Owner: the far arm and its shade showed on the lens side in a turn, tusks vanished, muzzles had the wrong shape
   for the animal, more small animals wanted. Rules in docs/RULES.md (twelfth remark); notes and what Rive, Live2D
