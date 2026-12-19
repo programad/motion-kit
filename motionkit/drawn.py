@@ -156,7 +156,7 @@ class Art:
         """how a part's shapes (and its children's) lie on a surface. On a round one: 'front' (drawn on the front,
         wraps round and goes out of sight at the edge), 'back' (drawn as seen from behind), 'outline' (the form
         itself: narrows to its depth), 'attach' (rides a point of the surface: phi = its angle in degrees,
-        scale = 'rigid' | 'thin' | 'mirror' | 'round' (a snout: r = its half width, deep = its depth, side = its profile drawing
+        scale = 'rigid' | 'thin' | 'mirror' | 'trail' (a long body behind, foreshortened by the turn) | 'round' (a snout: r = its half width, deep = its depth, side = its profile drawing
         {top: (at the root, at the tip), bot: (...), drop} with cy and hh its middle and half height, forms = the names of the shapes
         that ARE the snout; the rest wraps round it), vis = 'front' fades it out behind, 'side' sends it behind the form,
         'ahead' shows it only when it faces the lens). On a box: 'side', 'nose', 'tail'. surf=None: the part is left alone."""
@@ -250,9 +250,14 @@ class Art:
                 rel = rel * (1.0 + 0.6 * min(cs, 0.0))              # turned away, its round end recedes: it is gone by 140 degrees
                 nx = R * w * on.get('out', 1.0) * sn + rel
                 if on.get('vis') == 'side':                         # past the profile the form covers it (see draw)
-                    alpha = alpha * smooth(min(max((cs + 0.12) / 0.12, 0.0), 1.0))
+                    alpha = alpha * smooth(min(max((cs + 0.3) / 0.3, 0.0), 1.0))
                 pts[:, 0] = cx + nx
                 return pts, alpha
+            elif sc == 'trail':                                     # a long body BEHIND (phi 180), drawn as its side view: full
+                g = math.sin(ang)                                   # length from the side, nothing from the front or the back
+                if abs(g) < 0.04:
+                    alpha = 0.0
+                g = math.copysign(max(abs(g), 0.04), g)
             elif sc == 'mirror':
                 g = math.sin(ang) / math.sin(phi)
                 if abs(g) < 0.04:                                   # edge on: nothing to see (and no outline to merge)
@@ -326,7 +331,7 @@ class Art:
             from .puppet import to_shape
             x0, y0, x1, y1 = self._core_g.bounds
             m = 4.0 * max(x1 - x0, y1 - y0)
-            self._covers[k] = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g.buffer(-0.45 * (x1 - x0) * k)))
+            self._covers[k] = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g.buffer(-0.45 * min(x1 - x0, y1 - y0) * k * k)))
         return self._covers[k]
 
     def _pivot(self, name, pose):
@@ -693,7 +698,8 @@ def back_out(u, s=1.4):
 
 def act(plan, t, fade=0.5):
     """the pose at t from a plan [(time, pose)]: each pose is reached with a little overshoot, after a dip. A pose
-    that starts before the one before it has settled takes over from wherever that one has got to (no jump)."""
+    that starts before the one before it has settled takes over from wherever that one has got to (no jump). The
+    result is a copy: a caller may write to it without changing the plan."""
     cur = plan[0][1]
     for t0, p in plan[1:]:
         if t < t0:
@@ -708,7 +714,7 @@ def act(plan, t, fade=0.5):
         b['sy'] = b.get('sy', 1.0) - dip
         b['sx'] = b.get('sx', 1.0) + dip * 0.7
         cur['body'] = b
-    return cur
+    return dict(cur)
 
 
 def check():
@@ -732,6 +738,9 @@ def check():
     s = art._shape(art.names['a'], {'keys': {'k': 0.5}}, art.solve({}))
     assert np.allclose(s.pts, (a.pts + b.pts) / 2)
     assert art.count()['shapes'] == 2
+    rest = dict(yaw=10.0)
+    act([(0.0, rest), (1.0, dict(yaw=20.0))], 0.2)['yaw'] = 99.0     # a caller writes to the pose it got
+    assert rest['yaw'] == 10.0, 'act handed out the plan\'s own pose'
     print('drawn: all checks pass')
 
 

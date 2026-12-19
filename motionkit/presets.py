@@ -28,14 +28,15 @@ MUZZLES = ('slab', 'round', 'pointed', 'wide', 'long', 'disc', 'beak', 'bill', '
 BEAKS = ('beak', 'bill', 'hook')
 HAIR = ('none', 'tuft', 'bob', 'puffs', 'spiky', 'fringe', 'long', 'curly', 'bun')
 FULL_HAIR = ('bob', 'puffs', 'spiky', 'fringe', 'long', 'curly', 'bun')
-FEET = ('paw', 'shoe', 'boot', 'none')
-TAILS = ('none', 'stub', 'long', 'fluffy', 'thick', 'coil', 'sting')
+FEET = ('paw', 'shoe', 'boot', 'none', 'talon', 'dangle')
+TAILS = ('none', 'stub', 'long', 'fluffy', 'thick', 'coil', 'sting', 'feathers')
 CLOTHES = ('tee', 'overalls', 'dress', 'scarf', 'vest', 'bow', 'shell', 'elytra')
 ACCESSORIES = ('glasses', 'cap', 'beanie', 'crown', 'flower', 'antlers', 'horns', 'antennae')
 MASKS = ('none', 'eyes', 'face')
 TEETH = (None, 'row', 'buck', 'tusks')
 MARKS = ('none', 'spots', 'stripes', 'rings')
 BACKS = ('none', 'wings', 'beewings', 'house')
+REARS = ('none', 'slug', 'segments', 'snake', 'abdomen', 'haunch')   # a long body behind the chest: another body plan
 NOSES = ('slab', 'button', 'human', 'dots', 'horn', 'none')
 VEHICLES = ('car', 'truck', 'bus')
 
@@ -45,7 +46,7 @@ DEFAULT = dict(
     freckles=False, hair='none', body='wedge', body_w=250, body_h=236, belly=True, chest=True, arm=112, arm_w=22,
     hands='mitten', legs=0, feet='paw', tail='none', clothes=(), accessories=(), cheeks=True, kind=None, fur=True,
     body_depth=0.8, head_depth=0.9, neck=0, neck_w=None, mask='none',
-    marks='none', lashes=False, back='none', arms=True)
+    marks='none', lashes=False, back='none', arms=True, rear='none', rear_len=1.7, yaw=0.0)
 
 
 def tone(pal, c, k):
@@ -122,7 +123,8 @@ def build(spec, pal):
     A.part('tail', 'body', pivot=(bw * 0.7, yb - bh * 0.2))
     A.part('wing_l', 'body', pivot=(-bw * 0.3, yt + bh * 0.4))
     A.part('wing_r', 'body', pivot=(bw * 0.3, yt + bh * 0.4))
-    A.part('house', 'body', pivot=(bw * 0.4, yb - bh * 0.4))
+    A.part('house', 'root' if S['rear'] != 'none' else 'body', pivot=(bw * 0.4, yb - bh * 0.4))
+    A.part('rear', 'root', pivot=(0, yb - bh * 0.3))               # the body behind lies on the ground: it does not lean with the chest
     A.part('neck', 'body', pivot=(0, yt + 12 * k))
     A.part('neck_tail', 'neck', pivot=(-bw * 0.42, yt + 26 * k))
     A.part('head', 'body', pivot=(0, yt + 10 * k - NK))
@@ -146,7 +148,11 @@ def build(spec, pal):
     A.on('tail', 'torso', 'attach', phi=125, scale='mirror')
     A.on('wing_l', 'torso', 'attach', phi=-120, scale='thin', thin=0.5)     # wings and a snail's house are on the BACK
     A.on('wing_r', 'torso', 'attach', phi=120, scale='thin', thin=0.5)
-    A.on('house', 'torso', 'attach', phi=140, scale='rigid', out=1.3)
+    A.on('rear', 'torso', 'attach', phi=180, scale='trail', out=0.0)   # the long body lies behind the chest
+    if S['rear'] != 'none':                                        # ... and the house rides on it
+        A.on('house', 'torso', 'attach', phi=180, scale='rigid', out=S['rear_len'] * 1.0, at=0.0)
+    else:
+        A.on('house', 'torso', 'attach', phi=140, scale='rigid', out=1.3)
     A.on('head', 'skull', 'front')
     for n_, sg_ in (('ear_l', -1), ('ear_r', 1)):
         if S['ears'] == 'bump':                                    # eye mounds sit where the eyes are and turn with them
@@ -206,7 +212,9 @@ def build(spec, pal):
             A.add(nm, squircle(cx, cy, a * 0.42, a * 0.4), HR, skin='only', group='hair')
             trail.append((nm, 0.8, 4.0 + 0.4 * sg))
     tail = S['tail']
-    if tail == 'stub':
+    if S['rear'] in ('haunch', 'abdomen'):
+        pass                                                       # the tail is drawn at the end of the body behind
+    elif tail == 'stub':
         A.add('tail', squircle(bw * 0.86, yb - bh * 0.2, 26 * k, 24 * k), SK, skin='free')
     elif tail == 'long':
         A.add('tail', T([(bw * 0.5, yb - bh * 0.12, 8 * k), (bw * 1.5, yb - bh * 0.3, 14 * k), (bw * 1.62, yb - bh * 0.86, 14 * k),
@@ -231,9 +239,98 @@ def build(spec, pal):
         A.add('tail', T([(bw * 0.9, yb - bh * 0.2, 10 * k), (bw * 2.3, yb - bh * 0.3, 6 * k), (bw * 2.36, yb - bh * 0.22, 4 * k), (bw * 0.9, yb + 2 * k, 10 * k)]),
               SK, skin='free')
         trail.append(('tail', 0.6, 2.4))
+    elif tail == 'feathers':                                       # a bird: three tail feathers fanned out behind
+        for i, an_ in enumerate((-16, 6, 28)):
+            A.add('tail', pen([(bw * 0.4, yb - bh * 0.22, 6 * k), (bw * (1.3 + 0.1 * (i == 1)), yb - bh * (0.34 - 0.14 * i), 16 * k),
+                               (bw * (1.3 + 0.1 * (i == 1)), yb - bh * (0.2 - 0.14 * i), 16 * k), (bw * 0.4, yb - bh * 0.06, 6 * k)]), tone(pal, SK, -0.1 - 0.06 * i))
+        trail.append(('tail', 0.7, 2.6))
     elif tail == 'sting':
         A.add('tail', T([(bw * 0.5, yb - bh * 0.36, 0), (bw * 1.3, yb - bh * 0.16, 3 * k), (bw * 0.5, yb - bh * 0.04, 0)]), LINE)
     WG = C['wing'] or CL
+    RL = S['rear_len'] * bw * 2                                    # how long the body behind is
+    rear = S['rear']
+    MKr = C['mark'] or tone(pal, SK, -0.2)
+    _late = []
+    late = lambda *a_, **kw_: _late.append((a_, kw_))          # details of the body behind: painted after the skin
+    if rear == 'slug':                                             # one long foot on the ground, tapering to a tip
+        A.add('rear', pen([(-bw * 0.3, yb - bh * 0.84, 20 * k), (RL * 0.5, yb - bh * 0.74, bh * 0.5), (RL * 1.0, yb - bh * 0.14, bh * 0.12), (RL * 1.06, yb + 12 * k, 4 * k),
+                           (-bw * 0.3, yb + 12 * k, 10 * k)]), SK, skin='free', name='rearshape')
+        late('rear', pen([(-bw, yb - 16 * k, 0), (RL * 1.1, yb - 10 * k, 0), (RL * 1.1, yb + 20 * k, 0), (-bw, yb + 20 * k, 0)]), SK2, clip='rearshape', a=0.9)
+        for i in range(7):
+            late('rear', oval(RL * (0.08 + 0.13 * i), yb - 4 * k, RL * 0.05, 5 * k), SK2s, clip='rearshape', a=0.7)
+        for i in range(5):
+            late('rear', oval(RL * (0.16 + 0.17 * i), yb - bh * (0.42 - 0.05 * i), (11 - i) * k, (9 - i) * k, -10), MKr, clip='rearshape', a=0.5)
+        late('rear', pen([(RL * 0.05, yb - bh * 0.6, 0), (RL * 0.4, yb - bh * 0.58, None), (RL * 0.8, yb - bh * 0.3, 0)], closed=False), SKl, stroke=6 * k, clip='rearshape', a=0.4)
+        late('rear', pen([(-bw, yb - bh * 0.2, 0), (RL * 1.1, yb - bh * 0.14, 0), (RL * 1.1, yb - 14 * k, 0), (-bw, yb - 18 * k, 0)]), SKs, clip='rearshape', a=0.3)
+    elif rear == 'segments':                                       # a caterpillar: round segments, each with a foot
+        n_ = 5
+        for i in range(n_):
+            r_ = bh * (0.36 - 0.035 * i)
+            x_ = RL * (0.12 + 0.2 * i)
+            A.add('rear', squircle(x_, yb - r_ + 6 * k, r_ * 1.05, r_), SK, skin='free', name='seg%d' % i)
+            late('rear', pen([(x_ - r_ * 0.2, yb - r_ * 2.2, 0), (x_ + r_ * 0.3, yb - r_ * 2.2, 0), (x_ + r_ * 0.3, yb + 20 * k, 0), (x_ - r_ * 0.2, yb + 20 * k, 0)]), MKr,
+                  clip='seg%d' % i, a=0.85)
+            late('rear', oval(x_ - r_ * 0.3, yb - r_ * 1.5, r_ * 0.34, r_ * 0.16, -20), 'paper', clip='seg%d' % i, a=0.25)
+            late('rear', pen([(x_ - r_ * 1.2, yb - r_ * 0.3, 0), (x_ + r_ * 1.2, yb - r_ * 0.3, 0), (x_ + r_ * 1.2, yb + 20 * k, 0), (x_ - r_ * 1.2, yb + 20 * k, 0)]), SKs,
+                  clip='seg%d' % i, a=0.4)
+            for dx_ in (-0.36, 0.3):
+                late('rear', oval(x_ + r_ * dx_, yb + 6 * k, 9 * k, 7 * k), tone(pal, SK, -0.34))
+    elif rear == 'snake':                                          # one long body in waves on the ground, thinner to the tail
+        n_ = 34
+        for i in range(n_):
+            u_ = i / (n_ - 1)
+            r_ = bh * (0.3 - 0.24 * u_)
+            x_ = RL * 1.25 * u_
+            y_ = yb - r_ + 6 * k - bh * 0.34 * max(math.sin(u_ * 9.0 + 0.6), 0.0) * (1 - u_ * 0.5)
+            A.add('rear', oval(x_, y_, r_ * 1.3, r_), SK, skin='free', name='sn%d' % i)
+            if i % 4 == 0:
+                late('rear', pen([(x_ - r_ * 0.7, y_ - r_ * 0.5, 0), (x_, y_ - r_ * 1.1, 0), (x_ + r_ * 0.7, y_ - r_ * 0.5, 0), (x_, y_ - r_ * 0.1, 0)]), MKr,
+                      clip='sn%d' % i, a=0.75)
+            late('rear', pen([(x_ - r_ * 1.3, y_ + r_ * 0.3, 0), (x_ + r_ * 1.3, y_ + r_ * 0.3, 0), (x_ + r_ * 1.3, y_ + r_ * 1.0, 0), (x_ - r_ * 1.3, y_ + r_ * 1.0, 0)]), SK2,
+                  clip='sn%d' % i, a=0.8)
+    elif rear == 'abdomen':                                        # an insect in the air: the striped abdomen hangs behind and below
+        ax_, ay_, al_, ah_ = RL * 0.5, yb - bh * (0.16 if S['feet'] == 'dangle' else 0.62), RL * 0.62, bh * 0.46   # on the ground it is carried higher
+        A.add('rear', oval(ax_, ay_, al_, ah_, 16), SK, skin='free', name='rearshape')
+        for i in range(3):
+            x_ = RL * (0.3 + 0.27 * i)
+            late('rear', pen([(x_ - RL * 0.07, ay_ - ah_ * 1.05, 0), (x_ + RL * 0.07, ay_ - ah_ * 1.05, 0), (x_ + RL * 0.1, ay_ + ah_ * 1.05, 0), (x_ - RL * 0.04, ay_ + ah_ * 1.05, 0)]),
+                  MKr, clip='rearshape', a=0.92)
+        late('rear', oval(ax_ - al_ * 0.3, ay_ - ah_ * 0.5, al_ * 0.4, ah_ * 0.16, 16), 'paper', clip='rearshape', a=0.28)
+        late('rear', oval(ax_ + al_ * 0.1, ay_ + ah_ * 0.7, al_ * 0.9, ah_ * 0.36, 16), SKs, clip='rearshape', a=0.4)
+        if tail == 'sting':
+            late('rear', pen([(RL * 1.02, ay_ + ah_ * 0.1, 0), (RL * 1.3, ay_ + ah_ * 0.62, 3 * k), (RL * 0.98, ay_ + ah_ * 0.56, 0)]), LINE)
+    elif rear == 'haunch':                                         # four legs: the barrel of the body and the hind legs behind the chest
+        ty_, fw_ = yt + bh * 0.26, bw * 0.36
+        A.add('rear', pen([(-bw * 0.4, ty_, bh * 0.2), (RL * 0.86, ty_ - bh * 0.04, bh * 0.4), (RL, yb - bh * 0.1, bh * 0.4), (RL * 0.9, yb + 2 * k, bh * 0.2),
+                           (-bw * 0.4, yb + 2 * k, bh * 0.1)]), SK, skin='free', name='rearshape')
+        A.add('rear', pen([(RL - fw_ * 3.3, yb - bh * 0.2, 8 * k), (RL - fw_ * 1.7, yb - bh * 0.2, 8 * k), (RL - fw_ * 1.6, 2 * k, 13 * k), (RL - fw_ * 3.5, 2 * k, 14 * k)]),
+              tone(pal, SK, -0.2), name='hindfar')                 # the hind leg of the far side, darker, behind the near one
+        A.add('rear', pen([(RL - fw_ * 1.9, yb - bh * 0.3, 12 * k), (RL - fw_ * 0.1, yb - bh * 0.3, 12 * k), (RL + fw_ * 0.1, 2 * k, 13 * k), (RL - fw_ * 2.0, 2 * k, 14 * k)]),
+              SK, skin='free', name='hindnear')
+        for nm_, x_, c_ in (('hindfar', RL - fw_ * 2.55, -0.46), ('hindnear', RL - fw_ * 0.95, -0.3)):
+            for i in range(3):
+                late('rear', oval(x_ + (i - 1) * fw_ * 0.6, -6 * k, fw_ * 0.3, 10 * k), tone(pal, SK, c_), clip=nm_ if nm_ == 'hindfar' else None)
+        late('rear', pen([(-bw, yb - bh * 0.22, 0), (RL * 0.5, yb - bh * 0.3, None), (RL * 1.1, yb - bh * 0.22, 0), (RL * 1.1, yb + 20 * k, 0), (-bw, yb + 20 * k, 0)]),
+              SK2, clip='rearshape', a=0.85)
+        late('rear', pen([(-bw * 0.2, ty_ + 10 * k, 0), (RL * 0.4, ty_ + 4 * k, None), (RL * 0.8, ty_ + 14 * k, 0)], closed=False), SKl, stroke=7 * k, clip='rearshape', a=0.35)
+        late('rear', pen([(RL * 0.6, yb - bh * 0.5, 0), (RL * 0.7, yb - bh * 0.26, None), (RL * 0.94, yb - bh * 0.3, 0)], closed=False), SKs, stroke=4 * k, clip='rearshape')
+        if S['marks'] == 'spots':
+            for dx_, dy_, r_ in ((0.2, 0.62, 15), (0.44, 0.74, 11), (0.6, 0.52, 14), (0.8, 0.7, 9), (0.34, 0.42, 8)):
+                late('rear', oval(RL * dx_, yb - bh * dy_, r_ * k, r_ * 0.86 * k, 14), MKr, clip='rearshape', a=0.8)
+        elif S['marks'] == 'stripes':
+            for i in range(5):
+                x_ = RL * (0.1 + 0.18 * i)
+                late('rear', pen([(x_ - 10 * k, ty_ - 20 * k, 0), (x_ + 12 * k, ty_ - 20 * k, 0), (x_ + 2 * k, yb - bh * 0.34, 6 * k)]), MKr, clip='rearshape', a=0.85)
+        if tail in ('long', 'thick', 'coil'):                      # the tail stands at the END of the barrel
+            for i in range(26):                                    # a chain of ovals: one curved tail in the skin
+                u_ = i / 25
+                A.add('rear', oval(RL * (0.9 + 0.3 * math.sin(u_ * 1.5)), ty_ + 18 * k - bh * 0.75 * u_ * u_ - 10 * k * u_, (20 - 7 * u_) * k, (20 - 7 * u_) * k), SK,
+                      skin='free')
+        elif tail == 'fluffy':
+            A.add('rear', pen([(RL * 0.7, ty_ + 30 * k, 10 * k), (RL * 1.3, ty_ + 30 * k, 36 * k), (RL * 1.42, ty_ - bh * 0.7, 40 * k), (RL * 0.96, ty_ - bh * 0.4, 26 * k),
+                               (RL * 0.7, ty_ + 4 * k, 10 * k)]), SK, skin='free')
+        elif tail == 'stub':
+            A.add('rear', squircle(RL * 1.0, ty_ + 24 * k, 24 * k, 22 * k), SK, skin='free')
 
     def on_back(near, sfx):
         """wings or a snail's house: once behind everything, once more (near) in front of the body for when the back faces the lens"""
@@ -261,7 +358,7 @@ def build(spec, pal):
                 if not near:
                     trail.append((nm, 1.4, 5.0))
         elif S['back'] == 'house':                                     # a snail: the house on its back, a spiral on it
-            hx, hy_, hr = bw * 1.0, yb - bh * 0.6, bh * 0.5
+            hx, hy_, hr = (0.0, yb - bh * 0.95, bh * 0.66) if S['rear'] != 'none' else (bw * 1.0, yb - bh * 0.6, bh * 0.5)
             add('house', squircle(hx, hy_, hr, hr), CL, name='houseshape' + sfx)
             add('house', oval(hx, hy_, hr * 0.7, hr * 0.7), CLs, stroke=7 * k, clip='houseshape' + sfx)
             add('house', oval(hx + hr * 0.1, hy_ + hr * 0.06, hr * 0.36, hr * 0.36), CLs, stroke=7 * k, clip='houseshape' + sfx)
@@ -280,6 +377,8 @@ def build(spec, pal):
 
     # ---- the one skin
     A.skin(SK, 13 * k)
+    for a_, kw_ in _late:
+        A.add(*a_, **kw_)
 
     if NK > 0:
         nw = (S['neck_w'] or S['body_w'] * 0.36) * k / 2
@@ -291,6 +390,23 @@ def build(spec, pal):
         cx = sg * bw * 0.46
         fw = bw * 0.36
         if S['feet'] == 'none':                                    # a snail, a snake: the body rests on the ground
+            continue
+        if S['feet'] == 'talon':                                   # a bird: a thin leg and three toes
+            TL = C['shoe'] or NOSE
+            A.add(nm, pen([(cx, yb - 26 * k, 0), (cx, -6 * k, 0)], closed=False), TL, stroke=11 * k)
+            for i in (-1, 0, 1):
+                A.add(nm, pen([(cx, -8 * k, 0), (cx + i * fw * 0.8, 1 * k, 0)], closed=False), TL, stroke=10 * k)
+                A.add(nm, oval(cx + i * fw * 0.8, 1 * k, 7 * k, 5.5 * k), TL)
+                A.add(nm, oval(cx + i * fw * 0.92, 3 * k, 3 * k, 2.5 * k), tone(pal, TL, -0.35))
+            A.add(nm, pen([(cx - 5 * k, yb - 20 * k, 0), (cx - 5 * k, -14 * k, 0)], closed=False), tone(pal, TL, 0.3), stroke=3 * k, a=0.6)
+            continue
+        if S['feet'] == 'dangle':                                  # an insect in the air: thin legs hang under the body
+            DL = C['shoe'] or LINE
+            for j, dx_ in enumerate((-0.5, 0.0, 0.5)):
+                x_ = cx + dx_ * fw
+                A.add(nm, pen([(x_, yb - 16 * k, 0), (x_ + sg * 6 * k, yb + 14 * k, None), (x_ + sg * (4 + 6 * j) * k, yb + (34 - 4 * j) * k, 0)], closed=False), DL,
+                      stroke=6 * k)
+                A.add(nm, oval(x_ + sg * (4 + 6 * j) * k, yb + (36 - 4 * j) * k, 6 * k, 4.5 * k), DL)
             continue
         if Lg > 0:
             A.add(nm, pen([(cx - fw * 0.62, yb - 24 * k, 6 * k), (cx + fw * 0.62, yb - 24 * k, 6 * k), (cx + fw * 0.56, -10 * k, 8 * k),
@@ -841,25 +957,35 @@ def build(spec, pal):
     sleeve = (CL, 0.42) if ('tee' in clothes or 'dress' in clothes or 'overalls' in clothes) else None
     tw = {'wedge': 0.76, 'pear': 0.6, 'box': 0.92, 'bean': 0.84, 'tee': 1.0}[S['body']] * bw
     holds = {}
+    wings = S['arms'] == 'wings'                                   # a bird: the arms are wings, broad at the shoulder, pointed at the tip
+    if wings:
+        LIMB = C['wing'] or tone(pal, SK, -0.16)
+        sleeve = (tone(pal, LIMB, 0.14), 0.5)
     for sg, nm, hn in ((-1, 'arm_l', 'hand_l'), (1, 'arm_r', 'hand_r')):
-        root = (sg * (tw - aw * 0.5), yt + bh * 0.24)
-        A.limb(nm, 'body', root, hn, L * 0.52, L * 0.48, (aw * 1.1, aw, aw * 0.86), LIMB, bend=float(sg), rest=(sg * L * 0.3, L * 0.9),
+        root = (sg * bw * 0.84, yt + bh * 0.34) if wings else (sg * (tw - aw * 0.5), yt + bh * 0.24)   # a folded wing lies on the SIDE of the body
+        A.limb(nm, 'body', root, hn, L * 0.52, L * 0.48, (aw * 2.3, aw * 2.0, aw * 0.5) if wings else (aw * 1.1, aw, aw * 0.86), LIMB, bend=float(sg), rest=(sg * L * 0.2, L * 0.94) if wings else (sg * L * 0.3, L * 0.9),
                shade=tone(pal, LIMB, -0.13), skin=(True if LIMB == SK else None) if S['arms'] else None, sleeve=sleeve, ghost=not S['arms'],
                on=dict(surf='torso', mode='attach', phi=sg * 78.0, out=abs(root[0]) / (bw * math.sin(math.radians(78.0)))))   # shoulders are on the SIDES of a body
         A.part(hn, 'body', pivot=(0, 0))
         A.on(hn, None)
-        if not S['arms']:                                          # no arms (a snake, a snail): the hands stay as places, nothing is drawn
+        if wings:                                                  # the long feathers at the tip of a wing ride its tip
+            for i in range(4):
+                A.add(hn, oval((i - 1.5) * aw * 0.42 * -sg, aw * (0.2 + 0.16 * abs(i - 1.5)), aw * 0.3, aw * 0.62, (i - 1.5) * 12 * -sg), tone(pal, LIMB, -0.12 - 0.04 * i))
+        elif not S['arms']:                                        # no arms (a snake, a snail): the hands stay as places, nothing is drawn
             pass
         elif S['hands'] == 'paw':
             hand(A, hn, 'body', LIMB, sx=-sg, size=aw / 22, kind='paw', pad=tone(pal, LIMB, -0.36), pad_light=tone(pal, LIMB, -0.22), line=tone(pal, LIMB, -0.13),
                  skin=LIMB == SK)
         else:
             hand(A, hn, 'body', LIMB, sx=-sg, size=aw / 22, kind=S['hands'], line=tone(pal, LIMB, -0.13), skin=LIMB == SK)
-        holds[nm] = ('body', (root[0] + sg * L * 0.34, root[1] + L * 0.88))
-    on_back(True, '_near')                                         # what is on the back is in FRONT when the back faces the lens
+        holds[nm] = ('body', (root[0] + sg * L * (0.2 if wings else 0.34), root[1] + L * (0.92 if wings else 0.88)))
+    if S['rear'] == 'none':                                        # (on a long body the wings and the house stay behind it: its outline is
+                                                                   # too broken for a part to come in over its edge)
+        on_back(True, '_near')                                         # what is on the back is in FRONT when the back faces the lens
     ch = Character(S['name'], A, trail=trail, holds=holds, face=face,
-                   rest={'hand_l': dict(rot=8), 'hand_r': dict(rot=-8)})
+                   rest=dict({'hand_l': dict(rot=8), 'hand_r': dict(rot=-8)}, **({'yaw': float(S['yaw'])} if S['yaw'] else {})))
     ch.spec = S
+    ch.hover = float(Lg) if S['feet'] == 'dangle' else 0.0         # how high it flies over its shadow
     return ch
 
 
@@ -1092,7 +1218,7 @@ def check():
     pal = dict(paper=(1, 1, 1), ink=(0.17, 0.16, 0.29), accent=(1, 0.77, 0.19), shadow=(0.2, 0.2, 0.3), pupil=(0.15, 0.14, 0.25),
                mouth=(0.4, 0.13, 0.28), tongue=(1, 0.48, 0.6), fur=(0.79, 0.55, 0.35))
     n = 0
-    lists = dict(head=HEADS, body=BODIES, ears=EARS, muzzle=MUZZLES, hair=HAIR, feet=FEET, tail=TAILS, marks=MARKS, nose=NOSES, mask=MASKS, teeth=TEETH)
+    lists = dict(head=HEADS, body=BODIES, ears=EARS, muzzle=MUZZLES, hair=HAIR, feet=FEET, tail=TAILS, marks=MARKS, nose=NOSES, mask=MASKS, teeth=TEETH, rear=REARS, back=BACKS, arms=(True, False, 'wings'))
     for field, opts in lists.items():
         for o in opts:
             spec = dict(name=f'{field}-{o}', colors=dict(skin='fur', hair='ink', cloth='accent'), legs=30, **{field: o})

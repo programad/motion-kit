@@ -2,6 +2,17 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 14:10 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 12: body plans
+- Owner: every animal was the same upright build; wants a real slug, bee, owl with wings. Rules in docs/RULES.md
+  (thirteenth remark); notes and what Rive's sample files do in docs/MASCOT-RIG.md (round 12).
+- `presets`: `rear` (slug, segments, snake, abdomen, haunch), `rear_len`, `yaw`, `arms='wings'`, feet talon and
+  dangle, tail feathers. `drawn`: `scale='trail'`, `act` returns a copy. `mascot_test`: a floor rule for flyers.
+  `zoo.py`: 43 mascots. Lab clips bodies, bodies2, bodies_act.
+- Stands: all 62 mascots pass the standard test, pops none on the three clips. Looked at as stills and strips
+  only, never in motion.
+- Next: a real quadruped (leg chains with IK, head carried forward), wings and a house in front of a long body
+  from behind, a slithering snake, the story layer. The owner's verdict on this round is open.
+
 ## 2026-12-19 12:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 11: far arm, tusks, muzzle kinds, garden animals
 - Owner: the far arm and its shade showed on the lens side in a turn, tusks vanished, muzzles had the wrong shape
   for the animal, more small animals wanted. Rules in docs/RULES.md (twelfth remark); notes and what Rive, Live2D

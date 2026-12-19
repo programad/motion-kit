@@ -153,7 +153,8 @@ def test(ch, pal, pops=True):
                 s, al = A._seen(it, pose, W)
                 if al > 0.5:
                     low = max(low, float(s.pts[:, 1].max()))
-        if not (-0.03 * Hh < low < 0.04 * Hh):
+        hov = getattr(ch, 'hover', 0.0)                             # a flyer stays in the air, over its shadow
+        if not ((-1.2 * hov < low < -0.15 * hov) if hov else (-0.03 * Hh < low < 0.04 * Hh)):
             out.append(f'{ch.name}: at yaw {yaw} the lowest point is {low:.0f} px from the floor')
             break
 

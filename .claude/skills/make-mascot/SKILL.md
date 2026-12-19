@@ -25,6 +25,10 @@ Ask at most one question (who is it for and what does it do in the story), then 
    (duck), `hook` (parrot, owl), `beak`, `trunk`, `slab`, `round`; `snout` (about 0.6 to 2.2) is how far it stands
    out. A small animal uses `back='wings' | 'beewings' | 'house'`, `accessories=('antennae',)`, `marks='rings'`,
    `clothes=('elytra',)` (a ladybird), `tail='coil'` with `arms=False, feet='none'` (a snake, a snail, a worm).
+   Pick the body plan before the parts (`p.REARS`): an upright walker needs nothing; a crawler is
+   `rear='slug' | 'segments' | 'snake'` with `arms=False, feet='none'`; a flyer is `rear='abdomen', feet='dangle'`;
+   four legs is `rear='haunch', arms=False`; a bird is `arms='wings', feet='talon', tail='feathers'`. A mascot with
+   a `rear` also gets `yaw` (about 44 to 52), the three-quarter view it rests at, and `rear_len` for its length.
 3. **Proportions**: head 1.2 to 1.6 times the body's width, eyes large and uneven (`uneven` about 1.15), low on
    the head for a young look. Children get `legs`, shoes, `hands='fingers'`, `muzzle='none'`, `nose='human'`.
 4. **Colours** are names in the film's `brand.json` (never a hex code in code): `skin`, `skin2` (belly and

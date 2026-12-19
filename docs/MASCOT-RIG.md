@@ -314,6 +314,44 @@ profile and never widens while the head turns away.
 - `on(..., side=dict(top=, bot=, drop=))`: the snout's profile drawing per kind, blended in by the turn.
 - Weak: the snake is an upright body on a coil, it does not slither; nothing wraps round a body.
 
+## Round 12: body plans (owner: "They're all humanoids... a real slug, a real bee... an owl, with wings", 19 Dec)
+
+Until this round every animal was the upright build (head, torso, two arms, two feet) with another muzzle and
+other paint. Now the body plan is a preset too, and the face kit is unchanged on every plan.
+
+- `rear` in a spec (`presets.REARS`): `slug`, `segments`, `snake`, `abdomen`, `haunch`. The rear is one part behind
+  the chest, parented to the root so it does not lean with the chest, attached at the back of the torso with
+  `scale='trail'`: its length follows the sine of the turn, so it is full from the side and gone from the front.
+  `rear_len` sets how long. A snail's house sits on the rear.
+- `yaw` in a spec is the view the mascot rests at (about 44 to 52 for a long body); it is kept in `ch.rest`, so the
+  standard poses, talk and travel are played from that view.
+- Birds: `arms='wings'` (the same limb, wide at the shoulder, coverts and four tip feathers; every arm pose is a
+  wing pose), `feet='talon'`, `tail='feathers'`. Flyers: `feet='dangle'`, the mascot hangs at `ch.hover`.
+- Four legs: `rear='haunch'` draws a barrel, a far and a near hind leg, a belly, the marks and the tail.
+- `examples/mascot-lab/zoo.py`: 43 mascots. The snail, slugs, caterpillar and snake crawl; the bee, butterfly and
+  dragonfly fly; owl, parrot, toucan, flamingo, ostrich and penguin have wings; six four-legged versions (elephant,
+  zebra, tiger, hippo, wolf, giraffe) stand beside their upright ones for comparison.
+- Test calibration, said plainly: the floor check has a rule for flyers (they must hang, not stand). Nothing else
+  in the test was loosened; all 62 mascots pass, pops none on the three body clips.
+- A fault found by the pop check: `drawn.act` handed out the plan's own pose; a clip that wrote a yaw into it
+  changed the rest pose and the cast spun. `act` returns a copy now.
+
+What Rive's own sample files do (read from the public `.riv` files in Rive's runtime repositories, none of their
+art is copied here):
+- A head turn in their zombie sample is ONE head outline that never changes; the features slide across it and are
+  squashed to a thin sliver at the profile, the layer order is switched at that sliver frame, the ears flip
+  through zero width and the back of the head slides the other way. This is what the kit's wrap does.
+- A four-legged body in their centaur sample: each leg is a chain of three bones with two IK constraints (the hoof
+  stays planted, the hock bends the other way), each leg is one outline bent by its bones, and the far legs and
+  the tail have their own layer order. The kit's `haunch` has none of this yet: its hind legs are drawn, not
+  rigged, and do not walk.
+- Fourteen character files were found in those repositories; none is a bird with wings.
+
+Weak, honestly: the four-legged build is a low barrel behind an upright chest, not a real quadruped (needs the leg
+chains above and a head carried forward); from straight behind a long body is hidden by the chest; wings and a
+house stay behind a long body from the back; the slug is a wedge; the snake does not slither; the ladybird and
+the grasshopper are still upright.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

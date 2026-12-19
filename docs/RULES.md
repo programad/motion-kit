@@ -402,6 +402,21 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **A small animal is still a full mascot**: wings (`back='wings'|'beewings'`), a snail's house (`back='house'`),
     a snake's coil (`tail='coil'`), feelers, wing cases (`clothes=('elytra',)`), rings, `arms=False` and
     `feet='none'` are preset parts, and a mascot without arms or feet passes the same standard test.
+- Thirteenth remark (19 Dec): "I was expecting different shapes of animals, not just the same build. They're all
+  humanoids... a real slug, a real bee... a real bird, like an owl, with wings... the face kit, it's getting good,
+  but the rest of the body need way more variation". Rules:
+  - **An animal has its own body plan, not the upright build with other paint**: the plan is a preset like any
+    other part. `rear` puts a long body behind a raised chest: `slug` (also a snail, with `back='house'`),
+    `segments` (caterpillar), `snake`, `abdomen` (bee, butterfly, dragonfly, ant), `haunch` (four legs: a barrel,
+    hind legs, a tail). A bird has `arms='wings'`, `feet='talon'`, `tail='feathers'`. A flyer has `feet='dangle'`
+    and is off the ground. The face kit (eyes, brows, mouth, snout, expressions, lip sync) is the same on all.
+  - **A long body is seen from its side**: a mascot with a `rear` rests at a three-quarter view (`yaw` in the spec,
+    kept in `ch.rest`), and the long body shortens as the animal turns to the lens (`scale='trail'`), so a front
+    view is never a long body squashed flat.
+  - **Every body plan passes the standard test**; a flyer's floor rule is its own (it hangs between 0.15 and 1.2
+    of its hover height, `ch.hover`), every other mascot still stands on the floor.
+  - **A pose handed out is the caller's own**: `drawn.act` returns a copy, so a film that writes a yaw into the
+    pose it got cannot change a mascot's rest pose (that made a whole cast spin; the self-test now checks it).
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

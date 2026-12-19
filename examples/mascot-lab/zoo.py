@@ -135,7 +135,29 @@ SPECS = dict(
          eye=44, eye_tall=1.2, eye_gap=124, fur=False, back='beewings', marks='rings', accessories=('antennae',), whiskers=False, arm=90, arm_w=13,
          tail='stub', belly=False),
 )
+# ---- body plans: not every animal is an upright body with two arms. The face kit is the same on all of them.
+BIRD = dict(arms='wings', feet='talon', tail='feathers', legs=18)                      # wings for arms, talons, tail feathers
+for _n in ('olga', 'lolo', 'tuca', 'flora', 'nanda'):
+    SPECS[_n].update(BIRD)
+SPECS['pingo'].update(arms='wings')                                                    # a penguin keeps its flat feet
+CRAWL = dict(arms=False, feet='none', tail='none', yaw=52.0)                           # a long body on the ground behind a raised chest
+SPECS['caco'].update(CRAWL, rear='slug', body_h=150, rear_len=1.5)                     # the snail carries its house on it
+SPECS['lala'].update(CRAWL, rear='segments', body_h=170, body_w=190, rear_len=2.2, marks='none', arms=True)
+SPECS['sisi'].update(CRAWL, rear='snake', body_h=210, rear_len=2.6)
+SPECS['mimo'].update(CRAWL, rear='slug', body_h=170, rear_len=1.9)
+FLY = dict(rear='abdomen', feet='dangle', legs=120, yaw=44.0)                          # in the air: a thorax, an abdomen behind, legs hanging
+SPECS['zizi'].update(FLY, body_w=200, body_h=150, tail='sting', rear_len=1.3, marks='none')
+SPECS['bela'].update(FLY, body_h=150, rear_len=2.2, marks='none', tail='none')
+SPECS['lilo'].update(FLY, body_h=140, rear_len=3.4, marks='none', tail='none')
+SPECS['fifi'].update(rear='abdomen', rear_len=1.7, yaw=46.0, tail='none')              # an ant walks: abdomen behind, feet on the ground
+SPECS['lele'] = dict(SPECS['caco'], name='Lele', back='none', rear_len=2.0, accessories=('antennae',),
+                     colors=dict(SPECS['mimo']['colors'], skin='lala_fur', skin2='lala_light', mark='lala_nose', line='lala_nose'))   # a slug: no house
+QUAD = dict(rear='haunch', arms=False, legs=64, yaw=50.0)                              # four legs: a barrel and hind legs behind the chest
+for _n in ('tito', 'zuzu', 'tigo', 'popo', 'lobo', 'gigi'):
+    SPECS[_n + '4'] = dict(SPECS[_n], **QUAD)
+SPECS['gigi4'].update(rear_len=1.5)
+SPECS['popo4'].update(legs=40, rear_len=1.5)
 CAST = {n: presets.build(s, PAL) for n, s in SPECS.items()}
 GROUPS = dict(zoo1=['tito', 'gigi', 'zuzu', 'tigo', 'kiko', 'gogo'], zoo2=['popo', 'rino', 'bambu', 'koa', 'juju', 'pingo'],
               zoo3=['flora', 'croco', 'lolo', 'tuca', 'olga', 'polo', 'soneca'], zoo4=['lua', 'tata', 'dina', 'lobo', 'mel', 'nanda', 'suri'],
-              zoo5=['caco', 'joca', 'bela', 'zizi', 'lala'], zoo6=['sisi', 'fifi', 'mimo', 'gafa', 'lilo'])
+              zoo5=['caco', 'joca', 'bela', 'zizi', 'lala'], zoo6=['sisi', 'fifi', 'mimo', 'gafa', 'lilo', 'lele'], zoo7=['tito4', 'zuzu4', 'tigo4', 'popo4', 'lobo4', 'gigi4'])
