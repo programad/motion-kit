@@ -499,6 +499,30 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **A turned head changes its outline**: narrower from the side, ear tufts in line in profile and on the other
     sides from behind (a key that mirrors the tuft), a tail that points away from where the animal faces and shows
     over its back from behind.
+- Twentieth remark (19 Dec, with a screenshot of the owl in profile): "Why does the owl still look boxy? And her
+  beak is not protruding from her head, and the feet is totally wrong, totally disattached, not attached to her
+  body... The bee is the best one at this moment, but we can improve, especially the layers and the slug. The
+  antennas with his eyes looks not connected to his body at the bottom. We need to merge them somehow, or maybe
+  just place the pivot point lower." Rules, each one a check in `critters.drawn_right`:
+  - **A round animal has no straight side** (`critters._cage`): its body and its head are outlines round a cage of
+    points, never a rectangle with rounded corners. An outline may fill at most 0.84 of its bounding box (a circle
+    fills 0.785, the old owl's boxes 0.89), from every side.
+  - **A drawing that turns has a second drawing of what the turn changes** (keys `bside_*`, `hside_*`, `beak_*`,
+    `feet_*`; `critters._sides` makes the pair for facing right and left). Sliding the front drawing round a ball
+    is not a profile: the outline of body and head, the beak and the toes are redrawn from the side, and `face`
+    blends them in by the turn.
+  - **What stands off the head stands out of its outline in profile**: the owl's beak reaches at least 40 units
+    past the head and more than half of it lies outside it. From the front it casts a small shadow on the face.
+  - **Feet stand under the body from every side**: placed where the legs are (either side of the body's middle),
+    not on its surface, so in profile both are under it; each leg reaches into the body; toes point where the
+    animal faces. The foot that is behind is painted behind (the toes exist twice in the paint order; `face`
+    shows one copy).
+  - **A thin part is rooted well inside what it grows from** (the snail's eye stalks: 14 units or more inside the
+    head in every pose), and is painted as ONE outline with it, in a merge of its own (`group=`), so the corner
+    where it leaves is a curve. Two thin parts never share a merge: they must stay two.
+  - **Layers say what is in front**: a form in front is painted after everything drawn on the form behind it (the
+    bee's thorax over the abdomen's plates); a far limb is a paler solid colour, never see-through; a veil of shade
+    over dark and light plates is dark, never the light colour; a hand is painted after the head it waves before.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

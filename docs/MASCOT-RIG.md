@@ -470,9 +470,41 @@ Ours in the same measure, before and now (channels / parts / different delays):
 | dance, now | 22 / 13 / 12 | 27 / 17 / 11 | 20 / 10 / 7 |
 
 Not done: the numbers say the motion is built like Rive's, not that it looks as good; nobody has watched it at speed.
-The owl's profile is still a face on the rim of a ball, its back has no wing or feather drawing, and the bee and the
-snail still turn by mirroring. Rive's long-snouted sample turns its muzzle by keying about 30 outline points per
+The owl's profile was still a face on the rim of a ball and its back had no feather drawing (both redrawn in round
+19), and the bee and the snail still turn by mirroring. Rive's long-snouted sample turns its muzzle by keying about 30 outline points per
 pose; our presets slide a muzzle form instead. No mascot is on a script layer yet (a story as cues on a `Show`).
+
+## Round 19: the owl from its side, rooted stalks, the bee's layers (owner: "Why does the owl still look boxy?", 19 Dec)
+
+The owner sent a screenshot of the owl in profile: a tall box with straight sides, the beak a small triangle on the
+rim, both feet bunched at the front corner. Three causes, all in the drawing, none in the motion:
+
+- **The outlines were rounded rectangles.** Body and head are now cages of eight points with every corner as round
+  as its sides allow (`critters._cage`): an egg and a wide dome. They fill 0.82 to 0.84 of their boxes (before 0.89;
+  a circle 0.785), and `drawn_right` holds them under 0.84 from every side.
+- **A turn only slid the front drawing round a ball.** The owl now has a second drawing of what a turn changes, as
+  keys that `face` blends in: the body in profile (deep chest, straighter back down to the rump), the head in
+  profile, the beak as a hook seen from the side (it stands 60 units out of the head; open, the lower half drops),
+  the toes laid along the ground (two forward, one back). `_sides` builds each pair of keys, facing right and
+  facing left, from one side drawing. The pale front slides round and stays as the curve of the chest, the near wing
+  leans back along the side, the tail's root stays inside the rump, and from behind rows of feathers lap down the back.
+- **The feet were placed on the body's surface.** They are now where the legs are, either side of the body's
+  middle, so in profile both stand under it, one a little ahead; the far foot is painted behind the near one.
+
+The snail's stalks started 8 units under the head's top edge and slid sideways with a look, so a lean showed their
+cut ends. Their roots are now 35 units inside the head, and each stalk with its eyeball is painted as one outline
+with the head in a merge of its own (`a.skin(S, 12, group='stalk_l')`): the corners where it leaves the head are
+curves, and the two stalks cannot merge with each other (the owner's earlier remark).
+
+The bee's layers: the abdomen's plates and shade were painted over the thorax (they are clipped to the abdomen, and
+the abdomen reaches under the thorax), which read as a see-through wedge. The thorax is now painted again over
+them, with a contact shade on the abdomen behind it. The far legs were see-through (alpha 0.6, darker where line
+and foot overlapped): now a paler solid colour. The yellow veil of shade over the dark plates made them look
+see-through: now a dark veil. The front leg, its hand, is painted after the head, so a wave passes before the face.
+
+Not done: the owl's face in profile is still the near eye on a narrowed disc at the head's edge; the bee and the
+snail still turn by mirroring (front and back drawings of each are the same work as the owl's side keys); the owl's
+wings do not yet fold over its back from behind.
 
 ## How good it is (honest)
 

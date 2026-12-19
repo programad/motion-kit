@@ -995,8 +995,9 @@ NOTES = dict(
                   'over a bar, the beat running out through wings, tufts, legs and stalks. The mouths take open, round and wide shapes.',
     critters_go='A hop with a crouch, a push, open wings, a landing that squashes and a settle; a flight that banks with '
                 'trailing legs; a crawl where the neck reaches, the foot stretches and the house is pulled up last.',
-    critters_turn='The owl is round, so its one drawing turns all the way: belly, wings, tail and face ride round the body, the '
-                  'head going first. The bee and the snail are drawn from the side: they turn to face the other way.',
+    critters_turn='The owl has a second drawing of what a turn changes: its body and head from the side, its beak as a hook and '
+                  'its toes along the ground, blended in as it turns; feathers lap down its back. The bee and the snail are '
+                  'drawn from the side: they turn to face the other way.',
     critters_talk='The speaker nods on the loud syllables; the other two turn to listen, eyes first.',
     bodies='A body plan is a preset like any other part: a long body behind a raised chest (slug, snail, snake, caterpillar), an '
            'abdomen behind a thorax in the air (bee, dragonfly), a barrel and hind legs behind the chest (four legs), wings for arms and '
@@ -1047,7 +1048,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters_alive='NEW: just standing', critters='NEW: they act', critters_sing='NEW: they sing and dance', critters_go='NEW: they travel', critters_turn='Every direction', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='NEW: they travel', critters_turn='NEW: every direction', critters_talk='They talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

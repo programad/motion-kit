@@ -2,6 +2,17 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 20:20 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 19: the owl from its side, rooted stalks, the bee's layers
+- Owner (with a screenshot of the owl in profile): boxy, beak not standing out, feet not attached; the snail's eye
+  stalks not connected at the bottom; the bee's layers. Rules in docs/RULES.md (twentieth remark), notes in
+  docs/MASCOT-RIG.md (round 19).
+- `critters.py`: owl outlines as cages, side keys for body, head, beak and toes (`_sides`, `face`), feet under the
+  body, feathers on the back; snail stalks rooted 35 units in and merged with the head, each in a merge of its own;
+  bee thorax painted over the abdomen, solid far legs, the hand after the head. New check `drawn_right` (in
+  `critters.check`). Check passes, pops none on the six clips.
+- Stands: stills and strips only, never watched at speed. Next: the owner's verdict; the owl's face in profile;
+  front and back drawings of the bee and the snail; a script layer for stories.
+
 ## 2026-12-19 19:10 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 18: animated the way Rive's files are
 - Owner: everything still too terrible, Rive not studied well enough. Played Rive's public character files in
   Rive's runtime and read 11 animations key by key (table in docs/MASCOT-RIG.md, round 18; rules in docs/RULES.md,

@@ -55,6 +55,11 @@ ch = presets.build(dict(name='Tobi', head='egg', ears='long', muzzle='round', no
 4. A part the presets lack (a trunk, wings, a tractor's scoop) is added to `motionkit/presets.py` as a new
    preset, with a one-line docstring where it is a function, so the next mascot gets it too. Only a one-off
    hero mascot is drawn by hand (`motionkit.drawn`, example `examples/mascot-lab/capi.py`).
+5. A hero mascot drawn by hand that turns (`examples/mascot-lab/critters.py`, the owl) needs a second drawing of
+   what the turn changes, as keys: the outline of body and head from the side, the beak or snout in profile, the
+   toes along the ground (`_sides` makes the pair for facing right and left; `face` blends them in). Its feet go
+   where its legs are, not on the body's surface; a thin part (a stalk, an ear) is rooted well inside what it grows
+   from and merged with it alone (`a.skin(colour, join, group=...)`). `critters.drawn_right` checks all of this.
 
 ## 3. Make it act
 

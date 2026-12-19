@@ -2,8 +2,8 @@
 
 An owl's face is its facial disc, two huge eyes with a coloured iris and a hooked beak: no eyebrows, no lips. Its
 ear tufts do what brows do on a person, its beak opens to talk, its wings are its arms. Every shape is placed by
-hand with `drawn.pen`, in one view, as in a Rive file; only the tools underneath are shared (parts, keys, the
-one skin, the bend, followers). Origin: the middle of the feet on the ground, y up is negative.
+hand with `drawn.pen`, in one view, as in a Rive file (the owl also has a side drawing of what a turn changes, as
+keys); only the tools underneath are shared (parts, keys, the one skin, the bend, followers). Origin: the middle of the feet on the ground, y up is negative.
 
     python examples/mascot-lab/critters.py out/critters        # the review sheets
 """
@@ -14,8 +14,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
-from motionkit.drawn import Art, pen, oval, flip, blend  # noqa: E402
-from motionkit.rig import smooth, Follow  # noqa: E402
+from motionkit.drawn import Art, pen, oval, flip, blend, geom  # noqa: E402
+from motionkit.rig import smooth, Follow, apply  # noqa: E402
 from motionkit import timeline as tl  # noqa: E402
 
 
@@ -40,9 +40,46 @@ def _feather(x, y, w, h, rot=0.0):
     return pen([(x + px * c - py * s, y + px * s + py * c, r) for px, py, r in vs])
 
 
+def _cage(pts):
+    """a soft outline round a cage of hand-placed points: every corner as round as its sides allow, so it has no
+    straight side and no flat top (a body, a head)"""
+    return pen([(x, y, None) for x, y in pts])
+
+
+def _grown(pts, sx, sy, cy):
+    """a cage made wider by sx and taller by sy about the height cy (a breath, a puff)"""
+    return [(x * sx, cy + (y - cy) * sy) for x, y in pts]
+
+
+def _left(base, right, about=0.0):
+    """a drawing for facing LEFT made from the one for facing right: mirrored about x = about, each point matched to
+    the base outline's own mirror point, so the outline morphs without folding (the base must be symmetric)"""
+    out = []
+    for b in base:
+        j = min(range(len(base)), key=lambda k: (base[k][0] - (2.0 * about - b[0])) ** 2 + (base[k][1] - b[1]) ** 2)
+        out.append((2.0 * about - right[j][0],) + tuple(right[j][1:]))
+    return out
+
+
+def _sides(key, base, right, about=0.0, closed=True):
+    """the two side keys of a symmetric pen outline: {key_r: seen facing right, key_l: seen facing left}"""
+    return {key + '_r': pen(right, closed=closed), key + '_l': pen(_left(base, right, about), closed=closed)}
+
+
+# the owl's outlines as cages, seen from the front and from its side (facing right): a deep chest, a straighter
+# back that runs down to the tail, a head that is rounder and less wide than from the front
+OWL_FRONT_BODY = [(-64, -22), (64, -22), (160, -72), (168, -208), (92, -326), (-92, -326), (-168, -208), (-160, -72)]
+OWL_SIDE_BODY = [(-74, -22), (44, -20), (152, -76), (148, -216), (98, -322), (-86, -322), (-110, -236), (-142, -96)]
+OWL_FRONT_HEAD = [(-104, -250), (104, -250), (188, -318), (170, -470), (72, -530), (-72, -530), (-170, -470), (-188, -318)]
+OWL_SIDE_HEAD = [(-86, -250), (96, -250), (170, -316), (154, -474), (60, -530), (-76, -530), (-148, -470), (-156, -322)]
+OWL_FRONT_BELLY = [(-62, -18), (62, -18), (110, -84), (104, -212), (58, -270), (-58, -270), (-104, -212), (-110, -84)]
+
+
 # ------------------------------------------------------------------------------------------------ the owl
 def owl():
-    """the owl's drawing: one neckless body, a heart-shaped facial disc, iris eyes, a hooked beak, layered wings"""
+    """the owl's drawing: one neckless body, a heart-shaped facial disc, iris eyes, a hooked beak, layered wings.
+    Drawn from the front, with a second drawing of what changes from the side (the outline of body and head, the
+    beak, the toes) as keys that `face` turns up"""
     F, FS, FL = 'owl_f', 'owl_f_shade', 'owl_f_light'
     a = Art()
     a.part('root')
@@ -51,15 +88,19 @@ def owl():
     a.part('tail_b', 'root', pivot=(0, -96))
     a.part('foot_l', 'root', pivot=(-62, -26))
     a.part('foot_r', 'root', pivot=(64, -26))
+    a.part('toes_l', 'foot_l', pivot=(-62, -36))
+    a.part('toes_r', 'foot_r', pivot=(64, -36))
+    a.part('toes_r2', 'foot_r', pivot=(64, -36))                 # the same toes again, painted over the left foot: `face` shows one
     a.part('body', 'root', pivot=(0, -24))
     a.part('belly', 'body', pivot=(0, -140))
+    a.part('back', 'body', pivot=(0, -150))
     a.part('wing_l', 'body', pivot=(-134, -266))
     a.part('wing_r', 'body', pivot=(134, -266))
     a.part('tip_l', 'wing_l', pivot=(-142, -160))
     a.part('tip_r', 'wing_r', pivot=(142, -160))
     a.part('head', 'body', pivot=(0, -270))
-    a.part('tuft_l', 'head', pivot=(-118, -486))
-    a.part('tuft_r', 'head', pivot=(118, -490))
+    a.part('tuft_l', 'head', pivot=(-118, -496))
+    a.part('tuft_r', 'head', pivot=(118, -500))
     a.part('face', 'head', pivot=(0, -380))
     a.part('disc_l', 'face', pivot=(-74, -386))
     a.part('disc_r', 'face', pivot=(74, -386))
@@ -81,56 +122,70 @@ def owl():
         a.add('tail', pen([(70 - 20 * s, -70 + 20 * c, 0), (70 - 104 * s, -70 + 104 * c, 0)], closed=False), FS, stroke=2.5, a=0.7)
 
     for nm, cx in (('foot_l', -62), ('foot_r', 64)):                 # legs: behind the body, so a lifted body still stands on them
-        a.add(nm, pen([(cx - 11, -96, 6), (cx + 11, -96, 6), (cx + 9, -16, 6), (cx - 9, -16, 6)]), 'owl_foot')
+        a.add(nm, pen([(cx - 11, -96, 6), (cx + 11, -96, 6), (cx + 9, -16, 6), (cx - 9, -16, 6)]), 'owl_foot', name='leg' + nm[-2:])
         a.add(nm, pen([(cx - 11, -96, 6), (cx - 2, -96, 3), (cx - 3, -16, 3), (cx - 9, -16, 6)]), 'owl_beak_dark', a=0.45)
 
-    a.skin(F, 16)
+    a.skin(F, 20)
 
-    # ---- body and head: one mass (an owl has no neck to see), tufts on the head's corners
-    a.add('body', pen([(-136, -20, 86), (136, -20, 86), (150, -300, 110), (-150, -300, 110)]), F, name='body', skin='only',
-          keys={'breath': pen([(-140, -20, 86), (140, -20, 86), (153, -304, 110), (-153, -304, 110)]),
-                'puff': pen([(-156, -20, 96), (156, -20, 96), (166, -306, 116), (-166, -306, 116)])})
-    tl_a, tr_a = [(-150, -470, 10), (-178, -566, 7), (-70, -506, 14)], [(150, -474, 10), (172, -574, 7), (66, -510, 14)]
-    tl_b, tr_b = [(-140, -486, 5), (-166, -548, 4), (-96, -504, 7)], [(140, -490, 5), (162, -556, 4), (92, -508, 7)]
+    # ---- body and head: one mass (an owl has no neck to see), tufts on the head's corners. Each outline is a cage
+    # with no straight side; its side keys are the same owl seen in profile
+    a.add('body', _cage(OWL_FRONT_BODY), F, name='body', skin='only',
+          keys={'breath': _cage(_grown(OWL_FRONT_BODY, 1.025, 1.012, -24)), 'puff': _cage(_grown(OWL_FRONT_BODY, 1.1, 1.02, -24)),
+                'bside_r': _cage(OWL_SIDE_BODY), 'bside_l': _cage(_left(OWL_FRONT_BODY, OWL_SIDE_BODY))})
+    tl_a, tr_a = [(-150, -482, 10), (-180, -580, 7), (-70, -520, 14)], [(150, -486, 10), (174, -588, 7), (66, -524, 14)]
+    tl_b, tr_b = [(-140, -498, 5), (-168, -562, 4), (-96, -518, 7)], [(140, -502, 5), (164, -570, 4), (92, -522, 7)]
     # a tuft seen from the other side leans the other way: its 'turn' key is its mirror image, and half of it stands upright
     a.add('tuft_l', pen(tl_a), F, skin='only',
-          keys={'flat': pen([(-150, -470, 10), (-206, -520, 7), (-70, -506, 14)]), 'tuft_l_turn': _other_side(tl_a, -118)})
+          keys={'flat': pen([(-150, -482, 10), (-208, -534, 7), (-70, -520, 14)]), 'tuft_l_turn': _other_side(tl_a, -118)})
     a.add('tuft_r', pen(tr_a), F, skin='only',
-          keys={'flat': pen([(150, -474, 10), (204, -526, 7), (66, -510, 14)]), 'tuft_r_turn': _other_side(tr_a, 118)})
-    a.add('head', pen([(-170, -262, 96), (170, -262, 96), (158, -512, 104), (-158, -512, 104)]), F, name='head', skin='only')
+          keys={'flat': pen([(150, -486, 10), (206, -540, 7), (66, -524, 14)]), 'tuft_r_turn': _other_side(tr_a, 118)})
+    a.add('head', _cage(OWL_FRONT_HEAD), F, name='head', skin='only',
+          keys={'hside_r': _cage(OWL_SIDE_HEAD), 'hside_l': _cage(_left(OWL_FRONT_HEAD, OWL_SIDE_HEAD))})
     a.add('tuft_l', pen(tl_b), 'owl_wing', a=0.9,
-          keys={'flat': pen([(-140, -486, 5), (-190, -516, 4), (-96, -504, 7)]), 'tuft_l_turn': _other_side(tl_b, -118)})
+          keys={'flat': pen([(-140, -498, 5), (-192, -530, 4), (-96, -518, 7)]), 'tuft_l_turn': _other_side(tl_b, -118)})
     a.add('tuft_r', pen(tr_b), 'owl_wing', a=0.9,
-          keys={'flat': pen([(140, -490, 5), (188, -522, 4), (92, -508, 7)]), 'tuft_r_turn': _other_side(tr_b, 118)})
+          keys={'flat': pen([(140, -502, 5), (190, -536, 4), (92, -522, 7)]), 'tuft_r_turn': _other_side(tr_b, 118)})
 
     # ---- body: shade under the head, a pale front, rows of small feather marks, ruffles on the flanks
-    a.add('body', pen([(-160, -300, 0), (160, -300, 0), (160, -238, 0), (0, -214, None), (-160, -238, 0)]), FS, clip='body', a=0.55)
-    a.add('belly', pen([(-96, -16, 70), (96, -16, 70), (100, -262, 84), (-100, -262, 84)]), 'owl_belly', clip='body', name='belly',
-          keys={'breath': pen([(-99, -16, 70), (99, -16, 70), (103, -266, 84), (-103, -266, 84)]),
-                'puff': pen([(-112, -16, 76), (112, -16, 76), (114, -266, 88), (-114, -266, 88)])})
-    a.add('belly', pen([(-120, -262, 0), (120, -262, 0), (120, -222, 0), (0, -196, None), (-120, -222, 0)]), 'owl_disc_shade', clip='belly', a=0.8)
+    a.add('body', pen([(-180, -330, 0), (180, -330, 0), (180, -240, 0), (0, -214, None), (-180, -240, 0)]), FS, clip='body', a=0.55)
+    a.add('belly', _cage(OWL_FRONT_BELLY), 'owl_belly', clip='body', name='belly',
+          keys={'breath': _cage(_grown(OWL_FRONT_BELLY, 1.03, 1.012, -18)), 'puff': _cage(_grown(OWL_FRONT_BELLY, 1.12, 1.02, -18))})
+    a.add('belly', pen([(-120, -280, 0), (120, -280, 0), (120, -226, 0), (0, -198, None), (-120, -226, 0)]), 'owl_disc_shade', clip=('belly', 'body'), a=0.8)
     for row, (y, xs) in enumerate(((-176, (-44, 0, 44)), (-140, (-58, -20, 20, 58)), (-104, (-44, 0, 44)), (-68, (-24, 24)))):
         for x in xs:                                                # a row of chest feathers: each a soft scallop with its shade
             a.add('belly', pen([(x - 19, y - 12, 5), (x + 19, y - 12, 5), (x + 15, y + 6, 12), (x, y + 16, 9), (x - 15, y + 6, 12)]),
-                  'owl_disc_shade', clip='belly', a=0.9)
-            a.add('belly', pen([(x - 12, y - 6, 4), (x + 12, y - 6, 4), (x, y + 11, 6)]), 'owl_mark', clip='belly', a=0.9)
+                  'owl_disc_shade', clip=('belly', 'body'), a=0.9)
+            a.add('belly', pen([(x - 12, y - 6, 4), (x + 12, y - 6, 4), (x, y + 11, 6)]), 'owl_mark', clip=('belly', 'body'), a=0.9)
     for sg in (-1, 1):
         for y in (-96, -62):
-            a.add('wing_l' if sg < 0 else 'wing_r', pen([(sg * 122, y - 14, 0), (sg * 110, y, None), (sg * 122, y + 12, 0)], closed=False),
+            a.add('wing_l' if sg < 0 else 'wing_r', pen([(sg * 140, y - 14, 0), (sg * 128, y, None), (sg * 140, y + 12, 0)], closed=False),
                   FS, stroke=4, clip='body')
 
-    # ---- feet: three toes each with a dark claw, gripping the ground, under a ruff of leg feathers
-    for nm, cx in (('foot_l', -62), ('foot_r', 64)):
-        for dx, r in ((-24, 22), (0, 0), (24, -22)):
-            a.add(nm, oval(cx + dx, -4, 9, 5, 0), 'owl_claw')
-            a.add(nm, pen([(cx + dx * 0.3 - 9, -30, 8), (cx + dx * 0.3 + 9, -30, 8), (cx + dx + 10, -6, 9), (cx + dx - 10, -6, 9)]), 'owl_foot')
-            a.add(nm, pen([(cx + dx - 6, -14, 0), (cx + dx + 6, -14, 0)], closed=False), 'owl_beak_dark', stroke=2.5, a=0.8)
-        for dx in (-22, 0, 22):
-            a.add(nm, pen([(cx + dx - 15, -44, 6), (cx + dx + 15, -44, 6), (cx + dx, -20, 7)]), F)
+    # ---- feet: three toes each with a dark claw, under a ruff of leg feathers. From the front the toes fan toward
+    # us; their side keys lay them along the ground, two pointing where the owl faces and one back
+    def toe(part, cx, tx, right, left):
+        def one(t, flat):
+            if not flat:
+                return (oval(cx + t, -4, 9, 5, 0), pen([(cx + t * 0.3 - 9, -30, 8), (cx + t * 0.3 + 9, -30, 8), (cx + t + 10, -6, 9), (cx + t - 10, -6, 9)]),
+                        pen([(cx + t - 6, -14, 0), (cx + t + 6, -14, 0)], closed=False))
+            t, ty = t
+            s = 1.0 if t > 0 else -1.0
+            lo = [(cx + t + 11, ty - 6 if s > 0 else ty + 3, 7), (cx + t - 11, ty + 3 if s > 0 else ty - 6, 7)]
+            return (oval(cx + t + 9 * s, ty - 1, 10, 5, 0), pen([(cx - 9, -30, 8), (cx + 9, -30, 8)] + lo),
+                    pen([(cx - 1, -30, 0), (cx + 1, -30, 0)], closed=False))        # the knuckle line is tucked under the thigh
+        for sh, r_, l_, col, kw in zip(one(tx, False), one(right, True), one(left, True), ('owl_claw', 'owl_foot', 'owl_beak_dark'),
+                                      ({}, {}, dict(stroke=2.5, a=0.8))):
+            a.add(part, sh, col, keys={'feet_r': r_, 'feet_l': l_}, **kw)
+    for part, cx in (('toes_r', 64), ('toes_l', -62), ('toes_r2', 64)):
+        # seen from the side: the toe that pointed at us lies a little lower (nearer), one runs ahead, one points back
+        for tx, right, left in ((-24, (-30, -5), (-54, -7)), (24, (54, -7), (30, -5)), (0, (36, 0), (-36, 0))):
+            toe(part, cx, tx, right, left)
+    for nm, cx in (('foot_l', -62), ('foot_r', 64)):                 # the feathers of the thigh, over the top of the foot
+        a.add(nm, pen([(cx - 21, -50, 8), (cx + 21, -50, 8), (cx + 15, -31, 9), (cx, -22, 6), (cx - 15, -31, 9)]), F)
 
     # ---- head: a lighter crown with speckles, the facial disc (a heart: two round fields that meet in a point)
-    a.add('head', pen([(-120, -512, 40), (120, -512, 40), (70, -458, 30), (0, -440, 0), (-70, -458, 30)]), FL, clip='head', a=0.45)
-    for dx, dy in ((-52, -488), (-20, -498), (16, -494), (50, -486), (-34, -474), (0, -480), (34, -472)):
+    a.add('head', pen([(-120, -540, 40), (120, -540, 40), (70, -470, 30), (0, -452, 0), (-70, -470, 30)]), FL, clip='head', a=0.45)
+    for dx, dy in ((-52, -500), (-20, -510), (16, -506), (50, -498), (-34, -486), (0, -492), (34, -484)):
         a.add('head', oval(dx, dy, 6, 4.5, 10), 'owl_disc', clip='head', a=0.75)
     for sg, nm in ((-1, 'disc_l'), (1, 'disc_r')):
         a.add(nm, oval(sg * 74, -386, 100, 104), 'owl_rim', clip='head', a=0.55)
@@ -171,24 +226,43 @@ def owl():
         glad = pen([(x0, cy + R + 16, 0), (x0, cy + R * 0.7, 0), (cx, cy + R * 0.3, None), (x1, cy + R * 0.7, 0), (x1, cy + R + 16, 0)])
         a.add(e, low, 'owl_disc', clip=('iris_' + nm, 'head'), keys={'glad': glad})
 
-    # ---- beak: the dark inside, a lower half that drops to talk, the hooked upper half over it
-    a.add('jaw', pen([(-17, -352, 5), (17, -352, 5), (9, -332, 6), (0, -324, 4), (-9, -332, 6)]), 'mouth', name='gape',
-          keys={'open': pen([(-22, -352, 5), (22, -352, 5), (15, -312, 8), (0, -288, 6), (-15, -312, 8)])})
-    a.add('jaw', oval(0, -318, 9, 7), 'tongue', clip='gape', keys={'open': oval(0, -306, 9, 9)})
-    a.add('jaw', pen([(-12, -338, 4), (0, -334, None), (12, -338, 4), (0, -322, 5)]), 'owl_beak_dark',
-          keys={'open': pen([(-18, -314, 4), (0, -304, None), (18, -314, 4), (0, -284, 6)])})
-    a.add('beak', pen([(-24, -372, 10), (24, -372, 10), (8, -334, 6), (0, -322, 4), (-8, -334, 6)]), 'owl_beak', name='beak')
-    a.add('beak', pen([(-30, -350, 0), (0, -340, None), (30, -350, 0), (30, -316, 0), (-30, -316, 0)]), 'owl_beak_dark', clip='beak', a=0.6)
-    a.add('beak', oval(-7, -364, 7, 3.4, -14), 'paper', clip='beak', a=0.55)
-    a.add('beak', oval(-8, -352, 2.4, 1.8), 'owl_beak_dark')
-    a.add('beak', oval(8, -352, 2.4, 1.8), 'owl_beak_dark')
+    # ---- beak: the dark inside, a lower half that drops to talk, the hooked upper half over it. From the front it
+    # is a short hook between the eyes; its side keys are the beak in profile, standing out of the face
+    up = [(-27, -376, 11), (27, -376, 11), (9, -334, 6), (0, -318, 4), (-9, -334, 6)]
+    up_side = [(-24, -386, 8), (44, -386, None), (60, -342, 14), (46, -306, 2), (-20, -342, 6)]
+    cast = lambda vs: [(x + 5, y + 10, r) for x, y, r in vs]       # noqa: E731  the beak's shadow on the face: it stands off it
+    a.add('beak', pen(cast(up)), 'owl_rim', clip='head', a=0.2, keys=_sides('beak', cast(up), cast(up_side), about=5.0))
+    gape = [(-19, -354, 5), (19, -354, 5), (10, -332, 6), (0, -322, 4), (-10, -332, 6)]
+    a.add('jaw', pen(gape), 'mouth', name='gape',
+          keys=dict(_sides('beak', gape, [(-16, -354, 5), (24, -352, 5), (32, -342, 6), (22, -334, 4), (-16, -346, 6)]),
+                    open=pen([(-24, -354, 5), (24, -354, 5), (16, -310, 8), (0, -286, 6), (-16, -310, 8)])))
+    a.add('jaw', oval(0, -318, 9, 7), 'tongue', clip='gape',
+          keys={'open': oval(0, -304, 9, 9), 'beak_r': oval(16, -326, 9, 5), 'beak_l': oval(-16, -326, 9, 5)})
+    low = [(-13, -338, 4), (0, -334, None), (13, -338, 4), (0, -320, 5)]
+    a.add('jaw', pen(low), 'owl_beak_dark',
+          keys=dict(_sides('beak', low, [(-18, -340, 4), (10, -336, None), (34, -327, 4), (4, -320, 5)]),
+                    open=pen([(-19, -314, 4), (0, -304, None), (19, -314, 4), (0, -282, 6)])))
+    a.add('beak', pen(up), 'owl_beak', name='beak', keys=_sides('beak', up, up_side))
+    dark = [(-32, -350, 0), (0, -340, None), (32, -350, 0), (32, -312, 0), (-32, -312, 0)]
+    a.add('beak', pen(dark), 'owl_beak_dark', clip='beak', a=0.6,
+          keys=_sides('beak', dark, [(-32, -342, 0), (22, -330, None), (80, -322, 0), (80, -296, 0), (-32, -300, 0)]))
+    a.add('beak', oval(-8, -366, 8, 3.6, -14), 'paper', clip='beak', a=0.55,
+          keys={'beak_r': oval(20, -372, 13, 3.6, 12), 'beak_l': oval(-20, -372, 13, 3.6, -12)})
+    a.add('beak', oval(-8, -352, 2.4, 1.8), 'owl_beak_dark', keys={'beak_r': oval(18, -358, 2.8, 2.0), 'beak_l': oval(-30, -358, 0.1, 0.1)})
+    a.add('beak', oval(8, -352, 2.4, 1.8), 'owl_beak_dark', keys={'beak_r': oval(30, -358, 0.1, 0.1), 'beak_l': oval(-18, -358, 2.8, 2.0)})
 
-    # ---- the tail as it is seen from behind: a fan over the low back, painted after the body. It has no size at
-    # all until the key 'tail_back' grows it; `face` turns that key up as the owl's back comes round to us
-    def grown(shape):
+    # ---- what is seen from behind has no size at all until a key grows it; `face` turns the keys up as the owl's back
+    # comes round to us: rows of feathers lapping down the back like tiles, and the tail as a fan over the low back
+    def grown(shape, key='tail_back', at=(0.0, -100.0)):
         p = shape.pts.copy()
-        p[:, 0], p[:, 1] = 0.0, -100.0
-        return shape.with_pts(p), {'tail_back': shape}
+        p[:, 0], p[:, 1] = at
+        return shape.with_pts(p), {key: shape}
+    for row, (y, xs) in enumerate(((-236, (-66, -22, 22, 66)), (-196, (-88, -44, 0, 44, 88)), (-156, (-66, -22, 22, 66)), (-116, (-88, -44, 0, 44, 88)))):
+        for x in xs:
+            for dy, col, al in ((0, 'owl_wing', 0.55), (-6, F, 1.0)):
+                none, key = grown(pen([(x - 23, y - 16 + dy, 4), (x + 23, y - 16 + dy, 4), (x + 19, y + 8 + dy, 13), (x, y + 20 + dy, 10),
+                                       (x - 19, y + 8 + dy, 13)]), 'owl_back', (0.0, -150.0))
+                a.add('back', none, col, clip='body', a=al, keys=key)
     for i, r in enumerate((-24, 24, 0)):
         none, key = grown(_feather(0, -100, 46, 112, r))
         a.add('tail_b', none, 'owl_wing_tip' if i != 2 else 'owl_wing', keys=key)
@@ -284,12 +358,12 @@ def bee():
         sh, al = wing(base, L, wd, rot, al)
         a.add(nm, sh, 'bee_wing', a=al)
 
-    def leg(nm, x, y, k1, k2, a_=1.0):
-        a.add(nm, pen([(x, y, 0), (x + k1[0], y + k1[1], 7), (x + k1[0] + k2[0], y + k1[1] + k2[1], 0)], closed=False), 'bee_leg', stroke=7, a=a_)
-        a.add(nm, oval(x + k1[0] + k2[0], y + k1[1] + k2[1], 6, 6), 'bee_leg', a=a_)
-    leg('leg_h2', -44, -226, (-22, 40), (-16, 30), 0.6)
-    leg('leg_m2', 0, -220, (-6, 44), (10, 30), 0.6)
-    leg('leg_f2', 84, -236, (26, 30), (8, 30), 0.6)
+    def leg(nm, x, y, k1, k2, col='bee_leg'):
+        a.add(nm, pen([(x, y, 0), (x + k1[0], y + k1[1], 7), (x + k1[0] + k2[0], y + k1[1] + k2[1], 0)], closed=False), col, stroke=7)
+        a.add(nm, oval(x + k1[0] + k2[0], y + k1[1] + k2[1], 6, 6), col)
+    leg('leg_h2', -44, -226, (-22, 40), (-16, 30), 'bee_leg_far')    # the far legs are paler, never see-through
+    leg('leg_m2', 0, -220, (-6, 44), (10, 30), 'bee_leg_far')
+    leg('leg_f2', 84, -236, (26, 30), (8, 30), 'bee_leg_far')
 
     a.skin(F, 14)
 
@@ -313,16 +387,25 @@ def bee():
             a.add('abdomen', oval(*T(oval(xx + 3, y, 1, 1)).pts.mean(axis=0), 9, 12, -20), F, clip='abdomen')
         a.add('abdomen', T(pen([(x1 + 16, -350, 0), (x1 + 16 - bow, -262, None), (x1 + 16, -174, 0)], closed=False)), FS, stroke=3,
               clip='abdomen', a=0.7)
-    a.add('abdomen', T(pen([(-210, -262, 0), (-20, -236, None), (60, -262, 0), (60, -150, 0), (-210, -150, 0)])), FS, clip='abdomen', a=0.32)
-    a.add('abdomen', T(pen([(-170, -318, 0), (-60, -346, None), (10, -318, 0)], closed=False)), FL, stroke=9, clip='abdomen', a=0.6)
+    # the shade of the underside is a dark veil, so yellow plates and dark plates both go darker under it (a yellow
+    # veil made the dark plates look see-through)
+    a.add('abdomen', T(pen([(-210, -262, 0), (-20, -236, None), (60, -262, 0), (60, -150, 0), (-210, -150, 0)])), 'bee_band', clip='abdomen', a=0.13)
+    a.add('abdomen', T(pen([(-170, -318, 0), (-60, -346, None), (10, -318, 0)], closed=False)), FL, stroke=9, clip='abdomen', a=0.4)
     a.add('abdomen', T(oval(-196, -258, 16, 22)), 'bee_band', clip='abdomen')
 
-    # ---- thorax: a ball of fluff (tufts on its outline), a pale ruff toward the head
+    # ---- thorax: a ball of fluff (tufts on its outline), a pale ruff toward the head. It is in the one skin, and it
+    #      is painted again here, over the abdomen's plates: the thorax is in front of the abdomen, and shades it
+    tufts = []
     for k in range(11):
         r = math.radians(-200 + k * 26)
         cx, cy = 20 + 84 * math.cos(r), -286 + 80 * math.sin(r)
-        a.add('body', oval(cx, cy, 20, 17, math.degrees(r)), F, skin='only')
+        tufts.append(oval(cx, cy, 20, 17, math.degrees(r)))
+        a.add('body', tufts[-1], F, skin='only')
     a.add('body', oval(20, -286, 88, 84), F, name='thorax', skin='only', keys={'breath': oval(20, -286, 91, 87)})
+    a.add('body', oval(6, -280, 98, 94), 'bee_band', clip='abdomen', a=0.16, keys={'breath': oval(6, -280, 101, 97)})
+    for t in tufts:
+        a.add('body', t, F)
+    a.add('body', oval(20, -286, 88, 84), F, keys={'breath': oval(20, -286, 91, 87)})
     a.add('body', pen([(-80, -286, 0), (20, -240, None), (120, -286, 0), (120, -180, 0), (-80, -180, 0)]), FS, clip='thorax', a=0.4)
     for dx, dy, r in ((-30, -318, -30), (-4, -336, -10), (26, -340, 10), (-40, -286, -40), (-12, -300, -16), (16, -306, 6), (-24, -256, -30),
                       (4, -268, -8)):
@@ -334,7 +417,6 @@ def bee():
     # ---- near legs: the front pair are its hands
     leg('leg_h', -30, -222, (-24, 46), (-18, 34))
     leg('leg_m', 16, -214, (-6, 50), (12, 34))
-    leg('leg_f', 62, -226, (28, 36), (10, 34))
 
     # ---- head: round, the eyes are most of it; small jaws under them; feelers with an elbow
     for nm, x, y, kx, ky, tx, ty in (('ant_l', 112, -398, -6, -52, -34, -20), ('ant_r', 160, -392, 16, -54, 34, -18)):
@@ -368,6 +450,9 @@ def bee():
     a.add('mouth', oval(158, -252, 10, 6), 'tongue', clip=('bmouth', 'head'))
     a.add('mouth', pen([(140, -272, 0), (136, -264, 0)], closed=False), 'bee_band', stroke=4, clip='head')
     a.add('mouth', pen([(176, -272, 0), (180, -264, 0)], closed=False), 'bee_band', stroke=4, clip='head')
+
+    # ---- the near front leg is its hand: painted after the head, so a wave passes in front of the face, not behind it
+    leg('leg_f', 62, -226, (28, 36), (10, 34))
 
     # ---- near wings, in front: clear, with veins
     for nm, base, L, wd, rot in (('wing_a', (6, -346), 170, 52, -22), ('wing_b', (-6, -346), 118, 40, -62)):
@@ -421,8 +506,8 @@ def snail():
     a.part('body', 'root', pivot=(0, 0))                          # the foot on the ground
     a.part('shell', 'body', pivot=(-40, -70))
     a.part('head', 'body', pivot=(110, -40))                      # the neck and the head: one soft tube
-    a.part('stalk_l', 'head', pivot=(132, -204))
-    a.part('stalk_r', 'head', pivot=(166, -206))
+    a.part('stalk_l', 'head', pivot=(132, -176))                  # the stalks are rooted well inside the head, so they can lean
+    a.part('stalk_r', 'head', pivot=(168, -178))                  # and slide and never leave it
     a.part('eye_l', 'stalk_l', pivot=(112, -312))
     a.part('eye_r', 'stalk_r', pivot=(190, -322))
     a.part('pupil_l', 'eye_l', pivot=(112, -312))
@@ -455,6 +540,19 @@ def snail():
     a.add('shell', oval(cx - 56, cy - 84, 44, 20, -34), 'snail_shell_light', clip='shell', a=0.6)
     a.add('shell', oval(cx - 92, cy - 40, 10, 16, -20), 'paper', clip='shell', a=0.5)
 
+    # ---- eye stalks: each grows out of the head. A stalk is painted as ONE outline with the head (a merge of its own,
+    #      so the corner where it leaves the head is filled by a curve) and never with the other stalk: two stalks
+    #      that come close must stay two
+    neck = [(70, -40, 20), (180, -36, 30), (196, -150, 50), (176, -214, 34), (118, -210, 34), (96, -120, 40)]
+    for nm, e, x, y, tx, ty, R in (('stalk_l', 'eye_l', 132, -176, 112, -312, 25), ('stalk_r', 'eye_r', 168, -178, 190, -322, 28)):
+        mx, my = x + (tx - x) * 0.4, y + (ty - y) * 0.4
+        a.add(nm, pen([(x - 13, y, 8), (x + 13, y, 8), (tx + 8, ty, 8), (tx - 8, ty, 8)]), S, skin='only', group=nm,
+              keys={'shy': pen([(x - 14, y, 8), (x + 14, y, 8), (mx + 10, my, 8), (mx - 10, my, 8)])})
+        ball = oval(tx, ty, R + 5, R + 5)
+        a.add(e, ball, S, skin='only', group=nm, keys={'shy': _moved(ball, -(tx - x) * 0.6, -(ty - y) * 0.6)})
+        a.add('head', pen(neck), S, skin='only', group=nm)
+        a.skin(S, 12, group=nm)
+
     a.skin(S, 16)
 
     # ---- the foot: long and low, a pointed tail, a frill of pale scallops where it meets the ground
@@ -469,7 +567,6 @@ def snail():
         a.add('body', oval(x, y, 5, 3.6), SS, clip='foot', a=0.7)
 
     # ---- neck and head: one tube that rises from the foot and ends in a round head; the face is low on it
-    neck = [(70, -40, 20), (180, -36, 30), (196, -150, 50), (176, -214, 34), (118, -210, 34), (96, -120, 40)]
     a.add('head', pen(neck), S, name='head', skin='only')
     a.add('head', pen([(60, -60, 0), (130, -90, None), (200, -60, 0), (200, -30, 0), (60, -30, 0)]), SS, clip='head', a=0.4)
     a.add('head', pen([(104, -200, 20), (130, -206, 14), (116, -110, 20), (98, -112, 14)]), SL, clip='head', a=0.55)
@@ -488,16 +585,10 @@ def snail():
                 'glad': pen([(154, -122, 3), (176, -106, None), (194, -124, 3), (176, -102, None)])})
     a.add('mouth', oval(176, -96, 10, 6), 'tongue', clip='smouth')
 
-    # ---- eye stalks: each a thin soft tube with the eye itself at its tip; they lean, cross and pull in. They are
-    #      NOT in the merged skin: two stalks that come close must stay two (the merge is for limbs on a body)
-    for nm, e, pu, x, y, tx, ty, R in (('stalk_l', 'eye_l', 'pupil_l', 132, -204, 112, -312, 25), ('stalk_r', 'eye_r', 'pupil_r', 166, -206, 190, -322, 28)):
-        sh = pen([(x - 10, y, 8), (x + 10, y, 8), (tx + 8, ty, 8), (tx - 8, ty, 8)])
-        a.add(nm, sh, S, keys={'shy': pen([(x - 12, y, 8), (x + 12, y, 8), (x + (tx - x) * 0.4 + 10, y + (ty - y) * 0.4, 8),
-                                                     (x + (tx - x) * 0.4 - 10, y + (ty - y) * 0.4, 8)])})
+    # ---- the eyes at the tips of the stalks (the stalks themselves are painted with the head, above)
+    for nm, e, pu, x, y, tx, ty, R in (('stalk_l', 'eye_l', 'pupil_l', 132, -176, 112, -312, 25), ('stalk_r', 'eye_r', 'pupil_r', 168, -178, 190, -322, 28)):
         dx, dy = -(tx - x) * 0.6, -(ty - y) * 0.6
         K = lambda s: {'shy': _moved(s, dx, dy)}                    # noqa: E731
-        ball = oval(tx, ty, R + 5, R + 5)
-        a.add(e, ball, S, keys=K(ball))
         w = oval(tx + 2, ty, R, R)
         a.add(e, w, 'paper', name='w' + e, keys=K(w))
         sd = oval(tx + 2, ty + R * 0.9, R, R * 0.4)
@@ -649,14 +740,15 @@ def sphere(pose, deg, table, R):
 
 
 BEE_HEAD = {'eye_l': (-37.0, True), 'eye_r': (35.0, True), 'mouth': (10.0, True), 'ant_l': (-29.0, False), 'ant_r': (12.0, False)}
-OWL_HEAD = {'disc_l': (-29.5, True), 'disc_r': (29.5, True), 'beak': (0.0, False, 1.08, True)}
+OWL_HEAD = {'disc_l': (-29.5, True), 'disc_r': (29.5, True), 'beak': (0.0, False, 1.2, True)}
 OWL_TURN = {'pupil_l': (7, 0.0, 0), 'pupil_r': (7, 0.0, 0)}
 OWL_TUFTS = {'tuft_l': (-102.0, False, 0.804), 'tuft_r': (78.0, False, 0.804)}    # on the sides of the head: nearly in line in profile, changed sides from behind
 SNAIL_HEAD = {'mouth': (38.0, True), 'feel_a': (62.0, False, 1.0), 'feel_b': (50.0, False, 1.0)}
-SNAIL_TURN = {'stalk_l': (10, 0.0, 0), 'stalk_r': (-4, 0.0, 0), 'pupil_l': (8, 0.0, 0), 'pupil_r': (9, 0.0, 0)}
+SNAIL_TURN = {'stalk_l': (4, 0.0, 0), 'stalk_r': (-2, 0.0, 0), 'pupil_l': (8, 0.0, 0), 'pupil_r': (9, 0.0, 0)}
 TURNS = dict(owl=OWL_TURN, snail=SNAIL_TURN)
 
 
+WING_SWEEP = 24.0                 # degrees a folded wing leans back along the owl's side in profile
 NECK = dict(owl=(-100.0, 100.0), bee=(-8.0, 80.0), snail=(-55.0, 20.0))     # how far each head turns on its body, in degrees
 
 
@@ -698,35 +790,51 @@ def face(name, pose, yaw, head=0.0):
         return around(name, pose, math.cos(math.radians(yaw - 90.0)), head)
     lo, hi = NECK['owl']
     hd = _wrap180(yaw) + min(max(head, lo), hi)
-    p = turned(pose, math.sin(math.radians(hd)), OWL_TURN)
-    p = sphere(p, hd, OWL_HEAD, 150.0)
+    sb, cb, sh = math.sin(math.radians(yaw)), math.cos(math.radians(yaw)), math.sin(math.radians(hd))
+    p = turned(pose, sh, OWL_TURN)
+    p = sphere(p, hd, OWL_HEAD, 135.0)
     p = sphere(p, hd, OWL_TUFTS, 150.0)
-    side = math.sin(math.radians(hd)) ** 2
     k = dict(p.get('keys', {}))
     k['tuft_l_turn'] = k['tuft_r_turn'] = 0.5 - 0.5 * math.cos(math.radians(hd))     # upright in profile, mirrored from behind
+    # the side drawings: the outline of the body and of the head, the beak in profile, the toes along the ground
+    k['bside_r'], k['bside_l'] = max(sb, 0.0) ** 2, max(-sb, 0.0) ** 2
+    k['hside_r'], k['hside_l'] = max(sh, 0.0) ** 2, max(-sh, 0.0) ** 2
+    k['beak_r'], k['beak_l'] = smooth(max(sh, 0.0)), smooth(max(-sh, 0.0))
+    k['feet_r'], k['feet_l'] = smooth(max(sb, 0.0)), smooth(max(-sb, 0.0))
     p['keys'] = k
-    _add(p, 'head', sx=-0.14 * side)                                 # a head is narrower from the side (Rive's turning cat: 0.82)
-    p = sphere(p, yaw, {'belly': (0.0, True)}, 120.0)
-    _add(p, 'head', rot=6.0 * math.sin(math.radians(hd - yaw)))
+    _add(p, 'head', rot=6.0 * math.sin(math.radians(hd - yaw)), dx=8.0 * sb)
+    # the pale front slides round the chest and narrows: in profile it is the curve of the chest, then it is gone
+    w = min(max((cb + 0.45) / 1.45, 0.0), 1.0)
+    d = dict(p.get('belly', {}))
+    d['dx'] = d.get('dx', 0.0) + sb * (120.0 + 89.0 * max(-cb, 0.0))
+    d['sx'] = d.get('sx', 1.0) * w
+    d['sy'] = d.get('sy', 1.0) * (0.7 + 0.3 * smooth(min(w / 0.3, 1.0)))
+    p['belly'] = d
     for nm, phi, tip in (('wing_l', -90.0, 'tip_l'), ('wing_r', 90.0, 'tip_r')):
         a0, a1 = math.radians(phi), math.radians(phi + yaw)
         c = math.cos(a1)
         vis = smooth(min(max((c + 0.45) / 0.35, 0.0), 1.0))          # a wing on the far side is behind the body
         d = dict(p.get(nm, {}))
-        d['dx'] = d.get('dx', 0.0) + 132.0 * (math.sin(a1) - math.sin(a0))
+        d['dx'] = d.get('dx', 0.0) + 146.0 * (math.sin(a1) - math.sin(a0))
         d['sx'] = d.get('sx', 1.0) * vis * (1.0 + 0.45 * max(c, 0.0))
         d['sy'] = d.get('sy', 1.0) * (0.3 + 0.7 * vis)
+        d['rot'] = d.get('rot', 0.0) + WING_SWEEP * sb * max(c, 0.0)  # folded along the side, its tip toward the tail
         p[nm] = d
-    for nm, phi in (('foot_l', -28.0), ('foot_r', 28.0)):
+    # the feet stand under the body, either side of its middle: from the side one is seen a little ahead of the other
+    for nm, phi in (('foot_l', -72.0), ('foot_r', 72.0)):
         a0, a1 = math.radians(phi), math.radians(phi + yaw)
-        _add(p, nm, dx=128.0 * (math.sin(a1) - math.sin(a0)))
-    _add(p, 'tail', dx=132.0 * (math.sin(math.radians(150.0 + yaw)) - 0.5))
+        z = math.cos(a1)
+        _add(p, nm, dx=66.0 * (math.sin(a1) - math.sin(a0)) + 30.0 * z * sb, dy=-5.0 * max(-z, 0.0) * abs(sb))
+    hide = 'toes_r2' if sb >= 0.0 else 'toes_r'                      # the right foot is behind the left one when the owl faces right
+    p[hide] = dict(p.get(hide, {}), sx=0.0, sy=0.0)
+    _add(p, 'tail', dx=70.0 * cb - 88.0 * sb - 70.0)                 # its root stays inside the rump
     t = dict(p.get('tail', {}))                                      # the tail points away from where the owl faces: it thins and
     t['sx'] = t.get('sx', 1.0) * min(max(2.0 * math.cos(math.radians(yaw - 300.0)), -1.0), 1.0)      # comes out on the other side
     p['tail'] = t
-    back = smooth(min(max((-math.cos(math.radians(yaw)) - 0.25) / 0.45, 0.0), 1.0))
-    p['keys'] = dict(p.get('keys', {}), tail_back=back)
-    _add(p, 'tail_b', dx=-80.0 * math.sin(math.radians(yaw)))
+    back = smooth(min(max((-cb - 0.25) / 0.45, 0.0), 1.0))
+    p['keys'] = dict(p.get('keys', {}), tail_back=back, owl_back=1.0 if cb < 0.0 else 0.0)
+    p['back'] = dict(p.get('back', {}), dx=-118.0 * sb, sx=max(-cb, 0.0))     # the back's feathers come round the far edge as the belly did
+    _add(p, 'tail_b', dx=-80.0 * sb)
     return p
 
 
@@ -1021,6 +1129,90 @@ def alive_enough(name):
     return bad
 
 
+def _outline(art, pose, name, W=None):
+    """a named shape of a drawing as an area, where a pose puts it (the drawing's own units)"""
+    W = art.solve(pose) if W is None else W
+    return geom(art._shape(art.names[name], pose, W))
+
+
+def _root(art, pose, part, W=None):
+    """where a pose puts a part's pivot (the drawing's own units)"""
+    import numpy as np
+    W = art.solve(pose) if W is None else W
+    q = apply(W[part], np.array([art.parts[part]['pivot']], float))
+    return float(q[0][0]), float(q[0][1])
+
+
+ROUND = 0.84         # how much of its bounding box an outline may fill and still be round (a circle 0.785, the old owl's boxes 0.89)
+
+
+def drawn_right(name):
+    """what the owner's eye caught in the drawings, as checks (docs/RULES.md, twentieth remark). The owl: body and
+    head are round from every side, not boxes; in profile the beak stands out of the head; from every side each foot
+    is under the body with its leg inside it. The snail: each eye stalk is rooted well inside the head. The bee: the
+    thorax is painted over the abdomen's plates, no leg is see-through, its hand is painted after its head"""
+    from shapely.geometry import Point
+    bad = []
+    art, rest, poses = CAST[name][:3]
+    P = lambda p: Critter(name, lambda t: p, life=False).pose(9.0)      # noqa: E731
+    if name == 'owl':
+        for yaw in range(0, 360, 30):
+            p = P(face('owl', rest, float(yaw)))
+            W = art.solve(p)
+            body = _outline(art, p, 'body', W)
+            for nm, g in (('body', body), ('head', _outline(art, p, 'head', W))):
+                x0, y0, x1, y1 = g.bounds
+                if g.area / ((x1 - x0) * (y1 - y0)) > ROUND:
+                    bad.append(f'owl facing {yaw}: its {nm} fills {g.area / ((x1 - x0) * (y1 - y0)):.2f} of its box (a box, not a round form)')
+            x0, _, x1, _ = body.bounds
+            for ft in ('foot_l', 'foot_r'):
+                x, _ = _root(art, p, ft, W)
+                if not x0 + 0.22 * (x1 - x0) <= x <= x1 - 0.22 * (x1 - x0):
+                    bad.append(f'owl facing {yaw}: {ft} is not under the body (at {x:.0f}, body {x0:.0f}..{x1:.0f})')
+                leg = _outline(art, p, 'leg' + ft[-2:], W)
+                if leg.intersection(body).area < 0.3 * leg.area:
+                    bad.append(f'owl facing {yaw}: the leg of {ft} does not reach into the body')
+        for yaw in (90, 270):
+            p = P(face('owl', rest, float(yaw)))
+            W = art.solve(p)
+            beak, head = _outline(art, p, 'beak', W), _outline(art, p, 'head', W)
+            out = beak.bounds[2] - head.bounds[2] if yaw == 90 else head.bounds[0] - beak.bounds[0]
+            if out < 40.0 or beak.difference(head).area < 0.5 * beak.area:
+                bad.append(f'owl facing {yaw}: the beak stands only {out:.0f} out of the head')
+    if name == 'snail':
+        cases = dict(poses)
+        for k in (-1.0, -0.5, 0.5, 1.0):
+            cases[f'look {k}'] = look(name, rest, k)
+        d = dance_clip(name)
+        for f in range(0, 240, 20):
+            cases[f'dance frame {f}'] = tl.merge(rest, d.at(f / 60.0))
+        for i in range(8):
+            cases[f'crawl {i}/8'] = tl.merge(rest, travel(name, (0.4 + i / 8.0) / 6.0, 0.0)[1])
+        for cn, c in cases.items():
+            p = P(c)
+            W = art.solve(p)
+            head = _outline(art, p, 'head', W)
+            for st in ('stalk_l', 'stalk_r'):
+                pt = Point(*_root(art, p, st, W))
+                deep = head.exterior.distance(pt) if head.contains(pt) else -head.exterior.distance(pt)
+                if deep < 14.0:
+                    bad.append(f'snail / {cn}: {st} is rooted {deep:.0f} inside the head (14 or more)')
+    if name == 'bee':
+        its = art.items
+        clips = lambda it: (it['clip'],) if isinstance(it['clip'], str) else tuple(it['clip'] or ())      # noqa: E731
+        plates = [i for i, it in enumerate(its) if it['kind'] == 'shape' and it['part'] == 'abdomen' and 'abdomen' in clips(it)]
+        thorax = [i for i, it in enumerate(its) if it['kind'] == 'shape' and it['part'] == 'body' and not it.get('skin')
+                  and it['colour'] == 'bee_f' and not clips(it)]
+        if not thorax or min(thorax) < max(plates):
+            bad.append("bee: the abdomen's plates are painted over the thorax")
+        if any(it['a'] < 1.0 for it in its if it['kind'] == 'shape' and it['part'].startswith('leg_')):
+            bad.append('bee: a leg is see-through')
+        hand = [i for i, it in enumerate(its) if it.get('part') == 'leg_f']
+        if min(hand) < its.index(art.names['head']):
+            bad.append('bee: its hand is painted before its head (a wave would pass behind the face)')
+    return bad
+
+
 def pieces(art, pose, pal):
     """how many separate pieces the mascot is painted as in this pose (its ground shadow left out): 1 when nothing
     has come off it"""
@@ -1063,7 +1255,8 @@ def pieces(art, pose, pal):
 def check(pal):
     """every critter is one piece in every pose, look, dance frame, hop, flight and crawl frame, while it stands and
     looks around, and half way between two poses; it is animated the way Rive's characters are (`alive_enough`); a
-    snail's house is painted before its skin; a bee's mouth stays between its eyes through the turn"""
+    snail's house is painted before its skin; a bee's mouth stays between its eyes through the turn; and each is
+    drawn right (`drawn_right`)"""
     bad = []
     for name, (art, rest, poses, follow, alive) in CAST.items():
         cases = dict(poses)
@@ -1092,6 +1285,7 @@ def check(pal):
             if n != 1:
                 bad.append(f'{name} / standing at {t} s: painted as {n} pieces')
         bad += alive_enough(name)
+        bad += drawn_right(name)
     kinds = [(it['kind'], it.get('part')) for it in SNAIL.items]
     if kinds.index(('skin', None)) < max(i for i, k in enumerate(kinds) if k[1] == 'shell'):
         bad.append('snail: the house is painted over the animal')
@@ -1117,7 +1311,8 @@ def main():
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     pal = palette()
     bad = check(pal)
-    print('\n'.join(bad) if bad else 'critters: every pose, look, dance, travel and idle frame is one piece, and each one is alive enough')
+    print('\n'.join(bad) if bad else 'critters: every pose, look, dance, travel and idle frame is one piece, each one is alive enough, '
+          'and each is drawn right (round, beak out, feet under, stalks rooted, layers in order)')
     for name, (art, rest, poses, follow, alive) in CAST.items():
         names = list(poses)
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 330 * len(names), 440)
