@@ -51,6 +51,7 @@ def eye(art, side, cx, cy, rx, ry, lid, socket=None, lash='ink', white='paper', 
     art.add('pupil_' + side, oval(cx - pr * 0.05, cy + pr * 0.62, pr * 0.5, pr * 0.2), 'paper', clip='white_' + side, a=0.14)
     art.add(n, pen([(cx - rx * 0.8, cy + ry * 0.86, 0), (cx, cy + ry * 0.97, None), (cx + rx * 0.8, cy + ry * 0.86, 0)], closed=False), 'paper',
             clip='white_' + side, stroke=max(2.0, rx * 0.07), a=0.7)
+    art.add(n, oval(cx, cy - ry * 0.92, rx * 1.1, ry * 0.3), 'shadow', clip='white_' + side, a=0.12)        # the lid's shadow on the eye
     top, lo, hi = cy - ry - 12, cy - ry * 0.9, cy + ry + 8
     out, inn = (0.1, 0.9) if side == 'l' else (0.9, 0.1)
     art.add(n, pen([(cx - rx - 8, top, 0), (cx + rx + 8, top, 0), (cx + rx + 8, lo, 0), (cx, lo + 4, None), (cx - rx - 8, lo, 0)]),
@@ -102,15 +103,15 @@ def mouth(art, part, cx, cy, w, colour='mouth', tongue='tongue', teeth=None, too
                 keys={'round': pen([(cx, cy - h * 0.1, 0), (cx, cy + h * 0.14, 0)], closed=False)})
 
 
-def hand(art, name, part, colour, sx=1, size=1.0, kind='mitten', pad=None, pad_light=None, line=None, group='skin'):
+def hand(art, name, part, colour, sx=1, size=1.0, kind='mitten', pad=None, pad_light=None, line=None, group='skin', skin=True):
     """a hand at the end of an arm (drawn pointing down from the wrist): 'mitten' (palm, thumb, a finger line),
     'paw' (palm, thumb, three dark fingers with pads) or 'fingers' (palm, thumb, four rounded fingers)"""
     k = size
     if name not in art.parts:
         art.part(name, part, pivot=(0, 0))
     art.add(name, pen([(-20 * k, -10 * k, 14 * k), (20 * k, -10 * k, 14 * k), (23 * k, 30 * k, 17 * k), (-23 * k, 30 * k, 17 * k)]),
-            colour, skin=True, group=group)
-    art.add(name, oval(sx * 22 * k, 8 * k, 9 * k, 12 * k, sx * 20), colour, skin=True, group=group)
+            colour, skin=skin or None, group=group)
+    art.add(name, oval(sx * 22 * k, 8 * k, 9 * k, 12 * k, sx * 20), colour, skin=skin or None, group=group)
     if kind == 'paw':
         for fx, fy in ((-14, 33), (0, 38), (14, 33)):
             art.add(name, oval(fx * k, fy * k, 8 * k, 10 * k), pad or colour)
@@ -118,9 +119,12 @@ def hand(art, name, part, colour, sx=1, size=1.0, kind='mitten', pad=None, pad_l
                 art.add(name, oval((fx - 1) * k, (fy + 2) * k, 4 * k, 5 * k), pad_light)
     elif kind == 'fingers':
         for fx, fy in ((-15, 30), (-5, 36), (6, 36), (16, 30)):
-            art.add(name, oval(fx * k, fy * k, 6.5 * k, 11 * k), colour, skin=True, group=group)
+            art.add(name, oval(fx * k, fy * k, 6.5 * k, 11 * k), colour, skin=skin or None, group=group)
     if line:
         art.add(name, pen([(-12 * k, 4 * k, 0), (0, 9 * k, None), (12 * k, 4 * k, 0)], closed=False), line, stroke=3 * k)
+        if kind == 'mitten':
+            for fx in (-7, 7):
+                art.add(name, pen([(fx * k, 24 * k, 0), (fx * k, 36 * k, 0)], closed=False), line, stroke=2.6 * k, a=0.7)
 
 
 def shade(art, part, clip, colour, x0, x1, y, depth, a=0.5, sag=0.3, tag=None):

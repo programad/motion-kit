@@ -100,6 +100,22 @@ def geom(shape, n=7):
     return unary_union([Polygon(r).buffer(0) for r in rings])
 
 
+def _joined(core, arms, join):
+    """a body and its arms as one area, with a curve of radius `join` in each corner where an arm MEETS the body and
+    nowhere else: a hand that only passes close to the body leaves its gap open, so no gap fills or opens in one frame"""
+    from shapely.ops import unary_union
+    u = unary_union([core] + [a for a in arms if not a.is_empty])
+    if join <= 0 or not arms:
+        return u
+    meet = unary_union([core.boundary.intersection(a.boundary) for a in arms if not a.is_empty])
+    if meet.is_empty:
+        return u
+    fill = u.buffer(join, quad_segs=5).buffer(-join, quad_segs=5).difference(u)
+    fill = fill.intersection(meet.buffer(2.2 * join, quad_segs=5))    # a corner, not the whole gap beside a hanging arm
+    keep = [f for f in getattr(fill, 'geoms', [fill]) if not f.is_empty and f.distance(meet) < 1.0]
+    return unary_union([u] + keep).simplify(0.3)
+
+
 def _no_pinholes(g, r):
     """an area with every hole shrunk by r: the gap an arm leaves against the body does not read as a hole in the
     animal, and a growing gap opens from nothing instead of popping in"""
@@ -190,12 +206,16 @@ class Art:
                 g = math.sqrt(math.cos(th) ** 2 + (on.get('thin', 0.5) * math.sin(th)) ** 2)
             elif sc == 'mirror':
                 g = math.sin(ang) / math.sin(phi)
-                g = math.copysign(max(abs(g), 0.05), g)
+                if abs(g) < 0.04:                                   # edge on: nothing to see (and no outline to merge)
+                    alpha = 0.0
+                g = math.copysign(max(abs(g), 0.04), g)
             nx = R * w * on.get('out', 1.0) * math.sin(ang) + (x - px) * g
             if on.get('vis') == 'front':
-                alpha = smooth(min(max((math.cos(ang) + 0.3) / 0.4, 0.0), 1.0))
+                alpha = alpha * smooth(min(max((math.cos(ang) + 0.3) / 0.4, 0.0), 1.0))
+            elif on.get('vis') == 'side':                           # sticks out ahead (a muzzle, a cap's brim): past the profile
+                alpha = alpha * smooth(min(max((math.cos(ang) + 0.35) / 0.35, 0.0), 1.0))   # it goes BEHIND the form (see draw)
             elif on.get('vis') == 'ahead':
-                alpha = smooth(min(max((math.cos(ang) - 0.75) / 0.2, 0.0), 1.0))
+                alpha = alpha * smooth(min(max((math.cos(ang) - 0.75) / 0.2, 0.0), 1.0))
         pts[:, 0] = cx + nx
         return pts, alpha
 
@@ -215,6 +235,15 @@ class Art:
         pts = np.array(pts, float)
         pts[:, 0] = x0 + (pts[:, 0] - x0) * al + be * sc
         return pts, alpha
+
+    def _behind(self, it, pose):
+        """True when a shape that sticks out ahead (vis 'side') has turned past the profile: what the form does not cover is still seen"""
+        on = self._on(it['part'], it) if self.surfs else None
+        if not on or on.get('vis') != 'side' or on['mode'] != 'attach':
+            return False
+        sf = self.surfs[on['surf']]
+        phi = math.radians(on['phi']) if on.get('phi') is not None else math.asin(min(max((on['at'] - sf['cx']) / sf['R'], -1.0), 1.0))
+        return math.cos(phi + self._theta(sf, pose)) < 0.0
 
     def _pivot(self, name, pose):
         """a part's pivot where the yaw puts it"""
@@ -245,7 +274,7 @@ class Art:
             group='skin', on=None):
         """paint a shape with its part (on = a mode of its part's surface for this shape alone, see `on`): keys = {key name: the same outline redrawn}, clip = the name of a shape it
         stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
-        too) or 'only' (part of the skin only), tag = worn only when the pose's `wear` names it"""
+        too) or 'only' (part of the skin only) or 'free' (part of the skin, joined with no filled corner: a tail), tag = worn only when the pose's `wear` names it"""
         it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
                   skin=skin, tag=tag, group=group, on=on)
         for k, s in it['keys'].items():
@@ -392,7 +421,7 @@ class Art:
         W = self.solve(pose, x, y, s)
         hide = pose.get('hide', ())
         wear = pose.get('wear', self.wear)
-        self._core = None
+        self._core = self._core_g = self._outside = None
         for it in self.items:
             if only and it['part'] not in only:
                 continue
@@ -402,7 +431,7 @@ class Art:
                 continue
             if it['kind'] == 'skin':
                 from .puppet import circles, merge, to_shape
-                core, arms = [], []
+                core, arms, free = [], [], []
                 for o in self.items:
                     if not o.get('skin') or o['part'] in hide or o.get('group', 'skin') != it['group']:
                         continue
@@ -413,14 +442,27 @@ class Art:
                         arms.append(circles([((cx, cy), r) for cx, cy, r in C]))
                     else:
                         sh_, al_ = self._seen(o, pose, W)
-                        if al_ > 0.5:
+                        on_ = self._on(o['part'], o) if self.surfs else None
+                        if o['skin'] == 'free':                     # a tail beside the body: a gap that opens must open
+                            if al_ > 0.02:                          # little by little, and a filled join opens all at once
+                                free.append(geom(sh_))
+                        elif on_ and on_.get('vis') == 'side':      # a trunk turned away is still part of the outline
                             core.append(geom(sh_))
+                        elif on_ and self.surfs[on_['surf']]['type'] == 'box':
+                            core.append(geom(sh_))                  # a face out of sight is a sliver inside the others
+                        elif al_ >= 0.999:
+                            core.append(geom(sh_))
+                        elif al_ > 0.02:                            # going out of sight: it sinks into the form, it does not vanish
+                            c_ = sh_.pts.mean(axis=0)
+                            core.append(geom(sh_.with_pts(c_ + (sh_.pts - c_) * al_)))
                 core_g = merge(core, it['join'] * s)
                 if it['group'] == 'skin':
                     self._core = to_shape(core_g)
-                cv.fill(to_shape(_no_pinholes(merge([core_g] + arms, it['join'] * s), 20 * s)), it['colour'])
+                    self._core_g, self._outside = core_g, None
+                whole = _no_pinholes(_joined(core_g, arms, it['join'] * s), 4 * s)
+                cv.fill(to_shape(merge([whole] + free, 0.0) if free else whole), it['colour'])
                 continue
-            if it.get('skin') == 'only':
+            if it.get('skin') in ('only', 'free'):
                 continue
             if it['kind'] == 'limb':
                 C, sc = self._limb(it, pose, W)
@@ -440,16 +482,31 @@ class Art:
                 continue
             sh, vis = self._seen(it, pose, W)
             a = it['a'] * vis
-            if a < 0.01:
-                continue
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
+            behind = a < 0.99 * it['a'] and getattr(self, '_core_g', None) is not None and self._behind(it, pose)
+            if a < 0.01 and not behind:
+                continue
             for c in clips:
                 cv.clip(self._shape(self.names[c], pose, W))
-            if it['stroke']:
-                sc = math.sqrt(abs(np.linalg.det(W[it['part']][:2, :2])))
-                cv.stroke(sh, it['colour'], it['stroke'] * sc, a)
-            else:
-                cv.fill(sh, it['colour'], a)
+            lw = it['stroke'] * math.sqrt(abs(np.linalg.det(W[it['part']][:2, :2]))) if it['stroke'] else 0.0
+            if behind:                                                     # past the profile: the form covers it, the rest shows
+                if self._outside is None:
+                    from shapely.geometry import box as _box
+                    from .puppet import to_shape
+                    x0, y0, x1, y1 = self._core_g.bounds
+                    m = 4.0 * max(x1 - x0, y1 - y0)
+                    self._outside = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g))
+                cv.clip(self._outside)
+                if it['stroke']:
+                    cv.stroke(sh, it['colour'], lw, it['a'])
+                else:
+                    cv.fill(sh, it['colour'], it['a'])
+                cv.unclip()
+            if a >= 0.01:
+                if it['stroke']:
+                    cv.stroke(sh, it['colour'], lw, a)
+                else:
+                    cv.fill(sh, it['colour'], a)
             for c in clips:
                 cv.unclip()
 
@@ -466,6 +523,9 @@ def blend(a, b, k):
     for n in set(a) | set(b):
         va, vb = a.get(n), b.get(n)
         if isinstance(va if va is not None else vb, (int, float)):
+            if n == 'yaw' and (va is None or vb is None):            # which way it faces is kept, not eased to the front
+                out[n] = va if vb is None else vb
+                continue
             out[n] = (va or 0.0) * (1 - k) + (vb or 0.0) * k
         elif n in ('keys', 'free'):
             ka, kb = va or {}, vb or {}
@@ -494,7 +554,8 @@ def back_out(u, s=1.4):
 
 
 def act(plan, t, fade=0.5):
-    """the pose at t from a plan [(time, pose)]: each pose is reached with a little overshoot, after a dip"""
+    """the pose at t from a plan [(time, pose)]: each pose is reached with a little overshoot, after a dip. A pose
+    that starts before the one before it has settled takes over from wherever that one has got to (no jump)."""
     cur = plan[0][1]
     for t0, p in plan[1:]:
         if t < t0:
@@ -503,13 +564,12 @@ def act(plan, t, fade=0.5):
         if u >= 1.0:
             cur = p
             continue
-        mid = blend(cur, p, back_out(u * u * (3 - 2 * u)))          # eases in, arrives a little past, settles
+        cur = blend(cur, p, back_out(u * u * (3 - 2 * u)))          # eases in, arrives a little past, settles
         dip = math.sin(math.pi * min(u * 1.6, 1.0)) * 0.05
-        b = dict(mid.get('body', {}))
+        b = dict(cur.get('body', {}))
         b['sy'] = b.get('sy', 1.0) - dip
         b['sx'] = b.get('sx', 1.0) + dip * 0.7
-        mid['body'] = b
-        return mid
+        cur['body'] = b
     return cur
 
 

@@ -39,9 +39,12 @@ ch = presets.build(dict(name='Tobi', head='egg', ears='long', muzzle='round', no
 
 1. `character.audit(ch)` must return an empty list (100 shapes or more, the standard parts and keys, one skin, a
    body that bends, uneven eyes, hands that reach in every standard pose). Fix the spec, never the audit.
-2. Draw the four sheets (standing, every side, every expression, the poses, as `crew.py` does) and LOOK at them: is it that animal
+2. Run the standard test: `python -m motionkit.mascot_test <your cast file> --sheet out/test` (the file has
+   `CAST = {name: Character}` and `PAL`). It must say every mascot passes. A fault it reports is a fault of the kit:
+   fix it in `motionkit/` (and say so in `docs/MASCOT-RIG.md`), never in the spec alone and never in the test.
+3. Draw the four sheets (standing, every side, every expression, the poses, as `crew.py` does) and LOOK at them: is it that animal
    in black silhouette, do the clothes follow the body, is the face readable in every pose?
-3. A part the presets lack (a trunk, wings, a tractor's scoop) is added to `motionkit/presets.py` as a new
+4. A part the presets lack (a trunk, wings, a tractor's scoop) is added to `motionkit/presets.py` as a new
    preset, with a one-line docstring where it is a function, so the next mascot gets it too. Only a one-off
    hero mascot is drawn by hand (`motionkit.drawn`, example `examples/mascot-lab/capi.py`).
 

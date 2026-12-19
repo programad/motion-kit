@@ -24,15 +24,17 @@ from .drawn import Art, oval, pen, squircle
 HEADS = ('round', 'slab', 'trapezoid', 'wedge', 'pear', 'egg')
 BODIES = ('wedge', 'pear', 'box', 'bean', 'tee')
 EARS = ('round', 'pointed', 'long', 'floppy', 'side', 'bump', 'big', 'none')
-MUZZLES = ('slab', 'round', 'beak', 'none')
+MUZZLES = ('slab', 'round', 'beak', 'trunk', 'none')
 HAIR = ('none', 'tuft', 'bob', 'puffs', 'spiky', 'fringe', 'long', 'curly', 'bun')
 FULL_HAIR = ('bob', 'puffs', 'spiky', 'fringe', 'long', 'curly', 'bun')
 FEET = ('paw', 'shoe', 'boot')
-TAILS = ('none', 'stub', 'long', 'fluffy')
-CLOTHES = ('tee', 'overalls', 'dress', 'scarf', 'vest', 'bow')
-ACCESSORIES = ('glasses', 'cap', 'beanie', 'crown', 'flower')
+TAILS = ('none', 'stub', 'long', 'fluffy', 'thick')
+CLOTHES = ('tee', 'overalls', 'dress', 'scarf', 'vest', 'bow', 'shell')
+ACCESSORIES = ('glasses', 'cap', 'beanie', 'crown', 'flower', 'antlers', 'horns')
+MASKS = ('none', 'eyes', 'face')
+TEETH = (None, 'row', 'buck', 'tusks')
 MARKS = ('none', 'spots', 'stripes')
-NOSES = ('slab', 'button', 'human', 'dots', 'none')
+NOSES = ('slab', 'button', 'human', 'dots', 'horn', 'none')
 VEHICLES = ('car', 'truck', 'bus')
 
 DEFAULT = dict(
@@ -40,7 +42,7 @@ DEFAULT = dict(
     eye_y=-0.12, uneven=1.16, iris=None, brows='slab', ears='round', muzzle='slab', nose='slab', teeth=None, whiskers=True,
     freckles=False, hair='none', body='wedge', body_w=250, body_h=236, belly=True, chest=True, arm=112, arm_w=22,
     hands='mitten', legs=0, feet='paw', tail='none', clothes=(), accessories=(), cheeks=True, kind=None, fur=True,
-    body_depth=0.8, head_depth=0.9,
+    body_depth=0.8, head_depth=0.9, neck=0, neck_w=None, mask='none',
     marks='none', lashes=False)
 
 
@@ -79,10 +81,12 @@ def build(spec, pal):
     """a Character from a spec (see DEFAULT for every field) and a palette {name: (r, g, b)}"""
     S = dict(DEFAULT, **spec)
     C = dict(skin='paper', skin2=None, hair=None, cloth='accent', cloth2=None, accent='accent', shoe=None, nose='ink',
-             ear_in=None, cheek=None, line='ink')
+             ear_in=None, cheek=None, line='ink', ear=None, limb=None, mask=None, horn=None, mark=None)
     C.update(S.get('colors', {}))
     k = S['scale']
     SK = C['skin']
+    EAR, LIMB = C['ear'] or SK, C['limb'] or SK
+    HORN = C['horn'] or tone(pal, 'paper', -0.14)
     SKs, SKl = tone(pal, SK, -0.13), tone(pal, SK, 0.22)
     SK2 = C['skin2'] or tone(pal, SK, 0.42)
     SK2s = tone(pal, SK2, -0.1)
@@ -95,6 +99,7 @@ def build(spec, pal):
     CHK = C['cheek'] or (1.0, 0.52, 0.48)
     NOSE, LINE, ACC = C['nose'], C['line'], C['accent']
     clothes, acc = tuple(S['clothes']), tuple(S['accessories'])
+    mz_ = S['muzzle']
     human = (S['kind'] or ('human' if S['muzzle'] == 'none' else 'animal')) == 'human'
     fur = S['fur'] and not human
 
@@ -103,7 +108,8 @@ def build(spec, pal):
     yb = -(10 * k + Lg)
     yt = yb - bh
     a, b = S['head_w'] * k / 2, S['head_h'] * k / 2
-    hy = yt + 22 * k - b                                         # the head's middle: it sits a little into the body
+    NK = S['neck'] * k                                            # a neck lifts the head off the body
+    hy = yt + 22 * k - b - NK                                    # the head's middle: it sits a little into the body (or the neck)
     A = Art()
     A.part('root')
     A.part('shadow', 'root')
@@ -114,7 +120,7 @@ def build(spec, pal):
     A.part('tail', 'body', pivot=(bw * 0.7, yb - bh * 0.2))
     A.part('neck', 'body', pivot=(0, yt + 12 * k))
     A.part('neck_tail', 'neck', pivot=(-bw * 0.42, yt + 26 * k))
-    A.part('head', 'body', pivot=(0, yt + 10 * k))
+    A.part('head', 'body', pivot=(0, yt + 10 * k - NK))
     A.part('ear_l', 'head', pivot=(-a * 0.72, hy - b * 0.8))
     A.part('ear_r', 'head', pivot=(a * 0.72, hy - b * 0.8))
     A.part('hair', 'head', pivot=(0, hy - b))
@@ -124,6 +130,8 @@ def build(spec, pal):
     A.part('pom', 'hat', pivot=(0, hy - b * 1.5))
     A.part('cheeks', 'head', pivot=(0, hy + b * 0.3))
     A.part('muzzle', 'head', pivot=(0, hy + b * 0.42))
+    A.part('trunk', 'muzzle', pivot=(0, hy + b * 0.2))
+    A.part('nosetip', 'head', pivot=(0, hy + b * 0.1 + 16 * k))
     A.surface('torso', 0.0, bw, depth=S['body_depth'])
     A.surface('skull', 0.0, a, depth=S['head_depth'], key='head_yaw')
     A.on('body', 'torso', 'front')
@@ -141,7 +149,8 @@ def build(spec, pal):
     A.on('puff_r', 'skull', 'attach')
     A.on('hat', 'skull', 'outline')
     if S['muzzle'] != 'none':                                      # a snout stands out of the head in profile
-        A.on('muzzle', 'skull', 'attach', phi=0, scale='thin', thin=0.74, vis='front')
+        A.on('muzzle', 'skull', 'attach', phi=0, scale='thin', thin=0.74, vis='side')
+    A.on('nosetip', 'skull', 'attach', phi=0, vis='side')         # a person's nose shows in profile only
     trail, face = [], {'eye_l': 0.3, 'eye_r': 0.3, 'brow_l': 0.32, 'brow_r': 0.32, 'muzzle': 0.42, 'cheeks': 0.3,
                        'ear_l': -0.1, 'ear_r': -0.1, 'hair': 0.05, 'hat': 0.03, 'puff_l': -0.12, 'puff_r': -0.12}
 
@@ -181,20 +190,28 @@ def build(spec, pal):
             trail.append((nm, 0.8, 4.0 + 0.4 * sg))
     tail = S['tail']
     if tail == 'stub':
-        A.add('tail', squircle(bw * 0.86, yb - bh * 0.2, 26 * k, 24 * k), SK, skin='only')
+        A.add('tail', squircle(bw * 0.86, yb - bh * 0.2, 26 * k, 24 * k), SK, skin='free')
     elif tail == 'long':
         A.add('tail', T([(bw * 0.5, yb - bh * 0.12, 8 * k), (bw * 1.5, yb - bh * 0.3, 14 * k), (bw * 1.62, yb - bh * 0.86, 14 * k),
-                         (bw * 1.36, yb - bh * 0.9, 12 * k), (bw * 1.3, yb - bh * 0.42, 10 * k), (bw * 0.5, yb - bh * 0.3, 8 * k)]), SK, skin='only')
+                         (bw * 1.36, yb - bh * 0.9, 12 * k), (bw * 1.3, yb - bh * 0.42, 10 * k), (bw * 0.5, yb - bh * 0.3, 8 * k)]), SK, skin='free')
         trail.append(('tail', 0.9, 2.2))
+    elif tail == 'thick':
+        A.add('tail', T([(bw * 0.3, yb - bh * 0.36, 10 * k), (bw * 1.0, yb - bh * 0.2, 30 * k), (bw * 1.9, yb - 16 * k, 8 * k), (bw * 1.86, yb + 4 * k, 6 * k),
+                         (bw * 0.3, yb + 4 * k, 10 * k)]), SK, skin='free')
+        trail.append(('tail', 0.5, 1.8))
     elif tail == 'fluffy':
         A.add('tail', T([(bw * 0.4, yb - bh * 0.1, 10 * k), (bw * 1.5, yb - bh * 0.16, 40 * k), (bw * 1.76, yb - bh * 0.92, 44 * k),
-                         (bw * 1.0, yb - bh * 0.74, 30 * k)]), SK, skin='only')
+                         (bw * 1.0, yb - bh * 0.74, 30 * k)]), SK, skin='free')
         A.add('tail', T([(bw * 1.3, yb - bh * 0.62, 20 * k), (bw * 1.72, yb - bh * 0.7, 22 * k), (bw * 1.7, yb - bh * 0.96, 22 * k),
                          (bw * 1.28, yb - bh * 0.9, 20 * k)]), SK2)
         trail.append(('tail', 1.0, 2.0))
 
     # ---- the one skin
     A.skin(SK, 13 * k)
+
+    if NK > 0:
+        nw = (S['neck_w'] or S['body_w'] * 0.36) * k / 2
+        A.add('body', pen([(-nw * 1.2, yt + 30 * k, 0), (nw * 1.2, yt + 30 * k, 0), (nw, hy + b * 0.5, 0), (-nw, hy + b * 0.5, 0)]), SK, name='neckcol', skin='only')
 
     # ---- legs and feet
     pants = CL2 if ('tee' in clothes or 'overalls' in clothes) else None
@@ -203,15 +220,15 @@ def build(spec, pal):
         fw = bw * 0.36
         if Lg > 0:
             A.add(nm, pen([(cx - fw * 0.62, yb - 24 * k, 6 * k), (cx + fw * 0.62, yb - 24 * k, 6 * k), (cx + fw * 0.56, -10 * k, 8 * k),
-                           (cx - fw * 0.56, -10 * k, 8 * k)]), pants or SK, skin=None if pants else 'only')
+                           (cx - fw * 0.56, -10 * k, 8 * k)]), pants or LIMB, skin=None if (pants or LIMB != SK) else 'only')
         if S['feet'] == 'paw':
             A.add(nm, pen([(cx - fw + 6 * k, -40 * k, 16 * k), (cx + fw - 6 * k, -40 * k, 16 * k), (cx + fw, 2 * k, 13 * k), (cx - fw, 2 * k, 14 * k)]),
-                  SK, skin='only')
-            A.add(nm, pen([(cx - fw * 0.7, -30 * k, 0), (cx, -24 * k, None), (cx + fw * 0.7, -30 * k, 0)], closed=False), SKs, stroke=4 * k)
+                  LIMB, skin='only' if LIMB == SK else None)
+            A.add(nm, pen([(cx - fw * 0.7, -30 * k, 0), (cx, -24 * k, None), (cx + fw * 0.7, -30 * k, 0)], closed=False), tone(pal, LIMB, -0.13), stroke=4 * k)
             for i in range(3):
                 tx = cx + (i - 1) * fw * 0.62
-                A.add(nm, oval(tx, -6 * k, fw * 0.3, 10 * k), tone(pal, SK, -0.3))
-                A.add(nm, oval(tx, -3 * k, fw * 0.14, 4 * k), tone(pal, SK, -0.42), a=0.6)
+                A.add(nm, oval(tx, -6 * k, fw * 0.3, 10 * k), tone(pal, LIMB, -0.3))
+                A.add(nm, oval(tx, -3 * k, fw * 0.14, 4 * k), tone(pal, LIMB, -0.42), a=0.6)
         else:
             top = -34 * k if S['feet'] == 'shoe' else -52 * k
             A.add(nm, pen([(cx - fw * 0.8, top, 14 * k), (cx + fw * 0.8, top, 14 * k), (cx + fw * 1.02, 2 * k, 12 * k), (cx - fw * 1.02, 2 * k, 12 * k)]),
@@ -239,6 +256,12 @@ def build(spec, pal):
     shade(A, 'body', 'body', SKs, -bw * 1.3, bw * 1.3, yb - bh * 0.3, bh * 0.4, a=0.5)
     A.add('body', pen([(bw * 0.7, yb - bh * 0.9), (bw * 1.1, yb - bh * 0.9), (bw * 1.1, yb - bh * 0.3), (bw * 0.86, yb - bh * 0.3)]), SKl, clip='body', a=0.22,
           on='outline')
+    A.add('body', pen([(-bw * 1.1, yb - bh * 0.8), (-bw * 0.8, yb - bh * 0.8), (-bw * 0.9, yb - bh * 0.2), (-bw * 1.1, yb - bh * 0.2)]), SKs, clip='body', a=0.3,
+          on='outline')
+    if mz_ == 'beak':                                              # breast feathers
+        for i in range(3):
+            fx_ = (i - 1) * bw * 0.34
+            A.add('body', pen([(fx_ - bw * 0.14, yt + bh * 0.3, 0), (fx_, yt + bh * 0.38, None), (fx_ + bw * 0.14, yt + bh * 0.3, 0)], closed=False), SKs, stroke=4 * k, clip='body')
     if S['belly'] and not human:
         A.add('body', pen([(-bw * 0.56, yb - 10 * k, bw * 0.36), (bw * 0.6, yb - 8 * k, bw * 0.38), (bw * 0.5, yt + bh * 0.24, bw * 0.48),
                            (-bw * 0.44, yt + bh * 0.26, bw * 0.42)]), SK2, clip='body', name='belly')
@@ -251,12 +274,22 @@ def build(spec, pal):
             y = yb - bh * (0.2 + 0.14 * j)
             A.add('body', pen([(-bw * 0.3, y, 0), (0, y + 7 * k, None), (bw * 0.3, y, 0)], closed=False), SK2s, stroke=3.5 * k, clip='belly')
     marks = S['marks']
-    MK, MKl = tone(pal, SK, -0.2), tone(pal, SK, 0.16)
+    MK, MKl = (C['mark'] or tone(pal, SK, -0.2)), tone(pal, SK, 0.16)
     if marks == 'spots':
         for sg, dx, dy, r in ((-1, 0.8, 0.5, 15), (-1, 0.66, 0.72, 9), (1, 0.82, 0.62, 13), (1, 0.7, 0.4, 8)):
             A.add('body', oval(sg * bw * dx, yb - bh * dy, r * k, r * 0.86 * k, 14 * sg), MK, clip='body', a=0.8)
         A.add('body', oval(-bw * 0.74, yb - bh * 0.3, 6 * k, 5 * k), MKl, clip='body', a=0.7)
         A.add('body', oval(bw * 0.78, yb - bh * 0.24, 7 * k, 6 * k), MKl, clip='body', a=0.7)
+    if marks == 'spots' and NK > 0:
+        for j in range(4):
+            A.add('body', oval((-0.4 + 0.8 * (j % 2)) * (S['neck_w'] or S['body_w'] * 0.36) * k / 2, yt - NK * (0.1 + 0.24 * j), 11 * k, 13 * k, 20), MK, clip='neckcol',
+                  a=0.8, on='outline')
+    if marks == 'stripes' and NK > 0:
+        for j in range(4):
+            y = yt - NK * (0.05 + 0.25 * j)
+            A.add('body', pen([(-bw, y - 9 * k, 0), (bw, y - 9 * k, 0), (bw, y + 9 * k, 0), (-bw, y + 9 * k, 0)]), MK, clip='neckcol', a=0.85, on='outline')
+    if marks == 'spots':
+        pass
     elif marks == 'stripes':
         for sg in (-1, 1):
             for j in range(3):
@@ -315,6 +348,13 @@ def build(spec, pal):
         A.add('body', pen([(-bw * 0.8, yw - 8 * k, 0), (bw * 0.8, yw - 8 * k, 0)], closed=False), ACC, stroke=7 * k, on='outline')
         for sg in (-1, 1):
             A.add('body', pen([(sg * bw * 0.4, yw - 6 * k, 0), (sg * bw * 0.62, yb + 2 * k, 0)], closed=False), CLs, stroke=3 * k, clip='skirt')
+    if 'shell' in clothes:                                         # a shell on the back, its rim seen from the front
+        A.add('body', pen([(-big, yt - 20 * k, 0), (big, yt - 20 * k, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL, clip='body', on='back', name='shell')
+        for dx, dy, r in ((0, 0.52, 0.3), (-0.5, 0.7, 0.2), (0.5, 0.7, 0.2), (-0.46, 0.3, 0.2), (0.46, 0.3, 0.2), (0, 0.16, 0.18), (0, 0.86, 0.18)):
+            A.add('body', squircle(bw * dx, yb - bh * dy, bw * r, bh * r * 0.8), CLs, clip='body', on='back')
+            A.add('body', oval(bw * (dx - 0.06), yb - bh * (dy + 0.06), bw * r * 0.4, bh * r * 0.2, -20), 'paper', clip='body', on='back', a=0.18)
+        for sg in (-1, 1):
+            A.add('body', pen([(sg * bw * 1.3, yt, 0), (sg * bw * 0.74, yt + bh * 0.1, bw * 0.3), (sg * bw * 0.8, yb - bh * 0.1, bw * 0.3), (sg * bw * 1.3, yb, 0)]), CL, clip='body')
     if 'vest' in clothes:
         A.add('body', pen([(-big, yt - 20 * k, 0), (big, yt - 20 * k, 0), (big, yb - bh * 0.16, 0), (-big, yb - bh * 0.16, 0)]), CL, clip='body', on='back')
         for sg, nm in ((-1, 'vest_l'), (1, 'vest_r')):
@@ -367,14 +407,14 @@ def build(spec, pal):
         ex = sg * a * 0.72
         ty = hy - b
         if ears == 'round':
-            put(nm, pen([(ex - 30 * k, ty - 26 * k, 24 * k), (ex + 30 * k, ty - 30 * k, 24 * k), (ex + 34 * k, ty + 34 * k, 8 * k), (ex - 34 * k, ty + 38 * k, 8 * k)]), SK, skin='only')
+            put(nm, pen([(ex - 30 * k, ty - 26 * k, 24 * k), (ex + 30 * k, ty - 30 * k, 24 * k), (ex + 34 * k, ty + 34 * k, 8 * k), (ex - 34 * k, ty + 38 * k, 8 * k)]), EAR, skin='only' if EAR == SK else None)
             put(nm, pen([(ex - 17 * k, ty - 14 * k, 14 * k), (ex + 17 * k, ty - 16 * k, 14 * k), (ex + 18 * k, ty + 24 * k, 5 * k), (ex - 18 * k, ty + 26 * k, 5 * k)]), EIN)
         elif ears == 'pointed':
-            put(nm, pen([(ex - 44 * k, ty + 40 * k, 0), (ex + sg * 12 * k, ty - 66 * k, 12 * k), (ex + 44 * k, ty + 36 * k, 0)]), SK, skin='only')
+            put(nm, pen([(ex - 44 * k, ty + 40 * k, 0), (ex + sg * 12 * k, ty - 66 * k, 12 * k), (ex + 44 * k, ty + 36 * k, 0)]), EAR, skin='only' if EAR == SK else None)
             put(nm, pen([(ex - 22 * k, ty + 34 * k, 0), (ex + sg * 8 * k, ty - 38 * k, 8 * k), (ex + 24 * k, ty + 32 * k, 0)]), EIN)
         elif ears == 'long':
             put(nm, pen([(ex - 26 * k, ty + 40 * k, 0), (ex - 30 * k + sg * 10 * k, ty - 130 * k, 26 * k), (ex + 30 * k + sg * 10 * k, ty - 134 * k, 26 * k), (ex + 26 * k, ty + 40 * k, 0)]),
-                  SK, skin='only')
+                  EAR, skin='only' if EAR == SK else None)
             put(nm, pen([(ex - 12 * k, ty + 30 * k, 0), (ex - 14 * k + sg * 10 * k, ty - 108 * k, 12 * k), (ex + 14 * k + sg * 10 * k, ty - 110 * k, 12 * k), (ex + 12 * k, ty + 30 * k, 0)]), EIN)
             (trail.append if not ahead else (lambda _: None))((nm, 1.1, 3.0 + 0.3 * sg))
         elif ears == 'floppy':
@@ -386,7 +426,7 @@ def build(spec, pal):
             (trail.append if not ahead else (lambda _: None))((nm, 1.2, 2.8 + 0.3 * sg))
         elif ears == 'big':                                         # a mouse's or a monkey's round ears at the sides
             bx_, by_ = sg * a * 1.02, hy - b * 0.5
-            put(nm, squircle(bx_, by_, a * 0.44, a * 0.46), SK, skin='only')
+            put(nm, squircle(bx_, by_, a * 0.44, a * 0.46), EAR, skin='only' if EAR == SK else None)
             put(nm, squircle(bx_ + sg * a * 0.04, by_ + a * 0.02, a * 0.28, a * 0.3), EIN)
             put(nm, oval(bx_ - a * 0.08, by_ - a * 0.14, a * 0.1, a * 0.05, -20), 'paper', a=0.25)
         elif ears == 'bump':                                        # a frog's eye mounds on top of the head
@@ -407,7 +447,16 @@ def build(spec, pal):
     A.add('head', T(head_verts(S['head'], a, b), 0, hy), SK, name='head', skin=True)
     A.add('head', T([(-a * 0.86, -b * 0.94), (-a * 0.2, -b * 0.98), (-a * 0.36, -b * 0.6), (-a * 0.82, -b * 0.5)], 0, hy), SKl, clip='head', a=0.3)
     shade(A, 'head', 'head', SKs, -a * 1.2, a * 1.2, hy + b * 0.66, b * 0.5, a=0.5)
+    A.add('head', oval(-a * 0.5, hy - b * 0.86, a * 0.07, a * 0.035, -24), 'paper', clip='head', a=0.3)
     A.add('head', pen([(a * 0.8, hy - b * 0.7), (a * 1.2, hy - b * 0.7), (a * 1.2, hy + b * 0.3), (a * 0.9, hy + b * 0.3)]), SKl, clip='head', a=0.22, on='outline')
+    MSK = C['mask'] or (tone(pal, SK, -0.5) if S['mask'] == 'eyes' else SK2)
+    if S['mask'] == 'face':                                        # a lighter face: a monkey, an owl, a penguin
+        A.add('head', pen([(-a * 0.8, hy - b * 0.56, a * 0.5), (-a * 0.04, hy - b * 0.5, a * 0.14), (0, hy - b * 0.36, a * 0.1), (a * 0.04, hy - b * 0.5, a * 0.14),
+                           (a * 0.8, hy - b * 0.56, a * 0.5), (a * 0.7, hy + b * 1.1, a * 0.4), (-a * 0.7, hy + b * 1.1, a * 0.4)]), MSK, clip='head', name='mask')
+    elif S['mask'] == 'eyes':                                      # a dark patch round each eye: a panda, a raccoon
+        for sg in (-1, 1):
+            A.add('head', squircle(sg * S['eye_gap'] * k / 2 * 1.06, hy + b * S['eye_y'] + 8 * k, S['eye'] * k * 1.45, S['eye'] * k * S['eye_tall'] * 1.5, sg * 22), MSK,
+                  clip='head')
     if marks == 'spots':
         for dx, dy, r in ((-0.52, -0.8, 17), (-0.24, -0.9, 10), (0.34, -0.84, 15), (0.62, -0.7, 9), (0.08, -0.74, 7)):
             A.add('head', oval(a * dx, hy + b * dy, r * k, r * 0.8 * k, 10), MK, clip='head', a=0.8)
@@ -450,7 +499,20 @@ def build(spec, pal):
         A.add('muzzle', oval(-a * 0.1, hy + b * 0.25, a * 0.1, a * 0.035, -8), 'paper', a=0.4)
         for sg in (-1, 1):
             A.add('muzzle', oval(sg * a * 0.07, hy + b * 0.3, 3.4 * k, 4.4 * k), tone(pal, NOSE, -0.4))
-    if S['whiskers'] and not human and mz != 'beak':
+    elif mz == 'trunk':
+        tusks = S['teeth'] == 'tusks'
+        mouth(A, 'muzzle', 0, hy + b * 0.62, a * 0.62, teeth=None)
+        if tusks:
+            for sg in (-1, 1):
+                A.add('muzzle', pen([(sg * a * 0.2, hy + b * 0.5, 6 * k), (sg * a * 0.36, hy + b * 0.52, 8 * k), (sg * a * 0.44, hy + b * 1.0, 5 * k)]), 'paper')
+        A.add('trunk', pen([(-a * 0.2, hy + b * 0.1, a * 0.14), (a * 0.2, hy + b * 0.1, a * 0.14), (a * 0.16, hy + b * 1.2, a * 0.12), (a * 0.34, hy + b * 1.44, a * 0.07),
+                            (a * 0.22, hy + b * 1.62, a * 0.07), (-a * 0.12, hy + b * 1.36, a * 0.12)]), SK, name='trunkshape', skin=True)
+        for j in range(4):
+            y = hy + b * (0.42 + 0.2 * j)
+            A.add('trunk', pen([(-a * 0.15, y, 0), (0, y + 6 * k, None), (a * 0.15, y, 0)], closed=False), SKs, stroke=4 * k, clip='trunkshape')
+        A.add('trunk', oval(-a * 0.08, hy + b * 0.3, a * 0.05, b * 0.14), SKl, clip='trunkshape', a=0.35)
+        trail.append(('trunk', 0.8, 2.2))
+    if S['whiskers'] and not human and mz not in ('beak', 'trunk'):
         for sg in (-1, 1):
             for dx, dy in ((0.42, 0.34), (0.52, 0.46), (0.4, 0.52)):
                 A.add('muzzle', oval(sg * a * dx, hy + b * dy, 3.6 * k, 3.6 * k), EIN)
@@ -466,14 +528,22 @@ def build(spec, pal):
         A.add('muzzle', pen([(-18 * k, ny + 6 * k, 9 * k), (18 * k, ny + 6 * k, 9 * k), (0, ny + 30 * k, 8 * k)]), NOSE)
         A.add('muzzle', oval(-4 * k, ny + 11 * k, 7 * k, 3 * k), 'paper', a=0.35)
         A.add('muzzle', pen([(0, ny + 28 * k, 0), (0, my - 6 * k, 0)], closed=False), NOSE, stroke=4 * k)
+    elif nose == 'horn':
+        A.add('muzzle', pen([(-a * 0.13, ny + 30 * k, 0), (-a * 0.02, ny - 62 * k, 9 * k), (a * 0.15, ny + 30 * k, 0)]), HORN, name='hornshape')
+        A.add('muzzle', pen([(-a * 0.2, ny + 4 * k, 0), (a * 0.3, ny + 4 * k, 0), (a * 0.3, ny + 40 * k, 0), (-a * 0.2, ny + 40 * k, 0)]), tone(pal, HORN, -0.16), clip='hornshape', a=0.7)
+        A.add('muzzle', pen([(a * 0.2, ny + 34 * k, 0), (a * 0.27, ny + 2 * k, 6 * k), (a * 0.36, ny + 34 * k, 0)]), HORN)
+        for sg in (-1, 1):
+            A.add('muzzle', oval(sg * a * 0.2, my - 26 * k, 5 * k, 6.5 * k, sg * 18), tone(pal, SK2, -0.4))
     elif nose == 'dots':
         for sg in (-1, 1):
             A.add('muzzle', oval(sg * 13 * k, ny + 14 * k, 5 * k, 6.5 * k, sg * 18), tone(pal, SK, -0.4))
     elif nose == 'human':
+        A.add('nosetip', squircle(0, ny + 16 * k, 15 * k, 13 * k), SK, skin='only')
         A.add('muzzle', pen([(-9 * k, ny + 22 * k, 0), (0, ny + 30 * k, None), (10 * k, ny + 21 * k, 0)], closed=False), SKs, stroke=5 * k)
         A.add('muzzle', oval(0, ny + 16 * k, 9 * k, 6 * k), SKl, a=0.5)
     mw = a * (0.5 if not human else 0.4) * (0.6 if mz == 'beak' else 1.0)
-    mouth(A, 'muzzle', 0, my, mw, teeth=S['teeth'], drop=0.9 if human else 1.0)
+    if mz != 'trunk':
+        mouth(A, 'muzzle', 0, my, mw, teeth=S['teeth'] if S['teeth'] != 'tusks' else None, drop=0.9 if human else 1.0)
 
     # ---- eyes and brows
     ey = hy + b * S['eye_y']
@@ -544,7 +614,7 @@ def build(spec, pal):
         A.add('hat', pen([(-a * 0.9, ty, 0), (-a * 0.84, ty - b * 0.74, a * 0.66), (a * 0.84, ty - b * 0.74, a * 0.66), (a * 0.9, ty, 0)]), CL2, name='capdome')
         shade(A, 'hat', 'capdome', CL2s, -a, a, ty - b * 0.2, b * 0.24, a=0.6)
         A.add('hat', pen([(-a * 0.3, ty - 14 * k, 12 * k), (a * 1.24, ty - 10 * k, 14 * k), (a * 1.2, ty + 14 * k, 14 * k), (-a * 0.3, ty + 10 * k, 10 * k)]), ACC,
-              on=dict(surf='skull', mode='attach', at=a * 0.47, phi=20, scale='thin', thin=0.55, vis='front'))
+              on=dict(surf='skull', mode='attach', at=a * 0.47, phi=20, scale='thin', thin=0.7, out=1.12, vis='side'))
         A.add('hat', oval(0, ty - b * 0.7, 10 * k, 7 * k), ACC)
         A.add('hat', pen([(0, ty - b * 0.66, 0), (a * 0.1, ty - 10 * k, 0)], closed=False), CL2s, stroke=3 * k)
     if 'beanie' in acc:
@@ -557,6 +627,21 @@ def build(spec, pal):
         A.add('pom', squircle(0, ty - b * 0.9, 26 * k, 25 * k), 'paper')
         A.add('pom', oval(-6 * k, ty - b * 0.9 - 8 * k, 9 * k, 6 * k), ACC, a=0.25)
         trail.append(('pom', 1.3, 4.0))
+    if 'antlers' in acc:
+        for sg in (-1, 1):
+            x0 = sg * a * 0.46
+            y0_ = hy - b * 0.86
+            A.add('hat', pen([(x0, y0_, 0), (x0 + sg * a * 0.2, y0_ - b * 0.5, None), (x0 + sg * a * 0.5, y0_ - b * 0.86, 0)], closed=False), HORN, stroke=13 * k)
+            A.add('hat', pen([(x0 + sg * a * 0.12, y0_ - b * 0.34, 0), (x0 - sg * a * 0.06, y0_ - b * 0.74, 0)], closed=False), HORN, stroke=11 * k)
+            A.add('hat', pen([(x0 + sg * a * 0.3, y0_ - b * 0.62, 0), (x0 + sg * a * 0.56, y0_ - b * 0.5, 0)], closed=False), HORN, stroke=10 * k)
+            A.add('hat', pen([(x0 + sg * a * 0.02, y0_ - 6 * k, 0), (x0 + sg * a * 0.14, y0_ - b * 0.34, 0)], closed=False), tone(pal, HORN, -0.16), stroke=4 * k, a=0.6)
+    if 'horns' in acc:                                             # two short knobbed horns (a giraffe)
+        for sg in (-1, 1):
+            x0 = sg * a * 0.3
+            y0_ = hy - b * 0.9
+            A.add('hat', pen([(x0, y0_ + 10 * k, 0), (x0 + sg * 6 * k, y0_ - 50 * k, 0)], closed=False), SK, stroke=16 * k)
+            A.add('hat', squircle(x0 + sg * 7 * k, y0_ - 56 * k, 14 * k, 13 * k), tone(pal, SK, -0.42))
+            A.add('hat', oval(x0 + sg * 4 * k, y0_ - 60 * k, 5 * k, 3 * k), 'paper', a=0.3)
     if 'crown' in acc:
         ty = hy - b * 0.9
         A.add('hat', pen([(-a * 0.44, ty + 6 * k, 4 * k), (-a * 0.5, ty - 70 * k, 3 * k), (-a * 0.22, ty - 34 * k, 2 * k), (0, ty - 84 * k, 3 * k), (a * 0.22, ty - 34 * k, 2 * k),
@@ -590,14 +675,15 @@ def build(spec, pal):
     holds = {}
     for sg, nm, hn in ((-1, 'arm_l', 'hand_l'), (1, 'arm_r', 'hand_r')):
         root = (sg * (tw - aw * 0.5), yt + bh * 0.24)
-        A.limb(nm, 'body', root, hn, L * 0.52, L * 0.48, (aw * 1.1, aw, aw * 0.86), SK, bend=float(sg), rest=(sg * L * 0.3, L * 0.9), shade=SKs,
-               skin=True, sleeve=sleeve, on=dict(surf='torso', mode='attach'))
+        A.limb(nm, 'body', root, hn, L * 0.52, L * 0.48, (aw * 1.1, aw, aw * 0.86), LIMB, bend=float(sg), rest=(sg * L * 0.3, L * 0.9),
+               shade=tone(pal, LIMB, -0.13), skin=True if LIMB == SK else None, sleeve=sleeve, on=dict(surf='torso', mode='attach'))
         A.part(hn, 'body', pivot=(0, 0))
         A.on(hn, None)
         if S['hands'] == 'paw':
-            hand(A, hn, 'body', SK, sx=-sg, size=aw / 22 * k / k, kind='paw', pad=tone(pal, SK, -0.36), pad_light=tone(pal, SK, -0.22), line=SKs)
+            hand(A, hn, 'body', LIMB, sx=-sg, size=aw / 22, kind='paw', pad=tone(pal, LIMB, -0.36), pad_light=tone(pal, LIMB, -0.22), line=tone(pal, LIMB, -0.13),
+                 skin=LIMB == SK)
         else:
-            hand(A, hn, 'body', SK, sx=-sg, size=aw / 22, kind=S['hands'], line=SKs)
+            hand(A, hn, 'body', LIMB, sx=-sg, size=aw / 22, kind=S['hands'], line=tone(pal, LIMB, -0.13), skin=LIMB == SK)
         holds[nm] = ('body', (root[0] + sg * L * 0.34, root[1] + L * 0.88))
     ch = Character(S['name'], A, trail=trail, holds=holds, face=face,
                    rest={'hand_l': dict(rot=8), 'hand_r': dict(rot=-8)})
@@ -834,7 +920,7 @@ def check():
     pal = dict(paper=(1, 1, 1), ink=(0.17, 0.16, 0.29), accent=(1, 0.77, 0.19), shadow=(0.2, 0.2, 0.3), pupil=(0.15, 0.14, 0.25),
                mouth=(0.4, 0.13, 0.28), tongue=(1, 0.48, 0.6), fur=(0.79, 0.55, 0.35))
     n = 0
-    lists = dict(head=HEADS, body=BODIES, ears=EARS, muzzle=MUZZLES, hair=HAIR, feet=FEET, tail=TAILS, marks=MARKS, nose=NOSES)
+    lists = dict(head=HEADS, body=BODIES, ears=EARS, muzzle=MUZZLES, hair=HAIR, feet=FEET, tail=TAILS, marks=MARKS, nose=NOSES, mask=MASKS, teeth=TEETH)
     for field, opts in lists.items():
         for o in opts:
             spec = dict(name=f'{field}-{o}', colors=dict(skin='fur', hair='ink', cloth='accent'), legs=30, **{field: o})

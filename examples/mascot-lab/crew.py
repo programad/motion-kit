@@ -81,6 +81,7 @@ RIDES = dict(
              extras=('rack',)),
 )
 CREW.update({n: presets.vehicle(s, PAL) for n, s in RIDES.items()})
+CAST = CREW
 
 
 GROUPS = dict(animals1=['mimi', 'tobi', 'dudu', 'zeca', 'rafa', 'bento'], animals2=['pipa', 'pio', 'nino', 'leo'],
@@ -94,6 +95,10 @@ def main():
     from motionkit import rig, drawn
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/crew'
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+    CREW, GROUPS = globals()['CREW'], globals()['GROUPS']
+    if '--zoo' in sys.argv:
+        import zoo
+        CREW, GROUPS = zoo.CAST, zoo.GROUPS
 
     def page(w, h):
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)

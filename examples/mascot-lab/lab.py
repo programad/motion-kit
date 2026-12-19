@@ -29,6 +29,7 @@ import capi  # noqa: E402
 from motionkit import drawn  # noqa: E402
 from motionkit import character  # noqa: E402
 import crew  # noqa: E402
+import zoo  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
 GROUND = 640
@@ -632,9 +633,64 @@ def clip_crew_faces():
     return len(ex) * step + 0.8, draw, None
 
 
-CLIPS = dict(crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+def clip_zoo_turn():
+    """six zoo animals turn all the way round on the spot, one after the other"""
+    names = ['tito', 'gigi', 'tigo', 'croco', 'pingo', 'juju']
+    actors = []
+    for i, n in enumerate(names):
+        ch = zoo.CAST[n]
+
+        def pose(t, ch=ch, i=i):
+            u = min(max((t - 0.4 - 0.12 * i) / 4.8, 0.0), 1.0)
+            sw = math.sin(t * 2.2 + i)
+            return drawn.blend(ch.rest, {'yaw': ch.rest.get('yaw', 0.0) + 360.0 * (u * u * (3 - 2 * u)), 'body': dict(bend=3 * sw),
+                                         'head': dict(rot=3 * sw), 'keys': {'happy': 0.5, 'wide': 0.7}}, 1.0)
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for i, a in enumerate(actors):
+            a.draw(cv, t, 120 + 208 * i, GROUND, 0.46)
+        label(cv, 'The zoo turns round: trunk, long neck, stripes, snout, beak, tail')
+    return 6.0, draw, None
+
+
+def clip_zoo_act():
+    """five zoo animals act the standard poses and change expression while they turn a little both ways"""
+    names = ['popo', 'bambu', 'soneca', 'olga', 'mel']
+    order = ['happy', 'wave', 'sing', 'oops', 'lean']
+    faces = ['laugh', 'cheeky', 'surprised', 'shy', 'wink']
+    actors = []
+    for i, n in enumerate(names):
+        ch = zoo.CAST[n]
+        P = character.standard_poses(ch)
+        plan = [(0.0, ch.rest)]
+        for j in range(5):
+            k = (i + j) % 5
+            plan.append((0.4 + j * 1.0, drawn.blend(P[order[k]], character.express(ch, faces[k]), 0.6)))
+        plan.append((5.5, ch.rest))
+
+        def pose(t, plan=plan, i=i):
+            p = drawn.act(plan, t, 0.55)
+            p['yaw'] = 24.0 * math.sin(t * 0.8 + i * 1.1)
+            return p
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for i, a in enumerate(actors):
+            a.draw(cv, t, 150 + 245 * i, GROUND, 0.56)
+        label(cv, 'The same poses and faces on any animal, turned a little both ways')
+    return 6.2, draw, None
+
+
+CLIPS = dict(zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    zoo_turn='Six of the 26 zoo animals (examples/mascot-lab/zoo.py). Each is a short spec built by motionkit.presets; a trunk, a muzzle '
+             'or a beak goes behind the head when the animal turns away.',
+    zoo_act='Every mascot passes one standard test (python -m motionkit.mascot_test): every side, pose, expression, talk, travel, '
+            'and nothing that pops.',
     crew_turn='Each mascot is ONE front drawing. What is drawn on the head and the body wraps round them as they turn (eyes slide to the '
               'edge and go out of sight, the snout stands out in profile, hair and clothes cover the back). A vehicle is a box: a side, '
               'a nose with the eyes in the windscreen and the mouth in the grille, and a tail.',
@@ -668,7 +724,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(crew_turn='NEW: every side', crew_faces='NEW: expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(zoo_turn='NEW: the zoo turns', zoo_act='NEW: the zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

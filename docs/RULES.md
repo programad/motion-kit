@@ -347,6 +347,18 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **A cast is shown whole**: for every mascot the sheets show every side, every named expression
     (`character.EXPRESSIONS`, `character.express`) and the standard poses
     (`python examples/mascot-lab/crew.py out/crew`), before a clip is made.
+- Ninth remark (19 Dec): "add all the animals in a zoo as mascots... make them work on all positions, all
+  situations, all animations with accessories and everything else. Create a standard test for every single mascot,
+  and if you find any bugs, fix the bug in the underlying framework". Rules:
+  - **Every mascot passes the standard test before anyone sees it**:
+    `python -m motionkit.mascot_test <cast file>` plays one routine on each (stand, turn all the way round, the
+    standard poses turned both ways, every expression, talk and look, travel, bends) and fails on a face seen from
+    behind, feet off the floor, a part flung away, or anything that pops in one frame.
+  - **A fault the test finds is fixed in the kit** (`drawn`, `character`, `presets`), never in the one mascot's
+    spec, never by loosening the test, and never by leaving that mascot out.
+  - **What sticks out ahead goes behind the form when the mascot turns away** (a muzzle, a trunk, a cap's brim:
+    `vis='side'`); it does not fade in the air. A tail joins the skin with no filled corner (`skin='free'`), and
+    an arm's join is filled only where it meets the body, so a gap opens little by little.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

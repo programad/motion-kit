@@ -245,6 +245,31 @@ kids' stories and educational songs, from "tons of presets on body parts".
   a vehicle has no bonnet or roof top so the three-quarter view is two flat faces, and the walk in profile
   still steps on the spot.
 
+## Round 10: a zoo and a standard test (owner: "all the animals in a zoo", "a standard test for every single mascot", 19 Dec)
+
+![Six of the zoo animals built from specs](img/mascot-lab-zoo.jpg)
+
+- **The zoo**: `examples/mascot-lab/zoo.py` holds 26 more animals as specs (elephant, giraffe, zebra, tiger,
+  monkey, gorilla, hippo, rhino, panda, koala, kangaroo, penguin, flamingo, crocodile, parrot, toucan, owl, polar
+  bear, sloth, seal, turtle, deer, wolf, red panda, ostrich, meerkat). With the crew that is 45 mascots. New preset
+  parts they needed: a long neck, a trunk with tusks, a horn, antlers and horns, masks round the eyes or the face,
+  a shell, a thick tail, ears, limbs and marks in their own colours. `python examples/mascot-lab/crew.py out/zoo --zoo`
+  draws their sheets.
+- **The standard test**: `python -m motionkit.mascot_test <cast file>` (a file with `CAST` and `PAL`). One routine
+  of 23 seconds for every mascot, and what it checks, is in the module's docstring. `--sheet dir` writes a strip
+  of the routine per mascot, `--only a,b` picks some, `--jobs N` runs them side by side.
+- **What the test found, fixed in the kit**:
+  1. `drawn.act` jumped when a pose began before the last one had settled. It now takes over from where it got to.
+  2. `blend` dropped `yaw` when only one pose had it.
+  3. A skin shape going out of sight vanished at a threshold. It now sinks into the form.
+  4. A long tail beside the body popped out: the curved join filled the whole gap until it was wide enough.
+     Tails are `skin='free'` (joined with no filled corner).
+  5. The same with a hanging arm: the join is filled only near where the arm meets the body (`drawn._joined`),
+     and the gap between arm and body is no longer painted over.
+  6. A muzzle, a trunk and a cap's brim faded in the air past the profile. With `vis='side'` they are painted
+     only where the skin does not cover them once they have turned away, so they slide behind the head.
+  7. "Too fast" is measured against the mascot's own size, so a bus is not failed for being long.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

@@ -2,6 +2,20 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 08:30 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10: a zoo and a standard test
+- Owner: "add all the animals in a zoo as mascots... all positions, all situations, all animations with accessories...
+  Create a standard test for every single mascot, and if you find any bugs, fix the bug in the underlying
+  framework". Rules in docs/RULES.md (ninth remark).
+- New `motionkit/mascot_test.py` (the standard test) and `examples/mascot-lab/zoo.py` (26 animals). Presets: neck,
+  trunk and tusks, horn, antlers, horns, masks, shell, thick tail. Faults the test found, fixed in `drawn`: the pose
+  easing jump, yaw lost in `blend`, skin parts that vanished at a threshold, tails and hanging arms whose join filled
+  a whole gap in one frame, muzzles, trunks and brims that faded in the air (now they go behind the form).
+- Stands: all 45 mascots pass the standard test; drawn, character, presets checks pass; pops none on the zoo and
+  crew clips; sheets looked at; not watched in motion.
+- Weak: small gaps show between a hanging arm and the body; the ostrich's wings and the flamingo's body from the
+  side; people's profile is still flat.
+- Next: the owner's verdict; a story layer (who speaks, who listens, how they feel); a walk that covers ground.
+
 ## 2026-12-19 03:00 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 9: every side, expressions, 19 mascots
 - Owner: "Cars have eyes on the side? ... all sides, expressions, more details more refinement ... more mascots
   more animals more humans". Rules in docs/RULES.md (eighth remark).
