@@ -150,10 +150,13 @@ def build(spec, pal):
     A.on('puff_r', 'skull', 'attach')
     A.on('hat', 'skull', 'outline')
     if S['muzzle'] != 'none':                                      # a snout stands out of the head in profile
-        r_, dp_ = dict(slab=(0.72, 0.62), round=(0.46, 0.8), beak=(0.3, 1.25), trunk=(0.5, 0.6)).get(S['muzzle'], (0.6, 0.6))
+        r_, dp_ = dict(slab=(0.72, 0.42), round=(0.46, 0.55), beak=(0.3, 0.85), trunk=(0.5, 0.4)).get(S['muzzle'], (0.6, 0.4))
         A.on('muzzle', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, forms=('muzzle',), vis='side')
-        A.on('trunk', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, sub='tip', vis='side', at=0.0)
+        A.on('trunk', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, sub='tip', tipk=0.3, vis='side', at=0.0)
         A.on('nosep', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, sub='tip', vis='side', at=0.0)
+    else:                                                          # no snout: the lips are a low form of their own, so a mouth shows in profile
+        A.on('muzzle', 'skull', 'attach', phi=0, scale='round', r=a * 0.4, deep=0.22, out=0.84, vis='side')
+        A.on('nosep', 'skull', 'attach', phi=0, scale='round', r=a * 0.22, deep=0.5, out=0.86, sub='tip', vis='side', at=0.0)
     A.on('nosetip', 'skull', 'attach', phi=0, vis='side')         # a person's nose shows in profile only
     trail, face = [], {'eye_l': 0.3, 'eye_r': 0.3, 'brow_l': 0.32, 'brow_r': 0.32, 'muzzle': 0.42, 'cheeks': 0.3,
                        'ear_l': -0.1, 'ear_r': -0.1, 'hair': 0.05, 'hat': 0.03, 'puff_l': -0.12, 'puff_r': -0.12}

@@ -196,6 +196,7 @@ class Art:
             ang = np.arcsin(u) + t
             nx = R * w * np.sin(np.clip(ang, -math.pi / 2, math.pi / 2)) + (x - u * R) * max(math.cos(t), 0.0)
             near = min(max(0.0, float(ang.min())), float(ang.max()))       # the angle of the shape that faces the lens most
+            self._edge = float(np.abs(ang).max()) > math.pi / 2 - 0.35   # it reaches the edge of the form
             alpha = smooth(min(max(math.cos(near) / 0.2, 0.0), 1.0))
         else:                                                       # attach
             px = on['at'] - cx
@@ -205,26 +206,36 @@ class Art:
             g = 1.0
             if sc == 'thin':
                 g = math.sqrt(math.cos(th) ** 2 + (on.get('thin', 0.5) * math.sin(th)) ** 2)
-            elif sc == 'round':                                     # a snout: a small round form of its own on the surface
+            elif sc == 'round':                                     # a snout: a small form of its own that stands out of the surface
                 rs, dp = on['r'], on.get('deep', 0.6)
-                w2 = math.sqrt(math.cos(ang) ** 2 + (dp * math.sin(ang)) ** 2)
+                Lz = 1.5 * dp * rs                                  # how far its middle stands out; seen from above it is a parabola
+                sn, cs = math.sin(ang), math.cos(ang)
+                e = lambda u: rs * u * cs + Lz * (1.0 - u * u) * sn   # where the point u (-1..1 across it) is seen
+                us = rs * cs / (2.0 * Lz * sn) if abs(sn) > 1e-6 else math.copysign(1e9, cs if cs else 1.0) * (1 if sn >= 0 else -1)
                 rel, sub = x - px, on.get('sub', 'front')
-                if sub == 'outline':                                # the snout itself: as deep as `deep` in profile
-                    rel = rel * w2
-                elif sub == 'tip':                                  # what hangs from its tip (a trunk)
-                    rel = rs * w2 * math.sin(ang) * 0.8 + rel * math.sqrt(math.cos(ang) ** 2 + (0.8 * math.sin(ang)) ** 2)
-                    alpha = smooth(min(max((math.cos(ang) + 0.5) / 0.3, 0.0), 1.0))   # a nose is gone soon after the profile
-                else:                                               # what is drawn on it (mouth, nose) wraps round it
-                    u = np.clip(rel / rs, -1.0, 1.0)
-                    a2 = np.arcsin(u) + ang
-                    rel = rs * w2 * np.sin(np.clip(a2, -math.pi / 2, math.pi / 2)) + (rel - u * rs) * max(math.cos(ang), 0.0)
-                    near = min(max(0.0, float(a2.min())), float(a2.max()))
-                    alpha = smooth(min(max(math.cos(near) / 0.2, 0.0), 1.0))
+                if sub == 'outline':                                # the snout itself: from its far edge to its near edge
+                    ends = [e(-1.0), e(1.0)] + ([e(us)] if abs(us) < 1.0 else [])
+                    lo, hi = min(ends), max(ends)
+                    root = on.get('root', 0.45) * Lz * abs(sn)       # its root is sunk in the head: no gap beside a round cheek
+                    lo, hi = (lo - root, hi) if sn > 0 else (lo, hi + root)
+                    rel = lo + (rel / rs + 1.0) * 0.5 * (hi - lo)
+                elif sub == 'tip':                                  # what sits on its tip (a nose) or hangs from it (a trunk)
+                    rel = e(0.0) * on.get('tipk', 0.92) + rel * math.sqrt(cs ** 2 + (0.8 * sn) ** 2)
+                    alpha = smooth(min(max((cs + 0.5) / 0.3, 0.0), 1.0))   # a nose is gone soon after the profile
+                else:                                               # what is drawn on it (mouth, nostrils) lies on that form:
+                    u0 = np.clip(rel / rs, -1.0, 1.0)               # the far half slides to the edge and stops there, the near
+                    u = np.minimum(u0, us) if sn > 1e-6 else (np.maximum(u0, us) if sn < -1e-6 else u0)   # half runs back along the side
+                    w0 = float(u0.max() - u0.min())
+                    if w0 > 1e-3:
+                        alpha = smooth(min(max(float(u.max() - u.min()) / (0.12 * w0), 0.0), 1.0))
+                    else:
+                        alpha = smooth(min(max((rs * cs - 2.0 * Lz * float(u0.mean()) * sn) / (0.15 * rs), 0.0), 1.0))
+                    rel = e(u) + (rel - u0 * rs) * max(cs, 0.0)
                 self._wa = alpha
-                rel = rel * (1.0 + 0.6 * min(math.cos(ang), 0.0))    # turned away, its round end recedes: it is gone by 140 degrees
-                nx = R * w * on.get('out', 1.0) * math.sin(ang) + rel
-                if on.get('vis') == 'side':
-                    alpha = alpha * smooth(min(max((math.cos(ang) + 0.35) / 0.35, 0.0), 1.0))
+                rel = rel * (1.0 + 0.6 * min(cs, 0.0))              # turned away, its round end recedes: it is gone by 140 degrees
+                nx = R * w * on.get('out', 1.0) * sn + rel
+                if on.get('vis') == 'side':                         # past the profile the form covers it (see draw)
+                    alpha = alpha * smooth(min(max((cs + 0.12) / 0.12, 0.0), 1.0))
                 pts[:, 0] = cx + nx
                 return pts, alpha
             elif sc == 'mirror':
@@ -413,13 +424,14 @@ class Art:
                 if w:
                     pts = pts + (alt.pts - s.pts) * w
             s = s.with_pts(pts)
-        self._wa = 1.0
+        self._wa, self._lon, self._edge = 1.0, None, False
         if on and not box:
             if on.get('scale') == 'round' and not on.get('sub'):
                 forms = on.get('forms', ())
                 clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
                 form = it.get('skin') or it.get('name') in forms or any(c in forms for c in clips)
                 on = dict(on, sub='outline' if form else 'front')
+            self._lon = on
             q, alpha = self._wrap(on, pose, s.pts)
             s = s.with_pts(q)
         if it['part'] in self.bends:
@@ -513,11 +525,28 @@ class Art:
             sh, vis = self._seen(it, pose, W)
             a = it['a'] * vis
             ba = it['a'] * getattr(self, '_wa', 1.0)                       # what its own turn leaves of it once it is behind
+            lon = getattr(self, '_lon', None)
+            edge = getattr(self, '_edge', False)
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
             behind = a < 0.99 * it['a'] and getattr(self, '_core_g', None) is not None and self._behind(it, pose)
+            stay = None                                                    # what is drawn ON a face stays inside the face: a mouth, an
+            if lon and lon['mode'] == 'attach' and not it.get('skin'):     # eye or a brow never hangs in the air beside the head
+                if lon.get('scale') == 'round' and lon.get('sub') == 'front':
+                    f = [n for n in lon.get('forms', ()) if n in self.names]
+                    if f:
+                        stay = self._shape(self.names[f[0]], pose, W)
+                    else:
+                        stay, behind = self._core, False
+                elif lon.get('vis') == 'front':
+                    stay = self._core
+            elif lon and lon['mode'] in ('front', 'back') and (edge or self.surfs[lon['surf']].get('key')) and not it.get('skin') and not it.get('tag'):
+                stay = self._core                                          # a mark pushed to the edge of a head narrower than its surface
             if a < 0.01 and not behind:
                 continue
-            for c in clips:
+            if stay is not None:
+                clips = clips + [None]
+                cv.clip(stay)
+            for c in clips[:-1] if stay is not None else clips:
                 cv.clip(self._shape(self.names[c], pose, W))
             lw = it['stroke'] * math.sqrt(abs(np.linalg.det(W[it['part']][:2, :2]))) if it['stroke'] else 0.0
             if behind:                                                     # past the profile: the form covers it, the rest shows

@@ -279,6 +279,16 @@ hangs from the tip, and once turned away it recedes and is painted only where th
 brim is the same kind of form. The standard test has a check for it; `examples/mascot-lab/lab.py` clip `snouts`
 shows it close up.
 
+### Round 10c: the mouth is deformed, not sliced (owner: "bugs in the mouth shape when they turn")
+
+Close-ups showed the mouth sliced at the snout's edge and gone before the profile, a snout that turned see-through
+as it left, and mouths, brows and eye slivers hanging in the air beside heads narrower than their surface. Now a
+snout seen from above is a parabola (`Lz = 1.5 * deep * r`): a point `u` across it is seen at
+`r*u*cos + Lz*(1-u*u)*sin`, the part past the silhouette point stops there, the outline runs between the two
+extremes with its root sunk in the head. Lips without a snout are a low form of the same kind. Everything drawn on
+a face is clipped to its snout or to the skin outline. The standard test checks that the mouth keeps a side in
+profile and never widens while the head turns away.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

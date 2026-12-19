@@ -368,6 +368,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **The standard test checks it**: in profile the mouth is narrower than from the front and lies on the side the
     head faces; at 140 degrees it is not seen.
   - **A turn is reviewed frame by frame**: every mascot drawn at twelve facings in a row, looked at, before a clip.
+- Eleventh remark (19 Dec): "there are still some bugs in the mouth shape when they turn. Maybe we need to deform
+  the shape so they can turn better and don't appear at the wrong moment". Rules:
+  - **A mouth is deformed onto the form it lies on, never sliced and never faded**: on a snout its far half slides
+    to the snout's edge and stops there, its near half runs back along the side, so a profile shows the mouth from
+    the side (`drawn._wrap`, `scale='round'`).
+  - **What is drawn on a face stays inside the face**: a mouth, an eye, a brow or a mark is clipped to its snout or
+    to the skin's outline, so nothing hangs in the air beside a head that is narrower than its surface.
+  - **Nothing turns see-through to leave**: a part that goes behind the head is covered by the head.
+  - **Mouths are reviewed close up**: heads at 40 to 120 degrees, mouth closed and open, before a clip.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

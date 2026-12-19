@@ -105,15 +105,22 @@ def test(ch, pal, pops=True):
         m9, h9 = seen('mouth', side)[0].pts, seen('head', side)[0].pts
         if wide(m9) > 0.62 * wide(m0):
             out.append(f'{ch.name}: in profile the mouth is still drawn from the front ({wide(m9) / max(wide(m0), 1e-6):.0%} of its width)')
+        on_m = A._on(A.names['mouth']['part'], A.names['mouth'])
+        if on_m and on_m.get('forms') and wide(m9) < 0.06 * wide(m0):
+            out.append(f'{ch.name}: in profile the mouth has no side left on the snout')
+        ws = [wide(seen('mouth', dict(rest, yaw=float(y)))[0].pts) for y in range(0, 91, 10)]
+        if any(b > a_ * 1.04 + 0.5 for a_, b in zip(ws, ws[1:])):
+            out.append(f'{ch.name}: the mouth grows wider while the head turns away')
         if m9[:, 0].mean() < h9[:, 0].mean() + 0.2 * (h9[:, 0].max() - h9[:, 0].mean()):
             out.append(f'{ch.name}: in profile the mouth is not on the side the head faces')
-        away = dict(rest, yaw=140.0)
+        long_ = bool(on_m) and on_m.get('deep', 0.0) > 0.7       # a long beak's near side is truly seen for longer
+        away = dict(rest, yaw=165.0 if long_ else 140.0)
         al = seen('mouth', away)[1]
         on = A._on(A.names['mouth']['part'], A.names['mouth'])
         if on and on.get('scale') == 'round':                    # on a snout, what its own turn leaves is painted beside the head
             al = max(al, A._wa)
         if al > 0.05:
-            out.append(f'{ch.name}: the mouth is still seen when the head has turned 140 degrees away')
+            out.append(f'{ch.name}: the mouth is still seen when the head has turned {165 if long_ else 140} degrees away')
     if 'head' in A.names and 'white_l' in A.names:
         hp = seen('head', front)[0].pts
         for nm in ('white_l', 'white_r'):

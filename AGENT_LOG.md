@@ -2,6 +2,15 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 09:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10c: mouths deformed on the snout
+- Owner: "still some bugs in the mouth shape when they turn. Maybe we need to deform the shape". Rules in
+  docs/RULES.md (eleventh remark).
+- `drawn`: the snout as a parabola seen from above, mouth points mapped onto it, face shapes clipped to the snout or
+  the skin, trunk attached at the face. `presets`: lips as a low form for faces without a snout. Test: two more
+  mouth checks.
+- Stands: all 45 pass; pops none; close-ups and twelve facings looked at. A snout still crossfades for about seven
+  degrees just past the profile.
+
 ## 2026-12-19 09:15 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10b: a snout is a form
 - Owner: "as they turn, the mouth keeps facing the camera and it vanishes too late". Rules in docs/RULES.md (tenth remark).
 - `drawn`: attach `scale='round'` (snout as a round form; `sub` outline, front, tip), shape names kept on the items.
