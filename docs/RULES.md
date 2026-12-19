@@ -476,6 +476,29 @@ broken; the others are for whoever writes the film (you, or Claude).
     (`critters.around`); a true front or back view of it is a second drawing, not a squash.
   - **The merged skin is for limbs on a body**: arms, feet, ears and tufts join the body's outline. Thin parts that
     stand apart (eye stalks, feelers, antennae) are their own shapes, so two that come close stay two.
+- Nineteenth remark (19 Dec): "everything is still too terrible. You're not doing enough effort to fix all the
+  aspects of the animation on all the mascots... You're not studying Rive well enough." The study was done on
+  Rive's own character files, played in Rive's runtime and read key by key (docs/MASCOT-RIG.md, round 18). Rules:
+  - **A mascot is animated with keys, not formulas** (`motionkit.timeline`): poses a few frames apart on many
+    channels (`Clip`), each eased with a cubic curve, played on layers that mix (`Show`): a base loop, a shift of
+    weight, a look, a blink, a mouth. A change of loop is a crossfade of 0.1 to 0.4 s, never a cut.
+  - **Nothing moves in step** (`Clip.stagger`, `critters.ORDER`): a part takes the beat a few frames after the part
+    it hangs on (2 to 14 frames at 60 fps), so the beat runs out through the body.
+  - **A mascot that stands still is still moving**: at least 12 channels on 8 parts at 4 different delays; a dance
+    at least 16 channels at 6 delays with a squash on the beat. `critters.alive_enough` measures it with
+    `timeline.measure`, the same measure used on Rive's files, and `critters.check` fails without it.
+  - **A change of pose is acted** (`critters.acted`): the face first, a small move away before the move
+    (anticipation), an arrival a touch past the pose, a settle, the loose parts last.
+  - **What is thrown follows a parabola** (curves `rise`, `fall`, `land`): a hop leaves fast, hangs, lands at its
+    fastest and sinks into a squash at the speed it arrived with. A landing that stops dead reads as a pop.
+  - **A blink is three beats**: shut in about 8 frames, held shut 8, open in 10 and a little wider than normal
+    before it settles (`timeline.blink`); at uneven gaps, now and then twice, and always when the head turns.
+  - **The eyes lead**: a look moves the pupils first, the head 5 frames later, the body 11 (`timeline.glances`).
+  - **A mouth is a mix of drawn shapes** (`critters.talk`): open, round and wide, whose shares never add up to
+    more than one, so every mix lies between drawn shapes. One shape that only opens is not lip sync.
+  - **A turned head changes its outline**: narrower from the side, ear tufts in line in profile and on the other
+    sides from behind (a key that mirrors the tuft), a tail that points away from where the animal faces and shows
+    over its back from behind.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

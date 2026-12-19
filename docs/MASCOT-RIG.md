@@ -408,6 +408,72 @@ person in a costume, whatever body it had. This round starts the designs again, 
   artboard; a real front or back view of these two needs a second drawing each.
 - The snail's stalks, eyes and feelers left the merged skin. `critters.check` covers twelve directions.
 
+## Round 18: animated the way Rive's files are (owner: "You're not studying Rive well enough", 19 Dec)
+
+The study this time was of the animation data, not the drawings. Rive's public character files were played in Rive's
+own runtime (`@rive-app/canvas`, low-level API, headless Chromium, stepped frame by frame) and their animations were
+read key by key with a parser built on the runtime's generated headers. Eleven loops of seven characters:
+
+| file / animation | channels | parts | a key every | parts take the beat | default curve | squash |
+|---|---|---|---|---|---|---|
+| spotify_kids_demo / Idle | 24 | 19 | 20 frames | at 11 delays, -10 to +8 frames | 100% | 0.80 to 1.12 |
+| spotify_kids_demo / Dance | 26 | 20 | 15 | 11 delays, -7 to +6 | 100% | 0.80 to 1.12 |
+| birb / idle | 11 | 8 | 60 | 5 delays | 86% | 0.95 to 1.05 |
+| birb / slowDance | 11 | 8 | 30 | 4 delays, 0 to 14 | 56% | 0.95 to 1.05 |
+| marty / Animation1 | 27 | 21 | 30 | in step | 88% | 0.93 to 1.00 |
+| Bear / Holiday_Loop | 50 | 26 | 13 | 5 delays, -6 to +4 | 86% | 0.77 to 1.08 |
+| Zombie_Character / Walk | 18 | 12 | 30 | 4 delays, -11 to +11 | 65% | none on the body |
+| centaur / Idle, Walk | 6, 18 | 6, 10 | 30, 16 | 4 and 9 delays | 100%, 79% | none |
+| joel_v3 / Idle, Run | 7, 22 | 6, 11 | 30, 10 | 5 delays each | 100%, 78% | run: 0.87 to 1.04 |
+
+What the files do, and what ours did before this round:
+
+- **Pose to pose on many channels.** A key every 13 to 30 frames at 60 fps, on 6 to 50 channels. Our owl standing
+  still moved 2 channels (a breath on a sine wave and a blink); its dance moved 20, all on two formulas.
+- **One curve.** 56 to 100% of the keys use Rive's default cubic (0.42, 0, 0.58, 1). The others are few and
+  specific: a fast-out (0.09, 0.45, 0.32, 1.0), a slow-in into a hit (0.42, 0, 0.83, 0.47), and one that backs away
+  first and overshoots (0.17, -0.31, 0.18, 1.03). They are `timeline.CURVES`.
+- **Stagger.** The same keys sit on every part, each copy a few frames later: in the Spotify idle the body bobs at
+  frames 19, 39, 60, its squash at +2, the head at +5 and +6, the arms at +9 to +13, a hair point at +29. In the
+  zombie walk the trunk turns 5 frames after the bob, the far arm 11, the head 19. Ours moved in step.
+- **Layers.** Idle and Dance are states of one layer with crossfades of 0.4 and 0.2 s; Blink is a second layer
+  playing all the time. joel_v3 has four layers (state, aim as a 1D blend, shoot, hit) with 0.05 to 0.2 s fades.
+- **Blinks.** Spotify: shut in 9 frames, held 11, open in 10. Centaur: 5, 9, 6, the eye stretching to 1.3 as it
+  shuts and popping to 1.2 wide before a 23-frame settle, and a double blink 28 frames apart. birb: closed 7 frames.
+  look.riv blinks as the face starts to turn. Ours: 0.26 s, symmetric, on a fixed period.
+- **Looks.** look.riv's idle moves the face to a new place in 25 to 32 frames and holds 0.5 to 1.1 s.
+- **A change of feeling.** look.riv "happy": the face goes the wrong way for 16 frames, then up over 32 with the
+  fast-out curve; the eyes change at frame 11.
+- **Lip sync.** lip-sync.riv is Rive's own rig: 13 to 15 drawn mouth shapes, any-state transitions of 0.2 s, or a
+  direct blend with one 0..100 input per shape. Ours had one shape that opened.
+- **A head turn** (cat_follow_cursor_demo.riv, read on the owner's machine): the head outline narrows to 0.82 in
+  profile, the ears close into one tuft, the face slides further than the head is wide and is cut by the head.
+
+What was built:
+
+- `motionkit/timeline.py`: `Clip` (keys on channels, a curve per key, `swing`, `pose`, `stagger`, loops and
+  one-shots), `Show` (layers, crossfades, a beat clock), `blink`, `blink_times`, `glances`, `merge`, and `measure`,
+  which reads any pose function in the terms of the table above. `python -m motionkit.timeline` tests it.
+- `examples/mascot-lab/critters.py`: `ORDER` (each part's delay), `LIFE` (breath and weight clips), `dance_clip`
+  (8 beats, down and squashed on the beat), `GO` and `travel` (a hop, a flight, a crawl as keyed cycles),
+  `acted` (a pose change with anticipation, overshoot and stagger), `talk` (open, round, wide), `Critter` on a
+  `Show`, `alive_enough`. The owl's tufts turn with its head, its tail shows from behind, the bee's neck is tighter.
+- Lab clips: critters_alive (just standing), critters, critters_sing, critters_go, critters_turn, critters_talk.
+
+Ours in the same measure, before and now (channels / parts / different delays):
+
+| | owl | bee | snail |
+|---|---|---|---|
+| standing, before | 2 / 1 / 1 | 12 / 6 / 2 (wings) | 2 / 1 / 1 |
+| standing, now | 19 / 11 / 10 | 27 / 17 / 9 | 16 / 10 / 9 |
+| dance, before | 20 / 12 / 3 | 25 / 17 / 2 | 13 / 8 / 1 |
+| dance, now | 22 / 13 / 12 | 27 / 17 / 11 | 20 / 10 / 7 |
+
+Not done: the numbers say the motion is built like Rive's, not that it looks as good; nobody has watched it at speed.
+The owl's profile is still a face on the rim of a ball, its back has no wing or feather drawing, and the bee and the
+snail still turn by mirroring. Rive's long-snouted sample turns its muzzle by keying about 30 outline points per
+pose; our presets slide a muzzle form instead. No mascot is on a script layer yet (a story as cues on a `Show`).
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

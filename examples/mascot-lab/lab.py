@@ -27,6 +27,7 @@ from cast import CAST, FACES, POSES  # noqa: E402
 from lab_util import palette  # noqa: E402
 import capi  # noqa: E402
 from motionkit import drawn  # noqa: E402
+from motionkit import timeline  # noqa: E402
 from motionkit import character  # noqa: E402
 import crew  # noqa: E402
 import zoo  # noqa: E402
@@ -742,91 +743,112 @@ def clip_bodies2():
                     'More body plans: a slug, a dragonfly, an elephant, a parrot, a caterpillar', 150, 250, 0.5, 7.8)
 
 
+def clip_critters_alive():
+    """the three just standing: breath, weight, looks and blinks, each part a few frames after the part it hangs on"""
+    dur = 10.0
+    actors = [(critters.Critter(nm, t1=dur, seed=sd), x, sc) for nm, x, sc, sd in (('owl', 250, 0.74, 3), ('bee', 660, 0.8, 8), ('snail', 1040, 0.8, 5))]
+
+    def draw(cv, t):
+        floor(cv, t)
+        for c, x, sc in actors:
+            c.draw(cv, t, x, GROUND, sc)
+        label(cv, 'Just standing: breath, weight, looks, blinks')
+    return dur, draw, None
+
+
 def clip_critters():
-    """an owl, a bee and a snail drawn one by one, each acting with its own anatomy"""
-    spots = (('owl', 250, 0.74, 0.0), ('bee', 660, 0.8, 0.5), ('snail', 1040, 0.8, 1.0))
+    """an owl, a bee and a snail drawn one by one, each acting its poses with its own anatomy"""
+    spots = (('owl', 250, 0.74, 0.0), ('bee', 660, 0.8, 0.6), ('snail', 1040, 0.8, 1.2))
     actors = []
+    dur = 17.0
     for nm, x, sc, off in spots:
         art, rest, poses, follow, alive = critters.CAST[nm]
         order = [k for k in poses if k != 'rest']
-        looks = [critters.look(nm, rest, -1.0), critters.look(nm, rest, 1.0), critters.look(nm, poses[order[0]], -0.8)]
-        seq = looks[:2] + [poses[k] for k in order[:3]] + looks[2:] + [poses[k] for k in order[3:]]
-        plan = [(0.0, rest)] + [(0.5 + off + j * 1.3, q) for j, q in enumerate(seq)] + [(0.5 + off + len(seq) * 1.3, rest)]
-        actors.append((critters.Critter(art, lambda t, plan=plan: drawn.act(plan, t, 0.6), follow, alive=alive), x, sc))
+        plan = [(0.0, rest)] + [(1.2 + off + j * 1.9, poses[k]) for j, k in enumerate(order)] + [(1.2 + off + len(order) * 1.9, rest)]
+        actors.append((critters.Critter(nm, lambda t, plan=plan, nm=nm: critters.acted(nm, plan, t), looks=False, t1=dur,
+                                        blink_at=[p[0] for p in plan[2::2]]), x, sc))
 
     def draw(cv, t):
         floor(cv, t)
         for c, x, sc in actors:
             c.draw(cv, t, x, GROUND, sc)
         label(cv, 'Each one is its own drawing: no shared face')
-    return 15.5, draw, None
+    return dur, draw, None
 
 
 def clip_critters_sing():
-    """the three sing and dance the goat chorus: each dances in its own body and turns its head with the bars"""
+    """the three sing and dance the goat chorus: each dances in its own body, on the beat, and turns its head with the bars"""
     g = GOAT
     words = lips.load_words(g['words'], g['t0'], g['t1'])
     t0 = g['t0']
+    dur = g['t1'] - g['t0']
     segs = lips.from_words([(w, s - t0, e - t0) for w, s, e in words], 'en-us')
     env = lips.envelope(g['audio'], g['t0'], g['t1'])
     L = lips.Lips(segs, (env[0] - t0, env[1]))
     bt = json.load(open(g['beats']))
     beats = [b - t0 for b in bt['beats'] if g['t0'] <= b <= g['t1']]
     bars = [b - t0 for b in bt['bars'] if g['t0'] <= b <= g['t1']]
-
-    def since(lst, t):
-        prev = [b for b in lst if b <= t]
-        return (t - prev[-1], len(prev)) if prev else (9, 0)
+    ck = timeline.beat_clock(beats, 30)
     actors = []
     for i, (nm, x, sc) in enumerate((('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8))):
-        art, rest, poses, follow, alive = critters.CAST[nm]
+        rest = critters.CAST[nm][1]
 
-        def pose(t, i=i, nm=nm, rest=rest):
-            db, n = since(beats, t)
-            dbar, nb = since(bars, t)
-            hit = smooth(min(db / 0.09, 1)) * math.exp(-max(db - 0.09, 0) * 8)      # lands on the beat, never jumps
-            side = (1 if (nb + i) % 2 else -1)
-            if nb:
-                sway = side * (2 * smooth(min(dbar / 0.45, 1)) - 1)
-            else:                                                # before the first bar: ease to where that bar starts from
-                sway = -(1 if (1 + i) % 2 else -1) * smooth(min(t / 0.5, 1.0))
-            loud = L.loud(t)
+        def pose(t, rest=rest):
             keys = critters.talk(L.at(t))
-            keys['glad'] = 0.3 + 0.5 * loud
-            p = drawn.blend(rest, dict(critters.dance(nm, sway, hit, n % 2), keys=keys), 1.0)
-            turn = side * (2 * smooth(min(dbar / 0.8, 1)) - 1) if nb else sway      # the head takes longer than the body: it can be read
-            return critters.look(nm, p, 0.7 * turn)
-        actors.append((critters.Critter(art, pose, follow, alive=alive), x, sc))
+            keys['glad'] = 0.3 + 0.5 * L.loud(t)
+            return timeline.merge(rest, {'keys': keys})
+        turns = [b - 0.1 for b in bars]
+        c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=turns[1::2])
+        off = ck(bars[0]) + (1.0 if i == 1 else 0.0)                 # the bar's first beat is the clip's first; the bee sways the other way
+        c.show.play('base', critters.dance_clip(nm), at=0.25, fade=0.45, clock=lambda t, off=off: ck(t) - off)
+        c.show.play('weight', None, at=0.25, fade=0.45)
+        lk = timeline.Clip(int(dur * 60) + 1, loop=False)             # the head turns with the bars, the eyes a little ahead of it
+        v = 0.0
+        for ch in ('look.eyes', 'look.head', 'look.body'):
+            lk.key(ch, 0, 0.0)
+        for j, tb in enumerate(turns):
+            nv = (0.7 if (j + i) % 2 else -0.7) * (0.5 if nm == 'bee' and (j + i) % 2 == 0 else 1.0)
+            f = max(int(tb * 60), 1)
+            for ch in ('look.eyes', 'look.head', 'look.body'):
+                lk.key(ch, f, v, 'hold').key(ch, f + 40, nv)
+            v = nv
+        lk.stagger({'look.head': 5, 'look.body': 11})
+        c.show.play('look', lk)
+        actors.append((c, x, sc))
 
     def draw(cv, t):
         floor(cv, t)
         for c, x, sc in actors:
             c.draw(cv, t, x, GROUND, sc)
         label(cv, 'They sing and dance, each in its own body')
-    return g['t1'] - g['t0'], draw, (g['audio'], g['t0'], g['t1'])
+    return dur, draw, (g['audio'], g['t0'], g['t1'])
 
 
 def clip_critters_go():
     """the three cross the stage, each in its own way: the owl hops, the bee flies a wavy line, the snail crawls"""
     dur = 9.0
-    lanes = (('owl', 150, 420, 0.6, 2.0, 0), ('bee', 130, 1010, 0.6, 0.3, -270), ('snail', 800, 300, 0.62, 0.0, 0))   # the bee passes overhead
+    lanes = (('owl', 150, 420, 0.6, 2.0, 0, 5), ('bee', 130, 1010, 0.6, 0.3, -270, 5), ('snail', 800, 300, 0.62, 0.0, 0, 6))   # the bee passes overhead
     actors = []
-    for nm, x0, span, sc, t0, up in lanes:
-        art, rest, poses, follow, alive = critters.CAST[nm]
+    for nm, x0, span, sc, t0, up, cyc in lanes:
+        rest = critters.CAST[nm][1]
+        ta, tb = 0.4 + t0, dur - 1.0
 
-        def where(t, nm=nm, span=span, t0=t0):
-            u = smooth(min(max((t - 0.4 - t0) / (dur - 1.4 - t0), 0.0), 1.0)) if nm == 'bee' else min(max((t - 0.4 - t0) / (dur - 1.4 - t0), 0.0), 1.0)
-            return critters.travel(nm, u, span / 1.0)
+        def where(t, nm=nm, span=span, ta=ta, tb=tb, cyc=cyc):
+            return critters.travel(nm, min(max((t - ta) / (tb - ta), 0.0), 1.0), span, cyc)
 
-        def pose(t, nm=nm, rest=rest, where=where, up=up, sc=sc):
+        def pose(t, nm=nm, rest=rest, where=where, up=up, sc=sc, ta=ta, tb=tb):
             x, add = where(t)
+            p = timeline.merge(rest, add if ta <= t <= tb else {})
             if up:                                                   # higher in the air: the body rises, the shadow stays on the ground
-                add = dict(add, body=dict(add.get('body', {}), dy=add.get('body', {}).get('dy', 0.0) + up / sc))
-            going = smooth(min(max(t - 0.2, 0) / 0.5, 1)) * (1 - smooth(min(max(t - dur + 1.2, 0) / 0.6, 1)))
+                p = timeline.merge(p, {'body': dict(dy=up / sc)})
+            going = timeline.ease('ease', (t - ta + 0.55) / 0.5) * (1 - timeline.ease('ease', (t - tb - 0.1) / 0.6))
             if nm == 'owl':                                          # it turns its body to where it is going, then back to us
-                return critters.face(nm, drawn.blend(rest, add, 1.0), 62.0 * going, 10.0 * going)
-            return critters.look(nm, drawn.blend(rest, add, 1.0), 0.75 * going)
-        actors.append((critters.Critter(art, pose, follow, alive=alive), where, x0, sc, up))
+                return critters.face(nm, p, 62.0 * going, 10.0 * going)
+            return critters.look(nm, p, 0.75 * going)
+        c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=(ta - 0.5, tb + 0.15))
+        for layer, clip in critters.LIFE[nm]().items():              # it stands and breathes before it sets off and after it arrives
+            c.show.play(layer, None, at=ta - 0.15, fade=0.25).play(layer, clip, at=tb, fade=0.4)
+        actors.append((c, where, x0, sc, up))
 
     def draw(cv, t):
         floor(cv, t)
@@ -839,20 +861,23 @@ def clip_critters_go():
 def clip_critters_turn():
     """every direction: the owl turns all the way round on the spot, the bee and the snail turn to face the other way"""
     dur = 12.0
+    steps = [0.6 + k * 1.3 for k in range(8)]
 
-    def ramp(t, t0, t1):
-        return smooth(min(max((t - t0) / (t1 - t0), 0.0), 1.0))
+    def step(t, t0, d=0.8, curve='ease'):
+        return timeline.ease(curve, (t - t0) / d)
     actors = []
     for nm, x, sc in (('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8)):
-        art, rest, poses, follow, alive = critters.CAST[nm]
+        rest = critters.CAST[nm][1]
 
         def pose(t, nm=nm, rest=rest):
-            if nm == 'owl':                                          # eight stops round the circle, a short hold at each
-                yaw = sum(45.0 * ramp(t, 0.6 + k * 1.3, 1.4 + k * 1.3) for k in range(8))
-                return critters.face(nm, rest, yaw, 25.0 * math.sin(t * 1.4))
-            d = 1.0 - 2.0 * ramp(t, 1.5, 2.4) + 2.0 * ramp(t, 6.5, 7.4)       # right, left, right again
-            return critters.around(nm, rest, d, 30.0 * math.sin(t * 1.2))
-        actors.append((critters.Critter(art, pose, follow, alive=alive), x, sc))
+            if nm == 'owl':                                          # eight stops round the circle: the head goes first, the body follows it
+                yaw = sum(45.0 * step(t, t0 + 0.12, 0.7, critters.ARRIVE) for t0 in steps)
+                lead = sum(24.0 * (step(t, t0, 0.4) - step(t, t0 + 0.3, 0.6)) for t0 in steps)
+                return critters.face(nm, rest, yaw, lead)
+            d = 1.0 - 2.0 * step(t, 1.5, 0.9) + 2.0 * step(t, 6.5, 0.9)       # right, left, right again
+            return critters.around(nm, rest, d, 0.0)
+        c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=steps if nm == 'owl' else (1.45, 6.45))
+        actors.append((c, x, sc))
 
     def draw(cv, t):
         floor(cv, t)
@@ -863,10 +888,12 @@ def clip_critters_turn():
 
 
 def clip_critters_talk():
-    """the three share a narration: a beak, a bee's small jaws and a snail's mouth each open to the same sound"""
+    """the three share a narration: a beak, a bee's small jaws and a snail's mouth each take the shapes of the sounds,
+    the speaker nods on the loud syllables, and the other two turn to listen"""
     g = KERF
     words = lips.load_words(g['words'], g['t0'], g['t1'])
     t0 = g['t0']
+    dur = g['t1'] - g['t0']
     segs = lips.from_words([(w, s - t0, e - t0) for w, s, e in words], 'en-us')
     env = lips.envelope(g['audio'], g['t0'], g['t1'])
     L = lips.Lips(segs, (env[0] - t0, env[1]))
@@ -874,26 +901,39 @@ def clip_critters_talk():
     cuts = [words[n // 3][1] - t0, words[2 * n // 3][1] - t0]
 
     def who(t):
-        return smooth(min(max((t - cuts[0] + 0.2) / 0.4, 0), 1)) + smooth(min(max((t - cuts[1] + 0.2) / 0.4, 0), 1))
+        return timeline.ease('ease', (t - cuts[0] + 0.2) / 0.4) + timeline.ease('ease', (t - cuts[1] + 0.2) / 0.4)
+    # where each one looks while the owl, then the bee, then the snail speaks (the speaker looks at us)
+    looks = dict(owl=(0.0, 0.5, 0.6), bee=(0.45, 0.0, 0.0), snail=(-0.8, -0.8, 0.0))
     actors = []
     for i, (nm, x, sc) in enumerate((('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8))):
-        art, rest, poses, follow, alive = critters.CAST[nm]
+        rest = critters.CAST[nm][1]
 
         def pose(t, i=i, rest=rest):
             mine = max(1.0 - abs(who(t) - i), 0.0)
             loud = L.loud(t) * mine
             keys = {k: v * mine for k, v in critters.talk(L.at(t)).items()}
             keys['glad'] = 0.5 * (1 - mine)
-            return drawn.blend(rest, {'keys': keys, 'head': dict(rot=5 * math.sin(t * 2.3 + i) * mine - 4 * loud, bend=-6 * loud),
-                                      'body': dict(bend=3 * math.sin(t * 1.7 + i) * mine)}, 1.0)
-        actors.append((critters.Critter(art, pose, follow, alive=alive), x, sc))
+            return timeline.merge(rest, {'keys': keys, 'head': dict(dy=5.0 * loud - 1.5 * mine, rot=-4.0 * loud), 'body': dict(bend=-3.0 * loud, sy=1.0 + 0.012 * loud)})
+        c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=[cuts[0] - 0.25, cuts[1] - 0.25])
+        lk = timeline.Clip(int(dur * 60) + 1, loop=False)
+        v = looks[nm][0]
+        for ch in ('look.eyes', 'look.head', 'look.body'):
+            lk.key(ch, 0, 0.0).key(ch, 30, v)
+        for cut, nv in zip(cuts, looks[nm][1:]):
+            f = int((cut - 0.25) * 60)
+            for ch in ('look.eyes', 'look.head', 'look.body'):
+                lk.key(ch, f, v, 'hold').key(ch, f + 27, nv)
+            v = nv
+        lk.stagger({'look.head': 5, 'look.body': 11})
+        c.show.play('look', lk)
+        actors.append((c, x, sc))
 
     def draw(cv, t):
         floor(cv, t)
         for c, x, sc in actors:
             c.draw(cv, t, x, GROUND, sc)
         label(cv, 'One voice, three mouths: a beak, small jaws, a snail')
-    return g['t1'] - g['t0'], draw, (g['audio'], g['t0'], g['t1'])
+    return dur, draw, (g['audio'], g['t0'], g['t1'])
 
 
 def clip_bodies_act():
@@ -943,18 +983,21 @@ def clip_arms():
                     'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
 
 
-CLIPS = dict(critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+CLIPS = dict(critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
-    critters='An owl, a bee and a snail, each drawn by hand with its own anatomy: the owl has a facial disc, iris eyes, a beak and '
-             'wings; the bee is mostly eyes and fluff; the snail carries its eyes on stalks. Only the tools underneath are shared.',
-    critters_sing='Each one dances in its own body: the owl bobs and flaps, the bee loops in the air, the snail rocks its neck and '
-                  'its stalks. The head turns by sliding the face across the head, as in a Rive file.',
-    critters_go='Travel is written per body too: a hop with a crouch and open wings, a flight that banks, a crawl where the '
-                'front reaches out and the tail catches up.',
-    critters_turn='The owl is round, so its one drawing turns all the way: belly, wings, tail and face ride round the body. The bee and '
-                  'the snail are drawn from the side: they turn to face the other way, the head leading.',
-    critters_talk='The same lip sync opens a beak, a bee\'s jaws and a snail\'s mouth.',
+    critters_alive='Built the way Rive\'s character files are: poses a few frames apart on 16 to 27 channels, one ease, and every '
+                   'part taking the beat a few frames after the part it hangs on. On top, as separate layers: a shift of weight, '
+                   'looks with the eyes ahead of the head, and blinks that shut fast, hold, and pop open.',
+    critters='Each pose is acted, not faded: the face changes first, the body backs away a little before it goes, arrives a '
+             'touch past the pose and settles, and the loose parts arrive last.',
+    critters_sing='Each dance is a keyed clip locked to the beats: down and squashed on the beat, up between beats, the sway '
+                  'over a bar, the beat running out through wings, tufts, legs and stalks. The mouths take open, round and wide shapes.',
+    critters_go='A hop with a crouch, a push, open wings, a landing that squashes and a settle; a flight that banks with '
+                'trailing legs; a crawl where the neck reaches, the foot stretches and the house is pulled up last.',
+    critters_turn='The owl is round, so its one drawing turns all the way: belly, wings, tail and face ride round the body, the '
+                  'head going first. The bee and the snail are drawn from the side: they turn to face the other way.',
+    critters_talk='The speaker nods on the loud syllables; the other two turn to listen, eyes first.',
     bodies='A body plan is a preset like any other part: a long body behind a raised chest (slug, snail, snake, caterpillar), an '
            'abdomen behind a thorax in the air (bee, dragonfly), a barrel and hind legs behind the chest (four legs), wings for arms and '
            'talons (birds). The long body foreshortens as the animal turns.',
@@ -1004,7 +1047,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters='NEW: owl, bee, snail', critters_sing='NEW: they sing and dance', critters_go='NEW: they travel', critters_turn='NEW: every direction', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters_alive='NEW: just standing', critters='NEW: they act', critters_sing='NEW: they sing and dance', critters_go='NEW: they travel', critters_turn='Every direction', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

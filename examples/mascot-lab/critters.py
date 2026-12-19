@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
 from motionkit.drawn import Art, pen, oval, flip, blend  # noqa: E402
 from motionkit.rig import smooth, Follow  # noqa: E402
+from motionkit import timeline as tl  # noqa: E402
 
 
 def _moved(shape, dx=0.0, dy=0.0):
@@ -24,6 +25,12 @@ def _moved(shape, dx=0.0, dy=0.0):
     p[:, 0] += dx
     p[:, 1] += dy
     return shape.with_pts(p)
+
+
+def _other_side(verts, about):
+    """a pen outline as it looks from the other side: mirrored about x = about, with its points taken in the opposite
+    order so that left stays left. As a key, half of it is the outline seen edge on (upright), all of it the mirror"""
+    return pen([(2.0 * about - x, y, r) for x, y, r in reversed(verts)])
 
 
 def _feather(x, y, w, h, rot=0.0):
@@ -41,6 +48,7 @@ def owl():
     a.part('root')
     a.part('shadow', 'root')
     a.part('tail', 'root', pivot=(70, -60))
+    a.part('tail_b', 'root', pivot=(0, -96))
     a.part('foot_l', 'root', pivot=(-62, -26))
     a.part('foot_r', 'root', pivot=(64, -26))
     a.part('body', 'root', pivot=(0, -24))
@@ -82,15 +90,18 @@ def owl():
     a.add('body', pen([(-136, -20, 86), (136, -20, 86), (150, -300, 110), (-150, -300, 110)]), F, name='body', skin='only',
           keys={'breath': pen([(-140, -20, 86), (140, -20, 86), (153, -304, 110), (-153, -304, 110)]),
                 'puff': pen([(-156, -20, 96), (156, -20, 96), (166, -306, 116), (-166, -306, 116)])})
-    a.add('tuft_l', pen([(-150, -470, 10), (-178, -566, 7), (-70, -506, 14)]), F, skin='only',
-          keys={'flat': pen([(-150, -470, 10), (-206, -520, 7), (-70, -506, 14)])})
-    a.add('tuft_r', pen([(150, -474, 10), (172, -574, 7), (66, -510, 14)]), F, skin='only',
-          keys={'flat': pen([(150, -474, 10), (204, -526, 7), (66, -510, 14)])})
+    tl_a, tr_a = [(-150, -470, 10), (-178, -566, 7), (-70, -506, 14)], [(150, -474, 10), (172, -574, 7), (66, -510, 14)]
+    tl_b, tr_b = [(-140, -486, 5), (-166, -548, 4), (-96, -504, 7)], [(140, -490, 5), (162, -556, 4), (92, -508, 7)]
+    # a tuft seen from the other side leans the other way: its 'turn' key is its mirror image, and half of it stands upright
+    a.add('tuft_l', pen(tl_a), F, skin='only',
+          keys={'flat': pen([(-150, -470, 10), (-206, -520, 7), (-70, -506, 14)]), 'tuft_l_turn': _other_side(tl_a, -118)})
+    a.add('tuft_r', pen(tr_a), F, skin='only',
+          keys={'flat': pen([(150, -474, 10), (204, -526, 7), (66, -510, 14)]), 'tuft_r_turn': _other_side(tr_a, 118)})
     a.add('head', pen([(-170, -262, 96), (170, -262, 96), (158, -512, 104), (-158, -512, 104)]), F, name='head', skin='only')
-    a.add('tuft_l', pen([(-140, -486, 5), (-166, -548, 4), (-96, -504, 7)]), 'owl_wing', a=0.9,
-          keys={'flat': pen([(-140, -486, 5), (-190, -516, 4), (-96, -504, 7)])})
-    a.add('tuft_r', pen([(140, -490, 5), (162, -556, 4), (92, -508, 7)]), 'owl_wing', a=0.9,
-          keys={'flat': pen([(140, -490, 5), (188, -522, 4), (92, -508, 7)])})
+    a.add('tuft_l', pen(tl_b), 'owl_wing', a=0.9,
+          keys={'flat': pen([(-140, -486, 5), (-190, -516, 4), (-96, -504, 7)]), 'tuft_l_turn': _other_side(tl_b, -118)})
+    a.add('tuft_r', pen(tr_b), 'owl_wing', a=0.9,
+          keys={'flat': pen([(140, -490, 5), (188, -522, 4), (92, -508, 7)]), 'tuft_r_turn': _other_side(tr_b, 118)})
 
     # ---- body: shade under the head, a pale front, rows of small feather marks, ruffles on the flanks
     a.add('body', pen([(-160, -300, 0), (160, -300, 0), (160, -238, 0), (0, -214, None), (-160, -238, 0)]), FS, clip='body', a=0.55)
@@ -171,6 +182,21 @@ def owl():
     a.add('beak', oval(-7, -364, 7, 3.4, -14), 'paper', clip='beak', a=0.55)
     a.add('beak', oval(-8, -352, 2.4, 1.8), 'owl_beak_dark')
     a.add('beak', oval(8, -352, 2.4, 1.8), 'owl_beak_dark')
+
+    # ---- the tail as it is seen from behind: a fan over the low back, painted after the body. It has no size at
+    # all until the key 'tail_back' grows it; `face` turns that key up as the owl's back comes round to us
+    def grown(shape):
+        p = shape.pts.copy()
+        p[:, 0], p[:, 1] = 0.0, -100.0
+        return shape.with_pts(p), {'tail_back': shape}
+    for i, r in enumerate((-24, 24, 0)):
+        none, key = grown(_feather(0, -100, 46, 112, r))
+        a.add('tail_b', none, 'owl_wing_tip' if i != 2 else 'owl_wing', keys=key)
+    for r in (-24, 0, 24):
+        c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
+        none, key = grown(pen([(-20 * s - 1.3 * c, -100 + 20 * c - 1.3 * s, 0), (-20 * s + 1.3 * c, -100 + 20 * c + 1.3 * s, 0),
+                               (-98 * s + 1.3 * c, -100 + 98 * c + 1.3 * s, 0), (-98 * s - 1.3 * c, -100 + 98 * c - 1.3 * s, 0)]))
+        a.add('tail_b', none, FS, a=0.7, keys=key)
 
     # ---- wings: layered feathers folded on the flanks; the whole wing lifts at the shoulder, the tip trails
     for sg, w, tp in ((-1, 'wing_l', 'tip_l'), (1, 'wing_r', 'tip_r')):
@@ -336,6 +362,8 @@ def bee():
         a.add(e, low, F, clip=(e, 'head'), keys={'glad': glad})
     a.add('mouth', pen([(142, -272, 3), (158, -264, None), (174, -272, 3), (158, -255, None)]), 'bee_band', name='bmouth', clip='head',
           keys={'open': pen([(142, -274, 6), (158, -280, None), (174, -274, 6), (158, -246, 12)]),
+                'round': pen([(148, -264, 9), (158, -274, 9), (168, -264, 9), (158, -253, 9)]),
+                'wide': pen([(136, -274, 4), (158, -269, None), (180, -274, 4), (158, -258, None)]),
                 'glad': pen([(138, -276, 3), (158, -262, None), (178, -276, 3), (158, -258, None)])})
     a.add('mouth', oval(158, -252, 10, 6), 'tongue', clip=('bmouth', 'head'))
     a.add('mouth', pen([(140, -272, 0), (136, -264, 0)], closed=False), 'bee_band', stroke=4, clip='head')
@@ -376,8 +404,7 @@ BEE_FOLLOW = (('abdomen', 0.7, 3.0), ('ant_l', 1.2, 5.0), ('ant_r', 1.2, 5.6), (
 
 
 def bee_alive(p, t):
-    """what a bee does by itself: it hangs in the air and bobs, its wings beat"""
-    _add(p, 'body', dy=-10.0 * math.sin(t * 3.1), rot=1.5 * math.sin(t * 1.7))
+    """what no key can hold: a bee's wings beat eleven times a second"""
     beat = math.sin(t * 2 * math.pi * 11.0)
     for n, k in (('wing_a', 24), ('wing_b', 20), ('wing_c', -20), ('wing_d', -16)):
         _add(p, n, rot=k * beat, sx=-0.25 * abs(beat))
@@ -456,6 +483,8 @@ def snail():
         a.add(nm, oval(x + tx, y + ty, 7, 7), SL, keys={'shy': oval(x + tx * 0.3, y + ty * 0.3, 7, 7)})
     a.add('mouth', pen([(158, -118, 3), (176, -110, None), (192, -120, 3), (176, -100, None)]), 'snail_mouth', name='smouth',
           keys={'open': pen([(158, -120, 6), (176, -126, None), (192, -122, 6), (176, -90, 12)]),
+                'round': pen([(166, -111, 9), (176, -121, 9), (186, -111, 9), (176, -100, 9)]),
+                'wide': pen([(152, -121, 4), (176, -116, None), (198, -123, 4), (176, -104, None)]),
                 'glad': pen([(154, -122, 3), (176, -106, None), (194, -124, 3), (176, -102, None)])})
     a.add('mouth', oval(176, -96, 10, 6), 'tongue', clip='smouth')
 
@@ -515,30 +544,61 @@ def _add(pose, part, **kw):
 
 
 class Critter:
-    """a drawn mascot performing: a pose function of time plus what a living thing adds by itself (breath, blinks,
-    parts that trail behind the head and the body)"""
+    """a drawn mascot performing, built as Rive's characters are: an acting pose (pose_fn(t), default its rest pose)
+    under clips playing on the layers of `self.show`. With life=True it has what a living thing does by itself: its
+    breath and weight (`life`), looks around with its eyes leading its head (`looks`), and blinks at uneven gaps,
+    now and then twice, whenever its head turns, and at the times in blink_at. Loose parts still trail on springs. A clip adds its own
+    layers, and changes the base loop with a crossfade: c.show.play('base', dance_clip(name), at=2.0, fade=0.4)."""
 
-    def __init__(self, art, pose_fn, follow=(), blink='blink', every=2.9, alive=None):
-        self.art, self.fn, self.follow, self.blink, self.every, self.alive = art, pose_fn, follow, blink, every, alive
-        self.lag = {n: Follow(self._swing, freq=f, zeta=0.35) for n, g, f in follow}
+    def __init__(self, name, pose_fn=None, life=True, looks=True, blinks=True, t1=40.0, seed=None, blink_at=()):
+        self.name = name
+        self.art, self.rest, self.poses, self.follow, self.alive = CAST[name]
+        self.fn = pose_fn or (lambda t: self.rest)
+        self.show = tl.Show()
+        seed = sum(map(ord, name)) if seed is None else seed
+        starts = []
+        if life:
+            for layer, clip in LIFE[name]().items():
+                self.show.play(layer, clip)
+        if life and looks:
+            clip, starts = tl.glances(t1, seed, wide=GLANCE[name][0], side=GLANCE[name][1])
+            self.show.play('look', clip)
+        if life and blinks:
+            self.show.shots('blink', tl.blink(), tl.blink_times(t1, seed, also=list(starts) + list(blink_at)))
+        self._cache, self.lag = {}, None
+
+    def acting(self, t):
+        """the pose at t before the springs: the acting pose with every layer on it, the look turned into a head
+        turn (the pupils a little ahead of the head, the body a little behind)"""
+        key = round(t * 240)
+        if key not in self._cache:
+            if len(self._cache) > 4000:
+                self._cache.clear()
+            p = dict(self.fn(t))
+            more = self.show.at(t)
+            lk = more.pop('look', None)
+            p = tl.merge(p, more)
+            if lk:
+                eyes, head, body = lk.get('eyes', 0.0), lk.get('head', 0.0), lk.get('body', 0.0)
+                p = look(self.name, p, head)
+                for n in PUPILS[self.name]:
+                    _add(p, n, dx=9.0 * (eyes - head))
+                _add(p, 'body', rot=1.6 * body)
+            self._cache[key] = p
+        return self._cache[key]
 
     def _swing(self, t):
-        p = self.fn(t)
+        p = self.acting(t)
         b, h = p.get('body', {}), p.get('head', {})
         return b.get('rot', 0.0) + b.get('bend', 0.0) + h.get('rot', 0.0) + h.get('bend', 0.0)
 
     def pose(self, t):
         """the full pose at t"""
-        p = dict(self.fn(t))
-        keys = dict(p.get('keys', {}))
-        keys['breath'] = keys.get('breath', 0.0) + 0.5 + 0.5 * math.sin(t * 2.1)
-        if self.blink:
-            for k in range(int(t / self.every) + 2):
-                tb = 1.1 + k * self.every + 0.6 * math.sin(k * 12.9)
-                u = (t - tb) / 0.26
-                if 0.0 < u < 1.0:
-                    keys[self.blink] = max(keys.get(self.blink, 0.0), smooth(min(u / 0.4, 1.0)) * (1.0 - smooth(max(u - 0.5, 0.0) / 0.5)))
-        p['keys'] = {k: min(max(v, -0.3), 1.25) for k, v in keys.items()}
+        if self.lag is None:                                         # built at the first frame: the show is complete by then
+            self._cache = {}
+            self.lag = {n: Follow(self._swing, freq=f, zeta=0.35) for n, g, f in self.follow}
+        p = dict(self.acting(t))
+        p['keys'] = {k: min(max(v, -0.3), 1.25) for k, v in p.get('keys', {}).items()}
         now = self._swing(t)
         for n, g, f in self.follow:
             _add(p, n, rot=(self.lag[n].at(t) - now) * g)
@@ -590,13 +650,14 @@ def sphere(pose, deg, table, R):
 
 BEE_HEAD = {'eye_l': (-37.0, True), 'eye_r': (35.0, True), 'mouth': (10.0, True), 'ant_l': (-29.0, False), 'ant_r': (12.0, False)}
 OWL_HEAD = {'disc_l': (-29.5, True), 'disc_r': (29.5, True), 'beak': (0.0, False, 1.08, True)}
-OWL_TURN = {'pupil_l': (7, 0.0, 0), 'pupil_r': (7, 0.0, 0), 'tuft_l': (-14, 0.3, 1), 'tuft_r': (-14, 0.3, -1)}
+OWL_TURN = {'pupil_l': (7, 0.0, 0), 'pupil_r': (7, 0.0, 0)}
+OWL_TUFTS = {'tuft_l': (-102.0, False, 0.804), 'tuft_r': (78.0, False, 0.804)}    # on the sides of the head: nearly in line in profile, changed sides from behind
 SNAIL_HEAD = {'mouth': (38.0, True), 'feel_a': (62.0, False, 1.0), 'feel_b': (50.0, False, 1.0)}
 SNAIL_TURN = {'stalk_l': (10, 0.0, 0), 'stalk_r': (-4, 0.0, 0), 'pupil_l': (8, 0.0, 0), 'pupil_r': (9, 0.0, 0)}
 TURNS = dict(owl=OWL_TURN, snail=SNAIL_TURN)
 
 
-NECK = dict(owl=(-100.0, 100.0), bee=(-28.0, 80.0), snail=(-55.0, 20.0))     # how far each head turns on its body, in degrees
+NECK = dict(owl=(-100.0, 100.0), bee=(-8.0, 80.0), snail=(-55.0, 20.0))     # how far each head turns on its body, in degrees
 
 
 def look(name, pose, k):
@@ -639,6 +700,12 @@ def face(name, pose, yaw, head=0.0):
     hd = _wrap180(yaw) + min(max(head, lo), hi)
     p = turned(pose, math.sin(math.radians(hd)), OWL_TURN)
     p = sphere(p, hd, OWL_HEAD, 150.0)
+    p = sphere(p, hd, OWL_TUFTS, 150.0)
+    side = math.sin(math.radians(hd)) ** 2
+    k = dict(p.get('keys', {}))
+    k['tuft_l_turn'] = k['tuft_r_turn'] = 0.5 - 0.5 * math.cos(math.radians(hd))     # upright in profile, mirrored from behind
+    p['keys'] = k
+    _add(p, 'head', sx=-0.14 * side)                                 # a head is narrower from the side (Rive's turning cat: 0.82)
     p = sphere(p, yaw, {'belly': (0.0, True)}, 120.0)
     _add(p, 'head', rot=6.0 * math.sin(math.radians(hd - yaw)))
     for nm, phi, tip in (('wing_l', -90.0, 'tip_l'), ('wing_r', 90.0, 'tip_r')):
@@ -654,6 +721,12 @@ def face(name, pose, yaw, head=0.0):
         a0, a1 = math.radians(phi), math.radians(phi + yaw)
         _add(p, nm, dx=128.0 * (math.sin(a1) - math.sin(a0)))
     _add(p, 'tail', dx=132.0 * (math.sin(math.radians(150.0 + yaw)) - 0.5))
+    t = dict(p.get('tail', {}))                                      # the tail points away from where the owl faces: it thins and
+    t['sx'] = t.get('sx', 1.0) * min(max(2.0 * math.cos(math.radians(yaw - 300.0)), -1.0), 1.0)      # comes out on the other side
+    p['tail'] = t
+    back = smooth(min(max((-math.cos(math.radians(yaw)) - 0.25) / 0.45, 0.0), 1.0))
+    p['keys'] = dict(p.get('keys', {}), tail_back=back)
+    _add(p, 'tail_b', dx=-80.0 * math.sin(math.radians(yaw)))
     return p
 
 
@@ -671,60 +744,281 @@ def around(name, pose, d, head=0.0):
     return p
 
 
-def dance(name, sway, hit, odd):
-    """what each critter does on a beat, in its own body: sway is -1..1 over a bar, hit is 1 on the beat and dies
-    away, odd alternates the sides. An owl bobs and flaps, a bee loops in the air and wags, a snail rocks its neck"""
+# ------------------------------------------------------------------------------------------------ how they move
+# Built the way Rive's character files are (docs/MASCOT-RIG.md, round 18): poses a few frames apart on many parts,
+# one ease, and every part taking the beat a few frames after the part it hangs on. ORDER is that delay in frames at
+# 60 fps: 0 at the core of the body, more the further out and the looser the part (Rive's files: 2 to 13 frames).
+ORDER = dict(
+    owl={'body': 0, 'keys': 0, 'belly': 3, 'head': 5, 'wing_l': 7, 'wing_r': 8, 'tail': 9, 'tuft_l': 11, 'tuft_r': 13, 'tip_l': 12,
+         'tip_r': 14, 'foot_l': 0, 'foot_r': 0, 'pupil_l': 2, 'pupil_r': 2, 'eye_l': 4, 'eye_r': 4},
+    bee={'body': 0, 'keys': 0, 'head': 4, 'abdomen': 6, 'sting': 11, 'leg_f': 5, 'leg_f2': 6, 'leg_m': 9, 'leg_m2': 10, 'leg_h': 12,
+         'leg_h2': 13, 'ant_l': 9, 'ant_r': 11, 'glint_l': 5, 'glint_r': 5},
+    snail={'body': 0, 'keys': 0, 'head': 4, 'shell': 7, 'feel_a': 8, 'feel_b': 10, 'stalk_l': 9, 'stalk_r': 12, 'pupil_l': 11, 'pupil_r': 14},
+)
+GLANCE = dict(owl=(0.45, 0), bee=(0.5, 1), snail=(0.6, 0))          # how far an idle glance turns the head; 1 = only towards the lens
+PUPILS = dict(owl=('pupil_l', 'pupil_r'), bee=('glint_l', 'glint_r'), snail=('pupil_l', 'pupil_r'))
+ARRIVE = (0.12, 0.5, 0.3, 1.1)            # into a pose: leaves fast, arrives a touch past it and settles
+
+
+def _shift(frames, every, a, b):
+    """keys for a weight that rests on one side, moves across in `every` frames, rests on the other and comes back"""
+    half = frames // 2
+    return [(0, a, 'ease'), (half - every, a, 'hold'), (half, b, 'ease'), (frames - every, b, 'hold')]
+
+
+def _keys(clip, chan, keys):
+    for k in keys:
+        clip.key(chan, *k)
+
+
+def owl_life():
+    """an owl standing: it breathes (chest, then head, wings, tufts and tail, each a little later) and now and then
+    moves its weight from one foot to the other"""
+    b = tl.Clip(240)                                                     # two breaths
+    b.swing('keys.breath', (0.0, 1.0), 60)
+    b.swing('body.dy', (0.0, -5.0), 60).swing('body.sy', (1.0, 1.022), 60).swing('body.sx', (1.0, 0.992), 60)
+    b.swing('belly.sy', (1.0, 1.02), 60)
+    b.swing('head.dy', (0.0, -3.0), 60)
+    b.swing('wing_l.rot', (0.0, 5.0), 60).swing('wing_r.rot', (0.0, -5.0), 60)
+    b.swing('tip_l.rot', (0.0, 5.0), 60).swing('tip_r.rot', (0.0, -5.0), 60)
+    b.swing('tuft_l.rot', (2.0, -4.0), 60).swing('tuft_r.rot', (-2.0, 4.0), 60)
+    b.swing('tuft_l.sy', (1.0, 0.94), 60).swing('tuft_r.sy', (1.0, 0.94), 60)
+    b.swing('tail.rot', (-1.5, 3.0), 60)
+    b.stagger(ORDER['owl'])
+    s = tl.Clip(600)                                                     # the weight changes feet every five seconds
+    _keys(s, 'body.rot', _shift(600, 44, -1.6, 1.6))
+    _keys(s, 'body.dx', _shift(600, 44, -4.0, 4.0))
+    _keys(s, 'head.rot', _shift(600, 44, 2.2, -2.2))
+    _keys(s, 'tail.rot', _shift(600, 44, 2.0, -2.0))
+    _keys(s, 'tuft_l.rot', _shift(600, 44, -1.5, 1.5))
+    _keys(s, 'tuft_r.rot', _shift(600, 44, -1.5, 1.5))
+    s.stagger(ORDER['owl'])
+    return dict(base=b, weight=s)
+
+
+def bee_life():
+    """a bee hanging in the air: she bobs, and everything that hangs from her (abdomen, sting, six legs, feelers)
+    swings a little later than she does"""
+    b = tl.Clip(160)
+    b.swing('keys.breath', (0.0, 1.0), 40)
+    b.swing('body.dy', (-9.0, 9.0), 40).swing('body.rot', (1.6, -1.6), 40, delay=30).swing('body.sy', (1.02, 0.985), 40)
+    b.swing('head.rot', (-2.5, 2.5), 40).swing('head.dy', (-1.5, 1.5), 40)
+    b.swing('abdomen.rot', (-4.0, 5.0), 40).swing('abdomen.bend', (-5.0, 7.0), 40)
+    b.swing('sting.rot', (-4.0, 4.0), 40)
+    for n, k in (('leg_f', 5.0), ('leg_f2', 4.0), ('leg_m', 7.0), ('leg_m2', 6.0), ('leg_h', 9.0), ('leg_h2', 8.0)):
+        b.swing(n + '.rot', (-k, k), 40)
+    b.swing('ant_l.rot', (-6.0, 5.0), 40).swing('ant_r.rot', (-5.0, 7.0), 40)
+    b.stagger(ORDER['bee'])
+    s = tl.Clip(520)                                                     # she drifts a little from side to side
+    _keys(s, 'body.dx', _shift(520, 70, -8.0, 8.0))
+    _keys(s, 'body.rot', [(0, 0.0, 'ease'), (190, 0.0, 'hold'), (225, -3.0, 'ease'), (260, 0.0, 'ease'), (450, 0.0, 'hold'), (485, 3.0, 'ease')])
+    _keys(s, 'abdomen.bend', [(0, 0.0, 'ease'), (190, 0.0, 'hold'), (225, 6.0, 'ease'), (260, 0.0, 'ease'), (450, 0.0, 'hold'), (485, -6.0, 'ease')])
+    s.stagger(ORDER['bee'])
+    return dict(base=b, weight=s)
+
+
+def snail_life():
+    """a snail at rest: slow breath along its foot, the house settling after it, eye stalks that sway and stretch
+    and feelers that keep sensing, twice as fast as everything else"""
+    b = tl.Clip(360)
+    b.swing('keys.breath', (0.0, 1.0), 90)
+    b.swing('body.sx', (1.0, 1.014), 90).swing('body.sy', (1.0, 0.985), 90)
+    b.swing('head.bend', (-3.0, 3.5), 90).swing('head.dy', (0.0, -3.0), 90)
+    b.swing('shell.rot', (0.9, -0.9), 90).swing('shell.dy', (0.0, -2.5), 90)
+    b.swing('stalk_l.rot', (-5.0, 4.0), 90).swing('stalk_r.rot', (4.0, -6.0), 90)
+    b.swing('stalk_l.sy', (1.0, 1.05), 90).swing('stalk_r.sy', (1.04, 1.0), 90)
+    b.swing('feel_a.rot', (-7.0, 6.0), 45).swing('feel_b.rot', (6.0, -5.0), 45)
+    b.swing('pupil_l.dx', (-1.5, 1.5), 90).swing('pupil_r.dx', (-1.5, 1.5), 90)
+    b.stagger(ORDER['snail'])
+    s = tl.Clip(660)                                                     # now and then the neck reaches out and comes back
+    _keys(s, 'head.dx', [(0, 0.0, 'ease'), (300, 0.0, 'hold'), (340, 9.0, 'ease'), (430, 9.0, 'hold'), (480, 0.0, 'ease')])
+    _keys(s, 'head.bend', [(0, 0.0, 'ease'), (300, 0.0, 'hold'), (340, -7.0, 'ease'), (430, -7.0, 'hold'), (480, 0.0, 'ease')])
+    _keys(s, 'stalk_l.rot', [(0, 0.0, 'ease'), (300, 0.0, 'hold'), (340, 9.0, 'ease'), (430, 9.0, 'hold'), (480, 0.0, 'ease')])
+    _keys(s, 'stalk_r.rot', [(0, 0.0, 'ease'), (300, 0.0, 'hold'), (340, 12.0, 'ease'), (430, 12.0, 'hold'), (480, 0.0, 'ease')])
+    _keys(s, 'shell.rot', [(0, 0.0, 'ease'), (300, 0.0, 'hold'), (340, -1.5, 'ease'), (430, -1.5, 'hold'), (480, 0.0, 'ease')])
+    s.stagger(ORDER['snail'])
+    return dict(base=b, weight=s)
+
+
+LIFE = dict(owl=owl_life, bee=bee_life, snail=snail_life)
+
+
+def dance_clip(name):
+    """each critter's dance in its own body, as a clip of 8 beats (30 frames a beat; lock it to a song with
+    timeline.beat_clock): the body is down and squashed ON the beat and up between beats, the sway takes a bar, and
+    the beat runs out through the body (ORDER). An owl bobs, flaps one wing a beat and taps its feet; a bee bobs in
+    the air, wags her abdomen and claps her front legs; a snail pumps its foot and rocks its neck, its house and
+    its stalks bouncing after it."""
+    c = tl.Clip(240)
     if name == 'owl':
-        return {'body': dict(bend=12 * sway, rot=3 * sway, dy=12 * hit, sy=1.0 - 0.05 * hit, sx=1.0 + 0.04 * hit),
-                'head': dict(rot=-10 * sway, dy=5 * hit), 'wing_l': dict(rot=(46 if odd else 12) * hit + 6),
-                'wing_r': dict(rot=-(12 if odd else 46) * hit - 6), 'tip_l': dict(rot=12 * hit), 'tip_r': dict(rot=-12 * hit),
-                'foot_l': dict(dy=-16 * hit * odd, rot=14 * hit * odd), 'foot_r': dict(dy=-16 * hit * (1 - odd), rot=-14 * hit * (1 - odd)),
-                'tail': dict(rot=14 * sway), 'tuft_l': dict(rot=-10 * hit), 'tuft_r': dict(rot=10 * hit)}
-    if name == 'bee':
-        return {'body': dict(dx=26 * sway, dy=-30 * hit + 8, rot=-9 * sway), 'abdomen': dict(rot=8 * sway, bend=26 * sway + 18 * hit),
-                'head': dict(rot=8 * sway), 'leg_f': dict(rot=-60 * hit * odd - 10), 'leg_f2': dict(rot=-60 * hit * (1 - odd) - 10),
-                'leg_m': dict(rot=20 * sway), 'leg_h': dict(rot=24 * sway), 'leg_m2': dict(rot=-16 * sway), 'leg_h2': dict(rot=-20 * sway),
-                'ant_l': dict(rot=-16 * hit), 'ant_r': dict(rot=16 * hit), 'sting': dict(rot=-8 * sway)}
-    return {'body': dict(sx=1.0 + 0.035 * hit, sy=1.0 - 0.03 * hit), 'head': dict(bend=11 * sway, dy=8 * hit, sy=1.0 - 0.05 * hit),
-            'shell': dict(rot=-4 * sway, dy=-6 * hit), 'stalk_l': dict(rot=(16 if odd else -8) * hit + 4 * sway),
-            'stalk_r': dict(rot=(-8 if odd else 16) * hit + 5 * sway), 'feel_a': dict(rot=-18 * hit), 'feel_b': dict(rot=14 * hit)}
+        c.swing('body.dy', (11.0, -7.0), 15).swing('body.sy', (0.93, 1.045), 15).swing('body.sx', (1.055, 0.97), 15)
+        c.swing('body.bend', (11.0, -11.0), 60).swing('body.rot', (3.0, -3.0), 60, delay=3)
+        c.swing('belly.sy', (0.96, 1.035), 15)
+        c.swing('head.dy', (6.0, -3.0), 15).swing('head.rot', (-9.0, 9.0), 60)
+        _keys(c, 'wing_l.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, 46.0), (15, 8.0), (30, 16.0), (45, 8.0))])
+        _keys(c, 'wing_r.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, -16.0), (15, -8.0), (30, -46.0), (45, -8.0))])
+        _keys(c, 'tip_l.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, 16.0), (15, -3.0), (30, 6.0), (45, -3.0))])
+        _keys(c, 'tip_r.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, -6.0), (15, 3.0), (30, -16.0), (45, 3.0))])
+        _keys(c, 'foot_l.dy', [(f + 60 * k, v) for k in range(4) for f, v in ((0, 0.0), (15, -20.0), (30, 0.0))])
+        _keys(c, 'foot_l.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, 0.0), (15, 16.0), (30, 0.0))])
+        _keys(c, 'foot_r.dy', [(f + 60 * k, v) for k in range(4) for f, v in ((30, 0.0), (45, -20.0), (60, 0.0)) if f + 60 * k < 240])
+        _keys(c, 'foot_r.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((30, 0.0), (45, -16.0), (60, 0.0)) if f + 60 * k < 240])
+        c.key('foot_r.dy', 0, 0.0).key('foot_r.rot', 0, 0.0)
+        c.swing('tail.rot', (13.0, -13.0), 60)
+        c.swing('tuft_l.rot', (-9.0, 5.0), 15).swing('tuft_r.rot', (9.0, -5.0), 15)
+        c.swing('tuft_l.sy', (0.9, 1.05), 15).swing('tuft_r.sy', (0.9, 1.05), 15)
+    elif name == 'bee':
+        c.swing('body.dy', (14.0, -24.0), 15).swing('body.sy', (0.95, 1.04), 15).swing('body.sx', (1.04, 0.975), 15)
+        c.swing('body.dx', (26.0, -26.0), 60).swing('body.rot', (-9.0, 9.0), 60, delay=4)
+        c.swing('head.rot', (8.0, -8.0), 60).swing('head.dy', (3.0, -2.0), 15)
+        c.swing('abdomen.rot', (9.0, -7.0), 15).swing('abdomen.bend', (24.0, -16.0), 30)
+        c.swing('sting.rot', (-9.0, 8.0), 15)
+        _keys(c, 'leg_f.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, -72.0), (15, -12.0), (30, -20.0), (45, -12.0))])
+        _keys(c, 'leg_f2.rot', [(f + 60 * k, v) for k in range(4) for f, v in ((0, -20.0), (15, -12.0), (30, -72.0), (45, -12.0))])
+        c.swing('leg_m.rot', (20.0, -14.0), 60).swing('leg_h.rot', (24.0, -16.0), 60)
+        c.swing('leg_m2.rot', (-16.0, 12.0), 60).swing('leg_h2.rot', (-20.0, 14.0), 60)
+        c.swing('ant_l.rot', (-15.0, 9.0), 15).swing('ant_r.rot', (15.0, -9.0), 15)
+    else:
+        c.swing('body.sx', (1.04, 0.972), 15).swing('body.sy', (0.96, 1.03), 15)
+        c.swing('head.bend', (12.0, -10.0), 60).swing('head.dy', (8.0, -4.0), 15).swing('head.sy', (0.95, 1.035), 15)
+        c.swing('shell.rot', (-5.0, 4.0), 60).swing('shell.dy', (3.0, -8.0), 15).swing('shell.sy', (0.97, 1.03), 15)
+        c.swing('stalk_l.rot', (17.0, -9.0), 30).swing('stalk_r.rot', (-9.0, 17.0), 30)
+        c.swing('stalk_l.sy', (0.94, 1.05), 15).swing('stalk_r.sy', (0.94, 1.05), 15)
+        c.swing('feel_a.rot', (-18.0, 7.0), 15).swing('feel_b.rot', (14.0, -7.0), 15)
+        c.swing('head.dx', (6.0, -3.0), 15).swing('pupil_l.dx', (3.0, -3.0), 60).swing('pupil_r.dx', (3.0, -3.0), 60)
+        c.swing('stalk_l.dy', (4.0, -3.0), 15).swing('stalk_r.dy', (4.0, -3.0), 15)
+    c.stagger(dict(ORDER[name], foot_l=0, foot_r=0))
+    return c
 
 
-def travel(name, u, span):
+def _go_clips():
+    """one cycle of each critter's way of travelling, and where in the cycle it gains ground (from, to, in frames)"""
+    h = tl.Clip(64)                              # an owl's hop: crouch, push off, open wings, touch down, squash, settle
+    _keys(h, 'body.dy', [(0, 0.0), (9, 15.0), (15, -12.0, 'fall'), (29, -74.0, 'rise'), (43, 0.0, 'fall'), (48, 13.0, 'land')])
+    _keys(h, 'body.sy', [(0, 1.0), (9, 0.87), (15, 1.1), (29, 1.03), (43, 1.08), (48, 0.87, 'land'), (57, 1.03)])
+    _keys(h, 'body.sx', [(0, 1.0), (9, 1.1), (15, 0.94), (29, 0.98), (43, 0.95), (48, 1.1, 'land'), (57, 0.985)])
+    _keys(h, 'belly.sy', [(0, 1.0), (9, 0.95), (29, 1.03), (47, 0.93), (55, 1.05)])
+    _keys(h, 'head.dy', [(0, 0.0), (9, 8.0), (15, -5.0), (29, -3.0), (47, 10.0), (56, -3.0)])
+    _keys(h, 'head.rot', [(0, 0.0), (9, 4.0), (22, -5.0), (47, 5.0), (57, -1.0)])
+    for sd, n, tip in ((1.0, 'wing_l', 'tip_l'), (-1.0, 'wing_r', 'tip_r')):
+        _keys(h, n + '.rot', [(0, 0.0), (9, -7.0 * sd), (17, 52.0 * sd, 'in'), (25, 78.0 * sd, 'out'), (37, 50.0 * sd), (45, 22.0 * sd), (51, -5.0 * sd), (58, 2.0 * sd)])
+        _keys(h, tip + '.rot', [(0, 0.0), (9, -4.0 * sd), (19, 8.0 * sd), (27, 22.0 * sd), (41, 10.0 * sd), (49, -8.0 * sd), (57, 3.0 * sd)])
+    for sd, n in ((1.0, 'foot_l'), (-1.0, 'foot_r')):
+        _keys(h, n + '.dy', [(0, 0.0), (16, 0.0, 'hold'), (29, -66.0, 'rise'), (42, 0.0, 'fall')])
+        _keys(h, n + '.rot', [(0, 0.0), (16, 0.0, 'hold'), (24, 26.0 * sd), (36, 12.0 * sd), (42, 0.0)])
+    _keys(h, 'tail.dy', [(0, 0.0), (9, 10.0), (17, -12.0, 'fall'), (31, -74.0, 'rise'), (45, 0.0, 'fall'), (50, 9.0, 'land')])
+    _keys(h, 'tail.rot', [(0, 0.0), (9, 8.0), (24, -18.0), (40, -10.0), (48, 12.0), (57, -3.0)])
+    _keys(h, 'tuft_l.rot', [(0, 0.0), (9, 6.0), (24, -16.0), (40, -8.0), (49, 12.0), (57, -4.0)])
+    _keys(h, 'tuft_r.rot', [(0, 0.0), (9, -6.0), (24, 16.0), (40, 8.0), (49, -12.0), (57, 4.0)])
+    _keys(h, 'tuft_l.sy', [(0, 1.0), (9, 0.92), (24, 1.08), (48, 0.88), (57, 1.04)])
+    _keys(h, 'tuft_r.sy', [(0, 1.0), (9, 0.92), (24, 1.08), (48, 0.88), (57, 1.04)])
+    _keys(h, 'shadow.sx', [(0, 1.0), (15, 1.0, 'hold'), (29, 0.68, 'rise'), (43, 1.0, 'fall')])
+    h.stagger({'head': 2, 'belly': 3, 'tip_l': 3, 'tip_r': 4, 'tuft_l': 4, 'tuft_r': 6, 'foot_r': 1})
+    f = tl.Clip(80)                              # a bee's flight: a wave she banks into, everything hanging trails
+    f.swing('body.dy', (-46.0, 46.0), 40).swing('body.rot', (6.0, -18.0), 40, delay=20)
+    f.swing('abdomen.bend', (14.0, -14.0), 40, delay=27).swing('abdomen.rot', (5.0, -6.0), 40, delay=27)
+    f.swing('head.rot', (-5.0, 7.0), 40, delay=23).swing('sting.rot', (6.0, -6.0), 40, delay=33)
+    for n, a, b, d in (('leg_f', 10.0, 22.0, 26), ('leg_f2', 8.0, 20.0, 27), ('leg_m', 12.0, 26.0, 30), ('leg_m2', 10.0, 24.0, 31),
+                       ('leg_h', 16.0, 32.0, 33), ('leg_h2', 14.0, 30.0, 34)):
+        f.swing(n + '.rot', (a, b), 40, delay=d)
+    f.swing('ant_l.rot', (10.0, 20.0), 40, delay=29).swing('ant_r.rot', (12.0, 24.0), 40, delay=31)
+    w = tl.Clip(96)                              # a snail's crawl: the neck reaches, the foot stretches, the house is pulled up
+    _keys(w, 'head.dx', [(0, 0.0), (30, 11.0), (64, 2.0)])
+    _keys(w, 'head.bend', [(0, -3.0), (30, 9.0), (64, -1.0)])
+    _keys(w, 'body.sx', [(0, 1.0), (34, 1.065), (72, 1.0)])
+    _keys(w, 'body.sy', [(0, 1.0), (34, 0.965), (72, 1.0)])
+    _keys(w, 'keys.breath', [(0, 0.0), (34, 1.0), (72, 0.0)])
+    _keys(w, 'shell.rot', [(0, 0.0), (40, -3.5), (70, 1.5), (84, 0.0)])
+    _keys(w, 'shell.dy', [(0, 0.0), (40, -4.0), (70, 1.0), (84, 0.0)])
+    _keys(w, 'stalk_l.rot', [(0, 0.0), (30, 9.0), (64, -3.0), (84, 0.0)])
+    _keys(w, 'stalk_r.rot', [(0, 0.0), (30, 12.0), (64, -4.0), (84, 0.0)])
+    _keys(w, 'feel_a.rot', [(0, 0.0), (24, -10.0), (48, 6.0), (72, -4.0)])
+    _keys(w, 'feel_b.rot', [(0, 0.0), (24, 8.0), (48, -6.0), (72, 4.0)])
+    w.stagger({'stalk_l': 6, 'stalk_r': 9, 'feel_a': 3, 'feel_b': 5, 'shell': 3})
+    return dict(owl=(h, 15, 43), bee=(f, 0, 80), snail=(w, 30, 78))
+
+
+GO = _go_clips()
+
+
+def travel(name, u, span, cycles=None):
     """a critter crossing the stage in its own way, u = 0..1 over the crossing, span = the distance: returns
-    (x offset, pose additions). The owl hops (a crouch, a leap with open wings, a landing), the bee flies a wavy line
-    and banks into it, the snail crawls: a wave runs along its foot and it gains ground only as the wave passes"""
-    if name == 'owl':
-        hops = 5
-        h = u * hops
-        f = h - math.floor(h)
-        air = max(math.sin(math.pi * min(max((f - 0.25) / 0.6, 0.0), 1.0)), 0.0)        # 0 on the ground, 1 at the top
-        go = (math.floor(h) + smooth(min(max((f - 0.25) / 0.6, 0.0), 1.0))) / hops
-        crouch = math.sin(math.pi * min(f / 0.25, 1.0)) if f < 0.25 else math.sin(math.pi * min((f - 0.85) / 0.15, 1.0)) if f > 0.85 else 0.0
-        up = -70 * air                                               # the owl leaves the ground, its shadow does not
-        return span * go, {'body': dict(dy=up, sy=1.0 - 0.1 * crouch + 0.05 * air, sx=1.0 + 0.07 * crouch - 0.03 * air),
-                           'wing_l': dict(rot=70 * air), 'wing_r': dict(rot=-70 * air), 'tip_l': dict(rot=18 * air), 'tip_r': dict(rot=-18 * air),
-                           'foot_l': dict(rot=20 * air, dy=up + 6 * air), 'foot_r': dict(rot=-20 * air, dy=up + 6 * air),
-                           'tail': dict(rot=-16 * air, dy=up), 'shadow': dict(sx=1.0 - 0.3 * air),
-                           'tuft_l': dict(rot=-12 * air), 'tuft_r': dict(rot=12 * air)}
-    if name == 'bee':
-        w = math.sin(u * math.pi * 6)
-        slope = math.cos(u * math.pi * 6)
-        return span * u, {'body': dict(dy=-46 * w, rot=-12 * slope - 6), 'abdomen': dict(bend=14 * slope), 'head': dict(rot=6 * slope),
-                          'leg_h': dict(rot=20), 'leg_m': dict(rot=14), 'leg_h2': dict(rot=20), 'leg_m2': dict(rot=14)}
-    waves = 6
-    h = u * waves
-    f = h - math.floor(h)
-    go = (math.floor(h) + smooth(f)) / waves
-    reach = math.sin(math.pi * f)                                       # the front stretches out, then the tail catches up
-    return span * go, {'body': dict(sx=1.0 + 0.06 * reach), 'head': dict(bend=10 * reach - 3, dx=8 * reach),
-                       'shell': dict(rot=-3 * reach, dy=-3 * reach), 'stalk_l': dict(rot=8 * reach), 'stalk_r': dict(rot=10 * reach),
-                       'keys': {'breath': reach}}
+    (x offset, what the travel clip adds to its pose: put it on with timeline.merge). The owl hops (a crouch, a push
+    with open wings, a landing that squashes, a settle), the bee flies a wavy line and banks into it with her legs
+    trailing, the snail crawls: its neck reaches out, its foot stretches after it and the house is pulled up last.
+    Ground is gained only in the part of the cycle where the body really moves."""
+    clip, f0, f1 = GO[name]
+    n = cycles or dict(owl=5, bee=3, snail=6)[name]
+    h = min(max(u, 0.0), 1.0) * n
+    k = min(int(h), n - 1)
+    f = (h - k) * clip.frames
+    g = min(max((f - f0) / (f1 - f0), 0.0), 1.0)
+    go = g if name != 'snail' else smooth(g)
+    add = clip.at((k * clip.frames + f) / clip.fps)
+    edge = smooth(min(u / 0.04, 1.0)) * smooth(min((1.0 - u) / 0.04, 1.0)) if name == 'bee' else 1.0
+    if edge < 1.0:                                                   # the bee eases into and out of her wave
+        add = {p: {q: (1.0 + (v - 1.0) * edge if q in tl.SCALES else v * edge) for q, v in d.items()} for p, d in add.items()}
+    return span * (k + go) / n, add
+
+
+def acted(name, plan, t, antic=10, move=26):
+    """the pose at t from a plan [(time, pose)], acted the way a change of pose is keyed in Rive's files: the face
+    changes first, the body backs away a little before it goes (anticipation), arrives a touch past the pose and
+    settles, and each part starts a few frames after the part it hangs on (ORDER). A pose that starts before the
+    last one has settled takes over from wherever that one has got to."""
+    order = ORDER[name]
+    cur = plan[0][1]
+    for t0, p in plan[1:]:
+        f = (t - t0) * 60.0
+        if f <= 0.0:
+            break
+        if f >= antic + move + 16:
+            cur = p
+            continue
+        out = {}
+        for part in set(cur) | set(p):
+            a, b = cur.get(part), p.get(part)
+            if part == 'keys':
+                out[part] = blend({part: a or {}}, {part: b or {}}, tl.ease('ease', f / 12.0))[part]
+            elif isinstance(a if a is not None else b, dict):
+                fp = f - order.get(part, 6)
+                if fp <= 0.0:
+                    k = 0.0
+                elif fp < antic:
+                    k = -0.11 * math.sin(math.pi / 2 * tl.ease('ease', fp / antic))
+                else:
+                    k = -0.11 + 1.11 * tl.ease(ARRIVE, (fp - antic) / move)
+                out[part] = blend({part: a or {}}, {part: b or {}}, k)[part]
+            else:
+                out[part] = b if (f > antic and b is not None) else (a if a is not None else b)
+        cur = out
+    return dict(cur)
 
 
 def talk(m):
-    """mouth shapes for a beak or a small mouth: it opens and shuts with the sound, a little more on round vowels"""
-    return {'open': min(m['open'] * 1.3 + 0.25 * m['round'], 1.1)}
+    """mouth keys from the lip sync's numbers (lips.Lips.at): the mouth is a mix of three drawn shapes, open (a),
+    round (oo) and wide (ee), whose shares never add up to more than one, so a mix is always a shape between drawn
+    ones (an o is part round, part open). A beak only opens; a bee's and a snail's mouth take all three."""
+    opn = min(max(m['open'], 0.0), 1.0)
+    rnd = min(max(m.get('round', 0.0), 0.0), 1.0)
+    wide = min(max((m.get('width', 1.0) - 1.0) / 0.12, 0.0), 1.0)
+    return {'open': opn * (1.0 - rnd) * 1.05, 'round': rnd * min(0.7 + opn, 1.0), 'wide': wide * (1.0 - rnd) * (1.0 - opn)}
+
+
+def alive_enough(name):
+    """is this critter animated the way Rive's characters are? Standing still it must move at least 12 channels on
+    8 parts, taking the beat at 4 or more different delays; dancing, 16 channels at 6 delays, with a squash. (Rive's
+    own files: an idle moves 6 to 24 channels on 6 to 19 parts, a dance 26, at 4 to 11 different delays.)"""
+    bad = []
+    c = Critter(name, looks=False, blinks=False)
+    m = tl.measure(c.acting, 0.0, 6.0)
+    if m['channels'] < 12 or m['parts'] < 8 or len(m['stagger']) < 4:
+        bad.append(f"{name}: standing still it moves {m['channels']} channels on {m['parts']} parts at {len(m['stagger'])} delays")
+    d = dance_clip(name)
+    m = tl.measure(d.at, 0.0, 4.0)
+    if m['channels'] < 16 or len(m['stagger']) < 6 or not m['squash'] or m['squash'][0] > 0.97:
+        bad.append(f"{name}: its dance moves {m['channels']} channels at {len(m['stagger'])} delays, squash {m['squash']}")
+    return bad
 
 
 def pieces(art, pose, pal):
@@ -767,23 +1061,37 @@ def pieces(art, pose, pal):
 
 
 def check(pal):
-    """every critter is one piece in every pose, look and dance move; a snail's house is painted before its skin;
-    a bee's mouth stays between its eyes through the turn"""
+    """every critter is one piece in every pose, look, dance frame, hop, flight and crawl frame, while it stands and
+    looks around, and half way between two poses; it is animated the way Rive's characters are (`alive_enough`); a
+    snail's house is painted before its skin; a bee's mouth stays between its eyes through the turn"""
     bad = []
     for name, (art, rest, poses, follow, alive) in CAST.items():
         cases = dict(poses)
         for k in (-1.0, -0.5, 0.5, 1.0):
             cases[f'look {k}'] = look(name, rest, k)
-        for sw, hit, odd in ((1, 1, 1), (-1, 1, 0), (1, 0, 0), (-1, 0, 1), (0, 1, 1)):
-            cases[f'dance {sw} {hit} {odd}'] = look(name, blend(rest, dance(name, sw, hit, odd), 1.0), 0.8 * sw)
+        d = dance_clip(name)
+        for f in (0, 8, 15, 22, 30, 45, 52, 67, 98, 120, 150, 187, 200, 231):
+            cases[f'dance frame {f}'] = look(name, tl.merge(rest, d.at(f / 60.0)), 0.7 * math.sin(f))
         for yw in range(0, 360, 30):
             cases[f'face {yw}'] = face(name, rest, float(yw), 30.0 * math.sin(yw))
-        for u in (0.05, 0.11, 0.3, 0.5, 0.57, 0.9):
-            cases[f'travel {u}'] = look(name, blend(rest, travel(name, u, 0.0)[1], 1.0), 0.6)
+        for i in range(16):
+            u = (0.4 + i / 16.0) / dict(owl=5, bee=3, snail=6)[name]
+            cases[f'travel {i}/16 of a cycle'] = look(name, tl.merge(rest, travel(name, u, 0.0)[1]), 0.6)
+        order = [k for k in poses if k != 'rest']
+        plan = [(0.0, rest)] + [(1.0 + j, poses[k]) for j, k in enumerate(order)]
+        for j in range(len(order)):
+            for dt in (0.12, 0.3, 0.5):
+                cases[f'on the way to {order[j]} +{dt}'] = acted(name, plan, 1.0 + j + dt)
         for cn, p in cases.items():
-            n = pieces(art, Critter(art, lambda t, p=p: p, follow, blink=None, alive=alive).pose(9.0), pal)
+            n = pieces(art, Critter(name, lambda t, p=p: p, life=False).pose(9.0), pal)
             if n != 1:
                 bad.append(f'{name} / {cn}: painted as {n} pieces')
+        living = Critter(name, seed=5)
+        for t in (0.4, 1.3, 2.2, 3.1, 4.3, 5.2, 6.4, 7.5, 8.8, 10.1):
+            n = pieces(art, living.pose(t), pal)
+            if n != 1:
+                bad.append(f'{name} / standing at {t} s: painted as {n} pieces')
+        bad += alive_enough(name)
     kinds = [(it['kind'], it.get('part')) for it in SNAIL.items]
     if kinds.index(('skin', None)) < max(i for i, k in enumerate(kinds) if k[1] == 'shell'):
         bad.append('snail: the house is painted over the animal')
@@ -809,7 +1117,7 @@ def main():
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     pal = palette()
     bad = check(pal)
-    print('\n'.join(bad) if bad else 'critters: every pose, look and dance move is one piece')
+    print('\n'.join(bad) if bad else 'critters: every pose, look, dance, travel and idle frame is one piece, and each one is alive enough')
     for name, (art, rest, poses, follow, alive) in CAST.items():
         names = list(poses)
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 330 * len(names), 440)
@@ -818,14 +1126,14 @@ def main():
         c.paint()
         cv = rig.CairoCanvas(c, pal)
         for i, n in enumerate(names):
-            Critter(art, lambda t, n=n: poses[n], blink=None, alive=alive).draw(cv, 9.0, 165 + 330 * i, 410, 0.6)
+            Critter(name, lambda t, n=n: poses[n], life=False).draw(cv, 9.0, 165 + 330 * i, 410, 0.6)
             cv.text(n, 16 + 330 * i, 30, 20, 'muted', 'l')
         s.write_to_png(f'{out}-{name}-poses.png')
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 760, 760)
         c = cairo.Context(s)
         c.set_source_rgb(*pal['bg'][:3])
         c.paint()
-        Critter(art, lambda t: rest, blink=None, alive=alive).draw(rig.CairoCanvas(c, pal), 9.0, 380, 720, 1.15)
+        Critter(name, lambda t: rest, life=False).draw(rig.CairoCanvas(c, pal), 9.0, 380, 720, 1.15)
         s.write_to_png(f'{out}-{name}.png')
         print(name, art.count())
 

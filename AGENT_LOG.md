@@ -2,6 +2,16 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 19:10 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 18: animated the way Rive's files are
+- Owner: everything still too terrible, Rive not studied well enough. Played Rive's public character files in
+  Rive's runtime and read 11 animations key by key (table in docs/MASCOT-RIG.md, round 18; rules in docs/RULES.md,
+  nineteenth remark).
+- New `motionkit/timeline.py` (keyed clips, a curve per key, stagger, layers, crossfades, blink, glances, measure).
+  `critters.py` moved onto it: idle, weight, looks, blinks, acting, dance, hop, flight, crawl, three mouth shapes;
+  owl tufts and tail turn with it. Lab clip critters_alive is new. Check passes, pops none on the six clips.
+- Stands: stills, strips and the measure only, never watched at speed. Next: the owner's verdict; front and back
+  drawings of the bee and the snail; the owl's back and profile; a script layer for stories.
+
 ## 2026-12-19 18:40 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 17: every direction
 - Owner: bee head turned into her body, owl did not turn its body to walk, snail eye stalks merged. Rules in
   docs/RULES.md (eighteenth remark), notes in docs/MASCOT-RIG.md (round 17).

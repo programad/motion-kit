@@ -73,6 +73,11 @@ actor.draw(cv, t, x, ground_y, scale)                # breath, blinks and traili
 - **Wear**: clothes and accessories are in the spec; a tag can be put on and off with the pose's `wear`.
 - A story is several actors on one clock: who speaks is lip-synced, the others turn to the speaker
   (`clip_crew_talk`).
+- **Loops and layers**: a loop (an idle, a dance, a walk) is a `timeline.Clip` of keyed poses with
+  `stagger` (each part a few frames after the part it hangs on), played on a `timeline.Show` with a blink and a
+  look on their own layers; `timeline.merge(pose, show.at(t))` puts it on any pose. A mascot that stands still
+  must still move a dozen channels; `timeline.measure` counts them. The worked example is
+  `examples/mascot-lab/critters.py` (`LIFE`, `dance_clip`, `travel`, `acted`, `Critter`).
 
 ## 4. Before the preview
 
