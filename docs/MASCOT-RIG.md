@@ -389,6 +389,15 @@ person in a costume, whatever body it had. This round starts the designs again, 
 - `critters.check`: every pose, look and dance move must paint as one piece. On its first run it found the owl's
   face lines outside the head in a turn and the bee's feelers leaving the head; both fixed.
 
+## Round 16: wider turns and travel (owner: "keep improving all the mechanism", 19 Dec)
+
+- Owl: the facial discs are parts on the ball head (`OWL_HEAD`), so the head swivels 72 degrees each way: the far
+  disc goes behind, the beak stands out past the head in profile. Chest feathers are scallops.
+- Snail: its mouth and feelers slide round the head end when it turns its face to the lens (`SNAIL_HEAD`).
+- `critters.travel(name, u, span)` and the lab clip `critters_go`. `critters.check` now covers travel poses too.
+- Still not done: a back view, the standard test for these three, a story layer that strings acting, talk and
+  travel from a script. Shapes of the owl's wings and feet and the snail's foot are first drafts.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

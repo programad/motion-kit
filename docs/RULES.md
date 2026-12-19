@@ -454,6 +454,16 @@ broken; the others are for whoever writes the film (you, or Claude).
     a foot that lifts never leaves a gap.
   - **What the animal carries is painted before the animal** when its neck can pass in front of it: a snail's
     house is behind its neck and its eye stalks, which are never cut by it.
+- Seventeenth remark (19 Dec): "keep improving all the mechanism, all the framework. I want to see better shapes,
+  better mascots, better insect abdomens, everything." Rules:
+  - **Travel is written per body** (`critters.travel`): an owl hops (a crouch, a leap with open wings, a landing),
+    a bee flies a wavy line and banks into it, a snail reaches out with its front and its tail catches up. Never
+    one walk cycle for all.
+  - **A shadow stays on the ground**: what leaves the ground moves its body, feet and tail, never its root, and a
+    flyer drawn higher is raised in its pose, not on the stage.
+  - **A head turn can be read**: the head takes longer than the body to swing (0.8 s for a wide turn); the pop
+    check flags a turn that is too fast. A face part that reaches the head's edge shortens as it leaves.
+  - **Each traveller has its lane**: mascots that cross a stage do not pass through each other.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

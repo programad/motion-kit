@@ -52,8 +52,10 @@ def owl():
     a.part('tuft_l', 'head', pivot=(-118, -486))
     a.part('tuft_r', 'head', pivot=(118, -490))
     a.part('face', 'head', pivot=(0, -380))
-    a.part('eye_l', 'face', pivot=(-72, -392))
-    a.part('eye_r', 'face', pivot=(72, -392))
+    a.part('disc_l', 'face', pivot=(-74, -386))
+    a.part('disc_r', 'face', pivot=(74, -386))
+    a.part('eye_l', 'disc_l', pivot=(-72, -392))
+    a.part('eye_r', 'disc_r', pivot=(72, -392))
     a.part('pupil_l', 'eye_l', pivot=(-72, -392))
     a.part('pupil_r', 'eye_r', pivot=(72, -392))
     a.part('beak', 'face', pivot=(0, -356))
@@ -96,8 +98,10 @@ def owl():
                 'puff': pen([(-112, -16, 76), (112, -16, 76), (114, -266, 88), (-114, -266, 88)])})
     a.add('body', pen([(-120, -262, 0), (120, -262, 0), (120, -222, 0), (0, -196, None), (-120, -222, 0)]), 'owl_disc_shade', clip='belly', a=0.8)
     for row, (y, xs) in enumerate(((-176, (-44, 0, 44)), (-140, (-58, -20, 20, 58)), (-104, (-44, 0, 44)), (-68, (-24, 24)))):
-        for x in xs:
-            a.add('body', pen([(x - 13, y - 8, 4), (x + 13, y - 8, 4), (x, y + 12, 6)]), 'owl_mark', clip='belly', a=0.85)
+        for x in xs:                                                # a row of chest feathers: each a soft scallop with its shade
+            a.add('body', pen([(x - 19, y - 12, 5), (x + 19, y - 12, 5), (x + 15, y + 6, 12), (x, y + 16, 9), (x - 15, y + 6, 12)]),
+                  'owl_disc_shade', clip='belly', a=0.9)
+            a.add('body', pen([(x - 12, y - 6, 4), (x + 12, y - 6, 4), (x, y + 11, 6)]), 'owl_mark', clip='belly', a=0.9)
     for sg in (-1, 1):
         for y in (-96, -62):
             a.add('body', pen([(sg * 122, y - 14, 0), (sg * 110, y, None), (sg * 122, y + 12, 0)], closed=False), FS, stroke=4, clip='body')
@@ -115,28 +119,28 @@ def owl():
     a.add('head', pen([(-120, -512, 40), (120, -512, 40), (70, -458, 30), (0, -440, 0), (-70, -458, 30)]), FL, clip='head', a=0.45)
     for dx, dy in ((-52, -488), (-20, -498), (16, -494), (50, -486), (-34, -474), (0, -480), (34, -472)):
         a.add('head', oval(dx, dy, 6, 4.5, 10), 'owl_disc', clip='head', a=0.75)
-    for sg in (-1, 1):
-        a.add('face', oval(sg * 74, -386, 100, 104), 'owl_rim', clip='head', a=0.55)
     for sg, nm in ((-1, 'disc_l'), (1, 'disc_r')):
-        a.add('face', oval(sg * 74, -384, 92, 96), 'owl_disc', clip='head', name=nm)
-        a.add('face', oval(sg * 92, -340, 70, 60), 'owl_disc_shade', clip=(nm, 'head'), a=0.55)
+        a.add(nm, oval(sg * 74, -386, 100, 104), 'owl_rim', clip='head', a=0.55)
+    for sg, nm in ((-1, 'disc_l'), (1, 'disc_r')):
+        a.add(nm, oval(sg * 74, -384, 92, 96), 'owl_disc', clip='head', name=nm)
+        a.add(nm, oval(sg * 92, -340, 70, 60), 'owl_disc_shade', clip=(nm, 'head'), a=0.55)
         for k, r in enumerate((150, 172, 194, 216)):                         # fine feather lines that fan out from the eye
             c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
             x0, y0 = sg * 72 + sg * c * -66, -392 - s * 66
             x1, y1 = sg * 72 + sg * c * -84, -392 - s * 84
-            a.add('face', pen([(x0, y0, 0), (x1, y1, 0)], closed=False), 'owl_disc_shade', stroke=3, clip=(nm, 'head'))
+            a.add(nm, pen([(x0, y0, 0), (x1, y1, 0)], closed=False), 'owl_disc_shade', stroke=3, clip=(nm, 'head'))
 
     # ---- eyes: no white. A dark ring, a big amber iris, a pupil with two lights, a feathered lid from above
     for sg, nm in ((-1, 'l'), (1, 'r')):
         cx, cy, R = sg * 72, -392, 56 if sg < 0 else 59
         e, pu = 'eye_' + nm, 'pupil_' + nm
-        a.add(e, oval(cx, cy, R + 6, R + 6), 'owl_rim')
-        a.add(e, oval(cx, cy, R, R), 'owl_iris', name='iris_' + nm)
-        a.add(e, oval(cx, cy + R * 0.5, R * 1.1, R * 0.7), 'owl_iris_dark', clip='iris_' + nm, a=0.55)
-        a.add(pu, oval(cx, cy, R * 0.6, R * 0.6), 'pupil', clip='iris_' + nm,
+        a.add(e, oval(cx, cy, R + 6, R + 6), 'owl_rim', clip='head')
+        a.add(e, oval(cx, cy, R, R), 'owl_iris', name='iris_' + nm, clip='head')
+        a.add(e, oval(cx, cy + R * 0.5, R * 1.1, R * 0.7), 'owl_iris_dark', clip=('iris_' + nm, 'head'), a=0.55)
+        a.add(pu, oval(cx, cy, R * 0.6, R * 0.6), 'pupil', clip=('iris_' + nm, 'head'),
               keys={'wide': oval(cx, cy, R * 0.78, R * 0.78), 'narrow': oval(cx, cy, R * 0.42, R * 0.42)})
-        a.add(pu, oval(cx - R * 0.24, cy - R * 0.26, R * 0.2, R * 0.2), 'paper', clip='iris_' + nm)
-        a.add(pu, oval(cx + R * 0.22, cy + R * 0.28, R * 0.09, R * 0.09), 'paper', clip='iris_' + nm, a=0.8)
+        a.add(pu, oval(cx - R * 0.24, cy - R * 0.26, R * 0.2, R * 0.2), 'paper', clip=('iris_' + nm, 'head'))
+        a.add(pu, oval(cx + R * 0.22, cy + R * 0.28, R * 0.09, R * 0.09), 'paper', clip=('iris_' + nm, 'head'), a=0.8)
         top, lo = cy - R - 14, cy - R - 2
         x0, x1 = cx - R - 10, cx + R + 10
         lid = pen([(x0, top, 0), (x1, top, 0), (x1, lo, 0), (cx, lo, None), (x0, lo, 0)])
@@ -144,15 +148,15 @@ def owl():
         half = pen([(x0, top, 0), (x1, top, 0), (x1, cy - R * 0.2, 0), (cx, cy - R * 0.05, None), (x0, cy - R * 0.2, 0)])
         stern = pen([(x0, top, 0), (x1, top, 0), (x1, cy - R * (0.9 if sg < 0 else -0.1), 0), (cx, cy - R * 0.45, None),
                      (x0, cy - R * (-0.1 if sg < 0 else 0.9), 0)])
-        a.add(e, lid, 'owl_f_light', clip='iris_' + nm, keys={'blink': shut, 'sleepy': half, 'stern': stern})
-        a.add(e, pen([(x0, lo, 0), (cx, lo, None), (x1, lo, 0)], closed=False), 'owl_rim', stroke=6, clip='iris_' + nm,
+        a.add(e, lid, 'owl_f_light', clip=('iris_' + nm, 'head'), keys={'blink': shut, 'sleepy': half, 'stern': stern})
+        a.add(e, pen([(x0, lo, 0), (cx, lo, None), (x1, lo, 0)], closed=False), 'owl_rim', stroke=6, clip=('iris_' + nm, 'head'),
               keys={'blink': pen([(x0, cy + R * 0.05, 0), (cx, cy + R * 0.6, None), (x1, cy + R * 0.05, 0)], closed=False),
                     'sleepy': pen([(x0, cy - R * 0.2, 0), (cx, cy - R * 0.05, None), (x1, cy - R * 0.2, 0)], closed=False),
                     'stern': pen([(x0, cy - R * (-0.1 if sg < 0 else 0.9), 0), (cx, cy - R * 0.45, None),
                                   (x1, cy - R * (0.9 if sg < 0 else -0.1), 0)], closed=False)})
         low = pen([(x0, cy + R + 16, 0), (x0, cy + R + 4, 0), (cx, cy + R + 4, None), (x1, cy + R + 4, 0), (x1, cy + R + 16, 0)])
         glad = pen([(x0, cy + R + 16, 0), (x0, cy + R * 0.7, 0), (cx, cy + R * 0.3, None), (x1, cy + R * 0.7, 0), (x1, cy + R + 16, 0)])
-        a.add(e, low, 'owl_disc', clip='iris_' + nm, keys={'glad': glad})
+        a.add(e, low, 'owl_disc', clip=('iris_' + nm, 'head'), keys={'glad': glad})
 
     # ---- beak: the dark inside, a lower half that drops to talk, the hooked upper half over it
     a.add('jaw', pen([(-17, -352, 5), (17, -352, 5), (9, -332, 6), (0, -324, 4), (-9, -332, 6)]), 'mouth', name='gape',
@@ -562,23 +566,26 @@ def sphere(pose, deg, table, R):
     """the pose with a round head turned by deg (any angle): each face part sits at its own angle phi round the
     head; it slides to R*sin(phi + turn) and is seen by cos(phi + turn), so it thins to a sliver at the edge and is
     gone behind it. Eyes and mouth use ONE rule, so they stay in line. table = {part: (phi, flat)}; flat=False for
-    a part that stands off the head (a feeler): it slides but keeps its width"""
+    a part that stands off the head (a feeler, a beak): it keeps its width, and slides by its own share (gain)"""
     p = dict(pose)
-    for part, (phi, flat) in table.items():
+    for part, (phi, flat, *g) in table.items():
+        gain = g[0] if g else (1.0 if flat else 0.45)
         a0, a1 = math.radians(phi), math.radians(phi + deg)
         d = dict(p.get(part, {}))
-        d['dx'] = d.get('dx', 0.0) + R * (1.0 if flat else 0.45) * (math.sin(a1) - math.sin(a0))
+        d['dx'] = d.get('dx', 0.0) + R * gain * (math.sin(a1) - math.sin(a0))
         if flat:
-            d['sx'] = d.get('sx', 1.0) * max(math.cos(a1), 0.0) / math.cos(a0)
+            c = max(math.cos(a1), 0.0)
+            d['sx'] = d.get('sx', 1.0) * c / math.cos(a0)
+            d['sy'] = d.get('sy', 1.0) * (0.25 + 0.75 * smooth(min(c / 0.3, 1.0)))     # a sliver also shortens: it leaves, it does not blink out
         p[part] = d
     return p
 
 
 BEE_HEAD = {'eye_l': (-37.0, True), 'eye_r': (35.0, True), 'mouth': (10.0, True), 'ant_l': (-29.0, False), 'ant_r': (12.0, False)}
-OWL_TURN = {'face': (40, 0.06, 0), 'beak': (22, 0.25, 0), 'eye_l': (4, 0.26, -1), 'eye_r': (4, 0.26, 1), 'pupil_l': (9, 0.0, 0),
-            'pupil_r': (9, 0.0, 0), 'tuft_l': (-12, 0.3, 1), 'tuft_r': (-12, 0.3, -1)}
-SNAIL_TURN = {'stalk_l': (10, 0.0, 0), 'stalk_r': (-4, 0.0, 0), 'pupil_l': (8, 0.0, 0), 'pupil_r': (9, 0.0, 0), 'mouth': (8, 0.3, 1),
-              'feel_a': (4, 0.4, -1), 'feel_b': (4, 0.4, -1)}
+OWL_HEAD = {'disc_l': (-29.5, True), 'disc_r': (29.5, True), 'beak': (0.0, False, 1.08)}
+OWL_TURN = {'pupil_l': (7, 0.0, 0), 'pupil_r': (7, 0.0, 0), 'tuft_l': (-14, 0.3, 1), 'tuft_r': (-14, 0.3, -1)}
+SNAIL_HEAD = {'mouth': (38.0, True), 'feel_a': (62.0, False, 1.0), 'feel_b': (50.0, False, 1.0)}
+SNAIL_TURN = {'stalk_l': (10, 0.0, 0), 'stalk_r': (-4, 0.0, 0), 'pupil_l': (8, 0.0, 0), 'pupil_r': (9, 0.0, 0)}
 TURNS = dict(owl=OWL_TURN, snail=SNAIL_TURN)
 
 
@@ -591,9 +598,12 @@ def look(name, pose, k):
         _add(p, 'abdomen', bend=-8.0 * k)
         return p
     p = turned(pose, k, TURNS[name])
-    if name == 'owl':
-        _add(p, 'head', rot=7.0 * k)
-    else:
+    if name == 'owl':                                               # an owl swivels far: 72 degrees at k = 1
+        p = sphere(p, 72.0 * k, OWL_HEAD, 150.0)
+        _add(p, 'head', rot=6.0 * k)
+        _add(p, 'beak', sx=-0.25 * abs(k))
+    else:                                                           # a snail seen from the side: k < 0 turns its face to the lens
+        p = sphere(p, 55.0 * min(k, 0.35), SNAIL_HEAD, 44.0)
         _add(p, 'head', bend=9.0 * k)
         _add(p, 'stalk_l', rot=7.0 * k)
         _add(p, 'stalk_r', rot=10.0 * k)
@@ -617,6 +627,38 @@ def dance(name, sway, hit, odd):
     return {'body': dict(sx=1.0 + 0.035 * hit, sy=1.0 - 0.03 * hit), 'head': dict(bend=11 * sway, dy=8 * hit, sy=1.0 - 0.05 * hit),
             'shell': dict(rot=-4 * sway, dy=-6 * hit), 'stalk_l': dict(rot=(16 if odd else -8) * hit + 4 * sway),
             'stalk_r': dict(rot=(-8 if odd else 16) * hit + 5 * sway), 'feel_a': dict(rot=-18 * hit), 'feel_b': dict(rot=14 * hit)}
+
+
+def travel(name, u, span):
+    """a critter crossing the stage in its own way, u = 0..1 over the crossing, span = the distance: returns
+    (x offset, pose additions). The owl hops (a crouch, a leap with open wings, a landing), the bee flies a wavy line
+    and banks into it, the snail crawls: a wave runs along its foot and it gains ground only as the wave passes"""
+    if name == 'owl':
+        hops = 5
+        h = u * hops
+        f = h - math.floor(h)
+        air = max(math.sin(math.pi * min(max((f - 0.25) / 0.6, 0.0), 1.0)), 0.0)        # 0 on the ground, 1 at the top
+        go = (math.floor(h) + smooth(min(max((f - 0.25) / 0.6, 0.0), 1.0))) / hops
+        crouch = math.sin(math.pi * min(f / 0.25, 1.0)) if f < 0.25 else math.sin(math.pi * min((f - 0.85) / 0.15, 1.0)) if f > 0.85 else 0.0
+        up = -70 * air                                               # the owl leaves the ground, its shadow does not
+        return span * go, {'body': dict(dy=up, sy=1.0 - 0.1 * crouch + 0.05 * air, sx=1.0 + 0.07 * crouch - 0.03 * air),
+                           'wing_l': dict(rot=70 * air), 'wing_r': dict(rot=-70 * air), 'tip_l': dict(rot=18 * air), 'tip_r': dict(rot=-18 * air),
+                           'foot_l': dict(rot=20 * air, dy=up + 6 * air), 'foot_r': dict(rot=-20 * air, dy=up + 6 * air),
+                           'tail': dict(rot=-16 * air, dy=up), 'shadow': dict(sx=1.0 - 0.3 * air),
+                           'tuft_l': dict(rot=-12 * air), 'tuft_r': dict(rot=12 * air)}
+    if name == 'bee':
+        w = math.sin(u * math.pi * 6)
+        slope = math.cos(u * math.pi * 6)
+        return span * u, {'body': dict(dy=-46 * w, rot=-12 * slope - 6), 'abdomen': dict(bend=14 * slope), 'head': dict(rot=6 * slope),
+                          'leg_h': dict(rot=20), 'leg_m': dict(rot=14), 'leg_h2': dict(rot=20), 'leg_m2': dict(rot=14)}
+    waves = 6
+    h = u * waves
+    f = h - math.floor(h)
+    go = (math.floor(h) + smooth(f)) / waves
+    reach = math.sin(math.pi * f)                                       # the front stretches out, then the tail catches up
+    return span * go, {'body': dict(sx=1.0 + 0.06 * reach), 'head': dict(bend=10 * reach - 3, dx=8 * reach),
+                       'shell': dict(rot=-3 * reach, dy=-3 * reach), 'stalk_l': dict(rot=8 * reach), 'stalk_r': dict(rot=10 * reach),
+                       'keys': {'breath': reach}}
 
 
 def talk(m):
@@ -673,6 +715,8 @@ def check(pal):
             cases[f'look {k}'] = look(name, rest, k)
         for sw, hit, odd in ((1, 1, 1), (-1, 1, 0), (1, 0, 0), (-1, 0, 1), (0, 1, 1)):
             cases[f'dance {sw} {hit} {odd}'] = look(name, blend(rest, dance(name, sw, hit, odd), 1.0), 0.8 * sw)
+        for u in (0.05, 0.11, 0.3, 0.5, 0.57, 0.9):
+            cases[f'travel {u}'] = look(name, blend(rest, travel(name, u, 0.0)[1], 1.0), 0.6)
         for cn, p in cases.items():
             n = pieces(art, Critter(art, lambda t, p=p: p, follow, blink=None, alive=alive).pose(9.0), pal)
             if n != 1:
