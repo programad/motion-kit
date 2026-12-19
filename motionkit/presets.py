@@ -234,39 +234,49 @@ def build(spec, pal):
     elif tail == 'sting':
         A.add('tail', T([(bw * 0.5, yb - bh * 0.36, 0), (bw * 1.3, yb - bh * 0.16, 3 * k), (bw * 0.5, yb - bh * 0.04, 0)]), LINE)
     WG = C['wing'] or CL
-    if S['back'] == 'wings':                                       # a butterfly: two lobes a side, with eyes on them
-        for sg, nm in ((-1, 'wing_l'), (1, 'wing_r')):
-            ux, uy, lx, ly = sg * (bw + bh * 0.5), yt + bh * 0.06, sg * (bw + bh * 0.34), yb - bh * 0.34
-            A.add(nm, squircle(lx, ly, bh * 0.4, bh * 0.3), tone(pal, WG, -0.12), name='lo_' + nm)
-            A.add(nm, squircle(ux, uy, bh * 0.58, bh * 0.5), WG, name='up_' + nm)
-            A.add(nm, squircle(ux + sg * bh * 0.08, uy - bh * 0.04, bh * 0.3, bh * 0.26), ACC, clip='up_' + nm)
-            A.add(nm, oval(ux + sg * bh * 0.08, uy - bh * 0.04, bh * 0.14, bh * 0.12), 'paper', clip='up_' + nm, a=0.9)
-            A.add(nm, oval(lx + sg * bh * 0.04, ly, bh * 0.15, bh * 0.11), ACC, clip='lo_' + nm)
-            A.add(nm, pen([(ux - bh * 0.7, uy - bh * 0.6, 0), (ux + bh * 0.7, uy - bh * 0.6, 0), (ux + bh * 0.7, uy - bh * 0.4, 0), (ux - bh * 0.7, uy - bh * 0.3, 0)]),
-                  tone(pal, WG, 0.3), clip='up_' + nm, a=0.5)
-            trail.append((nm, 1.2, 3.2))
-    elif S['back'] == 'beewings':                                  # a bee, a fly, a dragonfly: small clear wings
-        WGc = tone(pal, CL, 0.62)
-        for sg, nm in ((-1, 'wing_l'), (1, 'wing_r')):
-            A.add(nm, oval(sg * (bw + bh * 0.34), yt + bh * 0.3, bh * 0.4, bh * 0.17, sg * -24), WGc, a=0.9, name='up_' + nm)
-            A.add(nm, oval(sg * (bw + bh * 0.26), yt + bh * 0.52, bh * 0.28, bh * 0.12, sg * 14), tone(pal, CL, 0.5), a=0.9)
-            A.add(nm, pen([(sg * (bw + bh * 0.04), yt + bh * 0.42, 0), (sg * (bw + bh * 0.6), yt + bh * 0.2, 0)], closed=False), tone(pal, CL, 0.2), stroke=3 * k, a=0.7,
-                  clip='up_' + nm)
-            trail.append((nm, 1.4, 5.0))
-    elif S['back'] == 'house':                                     # a snail: the house on its back, a spiral on it
-        hx, hy_, hr = bw * 1.0, yb - bh * 0.6, bh * 0.5
-        A.add('house', squircle(hx, hy_, hr, hr), CL, name='houseshape')
-        A.add('house', oval(hx, hy_, hr * 0.7, hr * 0.7), CLs, stroke=7 * k, clip='houseshape')
-        A.add('house', oval(hx + hr * 0.1, hy_ + hr * 0.06, hr * 0.36, hr * 0.36), CLs, stroke=7 * k, clip='houseshape')
-        A.add('house', oval(hx + hr * 0.14, hy_ + hr * 0.1, hr * 0.1, hr * 0.1), CLs, clip='houseshape')
-        A.add('house', oval(hx - hr * 0.4, hy_ - hr * 0.5, hr * 0.3, hr * 0.14, -30), 'paper', clip='houseshape', a=0.3)
-        for i in range(6):                                         # growth lines out to the rim, a few specks
-            an = math.radians(200 + i * 34)
-            A.add('house', pen([(hx + hr * 0.74 * math.cos(an), hy_ + hr * 0.74 * math.sin(an), 0), (hx + hr * 0.96 * math.cos(an), hy_ + hr * 0.96 * math.sin(an), 0)],
-                               closed=False), CLs, stroke=4 * k, clip='houseshape', a=0.7)
-        for dx, dy in ((-0.5, 0.2), (0.46, -0.5), (0.5, 0.4), (-0.2, 0.56)):
-            A.add('house', oval(hx + hr * dx, hy_ + hr * dy, hr * 0.05, hr * 0.04), 'paper', clip='houseshape', a=0.3)
-        shade(A, 'house', 'houseshape', CL2, hx - hr * 1.2, hx + hr * 1.2, hy_ + hr * 0.7, hr * 0.4, a=0.35)
+
+    def on_back(near, sfx):
+        """wings or a snail's house: once behind everything, once more (near) in front of the body for when the back faces the lens"""
+        def add(*a_, **kw):
+            A.add(*a_, near=near, **kw)
+        if S['back'] == 'wings':                                       # a butterfly: two lobes a side, with eyes on them
+            for sg, nm in ((-1, 'wing_l'), (1, 'wing_r')):
+                ux, uy, lx, ly = sg * (bw + bh * 0.5), yt + bh * 0.06, sg * (bw + bh * 0.34), yb - bh * 0.34
+                add(nm, squircle(lx, ly, bh * 0.4, bh * 0.3), tone(pal, WG, -0.12), name='lo_' + nm + sfx)
+                add(nm, squircle(ux, uy, bh * 0.58, bh * 0.5), WG, name='up_' + nm + sfx)
+                add(nm, squircle(ux + sg * bh * 0.08, uy - bh * 0.04, bh * 0.3, bh * 0.26), ACC, clip='up_' + nm + sfx)
+                add(nm, oval(ux + sg * bh * 0.08, uy - bh * 0.04, bh * 0.14, bh * 0.12), 'paper', clip='up_' + nm + sfx, a=0.9)
+                add(nm, oval(lx + sg * bh * 0.04, ly, bh * 0.15, bh * 0.11), ACC, clip='lo_' + nm + sfx)
+                add(nm, pen([(ux - bh * 0.7, uy - bh * 0.6, 0), (ux + bh * 0.7, uy - bh * 0.6, 0), (ux + bh * 0.7, uy - bh * 0.4, 0), (ux - bh * 0.7, uy - bh * 0.3, 0)]),
+                      tone(pal, WG, 0.3), clip='up_' + nm + sfx, a=0.5)
+                if not near:
+                    trail.append((nm, 1.2, 3.2))
+        elif S['back'] == 'beewings':                                  # a bee, a fly, a dragonfly: small clear wings
+            WGc = tone(pal, CL, 0.62)
+            for sg, nm in ((-1, 'wing_l'), (1, 'wing_r')):
+                add(nm, oval(sg * (bw + bh * 0.34), yt + bh * 0.3, bh * 0.4, bh * 0.17, sg * -24), WGc, a=0.9, name='up_' + nm + sfx)
+                add(nm, oval(sg * (bw + bh * 0.26), yt + bh * 0.52, bh * 0.28, bh * 0.12, sg * 14), tone(pal, CL, 0.5), a=0.9)
+                add(nm, pen([(sg * (bw + bh * 0.04), yt + bh * 0.42, 0), (sg * (bw + bh * 0.6), yt + bh * 0.2, 0)], closed=False), tone(pal, CL, 0.2), stroke=3 * k, a=0.7,
+                      clip='up_' + nm + sfx)
+                if not near:
+                    trail.append((nm, 1.4, 5.0))
+        elif S['back'] == 'house':                                     # a snail: the house on its back, a spiral on it
+            hx, hy_, hr = bw * 1.0, yb - bh * 0.6, bh * 0.5
+            add('house', squircle(hx, hy_, hr, hr), CL, name='houseshape' + sfx)
+            add('house', oval(hx, hy_, hr * 0.7, hr * 0.7), CLs, stroke=7 * k, clip='houseshape' + sfx)
+            add('house', oval(hx + hr * 0.1, hy_ + hr * 0.06, hr * 0.36, hr * 0.36), CLs, stroke=7 * k, clip='houseshape' + sfx)
+            add('house', oval(hx + hr * 0.14, hy_ + hr * 0.1, hr * 0.1, hr * 0.1), CLs, clip='houseshape' + sfx)
+            add('house', oval(hx - hr * 0.4, hy_ - hr * 0.5, hr * 0.3, hr * 0.14, -30), 'paper', clip='houseshape' + sfx, a=0.3)
+            for i in range(6):                                         # growth lines out to the rim, a few specks
+                an = math.radians(200 + i * 34)
+                add('house', pen([(hx + hr * 0.74 * math.cos(an), hy_ + hr * 0.74 * math.sin(an), 0), (hx + hr * 0.96 * math.cos(an), hy_ + hr * 0.96 * math.sin(an), 0)],
+                                   closed=False), CLs, stroke=4 * k, clip='houseshape' + sfx, a=0.7)
+            for dx, dy in ((-0.5, 0.2), (0.46, -0.5), (0.5, 0.4), (-0.2, 0.56)):
+                add('house', oval(hx + hr * dx, hy_ + hr * dy, hr * 0.05, hr * 0.04), 'paper', clip='houseshape' + sfx, a=0.3)
+            if not near:
+                shade(A, 'house', 'houseshape' + sfx, CL2, hx - hr * 1.2, hx + hr * 1.2, hy_ + hr * 0.7, hr * 0.4, a=0.35)
+
+    on_back(False, '')
 
     # ---- the one skin
     A.skin(SK, 13 * k)
@@ -838,6 +848,7 @@ def build(spec, pal):
         else:
             hand(A, hn, 'body', LIMB, sx=-sg, size=aw / 22, kind=S['hands'], line=tone(pal, LIMB, -0.13), skin=LIMB == SK)
         holds[nm] = ('body', (root[0] + sg * L * 0.34, root[1] + L * 0.88))
+    on_back(True, '_near')                                         # what is on the back is in FRONT when the back faces the lens
     ch = Character(S['name'], A, trail=trail, holds=holds, face=face,
                    rest={'hand_l': dict(rot=8), 'hand_r': dict(rot=-8)})
     ch.spec = S

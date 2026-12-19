@@ -309,8 +309,9 @@ profile and never widens while the head turns away.
   ant, worm, grasshopper, dragonfly). Clips `garden`, `garden2`, `arms`.
 - Test calibration, said plainly: the profile-mouth limit grows with the snout's depth past 1 (a toucan's long beak
   has a long mouth line from the side).
-- Weak: wings and a snail's house stay behind the body from the back view too (no part yet changes from behind to
-  in front); the snake is an upright body on a coil, it does not slither; nothing wraps round a body.
+- `add(near=True)`: a second copy of a part on the back, in front of the body while the back faces the lens (wings,
+  a house).
+- Weak: no muzzle has drawings per view yet (front, three-quarter, profile); the snake is an upright body on a coil, it does not slither; nothing wraps round a body.
 
 ## How good it is (honest)
 

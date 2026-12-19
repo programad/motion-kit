@@ -11,8 +11,8 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
   `zoo.py`: 36 animals. `mascot_test`: checks for the far arm and the tusks.
 - Stands: all 55 mascots pass the standard test; pops none on garden, garden2, arms, snouts, zoo_turn. Looked at as
   stills and contact strips only, never in motion.
-- Next: a part that changes from behind to in front (wings, a house seen from the back), a slithering snake, the
-  story layer. The owner's verdict on this round is open.
+- Added after: `add(near=True)`, wings and a house in front of the body from behind (zoo 36 of 36 pass).
+- Next: drawings per view for muzzles, a slithering snake, the story layer. The owner's verdict on this round is open.
 
 ## 2026-12-19 09:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10c: mouths deformed on the snout
 - Owner: "still some bugs in the mouth shape when they turn. Maybe we need to deform the shape". Rules in

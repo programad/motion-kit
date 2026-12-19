@@ -340,12 +340,13 @@ class Art:
         self.items.append(dict(kind='skin', part=None, colour=colour, join=join, group=group))
 
     def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0, skin=None, tag=None,
-            group='skin', on=None):
+            group='skin', on=None, near=False):
         """paint a shape with its part (on = a mode of its part's surface for this shape alone, see `on`): keys = {key name: the same outline redrawn}, clip = the name of a shape it
         stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
-        too) or 'only' (part of the skin only) or 'free' (part of the skin, joined with no filled corner: a tail), tag = worn only when the pose's `wear` names it"""
+        too) or 'only' (part of the skin only) or 'free' (part of the skin, joined with no filled corner: a tail), tag = worn only when the pose's `wear` names it,
+        near = a second copy of a part on the BACK (wings, a house), painted only while its side faces the lens: then it is in front of the body"""
         it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
-                  skin=skin, tag=tag, group=group, on=on)
+                  skin=skin, tag=tag, group=group, on=on, near=near)
         for k, s in it['keys'].items():
             assert s.ops == shape.ops, f'key {k!r} of {name or colour} has another structure'
         if name:
@@ -580,6 +581,12 @@ class Art:
             ba = it['a'] * getattr(self, '_wa', 1.0)                       # what its own turn leaves of it once it is behind
             hl = self._hand_limb.get(it['part'])
             nr = self._near(hl, pose) if hl else 1.0                       # a hand goes behind the body with its arm
+            if it.get('near'):                                             # what is on the back comes in FRONT of the body when the back
+                on_ = self._on(it['part'])                                 # (or that side of it) faces the lens: over the body's edge, a wipe
+                c_ = math.cos(math.radians(on_.get('phi', 0.0)) + self._theta(self.surfs[on_['surf']], pose))
+                nr = smooth(min(max(c_ / 0.4, 0.0), 1.0))
+                if nr <= 0.01:
+                    continue
             lon = getattr(self, '_lon', None)
             edge = getattr(self, '_edge', False)
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())

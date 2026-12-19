@@ -393,6 +393,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **A muzzle has its animal's shape**: `muzzle` is one of slab, round, pointed (fox, wolf), wide (hippo), long
     (crocodile, with teeth), disc (pig), beak, bill (duck), hook (parrot, owl, toucan), trunk; `snout` says how far
     THIS animal's stands out. A new animal picks its kind before anything else on the face.
+  - **What is on the back is in front from behind**: wings and a snail's house are painted twice, behind everything
+    and once more over the body (`add(near=True)`), and the second copy shows only while that side faces the lens,
+    coming in over the body's edge.
   - **A small animal is still a full mascot**: wings (`back='wings'|'beewings'`), a snail's house (`back='house'`),
     a snake's coil (`tail='coil'`), feelers, wing cases (`clothes=('elytra',)`), rings, `arms=False` and
     `feet='none'` are preset parts, and a mascot without arms or feet passes the same standard test.
