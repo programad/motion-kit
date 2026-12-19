@@ -132,17 +132,18 @@ class Art:
         it move as one."""
         self.bends[part] = (np.array(base, float), np.array(top, float))
 
-    def skin(self, colour, join=12.0):
+    def skin(self, colour, join=12.0, group='skin'):
         """here in the paint order, paint every shape and limb marked `skin=` as ONE outline in one colour, the
         inward corners where they meet filled by a curve: body, head, ears, arms and feet become one animal"""
-        self.items.append(dict(kind='skin', part=None, colour=colour, join=join))
+        self.items.append(dict(kind='skin', part=None, colour=colour, join=join, group=group))
 
-    def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0, skin=None, tag=None):
+    def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0, skin=None, tag=None,
+            group='skin'):
         """paint a shape with its part: keys = {key name: the same outline redrawn}, clip = the name of a shape it
         stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
         too) or 'only' (part of the skin only), tag = worn only when the pose's `wear` names it"""
         it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
-                  skin=skin, tag=tag)
+                  skin=skin, tag=tag, group=group)
         for k, s in it['keys'].items():
             assert s.ops == shape.ops, f'key {k!r} of {name or colour} has another structure'
         if name:
@@ -151,11 +152,11 @@ class Art:
         return it
 
     def limb(self, name, part, root, hand_part, l1, l2, widths, colour, bend=1.0, rest=(0.0, 100.0), shade=None,
-             skin=None):
+             skin=None, group='skin', sleeve=None):
         """a soft two-bone limb from a point of a part to the pivot of the hand part, painted here in the order;
         the pose places the hand (`hands[name] = (x, y)` in the part's own space, default `rest` from the root)"""
         it = dict(kind='limb', name=name, part=part, root=root, hand=hand_part, l1=l1, l2=l2, widths=widths,
-                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin)
+                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin, group=group, sleeve=sleeve)
         self.limbs[name] = it
         self.items.append(it)
 
@@ -279,7 +280,9 @@ class Art:
                 from .puppet import circles, merge, to_shape
                 core, arms = [], []
                 for o in self.items:
-                    if not o.get('skin') or o['part'] in hide:
+                    if not o.get('skin') or o['part'] in hide or o.get('group', 'skin') != it['group']:
+                        continue
+                    if o.get('tag') and o['tag'] not in wear:
                         continue
                     if o['kind'] == 'limb':
                         C, _ = self._limb(o, pose, W)
@@ -287,7 +290,8 @@ class Art:
                     else:
                         core.append(geom(self._shape(o, pose, W)))
                 core_g = merge(core, it['join'] * s)
-                self._core = to_shape(core_g)
+                if it['group'] == 'skin':
+                    self._core = to_shape(core_g)
                 cv.fill(to_shape(_no_pinholes(merge([core_g] + arms, it['join'] * s), 20 * s)), it['colour'])
                 continue
             if it.get('skin') == 'only':
@@ -303,6 +307,10 @@ class Art:
                     if core is not None:
                         cv.unclip()
                 cv.fill(sh, it['colour'])
+                if it['sleeve']:                                           # the top of the arm in the cloth's colour
+                    col, frac = it['sleeve']
+                    k = max(2, int(round(len(C) * frac)))
+                    cv.fill(hull([(x, y, r + 2.5 * sc) for x, y, r in C[:k]]), col)
                 continue
             sh = self._shape(it, pose, W)
             a = it['a']

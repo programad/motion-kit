@@ -1,0 +1,73 @@
+---
+name: make-mascot
+description: Make an animated mascot or character for a kids' story or an educational song (any animal, child, person or vehicle) from a one-line brief, with Motion Kit's preset parts, so it talks, sings, blinks, turns its head, wears clothes and acts the standard poses without new rig code. Use when someone asks for a mascot, a character, a cast for a story, or a vehicle with a face.
+---
+
+# Make a mascot
+
+A mascot here is a **spec**, not a drawing job: a short dict that picks a preset for every part of the body.
+`motionkit.presets` builds the drawing (100 or more shapes), `motionkit.character` gives every build the same
+contract, so the same acting, lip sync and travel move any of them. Read `docs/RULES.md` (Characters) first.
+The worked example is `examples/mascot-lab/crew.py` (six mascots and three vehicles) and its clips in
+`examples/mascot-lab/lab.py` (`crew_act`, `crew_talk`, `crew_go`).
+
+## 1. From the brief to a spec
+
+Ask at most one question (who is it for and what does it do in the story), then decide the rest yourself:
+
+1. **What it is** decides the silhouette. Pick the three parts that make it that thing and exaggerate them (a
+   rabbit is its ears and teeth, a frog is its wide head and eye mounds, a child is hair and clothes). Original
+   designs only: nothing that resembles an existing mascot.
+2. **Pick a preset per part** (`python -c "from motionkit import presets as p; print(p.HEADS, p.BODIES, p.EARS,
+   p.MUZZLES, p.NOSES, p.HAIR, p.FEET, p.TAILS, p.MARKS, p.CLOTHES, p.ACCESSORIES, p.VEHICLES)"`). Every field
+   and its default is in `presets.DEFAULT` (a walker) and `presets.VEHICLE` (a roller).
+3. **Proportions**: head 1.2 to 1.6 times the body's width, eyes large and uneven (`uneven` about 1.15), low on
+   the head for a young look. Children get `legs`, shoes, `hands='fingers'`, `muzzle='none'`, `nose='human'`.
+4. **Colours** are names in the film's `brand.json` (never a hex code in code): `skin`, `skin2` (belly and
+   muzzle), `hair`, `cloth`, `cloth2`, `accent`, `shoe`, `nose`, `ear_in`. Shades and lights are derived.
+5. A vehicle is `presets.vehicle(dict(kind='car' | 'truck' | 'bus', ...), pal)`: the face is on the cabin, the
+   wheels turn by the distance covered, the body rocks.
+
+```python
+from motionkit import presets, character
+ch = presets.build(dict(name='Tobi', head='egg', ears='long', muzzle='round', nose='button', teeth='buck',
+                        body='pear', tail='stub', hair='tuft', marks='spots', clothes=('vest',),
+                        colors=dict(skin='tobi_fur', skin2='tobi_light', nose='tobi_nose', cloth='tobi_cloth')), PAL)
+```
+
+## 2. Check it before anyone sees it
+
+1. `character.audit(ch)` must return an empty list (100 shapes or more, the standard parts and keys, one skin, a
+   body that bends, uneven eyes, hands that reach in every standard pose). Fix the spec, never the audit.
+2. Draw the sheet of the six standard poses and a head turn (as `crew.py` does) and LOOK at it: is it that animal
+   in black silhouette, do the clothes follow the body, is the face readable in every pose?
+3. A part the presets lack (a trunk, wings, a tractor's scoop) is added to `motionkit/presets.py` as a new
+   preset, with a one-line docstring where it is a function, so the next mascot gets it too. Only a one-off
+   hero mascot is drawn by hand (`motionkit.drawn`, example `examples/mascot-lab/capi.py`).
+
+## 3. Make it act
+
+```python
+P = character.standard_poses(ch)                     # rest, happy, wave, sing, oops, lean: scaled to this body
+actor = ch.actor(lambda t: drawn.act([(0, P['rest']), (1, P['wave']), (3, P['happy'])], t, 0.8))
+actor.draw(cv, t, x, ground_y, scale)                # breath, blinks and trailing parts come by themselves
+```
+
+- **Talk or sing**: `keys = character.say(lips_obj.at(t))` in the pose (see `motionkit.lips`: phonemes from
+  espeak-ng, or Rhubarb on a dry voice; for a song use the vocal stem).
+- **Look at someone**: `turn` and `nod` in the pose (-1..1). The face slides across the head; no second drawing.
+- **Cover ground**: `character.travel(ch, dist)` added to the pose; move `x` by the same `dist`.
+- **Wear**: clothes and accessories are in the spec; a tag can be put on and off with the pose's `wear`.
+- A story is several actors on one clock: who speaks is lip-synced, the others turn to the speaker
+  (`clip_crew_talk`).
+
+## 4. Before the preview
+
+`python examples/mascot-lab/lab.py --pops --only <clips>` (or the film's own pop check) must say `pops: none`.
+Then the usual order of the make-video skill: contact sheet, checks, live preview, and the master only after
+the person approves. Say plainly what you could not check (you cannot watch motion or hear sound).
+
+## Limits today
+
+One view (front, with a head that turns about 40 degrees each way); no side or back view yet. A walker steps in
+place while it travels (no profile walk). Shading is flat. A quadruped on four legs is `motionkit.animals`.

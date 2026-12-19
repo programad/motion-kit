@@ -197,6 +197,32 @@ Here, in `motionkit/drawn.py`:
   put on a vest (cut by the body) and glasses (children of the eyes and head).
 - Rive's newer soft shading (feather) has no equivalent here yet: shade is still a flat darker shape.
 
+## Round 8: any mascot from a spec (owner: "a framework where I can ask for a mascot", 19 Dec)
+
+The owner asked for the general case: any animal, child, person or vehicle, made by an AI from a request, for
+kids' stories and educational songs, from "tons of presets on body parts".
+
+![Six mascots and three vehicles built from specs](img/mascot-lab-crew.jpg)
+
+- `motionkit/character.py` is the contract: the part builders (`eye`, `mouth`, `hand`, `shade`), `Character`
+  and `Actor` (breath, blinks, trailing parts, hands kept on what they hold, wheels that turn), `standard_poses`
+  (six poses scaled to the character's own measures), `say` (lip sync for any mouth), `travel` (a walker steps, a
+  roller turns its wheels) and `audit` (what a drawing still lacks, as plain sentences).
+- `motionkit/presets.py` is the part library: 6 heads, 5 bodies, 7 ears, 3 muzzles, 5 noses, 6 hair, 3 feet,
+  4 tails, 3 marks, 6 clothes, 5 accessories, and `vehicle` (car, truck, bus). `build(spec, pal)` returns a
+  Character of 100 or more shapes with one skin, a bending body and clothes cut by it.
+- A head turns and nods with no second drawing: each face part has a depth and slides across the head
+  (`turn`, `nod` in the pose), the near part squashing toward the edge. It is a cheat good for about 40 degrees.
+- `examples/mascot-lab/crew.py`: a cat, a rabbit, a dog, a girl, a boy, a frog, a car, a truck and a bus, each a
+  spec of a few lines. Clips `crew_act` (six of them, one acting), `crew_talk` (three share a narration and turn
+  to the speaker), `crew_go` (two vehicles roll, a cat walks). Pops: none.
+- `.claude/skills/make-mascot/SKILL.md` is the procedure from a one-line brief to an acting mascot.
+- Where it lives: inside Motion Kit, as two modules, because it stands on `drawn`, `rig` and `lips`. The
+  alternative is its own repository (a mascot generator with Motion Kit as a dependency); worth it once the
+  presets have their own releases or a page-side runtime. Nothing here blocks that move.
+- Not done: a side and a back view (so a profile walk), Capi ported onto `character`, soft shading, a story
+  script layer (who is on screen, who says what) on top of `Actor`.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

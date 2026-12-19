@@ -321,6 +321,21 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **Clothes are cut by the body.** A garment is drawn larger than the body and clipped by the body's outline
     (`clip='body'`), so its edge IS the body's edge at every pose; glasses and hats are children of the head.
     What is worn is a tag (`tag=`, the pose's `wear`), not a second drawing.
+- Seventh remark (19 Dec): "create like a framework where I can ask for a mascot and an AI would be able to create
+  any kind of animal or cute kid or person, any kind of mascot... including vehicles... tons of presets on body
+  parts... a fully animatable 2D character that can lip sync, talk, rotate any direction without losing his body
+  shapes, and wear clothes, accessories". Rules:
+  - **A mascot is a spec.** A new mascot is a short dict of presets built by `motionkit.presets` (`build` for a
+    walker, `vehicle` for a roller), not new drawing code. A part the presets lack becomes a new preset.
+  - **Every character keeps one contract** (`motionkit.character`): parts `body`, `head`, `eye_l/r`, `pupil_l/r`,
+    a shape named `mouth`; keys `blink`, `happy`, `sad`, `open`, `wide`, `round`, `breath`; one skin; a body that
+    bends. So `standard_poses`, `say` (lip sync), `travel` and a head `turn`/`nod` work on any of them, and a
+    vehicle is a character too (`kind='roller'`, wheels, a stiff neck).
+  - **`character.audit(ch)` must return nothing** before a mascot is shown (100 shapes or more, the contract,
+    uneven eyes, hands that reach in every standard pose). Fix the spec, never the audit.
+  - **A head turns without a second drawing**: the face parts slide across the head by their depth and squash
+    toward its edge; the head's outline does not change.
+  - The written procedure for an agent is `.claude/skills/make-mascot/SKILL.md`.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

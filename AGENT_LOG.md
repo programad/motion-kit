@@ -2,6 +2,16 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 01:30 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 8: any mascot from a spec
+- Owner: "a framework where I can ask for a mascot and an AI would be able to create any kind of animal or cute
+  kid or person... including vehicles... tons of presets on body parts". Rules in docs/RULES.md (seventh remark).
+- New `motionkit/character.py` (the contract, shared acting, lip sync, travel, audit) and `motionkit/presets.py`
+  (part presets, `build`, `vehicle`). `examples/mascot-lab/crew.py`: six mascots and three vehicles from specs.
+  Clips `crew_act`, `crew_talk`, `crew_go`. Skill `.claude/skills/make-mascot/SKILL.md`.
+- Stands: drawn, character, presets checks pass (51 builds audited); pops none on the crew clips; stills looked
+  at; not watched in motion, sound not heard.
+- Next: the owner's verdict; a side view and a profile walk; port Capi onto `character`; a story script layer.
+
 ## 2026-12-19 00:40 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 7: one organic body
 - Owner on Capi: "a little bit better. The parts of his body look a little bit disconnected... one organic thing
   with clothes, glasses, accessories." Rules in docs/RULES.md (one skin, bend not hinge, clothes cut by the body).

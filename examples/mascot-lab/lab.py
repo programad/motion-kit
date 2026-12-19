@@ -27,6 +27,8 @@ from cast import CAST, FACES, POSES  # noqa: E402
 from lab_util import palette  # noqa: E402
 import capi  # noqa: E402
 from motionkit import drawn  # noqa: E402
+from motionkit import character  # noqa: E402
+import crew  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
 GROUND = 640
@@ -462,9 +464,131 @@ def clip_capi_parts():
     return 7.0, draw, None
 
 
-CLIPS = dict(capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+def clip_crew_act():
+    """six mascots built from specs go through the same poses: one acting, scaled to each body"""
+    names = ['mimi', 'tobi', 'dudu', 'lia', 'theo', 'zeca']
+    order = ['rest', 'happy', 'wave', 'lean', 'sing', 'oops', 'rest']
+    times = [0.0, 0.7, 1.9, 3.3, 4.6, 5.9, 7.2]
+    actors = []
+    for i, n in enumerate(names):
+        ch = crew.CREW[n]
+        P = character.standard_poses(ch)
+        plan = [(t0, P[o]) for t0, o in zip(times, order)]
+
+        def pose(t, plan=plan, i=i):
+            p = drawn.act(plan, t - 0.07 * i, 0.75)
+            wv = pulse(t - 0.07 * i, 2.5, 3.3, 0.2)
+            if wv and 'arm_r' in p.get('hands', {}):
+                p = dict(p)
+                h = dict(p['hands'])
+                h['arm_r'] = (h['arm_r'][0] + 10 * wv * math.sin(t * 13), h['arm_r'][1])
+                p['hands'] = h
+                p['hand_r'] = dict(p.get('hand_r', {}), rot=p.get('hand_r', {}).get('rot', 0.0) + 22 * wv * math.sin(t * 13))
+            return p
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for i, a in enumerate(actors):
+            a.draw(cv, t, 125 + 206 * i, GROUND, 0.46)
+        cur = [o for t0, o in zip(times, order) if t >= t0][-1]
+        label(cv, 'Six mascots from specs, one acting: ' + cur)
+    return 8.2, draw, None
+
+
+def clip_crew_talk():
+    """a girl, a dog and a car share a narration: whoever speaks is lip-synced, the others turn their heads to listen"""
+    g = KERF
+    words = lips.load_words(g['words'], g['t0'], g['t1'])
+    t0 = g['t0']
+    segs = lips.from_words([(w, s - t0, e - t0) for w, s, e in words], 'en-us')
+    env = lips.envelope(g['audio'], g['t0'], g['t1'])
+    L = lips.Lips(segs, (env[0] - t0, env[1]))
+    names = ['lia', 'dudu', 'bibi']
+    xs = [210, 585, 1020]
+    n = len(words)
+    cuts = [words[n // 3][1] - t0, words[2 * n // 3][1] - t0]
+
+    def turn_of(t):
+        """who speaks at t, as a soft number 0..2"""
+        return smooth(min(max((t - cuts[0] + 0.2) / 0.4, 0), 1)) + smooth(min(max((t - cuts[1] + 0.2) / 0.4, 0), 1))
+    actors = []
+    for i, nm in enumerate(names):
+        ch = crew.CREW[nm]
+
+        def pose(t, ch=ch, i=i):
+            who = turn_of(t)
+            mine = max(1.0 - abs(who - i), 0.0)                    # 1 while this one speaks
+            m, loud = L.at(t), L.loud(t)
+            keys = {k: v * mine for k, v in character.say(m, smile=0.5).items()}
+            keys['wide'] = max(keys['wide'], 0.5 * (1 - mine))
+            keys['happy'] = 0.3 + 0.3 * (1 - mine)
+            look = min(max(who - i, -1.0), 1.0)                    # the others look at the speaker
+            return drawn.blend(ch.rest, {
+                'turn': 0.85 * look, 'nod': 0.25 * mine * math.sin(t * 5.0),
+                'body': dict(rot=2 * look + 2 * mine * math.sin(t * 2.4), bend=7 * look, dy=4 * mine * loud),
+                'head': dict(rot=5 * look + 6 * mine * math.sin(t * 3.1)),
+                'brow_l': dict(dy=-12 * mine * loud), 'brow_r': dict(dy=-14 * mine * loud),
+                'pupil_l': dict(dx=7 * look), 'pupil_r': dict(dx=8 * look), 'keys': keys}, 1.0)
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for a, x, sc in zip(actors, xs, (0.74, 0.74, 0.8)):
+            a.draw(cv, t, x, GROUND, sc)
+        label(cv, 'Any mascot talks: one lip sync, heads turn to the speaker')
+        cur = [w for w, s, e in words if s - t0 - 0.05 <= t <= e - t0 + 0.25]
+        if cur:
+            gtext(cv, cur[-1], W / 2, 110, 40, 'primary_dark')
+    return g['t1'] - g['t0'], draw, (g['audio'], g['t0'], g['t1'])
+
+
+def clip_crew_go():
+    """a truck and a bus roll and a cat walks: `travel` moves a walker on its feet and a roller on its wheels"""
+    tuco, juba, mimi = crew.CREW['tuco'], crew.CREW['bus'], crew.CREW['mimi']
+    dur = 7.0
+
+    def dist(t, t_in, speed, t_stop):
+        """pixels covered: eases off from t_in, eases to a stop at t_stop"""
+        u = min(max((t - t_in) / (t_stop - t_in), 0.0), 1.0)
+        return speed * (t_stop - t_in) * (u * u * (3 - 2 * u))
+    ride = {}
+
+    def mover(ch, x0, t_in, speed, t_stop, extra=None):
+        def pose(t):
+            d = dist(t, t_in, speed, t_stop)
+            v = (dist(t + 0.05, t_in, speed, t_stop) - dist(t - 0.05, t_in, speed, t_stop)) / 0.1
+            p = drawn.blend(ch.rest, character.travel(ch, d), 1.0)
+            b = dict(p.get('body', {}))
+            if ch.kind == 'roller':
+                b['bend'] = b.get('bend', 0.0) - 0.05 * (dist(t + 0.15, t_in, speed, t_stop) - 2 * d + dist(t - 0.15, t_in, speed, t_stop)) / 0.0225 * 0.2
+            p['body'] = b
+            p['keys'] = dict(p.get('keys', {}), happy=0.5, wide=0.7, open=0.25 * min(abs(v) / 200.0, 1.0))
+            p['turn'] = 0.6 * min(max(v / 200.0, -1.0), 1.0)
+            return p
+        ride[ch.name] = (ch.actor(pose), x0, t_in, speed, t_stop)
+    mover(tuco, -400, 0.2, 235, 4.6)
+    mover(juba, -1500, 0.6, 300, 6.2)
+    mover(mimi, 1420, 0.3, -105, 4.4)
+
+    def draw(cv, t):
+        floor(cv, t)
+        for nm, sc, y in (('Juba', 0.62, GROUND - 40), ('Mimi', 0.6, GROUND - 8), ('Tuco', 0.72, GROUND + 20)):
+            a, x0, t_in, speed, t_stop = ride[nm]
+            a.draw(cv, t, x0 + dist(t, t_in, speed, t_stop), y, sc)
+        label(cv, 'Vehicles keep the same contract: wheels turn, bodies rock, faces act')
+    return dur, draw, None
+
+
+CLIPS = dict(crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    crew_act='Six mascots built by motionkit.presets from short specs (head, ears, muzzle, hair, body, clothes, accessories, '
+             'colours). They keep one contract (motionkit.character), so one set of poses, scaled to each body, moves them all.',
+    crew_talk='The same lip sync drives any mouth, and a head turns without a second drawing: eyes, brows and muzzle '
+              'slide across the head and squash toward its edge. The car keeps the same contract with a stiffer neck.',
+    crew_go='A vehicle is a character too: wheels turn by the distance covered, the body rocks on its springs, the '
+            'face acts. A walker covers ground on its feet with the same call.',
     cast='Four original puppets from four design records: a fox, a penguin, a dinosaur and a child. Each is balls '
          'and soft tubes placed in space and drawn flat, so the arms belong to the body (same colour, starting '
          'inside the shoulder) and every part hides behind the right thing.',
@@ -488,7 +612,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(crew_act='NEW: six mascots, one acting', crew_talk='NEW: any mascot talks', crew_go='NEW: vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 
