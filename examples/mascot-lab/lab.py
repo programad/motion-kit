@@ -705,9 +705,56 @@ def clip_snouts():
     return 8.0, draw, None
 
 
-CLIPS = dict(snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+def _turners(cast, span, lab_, x0, dx, scale, dur, wave=False):
+    """a row of mascots that turn all the way round, slowly, one beside the other"""
+    actors = []
+    for i, (C, n) in enumerate(cast):
+        ch = C[n]
+        P = character.standard_poses(ch) if wave else None
+
+        def pose(t, ch=ch, i=i, P=P):
+            u = min(max((t - 0.4 - 0.1 * i) / span, 0.0), 1.0)
+            sw = math.sin(t * 2.2 + i)
+            p = drawn.blend(ch.rest, {'yaw': ch.rest.get('yaw', 0.0) + 360.0 * u, 'body': dict(bend=2 * sw), 'keys': {'happy': 0.5, 'wide': 0.6}}, 1.0)
+            if P and u >= 1.0:
+                p = drawn.blend(p, P['wave'], min((t - 0.4 - 0.1 * i - span) / 0.4, 1.0))
+            return p
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for i, a in enumerate(actors):
+            a.draw(cv, t, x0 + dx * i, GROUND, scale)
+        label(cv, lab_)
+    return dur, draw, None
+
+
+def clip_garden():
+    """five small animals of the garden turn all the way round: a house, wings, feelers, a coil, no arms"""
+    return _turners([(zoo.CAST, n) for n in ('caco', 'joca', 'bela', 'zizi', 'sisi')], 6.0,
+                    'The garden: a snail, a ladybird, a butterfly, a bee, a snake', 150, 245, 0.54, 7.4)
+
+
+def clip_garden2():
+    """five more small animals turn all the way round: a caterpillar, an ant, a worm, a grasshopper, a dragonfly"""
+    return _turners([(zoo.CAST, n) for n in ('lala', 'fifi', 'mimo', 'gafa', 'lilo')], 6.0,
+                    'More of the garden: a caterpillar, an ant, a worm, a grasshopper, a dragonfly', 150, 245, 0.6, 7.4)
+
+
+def clip_arms():
+    """four mascots turn slowly, close up: the far arm goes behind the body, tusks and snouts stay on"""
+    return _turners([(zoo.CAST, 'bambu'), (crew.CAST, 'theo'), (zoo.CAST, 'tito'), (zoo.CAST, 'lobo')], 7.2,
+                    'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
+
+
+CLIPS = dict(garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    garden='Ten small animals join the zoo (36 animals now). Wings, a snail\'s house, feelers, a snake\'s coil, wing cases and a body '
+           'with no arms or feet are preset parts, so any spec can ask for them.',
+    garden2='Every one of them passes the same standard test as the big animals.',
+    arms='An arm on the far side slides in behind the edge of the body with its hand, its sleeve and its shade. The front and the '
+         'back show two arms, a side shows one.',
     snouts='A muzzle, a trunk, a beak and a cap brim are small round forms on the head. What is drawn on them wraps round them, so a '
            'mouth is seen from the side in profile and is gone when the head has turned away.',
     zoo_turn='Six of the 26 zoo animals (examples/mascot-lab/zoo.py). Each is a short spec built by motionkit.presets; a trunk, a muzzle '
@@ -747,7 +794,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(snouts='NEW: snouts turn', zoo_turn='NEW: the zoo turns', zoo_act='NEW: the zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(garden='NEW: the garden', garden2='NEW: more of the garden', arms='NEW: arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

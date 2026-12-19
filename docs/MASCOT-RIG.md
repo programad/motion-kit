@@ -289,6 +289,29 @@ extremes with its root sunk in the head. Lips without a snout are a low form of 
 a face is clipped to its snout or to the skin outline. The standard test checks that the mouth keeps a side in
 profile and never widens while the head turns away.
 
+### Round 11: the far arm, tusks, muzzle kinds, a garden (owner: "the entire arm ... is appearing on this side")
+- **What other tools do in a turn** (read 19 Dec): none of them works a turn out by itself. One turn value drives,
+  per part, a slide by depth (Live2D: a warp deformer per face part, keyed at the middle, left and right of
+  "Angle X", the far side made narrower; [tutorial](https://docs.live2d.com/en/cubism-editor-tutorials/xy/)), and
+  a switch of the paint order made in ONE step while the part is hidden (Rive: draw order rules are hold keys,
+  "Draw Order cannot be interpolated"; [docs](https://rive.app/docs/editor/animate-mode/animating-draw-order)).
+  Spine does the same with draw order keys and weighted meshes
+  ([mesh tips](https://eu.esotericsoftware.com/blog/Mesh-creation-tips-vertex-placement)). Here the angle is known
+  for every part, so the switch is computed: a part whose anchor has gone round the far side is clipped to what
+  lies outside the body.
+- `drawn._near(limb, pose)`: how much an arm is on the lens side, from where its shoulder is on the body's surface.
+  `drawn._cover(k)`: the clip for a part on its way behind (outside the body, plus a band inside its edge that
+  narrows to nothing). Arms, hands, sleeves, arm shades and snouts use it. `limb(ghost=True)` keeps a limb for
+  the poses and draws nothing.
+- `presets`: six more muzzle kinds and `snout`; tusks as parts; `back`, `tail='coil'|'sting'`, `feet='none'`,
+  `arms=False`, `marks='rings'`, `clothes=('elytra',)`, `accessories=('antennae',)`.
+- `examples/mascot-lab/zoo.py`: 36 animals (ten of the garden: snail, ladybird, butterfly, bee, caterpillar, snake,
+  ant, worm, grasshopper, dragonfly). Clips `garden`, `garden2`, `arms`.
+- Test calibration, said plainly: the profile-mouth limit grows with the snout's depth past 1 (a toucan's long beak
+  has a long mouth line from the side).
+- Weak: wings and a snail's house stay behind the body from the back view too (no part yet changes from behind to
+  in front); the snake is an upright body on a coil, it does not slither; nothing wraps round a body.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

@@ -2,6 +2,18 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 12:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 11: far arm, tusks, muzzle kinds, garden animals
+- Owner: the far arm and its shade showed on the lens side in a turn, tusks vanished, muzzles had the wrong shape
+  for the animal, more small animals wanted. Rules in docs/RULES.md (twelfth remark); notes and what Rive, Live2D
+  and Spine do in a turn in docs/MASCOT-RIG.md (round 11).
+- `drawn`: `_near`, `_cover` (a part goes behind an edge as a wipe, never see-through), ghost limbs. `presets`: six
+  muzzle kinds + `snout`, tusk parts, wings, a house, a coil, feelers, wing cases, rings, no arms, no feet.
+  `zoo.py`: 36 animals. `mascot_test`: checks for the far arm and the tusks.
+- Stands: all 55 mascots pass the standard test; pops none on garden, garden2, arms, snouts, zoo_turn. Looked at as
+  stills and contact strips only, never in motion.
+- Next: a part that changes from behind to in front (wings, a house seen from the back), a slithering snake, the
+  story layer. The owner's verdict on this round is open.
+
 ## 2026-12-19 09:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10c: mouths deformed on the snout
 - Owner: "still some bugs in the mouth shape when they turn. Maybe we need to deform the shape". Rules in
   docs/RULES.md (eleventh remark).

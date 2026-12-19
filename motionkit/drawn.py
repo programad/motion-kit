@@ -279,6 +279,41 @@ class Art:
         phi = math.radians(on['phi']) if on.get('phi') is not None else math.asin(min(max((on['at'] - sf['cx']) / sf['R'], -1.0), 1.0))
         return math.cos(phi + self._theta(sf, pose)) < 0.0
 
+    def _near(self, limb, pose):
+        """how much a limb is on the lens side of its body (1 near, 0 on the far side: then the body covers it).
+        A shoulder at the edge of the body is still seen (front and back view both show two arms): the body covers
+        an arm only once its shoulder is well round the far side."""
+        on = limb.get('on')
+        if not on or self.surfs[on['surf']]['type'] != 'round':
+            return 1.0
+        sf = self.surfs[on['surf']]
+        phi = math.radians(on['phi']) if on.get('phi') is not None else math.asin(min(max((limb['root'][0] - sf['cx']) / sf['R'], -1.0), 1.0))
+        return smooth(min(max((math.cos(phi + self._theta(sf, pose)) + 0.62) / 0.4, 0.0), 1.0))
+
+    def _outside_core(self):
+        """everything the skin does not cover (a clip for what is behind the body)"""
+        if self._outside is None:
+            from shapely.geometry import box as _box
+            from .puppet import to_shape
+            x0, y0, x1, y1 = self._core_g.bounds
+            m = 4.0 * max(x1 - x0, y1 - y0)
+            self._outside = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g))
+        return self._outside
+
+    def _cover(self, nr):
+        """the clip for an arm part of the way round to the far side (nr 1 near .. 0 far): everything outside the body,
+        and a band inside its edge that narrows to nothing, so the arm slides in behind the edge"""
+        k = round(nr, 2)
+        if k <= 0.0:
+            return self._outside_core()
+        if k not in self._covers:
+            from shapely.geometry import box as _box
+            from .puppet import to_shape
+            x0, y0, x1, y1 = self._core_g.bounds
+            m = 4.0 * max(x1 - x0, y1 - y0)
+            self._covers[k] = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g.buffer(-0.45 * (x1 - x0) * k)))
+        return self._covers[k]
+
     def _pivot(self, name, pose):
         """a part's pivot where the yaw puts it"""
         px, py = self.parts[name]['pivot']
@@ -320,11 +355,12 @@ class Art:
         return it
 
     def limb(self, name, part, root, hand_part, l1, l2, widths, colour, bend=1.0, rest=(0.0, 100.0), shade=None,
-             skin=None, group='skin', sleeve=None, on=None):
+             skin=None, group='skin', sleeve=None, on=None, ghost=False):
         """a soft two-bone limb from a point of a part to the pivot of the hand part, painted here in the order;
-        the pose places the hand (`hands[name] = (x, y)` in the part's own space, default `rest` from the root)"""
+        the pose places the hand (`hands[name] = (x, y)` in the part's own space, default `rest` from the root).
+        ghost=True keeps the limb for the poses and draws nothing (a mascot with no arms)"""
         it = dict(kind='limb', name=name, part=part, root=root, hand=hand_part, l1=l1, l2=l2, widths=widths,
-                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin, group=group, sleeve=sleeve,
+                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin, group=group, sleeve=sleeve, ghost=ghost,
                   on=dict(on, at=root[0]) if on else None)
         self.limbs[name] = it
         self.items.append(it)
@@ -464,6 +500,8 @@ class Art:
         hide = pose.get('hide', ())
         wear = pose.get('wear', self.wear)
         self._core = self._core_g = self._outside = None
+        self._covers = {}
+        self._hand_limb = {l['hand']: l for l in self.limbs.values()}
         for it in self.items:
             if only and it['part'] not in only:
                 continue
@@ -507,28 +545,46 @@ class Art:
             if it.get('skin') in ('only', 'free'):
                 continue
             if it['kind'] == 'limb':
+                if it.get('ghost'):
+                    continue
                 C, sc = self._limb(it, pose, W)
                 sh = hull(C)
-                if it['shade']:
-                    core = getattr(self, '_core', None)
-                    if core is not None:
-                        cv.clip(core)
-                    cv.fill(sh, it['shade'], 0.55, offset=(0.0, 6.0 * sc))
-                    if core is not None:
-                        cv.unclip()
-                cv.fill(sh, it['colour'])
+                nr = self._near(it, pose)
+                core = getattr(self, '_core', None)
+                sleeve = None
                 if it['sleeve']:                                           # the top of the arm in the cloth's colour
                     col, frac = it['sleeve']
                     k = max(2, int(round(len(C) * frac)))
-                    cv.fill(hull([(x, y, r + 2.5 * sc) for x, y, r in C[:k]]), col)
+                    sleeve = (hull([(x, y, r + 2.5 * sc) for x, y, r in C[:k]]), col)
+                wipe = nr < 0.99 and getattr(self, '_core_g', None) is not None
+                if it['shade'] and nr >= 0.01:                             # only an arm on the lens side shades the body
+                    if core is not None:
+                        cv.clip(core)
+                    if wipe:
+                        cv.clip(self._cover(nr))
+                    cv.fill(sh, it['shade'], 0.55 * nr, offset=(0.0, 6.0 * sc))
+                    if wipe:
+                        cv.unclip()
+                    if core is not None:
+                        cv.unclip()
+                if wipe:                                                   # an arm going to the far side slides in behind the edge
+                    cv.clip(self._cover(nr))                               # of the body: never a see-through arm, never the whole
+                cv.fill(sh, it['colour'])                                  # far arm on the lens side
+                if sleeve:
+                    cv.fill(*sleeve)
+                if wipe:
+                    cv.unclip()
                 continue
             sh, vis = self._seen(it, pose, W)
             a = it['a'] * vis
             ba = it['a'] * getattr(self, '_wa', 1.0)                       # what its own turn leaves of it once it is behind
+            hl = self._hand_limb.get(it['part'])
+            nr = self._near(hl, pose) if hl else 1.0                       # a hand goes behind the body with its arm
             lon = getattr(self, '_lon', None)
             edge = getattr(self, '_edge', False)
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
             behind = a < 0.99 * it['a'] and getattr(self, '_core_g', None) is not None and self._behind(it, pose)
+            wipe = nr < 0.99 and getattr(self, '_core_g', None) is not None    # a hand goes behind the body with its arm
             stay = None                                                    # what is drawn ON a face stays inside the face: a mouth, an
             if lon and lon['mode'] == 'attach' and not it.get('skin'):     # eye or a brow never hangs in the air beside the head
                 if lon.get('scale') == 'round' and lon.get('sub') == 'front':
@@ -543,32 +599,31 @@ class Art:
                 stay = self._core                                          # a mark pushed to the edge of a head narrower than its surface
             if a < 0.01 and not behind:
                 continue
+            if wipe:
+                cv.clip(self._cover(nr))
             if stay is not None:
                 clips = clips + [None]
                 cv.clip(stay)
             for c in clips[:-1] if stay is not None else clips:
                 cv.clip(self._shape(self.names[c], pose, W))
             lw = it['stroke'] * math.sqrt(abs(np.linalg.det(W[it['part']][:2, :2]))) if it['stroke'] else 0.0
-            if behind:                                                     # past the profile: the form covers it, the rest shows
-                if self._outside is None:
-                    from shapely.geometry import box as _box
-                    from .puppet import to_shape
-                    x0, y0, x1, y1 = self._core_g.bounds
-                    m = 4.0 * max(x1 - x0, y1 - y0)
-                    self._outside = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g))
-                cv.clip(self._outside)
+            if behind:                                                     # past the profile: the form covers it, the rest shows.
+                k = min(max(a / max(it['a'], 1e-6), 0.0), 1.0)             # It goes in behind the EDGE of the form (a wipe), it is
+                cv.clip(self._cover(k))                                    # never seen through: no half-clear snout over a face
                 if ba >= 0.01:
                     if it['stroke']:
                         cv.stroke(sh, it['colour'], lw, ba)
                     else:
                         cv.fill(sh, it['colour'], ba)
                 cv.unclip()
-            if a >= 0.01:
+            elif a >= 0.01:
                 if it['stroke']:
                     cv.stroke(sh, it['colour'], lw, a)
                 else:
                     cv.fill(sh, it['colour'], a)
             for c in clips:
+                cv.unclip()
+            if wipe:
                 cv.unclip()
 
     def count(self):

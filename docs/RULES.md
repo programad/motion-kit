@@ -377,6 +377,25 @@ broken; the others are for whoever writes the film (you, or Claude).
     to the skin's outline, so nothing hangs in the air beside a head that is narrower than its surface.
   - **Nothing turns see-through to leave**: a part that goes behind the head is covered by the head.
   - **Mouths are reviewed close up**: heads at 40 to 120 degrees, mouth closed and open, before a clip.
+- Twelfth remark (19 Dec): "the shadow below the head is showing the shadow of the arm that is on the other side of
+  the body when they are turning", "the entire arm that is supposed to be on the other side of the body is appearing
+  on this side, the camera side. That is totally wrong", "the elephant fangs are disappearing as the elephant
+  turns", "some muzzles don't have the correct shape considering each animal". Rules:
+  - **The far arm is behind the body**: shoulders are on the SIDES of a body (`on=dict(phi=±78)`), and an arm whose
+    shoulder has gone round the far side is painted only where it sticks out past the body, with its hand, its
+    sleeve and its shade (`drawn._near`). Front and back show two arms, a side shows one. Checked by
+    `mascot_test` at eight facings.
+  - **A part goes behind an edge, it is never seen through**: an arm or a snout on its way to the far side is wiped
+    at the edge of the body (`drawn._cover`), never drawn half clear over it. Other tools do the same thing in
+    one step: in Rive "Draw Order cannot be interpolated", so the order is switched while the part is hidden.
+  - **What stands out of a head stays on through the turn**: a tusk is a part of its own on the side of the head
+    (`vis='side'`), not a mark on the face that turns away with it. Checked by `mascot_test`.
+  - **A muzzle has its animal's shape**: `muzzle` is one of slab, round, pointed (fox, wolf), wide (hippo), long
+    (crocodile, with teeth), disc (pig), beak, bill (duck), hook (parrot, owl, toucan), trunk; `snout` says how far
+    THIS animal's stands out. A new animal picks its kind before anything else on the face.
+  - **A small animal is still a full mascot**: wings (`back='wings'|'beewings'`), a snail's house (`back='house'`),
+    a snake's coil (`tail='coil'`), feelers, wing cases (`clothes=('elytra',)`), rings, `arms=False` and
+    `feet='none'` are preset parts, and a mascot without arms or feet passes the same standard test.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

@@ -98,12 +98,28 @@ def test(ch, pal, pops=True):
                 out.append(f'{ch.name}: {nm} is not fully seen from the front')
             if seen(nm, back)[1] > 0.05:
                 out.append(f'{ch.name}: {nm} is seen from behind')
+    arms = [l for l in A.limbs.values() if l.get('on') and not l.get('ghost')]
+    if len(arms) == 2:                                             # the far arm is BEHIND the body: never both arms on the lens side
+        for yw in (0.0, 180.0):
+            if min(A._near(l, dict(rest, yaw=yw)) for l in arms) < 0.99:
+                out.append(f'{ch.name}: an arm is missing at yaw {yw:.0f} (front and back show two arms)')
+        for yw in (60.0, 90.0, 120.0, 240.0, 270.0, 300.0):
+            nr = sorted(A._near(l, dict(rest, yaw=yw)) for l in arms)
+            if nr[0] > 0.01:
+                out.append(f'{ch.name}: at yaw {yw:.0f} the arm of the far side is drawn on the lens side of the body')
+            if nr[1] < 0.99:
+                out.append(f'{ch.name}: at yaw {yw:.0f} the arm of the near side is hidden')
+    for sg, yws in (('tusk_l', (240.0, 270.0, 300.0)), ('tusk_r', (60.0, 90.0, 120.0))):   # tusks stay on through the turn
+        for yw in yws:
+            if sg in A.names and max(seen('tusk_l', dict(rest, yaw=yw))[1], seen('tusk_r', dict(rest, yaw=yw))[1]) < 0.5:
+                out.append(f'{ch.name}: no tusk is seen at yaw {yw:.0f}')
     if 'mouth' in A.names and 'head' in A.names and ch.kind != 'roller':   # the mouth turns WITH the head: it never keeps facing the lens
         wide = lambda q: float(q[:, 0].max() - q[:, 0].min())
         m0 = seen('mouth', front)[0].pts
         side = dict(rest, yaw=90.0)
         m9, h9 = seen('mouth', side)[0].pts, seen('head', side)[0].pts
-        if wide(m9) > 0.62 * wide(m0):
+        deep = (A._on('muzzle') or {}).get('deep', 0.0)            # a very long beak has a long mouth line from the side: its limit grows with it
+        if wide(m9) > 0.62 * max(1.0, deep) * wide(m0):
             out.append(f'{ch.name}: in profile the mouth is still drawn from the front ({wide(m9) / max(wide(m0), 1e-6):.0%} of its width)')
         on_m = A._on(A.names['mouth']['part'], A.names['mouth'])
         if on_m and on_m.get('forms') and wide(m9) < 0.06 * wide(m0):

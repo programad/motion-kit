@@ -19,8 +19,12 @@ Ask at most one question (who is it for and what does it do in the story), then 
    rabbit is its ears and teeth, a frog is its wide head and eye mounds, a child is hair and clothes). Original
    designs only: nothing that resembles an existing mascot.
 2. **Pick a preset per part** (`python -c "from motionkit import presets as p; print(p.HEADS, p.BODIES, p.EARS,
-   p.MUZZLES, p.NOSES, p.HAIR, p.FEET, p.TAILS, p.MARKS, p.CLOTHES, p.ACCESSORIES, p.VEHICLES)"`). Every field
+   p.MUZZLES, p.NOSES, p.HAIR, p.FEET, p.TAILS, p.MARKS, p.CLOTHES, p.ACCESSORIES, p.BACKS, p.VEHICLES)"`). Every field
    and its default is in `presets.DEFAULT` (a walker) and `presets.VEHICLE` (a roller).
+   The muzzle is the animal: `pointed` (fox, wolf), `wide` (hippo), `long` (crocodile), `disc` (pig), `bill`
+   (duck), `hook` (parrot, owl), `beak`, `trunk`, `slab`, `round`; `snout` (about 0.6 to 2.2) is how far it stands
+   out. A small animal uses `back='wings' | 'beewings' | 'house'`, `accessories=('antennae',)`, `marks='rings'`,
+   `clothes=('elytra',)` (a ladybird), `tail='coil'` with `arms=False, feet='none'` (a snake, a snail, a worm).
 3. **Proportions**: head 1.2 to 1.6 times the body's width, eyes large and uneven (`uneven` about 1.15), low on
    the head for a young look. Children get `legs`, shoes, `hands='fingers'`, `muzzle='none'`, `nose='human'`.
 4. **Colours** are names in the film's `brand.json` (never a hex code in code): `skin`, `skin2` (belly and
