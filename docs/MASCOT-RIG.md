@@ -380,6 +380,15 @@ person in a costume, whatever body it had. This round starts the designs again, 
   chorus with lip sync, the dance and head turns on the bars; `critters` now has head turns in the acting.
 - Not done: walking, flying off or crawling across the stage, a full turn, the standard test for these three.
 
+## Round 15: one piece, a ball for a head (owner: the bee "always facing the camera", feet and stalks "disconnected", 19 Dec)
+
+- Bee: `critters.sphere` turns the round head up to 80 degrees each way and past it (the far eye goes behind);
+  mouth and eyes share the rule. The abdomen is now plates with a furry front edge, creases, a pale underside,
+  a gloss and a curl (`bend`), not bands on an oval.
+- Owl: legs behind the body in the foot parts. Snail: the house is painted before the skin.
+- `critters.check`: every pose, look and dance move must paint as one piece. On its first run it found the owl's
+  face lines outside the head in a turn and the bee's feelers leaving the head; both fixed.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

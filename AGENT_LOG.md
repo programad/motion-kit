@@ -2,6 +2,12 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 15:20 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 15: one piece, bee head turn
+- Owner: bee never turned its head and its mouth drifted from its eyes, owl feet and snail stalks came off; wants
+  better shapes and abdomens. Rules in docs/RULES.md (sixteenth remark), notes in docs/MASCOT-RIG.md (round 15).
+- `critters.py`: `sphere`, `pieces`, `check`, owl legs, snail house behind, new bee abdomen. Check passes, pops none.
+- Stands: stills and strips only. Next: the owner's verdict; travel; the owl and snail on a fuller turn.
+
 ## 2026-12-19 14:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 14: owl, bee, snail turn, dance, sing
 - Owner: the three are a good start with many problems; wants head turns, dance, singing. Rules in docs/RULES.md
   (fifteenth remark), notes in docs/MASCOT-RIG.md (round 14).

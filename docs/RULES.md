@@ -440,6 +440,20 @@ broken; the others are for whoever writes the film (you, or Claude).
     that opens stays one beak: the dark inside reaches from the upper half to the lower one.
   - **A value that starts at the first bar starts from where that bar begins**, eased in from the first frame
     (the pop check found a jump at the first bar of the song).
+- Sixteenth remark (19 Dec): "the bee is not turning the head in all directions. She's always facing the camera.
+  And sometimes her mouth is misaligned with her face, her eyes. The owl feet sometimes look disconnected from the
+  body, and the slug eye thing... sometimes appear disconnected from the body when the body is behind the shell."
+  Rules:
+  - **A mascot is ONE piece in every pose**: nothing floats off it. `critters.check` paints every pose, look and
+    dance move of every hand-drawn mascot and counts its pieces (`critters.pieces`); the count must be 1. It runs
+    with `python examples/mascot-lab/critters.py`, before any clip.
+  - **A round head turns as a ball** (`critters.sphere`): every face part has its angle round the head, slides by
+    the sine of the turn and thins by its cosine, and is cut at the head's edge (`clip='head'`). Eyes and mouth use
+    the one rule, so they cannot drift apart; the far eye goes behind the head in profile.
+  - **Feet hang on legs**: a foot that is its own part has a leg painted behind the body, so a body that rises or
+    a foot that lifts never leaves a gap.
+  - **What the animal carries is painted before the animal** when its neck can pass in front of it: a snail's
+    house is behind its neck and its eye stalks, which are never cut by it.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and
