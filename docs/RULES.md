@@ -429,6 +429,17 @@ broken; the others are for whoever writes the film (you, or Claude).
     followers, blinks, lip sync (`critters.Critter`, `critters.talk`). The preset kit (`presets.build`) stays for
     crowds and children, not for a story's main animals.
   - **Quality before number**: no new species until the ones on the table are approved by the owner.
+- Fifteenth remark (19 Dec): "a good start, but they have lots of problems... Make them turn their heads, dance,
+  sing, and everything." Rules:
+  - **A hand-drawn mascot turns its head by sliding its face**: what is on the face moves across the head by its
+    depth and is squashed as it nears the edge (`critters.turned`, a table per mascot), and the animal adds its own
+    way of looking (`critters.look`: an owl swivels, a bee tips its head, a snail swings its neck and stalks).
+  - **A dance is written per body** (`critters.dance`): an owl bobs and flaps, a bee loops in the air and wags, a
+    snail rocks its neck and its stalks. One beat, three different moves; never one humanoid dance for all.
+  - **A closed eye is a drawn eye**: a lid that shuts carries a dark arc, never a flat disc of lid colour. A beak
+    that opens stays one beak: the dark inside reaches from the upper half to the lower one.
+  - **A value that starts at the first bar starts from where that bar begins**, eased in from the first frame
+    (the pop check found a jump at the first bar of the song).
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

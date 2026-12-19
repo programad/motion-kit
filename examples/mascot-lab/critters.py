@@ -141,16 +141,21 @@ def owl():
         stern = pen([(x0, top, 0), (x1, top, 0), (x1, cy - R * (0.9 if sg < 0 else -0.1), 0), (cx, cy - R * 0.45, None),
                      (x0, cy - R * (-0.1 if sg < 0 else 0.9), 0)])
         a.add(e, lid, 'owl_f_light', clip='iris_' + nm, keys={'blink': shut, 'sleepy': half, 'stern': stern})
+        a.add(e, pen([(x0, lo, 0), (cx, lo, None), (x1, lo, 0)], closed=False), 'owl_rim', stroke=6, clip='iris_' + nm,
+              keys={'blink': pen([(x0, cy + R * 0.05, 0), (cx, cy + R * 0.6, None), (x1, cy + R * 0.05, 0)], closed=False),
+                    'sleepy': pen([(x0, cy - R * 0.2, 0), (cx, cy - R * 0.05, None), (x1, cy - R * 0.2, 0)], closed=False),
+                    'stern': pen([(x0, cy - R * (-0.1 if sg < 0 else 0.9), 0), (cx, cy - R * 0.45, None),
+                                  (x1, cy - R * (0.9 if sg < 0 else -0.1), 0)], closed=False)})
         low = pen([(x0, cy + R + 16, 0), (x0, cy + R + 4, 0), (cx, cy + R + 4, None), (x1, cy + R + 4, 0), (x1, cy + R + 16, 0)])
         glad = pen([(x0, cy + R + 16, 0), (x0, cy + R * 0.7, 0), (cx, cy + R * 0.3, None), (x1, cy + R * 0.7, 0), (x1, cy + R + 16, 0)])
         a.add(e, low, 'owl_disc', clip='iris_' + nm, keys={'glad': glad})
 
     # ---- beak: the dark inside, a lower half that drops to talk, the hooked upper half over it
-    a.add('jaw', pen([(-15, -350, 5), (15, -350, 5), (0, -334, 4)]), 'mouth',
-          keys={'open': pen([(-17, -350, 5), (17, -350, 5), (0, -296, 6)])})
-    a.add('jaw', pen([(-13, -340, 5), (13, -340, 5), (0, -322, 5)]), 'owl_beak_dark',
-          keys={'open': pen([(-13, -312, 5), (13, -312, 5), (0, -292, 5)])})
-    a.add('jaw', oval(0, -338, 6, 3), 'tongue', a=0.0)
+    a.add('jaw', pen([(-17, -352, 5), (17, -352, 5), (9, -332, 6), (0, -324, 4), (-9, -332, 6)]), 'mouth', name='gape',
+          keys={'open': pen([(-22, -352, 5), (22, -352, 5), (15, -312, 8), (0, -288, 6), (-15, -312, 8)])})
+    a.add('jaw', oval(0, -318, 9, 7), 'tongue', clip='gape', keys={'open': oval(0, -306, 9, 9)})
+    a.add('jaw', pen([(-12, -338, 4), (0, -334, None), (12, -338, 4), (0, -322, 5)]), 'owl_beak_dark',
+          keys={'open': pen([(-18, -314, 4), (0, -304, None), (18, -314, 4), (0, -284, 6)])})
     a.add('beak', pen([(-24, -372, 10), (24, -372, 10), (8, -334, 6), (0, -322, 4), (-8, -334, 6)]), 'owl_beak', name='beak')
     a.add('beak', pen([(-30, -350, 0), (0, -340, None), (30, -350, 0), (30, -316, 0), (-30, -316, 0)]), 'owl_beak_dark', clip='beak', a=0.6)
     a.add('beak', oval(-7, -364, 7, 3.4, -14), 'paper', clip='beak', a=0.55)
@@ -254,7 +259,7 @@ def bee():
     # ---- abdomen: a fat drop pointing down and back, three dark bands, a pale tip and the sting
     ab = _rot(pen([(-190, -262, 60), (-20, -350, 90), (30, -262, 80), (-20, -174, 90)]), -20, -262, -20)
     ab2 = _rot(pen([(-194, -262, 62), (-20, -354, 92), (32, -262, 82), (-20, -170, 92)]), -20, -262, -20)
-    a.add('sting', _rot(pen([(-176, -274, 4), (-232, -262, 0), (-176, -250, 4)]), -20, -262, -20), 'bee_leg')
+    a.add('sting', _rot(pen([(-150, -278, 4), (-216, -262, 0), (-150, -246, 4)]), -20, -262, -20), 'bee_leg')
     a.add('abdomen', ab, F, name='abdomen', skin='only', keys={'breath': ab2})
     for x0, x1 in ((-170, -138), (-112, -76), (-52, -18)):
         a.add('abdomen', _rot(pen([(x0, -370, 0), (x1, -370, 0), (x1 + 10, -262, None), (x1, -150, 0), (x0, -150, 0), (x0 + 10, -262, None)]),
@@ -302,6 +307,9 @@ def bee():
         shut = pen([(x0, top, 0), (x1, top, 0), (x1, cy + ry * 0.4, 0), (cx, cy + ry + 12, None), (x0, cy + ry * 0.4, 0)])
         half = pen([(x0, top, 0), (x1, top, 0), (x1, cy - ry * 0.3, 0), (cx, cy - ry * 0.1, None), (x0, cy - ry * 0.3, 0)])
         a.add(e, lid, F, clip=e, keys={'blink': shut, 'sleepy': half})
+        a.add(e, pen([(x0, top + 6, 0), (cx, top + 8, None), (x1, top + 6, 0)], closed=False), 'bee_band', stroke=5, clip=e,
+              keys={'blink': pen([(x0, cy + ry * 0.05, 0), (cx, cy + ry * 0.5, None), (x1, cy + ry * 0.05, 0)], closed=False),
+                    'sleepy': pen([(x0, cy - ry * 0.3, 0), (cx, cy - ry * 0.1, None), (x1, cy - ry * 0.3, 0)], closed=False)})
         low = pen([(x0, cy + ry + 18, 0), (x0, cy + ry + 6, 0), (cx, cy + ry + 6, None), (x1, cy + ry + 6, 0), (x1, cy + ry + 18, 0)])
         glad = pen([(x0, cy + ry + 18, 0), (x0, cy + ry * 0.7, 0), (cx, cy + ry * 0.25, None), (x1, cy + ry * 0.7, 0), (x1, cy + ry + 18, 0)])
         a.add(e, low, F, clip=e, keys={'glad': glad})
@@ -452,7 +460,11 @@ def snail():
         lid = pen([(x0, top, 0), (x1, top, 0), (x1, top + 6, 0), (tx, top + 8, None), (x0, top + 6, 0)])
         shut = pen([(x0, top, 0), (x1, top, 0), (x1, ty + R * 0.4, 0), (tx, ty + R + 10, None), (x0, ty + R * 0.4, 0)])
         half = pen([(x0, top, 0), (x1, top, 0), (x1, ty - R * 0.2, 0), (tx, ty, None), (x0, ty - R * 0.2, 0)])
-        a.add(e, lid, SS, clip='w' + e, keys={'blink': shut, 'sleepy': half, 'shy': _moved(shut, dx, dy)})
+        a.add(e, lid, S, clip='w' + e, keys={'blink': shut, 'sleepy': half, 'shy': _moved(shut, dx, dy)})
+        arc = pen([(x0, ty + R * 0.05, 0), (tx, ty + R * 0.55, None), (x1, ty + R * 0.05, 0)], closed=False)
+        a.add(e, pen([(x0, top + 6, 0), (tx, top + 8, None), (x1, top + 6, 0)], closed=False), 'snail_mouth', stroke=4.5, clip='w' + e,
+              keys={'blink': arc, 'sleepy': pen([(x0, ty - R * 0.2, 0), (tx, ty, None), (x1, ty - R * 0.2, 0)], closed=False),
+                    'shy': _moved(arc, dx, dy)})
     return a
 
 
@@ -516,6 +528,64 @@ class Critter:
     def draw(self, cv, t, x, y, s=1.0):
         """paint the mascot at t with its feet at (x, y)"""
         self.art.draw(cv, self.pose(t), x, y, s)
+
+
+def turned(pose, k, table):
+    """the pose with the head turned by k (-1 left .. 1 right), the way a one-view drawing turns: what is on the face
+    slides across the head by its depth, and what nears the edge is squashed. table = {part: (dx, squash, side)}:
+    side says which way it must go to be squashed (0: both ways)"""
+    p = dict(pose)
+    for part, (dx, sq, side) in table.items():
+        near = abs(k) if side == 0 else max(k * side, 0.0)
+        d = dict(p.get(part, {}))
+        d['dx'] = d.get('dx', 0.0) + dx * k
+        d['sx'] = d.get('sx', 1.0) * (1.0 - sq * near)
+        p[part] = d
+    return p
+
+
+OWL_TURN = {'face': (40, 0.06, 0), 'beak': (22, 0.25, 0), 'eye_l': (4, 0.26, -1), 'eye_r': (4, 0.26, 1), 'pupil_l': (9, 0.0, 0),
+            'pupil_r': (9, 0.0, 0), 'tuft_l': (-12, 0.3, 1), 'tuft_r': (-12, 0.3, -1)}
+BEE_TURN = {'eye_l': (16, 0.3, -1), 'eye_r': (10, 0.3, 1), 'mouth': (22, 0.2, 0), 'glint_l': (5, 0.0, 0), 'glint_r': (5, 0.0, 0),
+            'ant_l': (-10, 0.0, 0), 'ant_r': (-6, 0.0, 0), 'head': (8, 0.0, 0)}
+SNAIL_TURN = {'stalk_l': (10, 0.0, 0), 'stalk_r': (-4, 0.0, 0), 'pupil_l': (8, 0.0, 0), 'pupil_r': (9, 0.0, 0), 'mouth': (8, 0.3, 1),
+              'feel_a': (4, 0.4, -1), 'feel_b': (4, 0.4, -1)}
+TURNS = dict(owl=OWL_TURN, bee=BEE_TURN, snail=SNAIL_TURN)
+
+
+def look(name, pose, k):
+    """a critter's pose with its head turned by k (-1..1): the face slides, and the animal adds its own way of looking
+    (an owl swivels its whole head, a bee tips it, a snail swings its neck and its stalks)"""
+    p = turned(pose, k, TURNS[name])
+    if name == 'owl':
+        _add(p, 'head', rot=7.0 * k)
+    elif name == 'bee':
+        _add(p, 'head', rot=9.0 * k)
+        _add(p, 'abdomen', rot=-5.0 * k)
+    else:
+        _add(p, 'head', bend=9.0 * k)
+        _add(p, 'stalk_l', rot=7.0 * k)
+        _add(p, 'stalk_r', rot=10.0 * k)
+    return p
+
+
+def dance(name, sway, hit, odd):
+    """what each critter does on a beat, in its own body: sway is -1..1 over a bar, hit is 1 on the beat and dies
+    away, odd alternates the sides. An owl bobs and flaps, a bee loops in the air and wags, a snail rocks its neck"""
+    if name == 'owl':
+        return {'body': dict(bend=12 * sway, rot=3 * sway, dy=12 * hit, sy=1.0 - 0.05 * hit, sx=1.0 + 0.04 * hit),
+                'head': dict(rot=-10 * sway, dy=5 * hit), 'wing_l': dict(rot=(46 if odd else 12) * hit + 6),
+                'wing_r': dict(rot=-(12 if odd else 46) * hit - 6), 'tip_l': dict(rot=12 * hit), 'tip_r': dict(rot=-12 * hit),
+                'foot_l': dict(dy=-16 * hit * odd, rot=14 * hit * odd), 'foot_r': dict(dy=-16 * hit * (1 - odd), rot=-14 * hit * (1 - odd)),
+                'tail': dict(rot=14 * sway), 'tuft_l': dict(rot=-10 * hit), 'tuft_r': dict(rot=10 * hit)}
+    if name == 'bee':
+        return {'body': dict(dx=26 * sway, dy=-30 * hit + 8, rot=-9 * sway), 'abdomen': dict(rot=16 * sway + 10 * hit),
+                'head': dict(rot=8 * sway), 'leg_f': dict(rot=-60 * hit * odd - 10), 'leg_f2': dict(rot=-60 * hit * (1 - odd) - 10),
+                'leg_m': dict(rot=20 * sway), 'leg_h': dict(rot=24 * sway), 'leg_m2': dict(rot=-16 * sway), 'leg_h2': dict(rot=-20 * sway),
+                'ant_l': dict(rot=-16 * hit), 'ant_r': dict(rot=16 * hit), 'sting': dict(rot=-8 * sway)}
+    return {'body': dict(sx=1.0 + 0.035 * hit, sy=1.0 - 0.03 * hit), 'head': dict(bend=11 * sway, dy=8 * hit, sy=1.0 - 0.05 * hit),
+            'shell': dict(rot=-4 * sway, dy=-6 * hit), 'stalk_l': dict(rot=(16 if odd else -8) * hit + 4 * sway),
+            'stalk_r': dict(rot=(-8 if odd else 16) * hit + 5 * sway), 'feel_a': dict(rot=-18 * hit), 'feel_b': dict(rot=14 * hit)}
 
 
 def talk(m):

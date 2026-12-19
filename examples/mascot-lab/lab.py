@@ -749,7 +749,9 @@ def clip_critters():
     for nm, x, sc, off in spots:
         art, rest, poses, follow, alive = critters.CAST[nm]
         order = [k for k in poses if k != 'rest']
-        plan = [(0.0, rest)] + [(0.6 + off + j * 1.5, poses[k]) for j, k in enumerate(order)] + [(0.6 + off + len(order) * 1.5, rest)]
+        looks = [critters.look(nm, rest, -1.0), critters.look(nm, rest, 1.0), critters.look(nm, poses[order[0]], -0.8)]
+        seq = looks[:2] + [poses[k] for k in order[:3]] + looks[2:] + [poses[k] for k in order[3:]]
+        plan = [(0.0, rest)] + [(0.5 + off + j * 1.3, q) for j, q in enumerate(seq)] + [(0.5 + off + len(seq) * 1.3, rest)]
         actors.append((critters.Critter(art, lambda t, plan=plan: drawn.act(plan, t, 0.6), follow, alive=alive), x, sc))
 
     def draw(cv, t):
@@ -757,7 +759,50 @@ def clip_critters():
         for c, x, sc in actors:
             c.draw(cv, t, x, GROUND, sc)
         label(cv, 'Each one is its own drawing: no shared face')
-    return 13.0, draw, None
+    return 15.5, draw, None
+
+
+def clip_critters_sing():
+    """the three sing and dance the goat chorus: each dances in its own body and turns its head with the bars"""
+    g = GOAT
+    words = lips.load_words(g['words'], g['t0'], g['t1'])
+    t0 = g['t0']
+    segs = lips.from_words([(w, s - t0, e - t0) for w, s, e in words], 'en-us')
+    env = lips.envelope(g['audio'], g['t0'], g['t1'])
+    L = lips.Lips(segs, (env[0] - t0, env[1]))
+    bt = json.load(open(g['beats']))
+    beats = [b - t0 for b in bt['beats'] if g['t0'] <= b <= g['t1']]
+    bars = [b - t0 for b in bt['bars'] if g['t0'] <= b <= g['t1']]
+
+    def since(lst, t):
+        prev = [b for b in lst if b <= t]
+        return (t - prev[-1], len(prev)) if prev else (9, 0)
+    actors = []
+    for i, (nm, x, sc) in enumerate((('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8))):
+        art, rest, poses, follow, alive = critters.CAST[nm]
+
+        def pose(t, i=i, nm=nm, rest=rest):
+            db, n = since(beats, t)
+            dbar, nb = since(bars, t)
+            hit = smooth(min(db / 0.09, 1)) * math.exp(-max(db - 0.09, 0) * 8)      # lands on the beat, never jumps
+            side = (1 if (nb + i) % 2 else -1)
+            if nb:
+                sway = side * (2 * smooth(min(dbar / 0.45, 1)) - 1)
+            else:                                                # before the first bar: ease to where that bar starts from
+                sway = -(1 if (1 + i) % 2 else -1) * smooth(min(t / 0.5, 1.0))
+            loud = L.loud(t)
+            keys = critters.talk(L.at(t))
+            keys['glad'] = 0.3 + 0.5 * loud
+            p = drawn.blend(rest, dict(critters.dance(nm, sway, hit, n % 2), keys=keys), 1.0)
+            return critters.look(nm, p, 0.8 * sway)
+        actors.append((critters.Critter(art, pose, follow, alive=alive), x, sc))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for c, x, sc in actors:
+            c.draw(cv, t, x, GROUND, sc)
+        label(cv, 'They sing and dance, each in its own body')
+    return g['t1'] - g['t0'], draw, (g['audio'], g['t0'], g['t1'])
 
 
 def clip_critters_talk():
@@ -841,11 +886,13 @@ def clip_arms():
                     'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
 
 
-CLIPS = dict(critters=clip_critters, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+CLIPS = dict(critters=clip_critters, critters_sing=clip_critters_sing, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
     critters='An owl, a bee and a snail, each drawn by hand with its own anatomy: the owl has a facial disc, iris eyes, a beak and '
              'wings; the bee is mostly eyes and fluff; the snail carries its eyes on stalks. Only the tools underneath are shared.',
+    critters_sing='Each one dances in its own body: the owl bobs and flaps, the bee loops in the air, the snail rocks its neck and '
+                  'its stalks. The head turns by sliding the face across the head, as in a Rive file.',
     critters_talk='The same lip sync opens a beak, a bee\'s jaws and a snail\'s mouth.',
     bodies='A body plan is a preset like any other part: a long body behind a raised chest (slug, snail, snake, caterpillar), an '
            'abdomen behind a thorax in the air (bee, dragonfly), a barrel and hind legs behind the chest (four legs), wings for arms and '
@@ -896,7 +943,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters='NEW: owl, bee, snail', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters='NEW: owl, bee, snail', critters_sing='NEW: they sing and dance', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

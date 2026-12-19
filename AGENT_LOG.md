@@ -2,6 +2,12 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 14:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 14: owl, bee, snail turn, dance, sing
+- Owner: the three are a good start with many problems; wants head turns, dance, singing. Rules in docs/RULES.md
+  (fifteenth remark), notes in docs/MASCOT-RIG.md (round 14).
+- `critters.py`: drawing faults fixed, `turned`, `look`, `dance`. Lab clip critters_sing; pops none on the three clips.
+- Stands: stills and strips only, never seen in motion. Next: travel for each, a wider turn, the owner's verdict.
+
 ## 2026-12-19 14:30 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 13: owl, bee, snail as their own drawings
 - Owner: the preset animals all have the same human face; rethink from scratch. Rules in docs/RULES.md (fourteenth
   remark), notes in docs/MASCOT-RIG.md (round 13).

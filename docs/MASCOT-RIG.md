@@ -369,6 +369,17 @@ person in a costume, whatever body it had. This round starts the designs again, 
 - Not done: these three have one view each (no turn), no walk or crawl cycle, and they are not on the
   `character` contract or in the standard test yet. Judged from stills and strips only.
 
+## Round 14: the three turn their heads, dance and sing (owner: "a good start, but lots of problems", 19 Dec)
+
+- Faults fixed after a close-up pass: closed eyes were flat discs (now a lid with a dark arc), the owl's lower beak
+  came off when it opened, the bee's sting floated behind it, the snail's lids had the wrong colour.
+- `critters.turned(pose, k, table)` and `critters.look(name, pose, k)`: the head turn of a one-view drawing, as in
+  Rive's sample files: features slide by their depth and squash toward the edge. About 40 degrees each way; there
+  is no profile or back view.
+- `critters.dance(name, sway, hit, odd)`: a move per body on the same beats. Lab clip `critters_sing`: the goat
+  chorus with lip sync, the dance and head turns on the bars; `critters` now has head turns in the acting.
+- Not done: walking, flying off or crawling across the stage, a full turn, the standard test for these three.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless
