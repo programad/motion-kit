@@ -2,6 +2,12 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-18 22:40 BRT · Claude Code cloud thread, Fable 5.2 · Real Rive mascots taken apart
+- Owner: "still too simple... download the Duolingo mascot and some others. How are they doing it? Are they SVGs?"
+- Read rive-app's sample `.riv` files object by object; numbers and conclusions in docs/MASCOT-RIG.md ("What real
+  Rive mascots are made of"). Duolingo's own files could not be reached from the cloud box and are not public.
+- Next: art first. A mascot as real drawn vector paths (SVG, one or two views) and a binder onto the rig's bones.
+
 ## 2026-12-18 18:10 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 5: merged designed shapes, fixed paint order, pop check
 - Owner on round 4: "still terrible... just ellipses... things changing a layer position, very abrupt, very violent,
   sometimes flickering... merging shapes, shape shifting". Rules in docs/RULES.md (three rules and a check).

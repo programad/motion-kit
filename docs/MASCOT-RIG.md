@@ -136,6 +136,36 @@ Still basic, said plainly: bodies and limbs are still balls and hoses under the 
 are ovals, tails are tapered hoses, and every design here was written as numbers by an agent that cannot watch it
 move. The engine can now carry designed outlines; the designs themselves are the weak part.
 
+## What real Rive mascots are made of (files taken apart, 19 Dec)
+
+The owner asked how the Duolingo mascot and others are made, and whether they are SVGs. A `.riv` file was read
+object by object with the type tables in rive-runtime (`include/rive/generated`), on the sample files in rive-app's
+own repositories:
+
+| file | what the character is | drawn shapes | hand-drawn paths | path points | bones | clips |
+|---|---|---|---|---|---|---|
+| `spotify_kids_demo.riv` (furry monster) | flat vector art | 79 | 65 (+19 ellipses) | 237 | 8 | 8 |
+| `joel_v3.riv` (person) | flat vector art with strokes | 108 | 121 | 596 | 22 | 4 |
+| `hero-v6.riv` | flat vector art | 122 | 70 (+65 ellipses) | 447 | 66 | 17 |
+| `birb.riv` (bird) | 16 PNG pictures of a 3D render | 1 | 0 | 0 | 11 | 0 |
+
+- A Rive mascot is **an illustrator's drawing**: dozens of Bezier paths placed by hand (the same thing an SVG
+  holds; Rive imports SVG and stores the paths in its own binary file with bones, animations and a state machine).
+  It is not built from primitives. The monster's fur is about thirty overlapping tufts in one colour plus thin
+  darker curves for the folds; its face is cut by clips.
+- The soft "3D" mascots are not vector at all: pictures cut into parts and moved by bones.
+- They are drawn for ONE view. None of these files turns the character round; a second view is a second drawing.
+- Few bones (8 for the monster). The quality is in the drawing, the motion in a handful of timelines blended by
+  joysticks (`Squash&Strech Joystick`, `Arm1_Joystick`, `Hair_Joystick`, `Blink_Joystick`).
+- Duolingo: its characters ship as Rive files inside the apps (its blog: one runtime file per character, 20+ mouth
+  shapes, separate states for body and mouth; Lily's video call file is under 1 MB with nested artboards for head
+  and body). Its still illustrations on the web are SVG. Its files are not public and are its own property: study
+  only, never copy.
+
+What it means here: the puppets are about a dozen generated forms each, a real mascot is 80 to 120 drawn shapes.
+The next step is art first: a mascot drawn as real vector paths for one or two views (an SVG), and a binder that
+hangs those paths on the rig's bones, instead of more generated geometry.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless
