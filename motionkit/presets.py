@@ -131,6 +131,7 @@ def build(spec, pal):
     A.part('cheeks', 'head', pivot=(0, hy + b * 0.3))
     A.part('muzzle', 'head', pivot=(0, hy + b * 0.42))
     A.part('trunk', 'muzzle', pivot=(0, hy + b * 0.2))
+    A.part('nosep', 'muzzle', pivot=(0, hy + b * 0.42))
     A.part('nosetip', 'head', pivot=(0, hy + b * 0.1 + 16 * k))
     A.surface('torso', 0.0, bw, depth=S['body_depth'])
     A.surface('skull', 0.0, a, depth=S['head_depth'], key='head_yaw')
@@ -149,7 +150,10 @@ def build(spec, pal):
     A.on('puff_r', 'skull', 'attach')
     A.on('hat', 'skull', 'outline')
     if S['muzzle'] != 'none':                                      # a snout stands out of the head in profile
-        A.on('muzzle', 'skull', 'attach', phi=0, scale='thin', thin=0.74, vis='side')
+        r_, dp_ = dict(slab=(0.72, 0.62), round=(0.46, 0.8), beak=(0.3, 1.25), trunk=(0.5, 0.6)).get(S['muzzle'], (0.6, 0.6))
+        A.on('muzzle', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, forms=('muzzle',), vis='side')
+        A.on('trunk', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, sub='tip', vis='side', at=0.0)
+        A.on('nosep', 'skull', 'attach', phi=0, scale='round', r=a * r_, deep=dp_, sub='tip', vis='side', at=0.0)
     A.on('nosetip', 'skull', 'attach', phi=0, vis='side')         # a person's nose shows in profile only
     trail, face = [], {'eye_l': 0.3, 'eye_r': 0.3, 'brow_l': 0.32, 'brow_r': 0.32, 'muzzle': 0.42, 'cheeks': 0.3,
                        'ear_l': -0.1, 'ear_r': -0.1, 'hair': 0.05, 'hat': 0.03, 'puff_l': -0.12, 'puff_r': -0.12}
@@ -519,19 +523,19 @@ def build(spec, pal):
     ny = hy + b * 0.1
     nose = S['nose']
     if nose == 'slab':
-        A.add('muzzle', pen([(-a * 0.2, ny - 16 * k, 15 * k), (a * 0.22, ny - 18 * k, 15 * k), (a * 0.15, ny + 16 * k, 15 * k), (-a * 0.13, ny + 17 * k, 15 * k)]), NOSE)
-        A.add('muzzle', oval(-a * 0.08, ny + 3 * k, 6 * k, 4 * k, 20), tone(pal, NOSE, -0.3))
-        A.add('muzzle', oval(a * 0.1, ny + 2 * k, 6 * k, 4 * k, -20), tone(pal, NOSE, -0.3))
-        A.add('muzzle', oval(0, ny - 11 * k, 13 * k, 3.4 * k), 'paper', a=0.3)
+        A.add('nosep', pen([(-a * 0.2, ny - 16 * k, 15 * k), (a * 0.22, ny - 18 * k, 15 * k), (a * 0.15, ny + 16 * k, 15 * k), (-a * 0.13, ny + 17 * k, 15 * k)]), NOSE)
+        A.add('nosep', oval(-a * 0.08, ny + 3 * k, 6 * k, 4 * k, 20), tone(pal, NOSE, -0.3))
+        A.add('nosep', oval(a * 0.1, ny + 2 * k, 6 * k, 4 * k, -20), tone(pal, NOSE, -0.3))
+        A.add('nosep', oval(0, ny - 11 * k, 13 * k, 3.4 * k), 'paper', a=0.3)
         A.add('muzzle', pen([(0, ny + 16 * k, 0), (0, my - 6 * k, 0)], closed=False), NOSE, stroke=4 * k)
     elif nose == 'button':
-        A.add('muzzle', pen([(-18 * k, ny + 6 * k, 9 * k), (18 * k, ny + 6 * k, 9 * k), (0, ny + 30 * k, 8 * k)]), NOSE)
-        A.add('muzzle', oval(-4 * k, ny + 11 * k, 7 * k, 3 * k), 'paper', a=0.35)
+        A.add('nosep', pen([(-18 * k, ny + 6 * k, 9 * k), (18 * k, ny + 6 * k, 9 * k), (0, ny + 30 * k, 8 * k)]), NOSE)
+        A.add('nosep', oval(-4 * k, ny + 11 * k, 7 * k, 3 * k), 'paper', a=0.35)
         A.add('muzzle', pen([(0, ny + 28 * k, 0), (0, my - 6 * k, 0)], closed=False), NOSE, stroke=4 * k)
     elif nose == 'horn':
-        A.add('muzzle', pen([(-a * 0.13, ny + 30 * k, 0), (-a * 0.02, ny - 62 * k, 9 * k), (a * 0.15, ny + 30 * k, 0)]), HORN, name='hornshape')
-        A.add('muzzle', pen([(-a * 0.2, ny + 4 * k, 0), (a * 0.3, ny + 4 * k, 0), (a * 0.3, ny + 40 * k, 0), (-a * 0.2, ny + 40 * k, 0)]), tone(pal, HORN, -0.16), clip='hornshape', a=0.7)
-        A.add('muzzle', pen([(a * 0.2, ny + 34 * k, 0), (a * 0.27, ny + 2 * k, 6 * k), (a * 0.36, ny + 34 * k, 0)]), HORN)
+        A.add('nosep', pen([(-a * 0.13, ny + 30 * k, 0), (-a * 0.02, ny - 62 * k, 9 * k), (a * 0.15, ny + 30 * k, 0)]), HORN, name='hornshape')
+        A.add('nosep', pen([(-a * 0.2, ny + 4 * k, 0), (a * 0.3, ny + 4 * k, 0), (a * 0.3, ny + 40 * k, 0), (-a * 0.2, ny + 40 * k, 0)]), tone(pal, HORN, -0.16), clip='hornshape', a=0.7)
+        A.add('nosep', pen([(a * 0.2, ny + 34 * k, 0), (a * 0.27, ny + 2 * k, 6 * k), (a * 0.36, ny + 34 * k, 0)]), HORN)
         for sg in (-1, 1):
             A.add('muzzle', oval(sg * a * 0.2, my - 26 * k, 5 * k, 6.5 * k, sg * 18), tone(pal, SK2, -0.4))
     elif nose == 'dots':
@@ -539,8 +543,8 @@ def build(spec, pal):
             A.add('muzzle', oval(sg * 13 * k, ny + 14 * k, 5 * k, 6.5 * k, sg * 18), tone(pal, SK, -0.4))
     elif nose == 'human':
         A.add('nosetip', squircle(0, ny + 16 * k, 15 * k, 13 * k), SK, skin='only')
-        A.add('muzzle', pen([(-9 * k, ny + 22 * k, 0), (0, ny + 30 * k, None), (10 * k, ny + 21 * k, 0)], closed=False), SKs, stroke=5 * k)
-        A.add('muzzle', oval(0, ny + 16 * k, 9 * k, 6 * k), SKl, a=0.5)
+        A.add('nosep', pen([(-9 * k, ny + 22 * k, 0), (0, ny + 30 * k, None), (10 * k, ny + 21 * k, 0)], closed=False), SKs, stroke=5 * k)
+        A.add('nosep', oval(0, ny + 16 * k, 9 * k, 6 * k), SKl, a=0.5)
     mw = a * (0.5 if not human else 0.4) * (0.6 if mz == 'beak' else 1.0)
     if mz != 'trunk':
         mouth(A, 'muzzle', 0, my, mw, teeth=S['teeth'] if S['teeth'] != 'tusks' else None, drop=0.9 if human else 1.0)
@@ -613,8 +617,8 @@ def build(spec, pal):
         ty = hy - b * 0.6
         A.add('hat', pen([(-a * 0.9, ty, 0), (-a * 0.84, ty - b * 0.74, a * 0.66), (a * 0.84, ty - b * 0.74, a * 0.66), (a * 0.9, ty, 0)]), CL2, name='capdome')
         shade(A, 'hat', 'capdome', CL2s, -a, a, ty - b * 0.2, b * 0.24, a=0.6)
-        A.add('hat', pen([(-a * 0.3, ty - 14 * k, 12 * k), (a * 1.24, ty - 10 * k, 14 * k), (a * 1.2, ty + 14 * k, 14 * k), (-a * 0.3, ty + 10 * k, 10 * k)]), ACC,
-              on=dict(surf='skull', mode='attach', at=a * 0.47, phi=20, scale='thin', thin=0.7, out=1.12, vis='side'))
+        A.add('hat', pen([(-a * 0.78, ty - 12 * k, 12 * k), (a * 0.78, ty - 12 * k, 12 * k), (a * 0.74, ty + 13 * k, 13 * k), (-a * 0.74, ty + 13 * k, 13 * k)]), ACC,
+              on=dict(surf='skull', mode='attach', at=0.0, phi=0, scale='round', r=a * 0.78, deep=0.75, sub='outline', vis='side'))
         A.add('hat', oval(0, ty - b * 0.7, 10 * k, 7 * k), ACC)
         A.add('hat', pen([(0, ty - b * 0.66, 0), (a * 0.1, ty - 10 * k, 0)], closed=False), CL2s, stroke=3 * k)
     if 'beanie' in acc:

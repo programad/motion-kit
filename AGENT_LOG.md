@@ -2,6 +2,13 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 09:15 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10b: a snout is a form
+- Owner: "as they turn, the mouth keeps facing the camera and it vanishes too late". Rules in docs/RULES.md (tenth remark).
+- `drawn`: attach `scale='round'` (snout as a round form; `sub` outline, front, tip), shape names kept on the items.
+  `presets`: muzzle, trunk, nose part `nosep`, cap brim on it. `mascot_test`: the mouth turns with the head.
+- Stands: all 45 pass the standard test; pops none; every mascot looked at in twelve facings; small MP4 previews
+  made for the owner's phone (not in git). People's profile is still flat.
+
 ## 2026-12-19 08:30 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10: a zoo and a standard test
 - Owner: "add all the animals in a zoo as mascots... all positions, all situations, all animations with accessories...
   Create a standard test for every single mascot, and if you find any bugs, fix the bug in the underlying

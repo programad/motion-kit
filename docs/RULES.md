@@ -359,6 +359,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **What sticks out ahead goes behind the form when the mascot turns away** (a muzzle, a trunk, a cap's brim:
     `vis='side'`); it does not fade in the air. A tail joins the skin with no filled corner (`skin='free'`), and
     an arm's join is filled only where it meets the body, so a gap opens little by little.
+- Tenth remark (19 Dec): "as they turn, the mouth keeps facing the camera and it vanishes too late when they're
+  almost turned around... go frame by frame, checking the problems and applying fixes". Rules:
+  - **A muzzle, a beak, a trunk and a cap's brim are forms, not stickers** (`art.on(..., 'attach',
+    scale='round', r=, deep=, forms=)`): the form narrows to its depth in profile, what is drawn on it (mouth,
+    nostrils, whiskers) wraps round it and is seen from the side, the nose sits on its tip (`sub='tip'`), and all
+    of it is out of sight when the head has turned about 140 degrees away.
+  - **The standard test checks it**: in profile the mouth is narrower than from the front and lies on the side the
+    head faces; at 140 degrees it is not seen.
+  - **A turn is reviewed frame by frame**: every mascot drawn at twelve facings in a row, looked at, before a clip.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

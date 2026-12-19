@@ -684,9 +684,32 @@ def clip_zoo_act():
     return 6.2, draw, None
 
 
-CLIPS = dict(zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+def clip_snouts():
+    """four animals with a muzzle, a trunk or a beak turn slowly, close up, while their mouths move"""
+    cast = [(crew.CAST, 'dudu'), (zoo.CAST, 'popo'), (zoo.CAST, 'tito'), (zoo.CAST, 'lolo')]
+    actors = []
+    for i, (C, n) in enumerate(cast):
+        ch = C[n]
+
+        def pose(t, ch=ch, i=i):
+            u = min(max((t - 0.4) / 7.2, 0.0), 1.0)
+            op = 0.5 + 0.5 * math.sin(t * 5.0 + i)
+            return drawn.blend(ch.rest, {'yaw': ch.rest.get('yaw', 0.0) + 360.0 * u, 'keys': {'open': 0.7 * op, 'wide': 0.5, 'happy': 0.4}}, 1.0)
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for i, a in enumerate(actors):
+            a.draw(cv, t, 175 + 310 * i, GROUND, 0.74)
+        label(cv, 'A snout is a form: the mouth wraps round it, the nose is on its tip')
+    return 8.0, draw, None
+
+
+CLIPS = dict(snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    snouts='A muzzle, a trunk, a beak and a cap brim are small round forms on the head. What is drawn on them wraps round them, so a '
+           'mouth is seen from the side in profile and is gone when the head has turned away.',
     zoo_turn='Six of the 26 zoo animals (examples/mascot-lab/zoo.py). Each is a short spec built by motionkit.presets; a trunk, a muzzle '
              'or a beak goes behind the head when the animal turns away.',
     zoo_act='Every mascot passes one standard test (python -m motionkit.mascot_test): every side, pose, expression, talk, travel, '
@@ -724,7 +747,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(zoo_turn='NEW: the zoo turns', zoo_act='NEW: the zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(snouts='NEW: snouts turn', zoo_turn='NEW: the zoo turns', zoo_act='NEW: the zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

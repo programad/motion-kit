@@ -98,6 +98,22 @@ def test(ch, pal, pops=True):
                 out.append(f'{ch.name}: {nm} is not fully seen from the front')
             if seen(nm, back)[1] > 0.05:
                 out.append(f'{ch.name}: {nm} is seen from behind')
+    if 'mouth' in A.names and 'head' in A.names and ch.kind != 'roller':   # the mouth turns WITH the head: it never keeps facing the lens
+        wide = lambda q: float(q[:, 0].max() - q[:, 0].min())
+        m0 = seen('mouth', front)[0].pts
+        side = dict(rest, yaw=90.0)
+        m9, h9 = seen('mouth', side)[0].pts, seen('head', side)[0].pts
+        if wide(m9) > 0.62 * wide(m0):
+            out.append(f'{ch.name}: in profile the mouth is still drawn from the front ({wide(m9) / max(wide(m0), 1e-6):.0%} of its width)')
+        if m9[:, 0].mean() < h9[:, 0].mean() + 0.2 * (h9[:, 0].max() - h9[:, 0].mean()):
+            out.append(f'{ch.name}: in profile the mouth is not on the side the head faces')
+        away = dict(rest, yaw=140.0)
+        al = seen('mouth', away)[1]
+        on = A._on(A.names['mouth']['part'], A.names['mouth'])
+        if on and on.get('scale') == 'round':                    # on a snout, what its own turn leaves is painted beside the head
+            al = max(al, A._wa)
+        if al > 0.05:
+            out.append(f'{ch.name}: the mouth is still seen when the head has turned 140 degrees away')
     if 'head' in A.names and 'white_l' in A.names:
         hp = seen('head', front)[0].pts
         for nm in ('white_l', 'white_r'):

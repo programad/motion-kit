@@ -270,6 +270,15 @@ kids' stories and educational songs, from "tons of presets on body parts".
      only where the skin does not cover them once they have turned away, so they slide behind the head.
   7. "Too fast" is measured against the mascot's own size, so a bus is not failed for being long.
 
+### Round 10b: a snout is a form (owner: "the mouth keeps facing the camera and it vanishes too late")
+
+The muzzle was a flat drawing that slid across the head and thinned: its mouth stayed frontal and it faded late.
+Now `scale='round'` makes it a small round form of its own on the skull: its outline narrows to `deep` in profile,
+its mouth and nostrils wrap round it (the far half goes out of sight at its edge), the nose rides its tip, a trunk
+hangs from the tip, and once turned away it recedes and is painted only where the skin does not cover it. A cap's
+brim is the same kind of form. The standard test has a check for it; `examples/mascot-lab/lab.py` clip `snouts`
+shows it close up.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

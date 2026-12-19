@@ -156,8 +156,9 @@ class Art:
         """how a part's shapes (and its children's) lie on a surface. On a round one: 'front' (drawn on the front,
         wraps round and goes out of sight at the edge), 'back' (drawn as seen from behind), 'outline' (the form
         itself: narrows to its depth), 'attach' (rides a point of the surface: phi = its angle in degrees,
-        scale = 'rigid' | 'thin' | 'mirror', vis = 'front' fades it out behind, 'ahead' shows it only when it
-        faces the lens). On a box: 'side', 'nose', 'tail'. surf=None: the part is left alone."""
+        scale = 'rigid' | 'thin' | 'mirror' | 'round' (a snout: r = its half width, deep = its depth, forms = the names of the shapes
+        that ARE the snout; the rest wraps round it), vis = 'front' fades it out behind, 'side' sends it behind the form,
+        'ahead' shows it only when it faces the lens). On a box: 'side', 'nose', 'tail'. surf=None: the part is left alone."""
         self.parts[part]['on'] = dict(dict(surf=surf, mode=mode, at=self.parts[part]['pivot'][0]), **opts) if surf else False
 
     def _on(self, part, it=None):
@@ -204,6 +205,28 @@ class Art:
             g = 1.0
             if sc == 'thin':
                 g = math.sqrt(math.cos(th) ** 2 + (on.get('thin', 0.5) * math.sin(th)) ** 2)
+            elif sc == 'round':                                     # a snout: a small round form of its own on the surface
+                rs, dp = on['r'], on.get('deep', 0.6)
+                w2 = math.sqrt(math.cos(ang) ** 2 + (dp * math.sin(ang)) ** 2)
+                rel, sub = x - px, on.get('sub', 'front')
+                if sub == 'outline':                                # the snout itself: as deep as `deep` in profile
+                    rel = rel * w2
+                elif sub == 'tip':                                  # what hangs from its tip (a trunk)
+                    rel = rs * w2 * math.sin(ang) * 0.8 + rel * math.sqrt(math.cos(ang) ** 2 + (0.8 * math.sin(ang)) ** 2)
+                    alpha = smooth(min(max((math.cos(ang) + 0.5) / 0.3, 0.0), 1.0))   # a nose is gone soon after the profile
+                else:                                               # what is drawn on it (mouth, nose) wraps round it
+                    u = np.clip(rel / rs, -1.0, 1.0)
+                    a2 = np.arcsin(u) + ang
+                    rel = rs * w2 * np.sin(np.clip(a2, -math.pi / 2, math.pi / 2)) + (rel - u * rs) * max(math.cos(ang), 0.0)
+                    near = min(max(0.0, float(a2.min())), float(a2.max()))
+                    alpha = smooth(min(max(math.cos(near) / 0.2, 0.0), 1.0))
+                self._wa = alpha
+                rel = rel * (1.0 + 0.6 * min(math.cos(ang), 0.0))    # turned away, its round end recedes: it is gone by 140 degrees
+                nx = R * w * on.get('out', 1.0) * math.sin(ang) + rel
+                if on.get('vis') == 'side':
+                    alpha = alpha * smooth(min(max((math.cos(ang) + 0.35) / 0.35, 0.0), 1.0))
+                pts[:, 0] = cx + nx
+                return pts, alpha
             elif sc == 'mirror':
                 g = math.sin(ang) / math.sin(phi)
                 if abs(g) < 0.04:                                   # edge on: nothing to see (and no outline to merge)
@@ -281,6 +304,7 @@ class Art:
             assert s.ops == shape.ops, f'key {k!r} of {name or colour} has another structure'
         if name:
             self.names[name] = it
+            it['name'] = name
         self.items.append(it)
         return it
 
@@ -389,7 +413,13 @@ class Art:
                 if w:
                     pts = pts + (alt.pts - s.pts) * w
             s = s.with_pts(pts)
+        self._wa = 1.0
         if on and not box:
+            if on.get('scale') == 'round' and not on.get('sub'):
+                forms = on.get('forms', ())
+                clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
+                form = it.get('skin') or it.get('name') in forms or any(c in forms for c in clips)
+                on = dict(on, sub='outline' if form else 'front')
             q, alpha = self._wrap(on, pose, s.pts)
             s = s.with_pts(q)
         if it['part'] in self.bends:
@@ -482,6 +512,7 @@ class Art:
                 continue
             sh, vis = self._seen(it, pose, W)
             a = it['a'] * vis
+            ba = it['a'] * getattr(self, '_wa', 1.0)                       # what its own turn leaves of it once it is behind
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
             behind = a < 0.99 * it['a'] and getattr(self, '_core_g', None) is not None and self._behind(it, pose)
             if a < 0.01 and not behind:
@@ -497,10 +528,11 @@ class Art:
                     m = 4.0 * max(x1 - x0, y1 - y0)
                     self._outside = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g))
                 cv.clip(self._outside)
-                if it['stroke']:
-                    cv.stroke(sh, it['colour'], lw, it['a'])
-                else:
-                    cv.fill(sh, it['colour'], it['a'])
+                if ba >= 0.01:
+                    if it['stroke']:
+                        cv.stroke(sh, it['colour'], lw, ba)
+                    else:
+                        cv.fill(sh, it['colour'], ba)
                 cv.unclip()
             if a >= 0.01:
                 if it['stroke']:
