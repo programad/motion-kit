@@ -166,6 +166,40 @@ What it means here: the puppets are about a dozen generated forms each, a real m
 The next step is art first: a mascot drawn as real vector paths for one or two views (an SVG), and a binder that
 hangs those paths on the rig's bones, instead of more generated geometry.
 
+## Duolingo's web characters taken apart (19 Dec, from a Mac)
+
+The cloud box could not reach them; a browser on the owner's Mac could. duolingo.com's home page plays its
+characters as **Lottie** (After Effects exported with Bodymovin, JSON drawn as live SVG by lottie-web), with an SVG
+still of each as the poster. The app characters are Rive (above). Files were read for numbers only, in a scratch
+folder, and deleted; none is in this repo and none may be (their property).
+
+| Lottie on the home page (11 files) | range |
+|---|---|
+| layers per animation | 14 to 473 (typical 110 to 220) |
+| layers parented to another layer (the rig) | 31 to 86 % (most 55 to 70 %) |
+| hand-drawn paths | 28 to 509 (typical about 100) |
+| path points | 154 to 3316 |
+| paths keyed as shapes (redrawn at key poses and morphed) | 4 to 215 per file |
+| fills / gradients / strokes | fills nearly everywhere, 0 to 3 gradients, strokes only for thin lines |
+| bitmaps | none |
+
+What the eye sees in the stills (close crops looked at):
+- **No outlines, flat fills, one darker tone for shade** (a hair shadow, an inner sleeve), almost no gradients. The
+  same manner as ours; the gap is not the manner.
+- **Designed silhouettes, not balls**: heads are rounded rectangles and slabs, torsos are wedges, limbs are long
+  tapered hoses ending in mitten hands. Every shape has a straight side against a curved side.
+- **Pushed poses**: arms fully out, legs in a big stride, body leaning 20 to 30 degrees. Read as a silhouette
+  in black, every pose is clear. Ours keep the arms near the body and the body upright.
+- **Faces carry the acting**: big white eyes, often different sizes, pupils pushed to a side, one strong brow, a
+  mouth that is a large dark shape with a tongue. Ours have small eyes in the middle of a round face.
+- **Motion = parenting + shape keys**: a layer tree moves the parts, and the animator redraws the outline at key
+  poses (path keyframes) where a bone would bend it. There are no bones and no turnarounds: each view is drawn.
+- **Always in a scene with a prop** (a phone, a telescope, cards, a scooter) that the character touches and pushes.
+
+For the kit: drop the round-ball default for designed outlines with straight and curved sides; pose
+with silhouette tests (a pose must read filled black); faces with large, asymmetric eyes and a big mouth shape; let
+an outline be keyed at poses (shape morph) as well as bent by bones; draw a second view instead of turning one.
+
 ## Round 6: a drawn mascot (owner: "hundreds of parts... the same level of quality", 19 Dec)
 
 `motionkit/drawn.py` is the art-first path. `pen` places vertices like Rive's pen (x, y, corner radius), `Art` is a

@@ -201,6 +201,13 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Stands: drawn, rig, puppet checks pass; pops none on the capi clips; stills looked at; not watched in motion.
 - Next: the owner's verdict on Capi; a walk; a second view; drawn arms; more drawn mascots.
 
+## 2026-12-18 22:45 BRT · Claude Code on the owner's Mac, Opus 5.5 · Duolingo web characters taken apart
+- Pulled main to d3741e0. Loaded duolingo.com in a browser on the Mac: its home page characters are Lottie JSON
+  drawn as SVG, with SVG posters. Counted layers, parenting, paths, shape keys; looked at close crops; compared
+  with our mascot-lab cast. Findings in docs/MASCOT-RIG.md ("Duolingo's web characters taken apart"). No files kept.
+- Installed requirements.txt into .venv (shapely was missing) to render the cast.
+- Next: same as below (designed outlines, pushed poses, bigger faces, shape keys).
+
 ## 2026-12-18 22:40 BRT · Claude Code cloud thread, Fable 5.2 · Real Rive mascots taken apart
 - Owner: "still too simple... download the Duolingo mascot and some others. How are they doing it? Are they SVGs?"
 - Read rive-app's sample `.riv` files object by object; numbers and conclusions in docs/MASCOT-RIG.md ("What real
