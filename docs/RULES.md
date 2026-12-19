@@ -295,6 +295,20 @@ broken; the others are for whoever writes the film (you, or Claude).
   - The check: `python examples/mascot-lab/lab.py --pops` draws every frame of every clip and fails on any frame
     where a solid blob changes at once (a flipped layer, a part that appears, a pose that jumps). Run it before any
     preview. It found three real pops on its first run.
+- Fifth remark (19 Dec), after real Rive and Lottie mascots were taken apart: "still too simple... The Rive mascots
+  have hundreds of parts. We need to achieve the same level of quality." Rules:
+  - **A mascot is a drawing first.** It is drawn as an illustrator draws it, shape by shape with `drawn.pen`
+    (vertices with a corner radius), one view at a time, before any rig: about a hundred shapes or more (count
+    them: `Art.count()`), slab and wedge forms with a straight side against a curved one, big uneven eyes, a mouth
+    that is a large dark shape, shading as a clipped darker shape, small marks (tufts, dots, stripes, a highlight),
+    and a prop in its hands. Generated balls and tubes (`puppet`) are for a stand-in or a turntable, not for the
+    mascot the film is about.
+  - **The rig is small**: a layer tree with pivots, two soft arms, outlines redrawn per key (mouth shapes, blink,
+    breath) and morphed. Life comes from big poses (lean the body 15 to 25 degrees, arms out, a readable black
+    silhouette), a dip and an overshoot into each pose, and parts that trail (ears, scarf, what sits on the head).
+  - **Nothing jumps and nothing is too quick to read**: `lab.py --pops` now draws the half frame too. A change that
+    does not split in two is a pop; a move that changes more than `FAST_AREA` in one frame is too violent. A beat
+    accent lands over a few frames (never `exp(-t)` from the beat itself); a blink eases shut and open.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

@@ -8,6 +8,7 @@ methods). Findings: `docs/MASCOT-RIG.md`.
 
 ```
 python examples/mascot-lab/cast.py out/cast              # per character: angles, feelings and poses sheets
+python examples/mascot-lab/capi.py out/capi              # Capi, the drawn mascot: the drawing with every point, and its poses
 python examples/mascot-lab/lab.py --sheet out/lab        # eight stills per clip
 python examples/mascot-lab/lab.py --page out/lab-page    # a page that plays every clip live, with sound
 python examples/mascot-lab/lab.py --pops                 # every frame of every clip: fails on a layer flip or a jump

@@ -25,6 +25,8 @@ from motionkit.rig import smooth, lerp, States  # noqa: E402
 from motionkit.puppet import Puppet, POSE, walk, run, idle, wave  # noqa: E402
 from cast import CAST, FACES, POSES  # noqa: E402
 from lab_util import palette  # noqa: E402
+import capi  # noqa: E402
+from motionkit import drawn  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
 GROUND = 640
@@ -328,7 +330,126 @@ def clip_pt(audio, words_path, t0, t1):
     return t1 - t0, draw, (audio, t0, t1)
 
 
-CLIPS = dict(cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+def clip_capi():
+    """Capi, the drawn mascot, alive at rest: breath, blinks, glances, a soft strum, parts that trail"""
+    def pose(t):
+        gx = 9 * math.sin(t * 0.8) * smooth(min(abs(math.sin(t * 0.4)) * 3, 1))
+        sw = math.sin(t * math.pi / 2)
+        return drawn.blend(capi.REST, {'body': dict(rot=3 * sw), 'head': dict(rot=-5 * sw + 2 * math.sin(t * 1.3)),
+                                       'pupil_l': dict(dx=gx, dy=-2), 'pupil_r': dict(dx=gx * 1.1, dy=-2),
+                                       'strum': math.sin(t * math.pi * 2), 'keys': {'happy': 0.25 + 0.25 * sw, 'wide': 0.4},
+                                       'foot_r': dict(dy=-7 * max(0.0, math.sin(t * math.pi * 2)))}, 1.0)
+    c = capi.Capi(pose)
+
+    def draw(cv, t):
+        floor(cv, t)
+        c.draw(cv, t, W * 0.5, GROUND, 0.98)
+        label(cv, 'Capi: 151 hand-placed shapes, one view, a layer tree and two soft arms')
+    return 8.0, draw, None
+
+
+def clip_capi_act():
+    """Capi goes through big poses: each is reached with a dip, an overshoot, and ears, fruit and scarf trailing"""
+    P = capi.POSES
+    plan = [(0.0, P['rest']), (0.8, P['wave']), (2.8, P['lean']), (4.4, P['happy']), (6.0, P['sing']), (7.8, P['oops']),
+            (9.6, P['rest'])]
+    names = ['rest', 'wave', 'lean', 'happy', 'sing', 'oops', 'rest']
+
+    def pose(t):
+        p = drawn.act(plan, t, 0.8)
+        wv = pulse(t, 1.5, 2.7, 0.25)
+        if wv:
+            p = dict(p)
+            p['hand_r'] = dict(p.get('hand_r', {}), rot=p.get('hand_r', {}).get('rot', 0.0) + 24 * wv * math.sin(t * 13))
+            h = dict(p.get('hands', {}))
+            if 'arm_r' in h:
+                h['arm_r'] = (h['arm_r'][0] + 12 * wv * math.sin(t * 13), h['arm_r'][1])
+                p['hands'] = h
+        return p
+    c = capi.Capi(pose)
+
+    def draw(cv, t):
+        floor(cv, t)
+        c.draw(cv, t, W * 0.5, GROUND, 0.98)
+        cur = [n for (t0, _), n in zip(plan, names) if t >= t0][-1]
+        label(cv, 'Poses: ' + cur)
+    return 11.0, draw, None
+
+
+def clip_capi_sing():
+    """Capi sings the goat chorus: drawn mouth shapes blended from phonemes and loudness, dancing on the beats"""
+    g = GOAT
+    words = lips.load_words(g['words'], g['t0'], g['t1'])
+    t0 = g['t0']
+    segs = lips.from_words([(w, s - t0, e - t0) for w, s, e in words], 'en-us')
+    env = lips.envelope(g['audio'], g['t0'], g['t1'])
+    env = (env[0] - t0, env[1])
+    L = lips.Lips(segs, env)
+    bt = json.load(open(g['beats']))
+    beats = [b - t0 for b in bt['beats'] if g['t0'] <= b <= g['t1']]
+    bars = [b - t0 for b in bt['bars'] if g['t0'] <= b <= g['t1']]
+
+    def since(lst, t):
+        prev = [b for b in lst if b <= t]
+        return (t - prev[-1], len(prev)) if prev else (9, 0)
+
+    def pose(t):
+        db, n = since(beats, t)
+        dbar, nb = since(bars, t)
+        hit = smooth(min(db / 0.09, 1)) * math.exp(-max(db - 0.09, 0) * 8)      # lands on the beat, never jumps
+        side = 1 if nb % 2 else -1
+        sway = side * (2 * smooth(min(dbar / 0.45, 1)) - 1)
+        m = L.at(t)
+        loud = L.loud(t)
+        odd = n % 2
+        return drawn.blend(capi.REST, {
+            'body': dict(rot=17 * sway, dy=10 * hit, sy=-0.05 * hit + 1.0, sx=0.035 * hit + 1.0),
+            'head': dict(rot=-21 * sway, dy=6 * hit), 'uke': dict(rot=-5 * sway),
+            'foot_l': dict(dy=-18 * hit * odd * max(sway, 0), rot=16 * hit * odd * max(sway, 0)),
+            'foot_r': dict(dy=-18 * hit * (1 - odd) * max(-sway, 0), rot=-16 * hit * (1 - odd) * max(-sway, 0)),
+            'brow_l': dict(dy=-12 * loud, rot=-8 * loud), 'brow_r': dict(dy=-14 * loud, rot=8 * loud),
+            'pupil_l': dict(dx=7 * sway), 'pupil_r': dict(dx=8 * sway), 'strum': (1 if odd else -1) * (2 * smooth(min(db / 0.14, 1)) - 1) if n else -1.0,
+            'keys': {'open': min(m['open'] * 1.35, 1.1), 'wide': min(max((m['width'] - 0.95) * 5, 0), 1) * (1 - m['round']), 'round': m['round'],
+                     'tongue': m['tongue'], 'happy': 0.35 + 0.4 * loud, 'blink': 0.0}}, 1.0)
+    c = capi.Capi(pose)
+
+    def draw(cv, t):
+        floor(cv, t)
+        c.draw(cv, t, W * 0.5, GROUND, 0.98)
+        label(cv, 'Sings: drawn mouth shapes blended from phonemes and loudness')
+        cur = [w for w, s, e in words if s - t0 - 0.05 <= t <= e - t0 + 0.25]
+        if cur:
+            gtext(cv, cur[-1], W / 2, 110, 40, 'primary_dark')
+    return g['t1'] - g['t0'], draw, (g['audio'], g['t0'], g['t1'])
+
+
+def clip_capi_parts():
+    """Capi taken apart and put back: every part is its own drawing"""
+    A = capi.ART
+    rest = capi.Capi(lambda t: capi.REST, blinks=False)
+    far = {'head': (0, -70), 'ear_l': (-60, -30), 'ear_r': (60, -30), 'tuft': (-20, -50), 'fruit': (50, -60), 'leaf': (30, -24),
+           'eye_l': (-150, 10), 'eye_r': (170, 0), 'brow_l': (-110, -40), 'brow_r': (120, -46), 'scarf': (-330, 60),
+           'scarf_tail': (-40, 60), 'uke': (330, 40), 'foot_l': (-150, 30), 'foot_r': (150, 30)}
+
+    def draw(cv, t):
+        floor(cv, t)
+        e = smooth(min(max((t - 0.8) / 1.2, 0), 1)) - smooth(min(max((t - 5.0) / 1.2, 0), 1))
+        p = rest.pose(t)
+        for n, (dx, dy) in far.items():
+            d = dict(p.get(n, {}))
+            d['dx'] = d.get('dx', 0.0) + dx * e
+            d['dy'] = d.get('dy', 0.0) + dy * e
+            p[n] = d
+        h = dict(p['hands'])
+        h['arm_l'] = (h['arm_l'][0] - 150 * e, h['arm_l'][1] - 10 * e)
+        h['arm_r'] = (h['arm_r'][0] + 130 * e, h['arm_r'][1] + 30 * e)
+        p['hands'] = h
+        A.draw(cv, p, W * 0.5, GROUND - 20 * e, 0.98 - 0.22 * e)
+        label(cv, 'The drawing taken apart: 151 shapes on 23 parts')
+    return 7.0, draw, None
+
+
+CLIPS = dict(capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
     cast='Four original puppets from four design records: a fox, a penguin, a dinosaur and a child. Each is balls '
@@ -354,7 +475,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(cast='The cast', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 
@@ -398,8 +519,7 @@ def pops(names, step=1):
         dur, draw = res[0], res[1]
         if len(res) > 3 and 'grid' in res[3]:
             continue
-        prev, diffs = None, []
-        for i in range(0, int(dur * FPS), step):
+        def shot(t):
             surf = cairo.ImageSurface(cairo.FORMAT_RGB24, int(W * sc), int(H * sc))
             ctx = cairo.Context(surf)
             ctx.scale(sc, sc)
@@ -407,26 +527,39 @@ def pops(names, step=1):
             ctx.paint()
             cv = rig.CairoCanvas(ctx, PAL)
             cv.show_guides = False
-            draw(cv, i / FPS)
-            a = np.frombuffer(surf.get_data(), np.uint8).reshape(int(H * sc), -1, 4)[:, :, :3].astype(np.int16)
+            draw(cv, t)
+            return np.frombuffer(surf.get_data(), np.uint8).reshape(int(H * sc), -1, 4)[:, :, :3].astype(np.int16)
+
+        def blob(a, b):
+            ch = np.abs(a - b).max(axis=2) > 40
+            er = ch.copy()                                   # keep only what changed as a BLOB: a moving edge is a
+            for dy in range(-POP_R, POP_R + 1):              # thin strip and erodes away, a flipped layer does not
+                for dx in range(-POP_R, POP_R + 1):
+                    er &= np.roll(np.roll(ch, dy, 0), dx, 1)
+            return int(er.sum())
+        prev, worst, fast = None, 0, 0
+        for i in range(0, int(dur * FPS), step):
+            a = shot(i / FPS)
             if prev is not None:
-                ch = np.abs(a - prev).max(axis=2) > 40
-                er = ch.copy()                               # keep only what changed as a BLOB: a moving edge is a
-                for dy in range(-POP_R, POP_R + 1):          # thin strip and erodes away, a flipped layer does not
-                    for dx in range(-POP_R, POP_R + 1):
-                        er &= np.roll(np.roll(ch, dy, 0), dx, 1)
-                diffs.append(int(er.sum()))
+                n = blob(a, prev)
+                if n > POP_AREA:                             # a jump, or only something quick? Draw the half frame:
+                    mid = shot((i - step / 2) / FPS)         # motion splits into two smaller changes, a pop does not
+                    half = max(blob(mid, prev), blob(a, mid))
+                    if half > 0.7 * n or n > FAST_AREA:
+                        bad.append(f'{nm}: pop at {i / FPS:.2f} s (a blob of {n} quarter-pixels changes in one frame'
+                                   + (', too fast to read)' if half <= 0.7 * n else ')'))
+                    else:
+                        fast = max(fast, n)
+                        n = 0
+                worst = max(worst, n)
             prev = a
-        worst = max(diffs) if diffs else 0
-        for i, n in enumerate(diffs):
-            if n > POP_AREA:
-                bad.append(f'{nm}: pop at {(i + 1) * step / FPS:.2f} s (a blob of {n} quarter-pixels changes in one frame)')
-        print(f'pops {nm}: worst blob {worst} (limit {POP_AREA})')
+        print(f'pops {nm}: worst blob {worst} (limit {POP_AREA}), quickest move {fast} (limit {FAST_AREA})')
     print('\n'.join(bad) if bad else 'pops: none')
     return bad
 
 
 POP_R = 3                  # at quarter size: a strip up to 6 px wide (24 px of the film) is motion, not a pop
+FAST_AREA = 260            # a move that changes more than this in one frame is too violent to read
 POP_AREA = 12              # more solid changed pixels than this in one frame is a pop
 
 

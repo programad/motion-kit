@@ -166,6 +166,19 @@ What it means here: the puppets are about a dozen generated forms each, a real m
 The next step is art first: a mascot drawn as real vector paths for one or two views (an SVG), and a binder that
 hangs those paths on the rig's bones, instead of more generated geometry.
 
+## Round 6: a drawn mascot (owner: "hundreds of parts... the same level of quality", 19 Dec)
+
+`motionkit/drawn.py` is the art-first path. `pen` places vertices like Rive's pen (x, y, corner radius), `Art` is a
+layer tree painted in the order of `add`, shapes can be clipped by another shape (shade, tongue, pupils), an outline
+redrawn with the same vertices is a key that morphs (`keys=`), `limb` is a soft two-bone arm to a hand part,
+`act` goes from pose to pose with a dip and an overshoot. `examples/mascot-lab/capi.py` is the first drawing: a
+capybara with a ukulele and a mandarin on its head, 151 shapes and 563 points on 23 parts, 12 keyed outlines, one
+view. `Capi` adds breath, blinks, trailing ears, fruit and scarf, and keeps the paws on the ukulele.
+Clips: `capi`, `capi_act`, `capi_sing` (mouth keys open, wide, round, tongue from `lips`), `capi_parts`.
+
+Limits, said plainly: one view only (a second view is a second drawing, as in Rive); the arms are still soft tubes;
+no walk yet; the drawing was made by an agent from stills and has not been watched in motion by it.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless
