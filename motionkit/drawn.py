@@ -24,7 +24,7 @@ import math
 
 import numpy as np
 
-from .rig import Shape, apply, bezier_points, ellipse, hull, ik2, mat
+from .rig import Shape, apply, bezier_points, ellipse, hull, ik2, mat, smooth
 
 K = 0.58
 
@@ -120,6 +120,110 @@ class Art:
     def __init__(self):
         self.parts, self.items, self.limbs, self.names, self.bends = {}, [], {}, {}, {}
         self.wear = set()
+        self.surfs = {}
+
+    # ------------------------------------------------------------ every side from one drawing
+    def surface(self, name, cx, R, depth=0.85, key=None):
+        """a round form (a head, a body) seen from above as an ellipse: half-width R round x = cx from the front,
+        R * depth from the side. The pose's `yaw` (degrees, 0 front, 90 facing right, 180 back) turns what is
+        drawn on it; `key` names a pose number added for this form alone (a head that turns on its body)"""
+        self.surfs[name] = dict(type='round', cx=cx, R=R, depth=depth, key=key)
+
+    def box(self, name, hl, hw, nose=None, tail=None):
+        """a box (a vehicle) drawn as flat faces: 'side' shapes are drawn as seen from the side (length along x,
+        half-length hl), 'nose' shapes as seen from the front and 'tail' shapes from behind (half-width hw);
+        `nose`/`tail` = where along the length that face stands (default the ends). `yaw` slides and squeezes
+        each face: 90 is the side view, 0 the front, 40 a three-quarter view with both"""
+        self.surfs[name] = dict(type='box', hl=hl, hw=hw, nose=hl if nose is None else nose, tail=-hl if tail is None else tail)
+
+    def on(self, part, surf, mode='front', **opts):
+        """how a part's shapes (and its children's) lie on a surface. On a round one: 'front' (drawn on the front,
+        wraps round and goes out of sight at the edge), 'back' (drawn as seen from behind), 'outline' (the form
+        itself: narrows to its depth), 'attach' (rides a point of the surface: phi = its angle in degrees,
+        scale = 'rigid' | 'thin' | 'mirror', vis = 'front' fades it out behind, 'ahead' shows it only when it
+        faces the lens). On a box: 'side', 'nose', 'tail'. surf=None: the part is left alone."""
+        self.parts[part]['on'] = dict(dict(surf=surf, mode=mode, at=self.parts[part]['pivot'][0]), **opts) if surf else False
+
+    def _on(self, part, it=None):
+        o = it.get('on') if it else None
+        d, n = None, part
+        while n is not None and d is None:
+            d = self.parts[n].get('on')
+            n = self.parts[n]['parent']
+        if o is False or (o is None and not d):
+            return None
+        if o is None:
+            return dict(d, mode='outline') if (it and it.get('skin') and d['mode'] == 'front') else d
+        return dict(d or {}, mode=o) if isinstance(o, str) else o
+
+    def _theta(self, sf, pose):
+        th = pose.get('yaw', 0.0) + (pose.get(sf['key'], 0.0) if sf.get('key') else 0.0)
+        return math.radians((th + 180.0) % 360.0 - 180.0)
+
+    def _wrap(self, on, pose, pts):
+        """points drawn at rest moved to where the pose's yaw shows them on a round surface, and how visible (0..1)"""
+        sf = self.surfs[on['surf']]
+        if sf['type'] != 'round':
+            return pts, 1.0
+        th = self._theta(sf, pose)
+        cx, R, d = sf['cx'], sf['R'], sf['depth']
+        w = math.sqrt(math.cos(th) ** 2 + (d * math.sin(th)) ** 2)
+        mode, alpha = on['mode'], 1.0
+        pts = np.array(pts, float)
+        x = pts[:, 0] - cx
+        if mode == 'outline':
+            nx = x * w
+        elif mode in ('front', 'back'):
+            t = th if mode == 'front' else (th % (2 * math.pi)) - math.pi
+            u = np.clip(x / R, -1.0, 1.0)
+            ang = np.arcsin(u) + t
+            nx = R * w * np.sin(np.clip(ang, -math.pi / 2, math.pi / 2)) + (x - u * R) * max(math.cos(t), 0.0)
+            near = min(max(0.0, float(ang.min())), float(ang.max()))       # the angle of the shape that faces the lens most
+            alpha = smooth(min(max(math.cos(near) / 0.2, 0.0), 1.0))
+        else:                                                       # attach
+            px = on['at'] - cx
+            phi = math.radians(on['phi']) if on.get('phi') is not None else math.asin(min(max(px / R, -1.0), 1.0))
+            ang = phi + th
+            sc = on.get('scale', 'rigid')
+            g = 1.0
+            if sc == 'thin':
+                g = math.sqrt(math.cos(th) ** 2 + (on.get('thin', 0.5) * math.sin(th)) ** 2)
+            elif sc == 'mirror':
+                g = math.sin(ang) / math.sin(phi)
+                g = math.copysign(max(abs(g), 0.05), g)
+            nx = R * w * on.get('out', 1.0) * math.sin(ang) + (x - px) * g
+            if on.get('vis') == 'front':
+                alpha = smooth(min(max((math.cos(ang) + 0.3) / 0.4, 0.0), 1.0))
+            elif on.get('vis') == 'ahead':
+                alpha = smooth(min(max((math.cos(ang) - 0.75) / 0.2, 0.0), 1.0))
+        pts[:, 0] = cx + nx
+        return pts, alpha
+
+    def _face(self, on, pose, W, pts):
+        """points of a box face (already posed, in view space) moved to where the yaw shows that face"""
+        sf = self.surfs[on['surf']]
+        th = self._theta(sf, pose)
+        x0, sc = W['@root']
+        sn, cs = math.sin(th), math.cos(th)
+        if on['mode'] == 'side':
+            al, be, alpha = sn, -sf['hw'] * cs * (1.0 if sn >= 0 else -1.0), smooth(min(abs(sn) / 0.12, 1.0))
+        elif on['mode'] == 'nose':
+            al, be, alpha = cs, sf['nose'] * sn, smooth(min(max(cs / 0.12, 0.0), 1.0))
+        else:
+            al, be, alpha = -cs, sf['tail'] * sn, smooth(min(max(-cs / 0.12, 0.0), 1.0))
+        al = math.copysign(max(abs(al), 0.02), al if al else 1.0)
+        pts = np.array(pts, float)
+        pts[:, 0] = x0 + (pts[:, 0] - x0) * al + be * sc
+        return pts, alpha
+
+    def _pivot(self, name, pose):
+        """a part's pivot where the yaw puts it"""
+        px, py = self.parts[name]['pivot']
+        on = self._on(name)
+        if not on or self.surfs[on['surf']]['type'] != 'round':
+            return px, py
+        q, _ = self._wrap(on, pose, [(px, py)])
+        return float(q[0, 0]), py
 
     def part(self, name, parent=None, pivot=(0.0, 0.0)):
         """a layer that turns and scales about its pivot and follows its parent"""
@@ -138,12 +242,12 @@ class Art:
         self.items.append(dict(kind='skin', part=None, colour=colour, join=join, group=group))
 
     def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0, skin=None, tag=None,
-            group='skin'):
-        """paint a shape with its part: keys = {key name: the same outline redrawn}, clip = the name of a shape it
+            group='skin', on=None):
+        """paint a shape with its part (on = a mode of its part's surface for this shape alone, see `on`): keys = {key name: the same outline redrawn}, clip = the name of a shape it
         stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
         too) or 'only' (part of the skin only), tag = worn only when the pose's `wear` names it"""
         it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
-                  skin=skin, tag=tag, group=group)
+                  skin=skin, tag=tag, group=group, on=on)
         for k, s in it['keys'].items():
             assert s.ops == shape.ops, f'key {k!r} of {name or colour} has another structure'
         if name:
@@ -152,18 +256,19 @@ class Art:
         return it
 
     def limb(self, name, part, root, hand_part, l1, l2, widths, colour, bend=1.0, rest=(0.0, 100.0), shade=None,
-             skin=None, group='skin', sleeve=None):
+             skin=None, group='skin', sleeve=None, on=None):
         """a soft two-bone limb from a point of a part to the pivot of the hand part, painted here in the order;
         the pose places the hand (`hands[name] = (x, y)` in the part's own space, default `rest` from the root)"""
         it = dict(kind='limb', name=name, part=part, root=root, hand=hand_part, l1=l1, l2=l2, widths=widths,
-                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin, group=group, sleeve=sleeve)
+                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin, group=group, sleeve=sleeve,
+                  on=dict(on, at=root[0]) if on else None)
         self.limbs[name] = it
         self.items.append(it)
 
     # ------------------------------------------------------------ pose
     def _local(self, name, pose):
         p = pose.get(name, {})
-        px, py = self.parts[name]['pivot']
+        px, py = self._pivot(name, pose)
         return (mat(px + p.get('dx', 0.0), py + p.get('dy', 0.0), math.radians(p.get('rot', 0.0)),
                     p.get('sx', 1.0), p.get('sy', 1.0)) @ mat(-px, -py))
 
@@ -202,6 +307,7 @@ class Art:
         """every part's matrix for a pose (hands are placed by their limbs)"""
         W = {}
         root = mat(x, y, 0.0, s, s)
+        W['@root'] = (x, s)
         hand_of = {l['hand']: l for l in self.limbs.values()}
 
         def world(name):
@@ -211,22 +317,27 @@ class Art:
                 l = hand_of[name]
                 P = world(l['part'])
                 tx, ty = pose.get('hands', {}).get(l['name'], (l['root'][0] + l['rest'][0], l['root'][1] + l['rest'][1]))
-                (ex, ey), _ = ik2(l['root'], (tx, ty), l['l1'], l['l2'], l['bend'])
-                reach = math.hypot(tx - l['root'][0], ty - l['root'][1])
+                r0 = l['root']
+                if l.get('on'):                                              # the shoulder rides the turning body
+                    q, _ = self._wrap(l['on'], pose, [r0])
+                    cs = math.cos(self._theta(self.surfs[l['on']['surf']], pose))
+                    tx, r0 = float(q[0, 0]) + (tx - r0[0]) * cs, (float(q[0, 0]), r0[1])    # seen from behind, left is right
+                (ex, ey), _ = ik2(r0, (tx, ty), l['l1'], l['l2'], l['bend'])
+                reach = math.hypot(tx - r0[0], ty - r0[1])
                 if reach > (l['l1'] + l['l2']) * 0.999:                       # out of reach: the arm is straight
                     k = (l['l1'] + l['l2']) * 0.999 / reach
-                    tx, ty = l['root'][0] + (tx - l['root'][0]) * k, l['root'][1] + (ty - l['root'][1]) * k
-                    (ex, ey), _ = ik2(l['root'], (tx, ty), l['l1'], l['l2'], l['bend'])
+                    tx, ty = r0[0] + (tx - r0[0]) * k, r0[1] + (ty - r0[1]) * k
+                    (ex, ey), _ = ik2(r0, (tx, ty), l['l1'], l['l2'], l['bend'])
                 ang = math.atan2(ty - ey, tx - ex) - math.pi / 2             # the hand art points down at rest
                 p = pose.get(name, {})
                 px, py = self.parts[name]['pivot']
                 G = self._frame(l['part'], pose, (tx, ty))
                 M = P @ G @ mat(tx, ty, ang + math.radians(p.get('rot', 0.0)), p.get('sx', 1.0), p.get('sy', 1.0)) @ mat(-px, -py)
                 W[name] = M
-                W['@' + l['name']] = (l['root'], (ex, ey), (tx, ty))
+                W['@' + l['name']] = (r0, (ex, ey), (tx, ty))
                 return M
             par = self.parts[name]['parent']
-            up = (world(par) @ self._frame(par, pose, self.parts[name]['pivot'])) if par else root
+            up = (world(par) @ self._frame(par, pose, self._pivot(name, pose))) if par else root
             W[name] = up @ self._local(name, pose)
             return W[name]
         for n in self.parts:
@@ -234,7 +345,13 @@ class Art:
         return W
 
     def _shape(self, it, pose, W):
+        return self._seen(it, pose, W)[0]
+
+    def _seen(self, it, pose, W):
+        """a shape in view space for a pose, and how visible the yaw leaves it (0..1)"""
         s = it['shape']
+        on, alpha = (self._on(it['part'], it) if self.surfs else None), 1.0
+        box = bool(on) and self.surfs[on['surf']]['type'] == 'box'
         ks = pose.get('keys', {})
         if it['keys']:
             pts = s.pts.copy()
@@ -243,9 +360,16 @@ class Art:
                 if w:
                     pts = pts + (alt.pts - s.pts) * w
             s = s.with_pts(pts)
+        if on and not box:
+            q, alpha = self._wrap(on, pose, s.pts)
+            s = s.with_pts(q)
         if it['part'] in self.bends:
             s = s.with_pts(self._bent(it['part'], pose, s.pts))
-        return s.transformed(W[it['part']])
+        s = s.transformed(W[it['part']])
+        if box:
+            q, alpha = self._face(on, pose, W, s.pts)
+            s = s.with_pts(q)
+        return s, alpha
 
     def _limb(self, it, pose, W):
         """a limb's circles in view space (a soft curve through the elbow)"""
@@ -288,7 +412,9 @@ class Art:
                         C, _ = self._limb(o, pose, W)
                         arms.append(circles([((cx, cy), r) for cx, cy, r in C]))
                     else:
-                        core.append(geom(self._shape(o, pose, W)))
+                        sh_, al_ = self._seen(o, pose, W)
+                        if al_ > 0.5:
+                            core.append(geom(sh_))
                 core_g = merge(core, it['join'] * s)
                 if it['group'] == 'skin':
                     self._core = to_shape(core_g)
@@ -312,8 +438,10 @@ class Art:
                     k = max(2, int(round(len(C) * frac)))
                     cv.fill(hull([(x, y, r + 2.5 * sc) for x, y, r in C[:k]]), col)
                 continue
-            sh = self._shape(it, pose, W)
-            a = it['a']
+            sh, vis = self._seen(it, pose, W)
+            a = it['a'] * vis
+            if a < 0.01:
+                continue
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
             for c in clips:
                 cv.clip(self._shape(self.names[c], pose, W))

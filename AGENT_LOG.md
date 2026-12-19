@@ -2,6 +2,16 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 03:00 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 9: every side, expressions, 19 mascots
+- Owner: "Cars have eyes on the side? ... all sides, expressions, more details more refinement ... more mascots
+  more animals more humans". Rules in docs/RULES.md (eighth remark).
+- `drawn.Art`: `surface`, `box`, `on` and the pose's `yaw` (every side from one drawing). `presets`: every part
+  placed on the surfaces, vehicles as boxes with the eyes in the windscreen, hair long/curly/bun, big ears, a beak.
+  `character`: `EXPRESSIONS`, `express`, a `frown` key, a blink per eye. Crew of 19; clips crew_turn, crew_faces.
+- Stands: drawn, character, presets checks pass; every crew member passes the audit; pops none; stills looked
+  at; not watched in motion.
+- Next: the owner's verdict; a real profile for people (nose, chin); a walk that covers ground in profile.
+
 ## 2026-12-19 01:30 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 8: any mascot from a spec
 - Owner: "a framework where I can ask for a mascot and an AI would be able to create any kind of animal or cute
   kid or person... including vehicles... tons of presets on body parts". Rules in docs/RULES.md (seventh remark).

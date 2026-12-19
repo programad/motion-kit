@@ -23,9 +23,10 @@ from .drawn import Art, oval, pen, squircle
 
 HEADS = ('round', 'slab', 'trapezoid', 'wedge', 'pear', 'egg')
 BODIES = ('wedge', 'pear', 'box', 'bean', 'tee')
-EARS = ('round', 'pointed', 'long', 'floppy', 'side', 'bump', 'none')
-MUZZLES = ('slab', 'round', 'none')
-HAIR = ('none', 'tuft', 'bob', 'puffs', 'spiky', 'fringe')
+EARS = ('round', 'pointed', 'long', 'floppy', 'side', 'bump', 'big', 'none')
+MUZZLES = ('slab', 'round', 'beak', 'none')
+HAIR = ('none', 'tuft', 'bob', 'puffs', 'spiky', 'fringe', 'long', 'curly', 'bun')
+FULL_HAIR = ('bob', 'puffs', 'spiky', 'fringe', 'long', 'curly', 'bun')
 FEET = ('paw', 'shoe', 'boot')
 TAILS = ('none', 'stub', 'long', 'fluffy')
 CLOTHES = ('tee', 'overalls', 'dress', 'scarf', 'vest', 'bow')
@@ -39,6 +40,7 @@ DEFAULT = dict(
     eye_y=-0.12, uneven=1.16, iris=None, brows='slab', ears='round', muzzle='slab', nose='slab', teeth=None, whiskers=True,
     freckles=False, hair='none', body='wedge', body_w=250, body_h=236, belly=True, chest=True, arm=112, arm_w=22,
     hands='mitten', legs=0, feet='paw', tail='none', clothes=(), accessories=(), cheeks=True, kind=None, fur=True,
+    body_depth=0.8, head_depth=0.9,
     marks='none', lashes=False)
 
 
@@ -122,6 +124,24 @@ def build(spec, pal):
     A.part('pom', 'hat', pivot=(0, hy - b * 1.5))
     A.part('cheeks', 'head', pivot=(0, hy + b * 0.3))
     A.part('muzzle', 'head', pivot=(0, hy + b * 0.42))
+    A.surface('torso', 0.0, bw, depth=S['body_depth'])
+    A.surface('skull', 0.0, a, depth=S['head_depth'], key='head_yaw')
+    A.on('body', 'torso', 'front')
+    A.on('foot_l', 'torso', 'attach')
+    A.on('foot_r', 'torso', 'attach')
+    A.on('tail', 'torso', 'attach', phi=125, scale='mirror')
+    A.on('head', 'skull', 'front')
+    for n_, sg_ in (('ear_l', -1), ('ear_r', 1)):
+        if S['ears'] == 'bump':                                    # eye mounds sit where the eyes are and turn with them
+            A.on(n_, 'skull', 'attach', at=sg_ * S['eye_gap'] * k / 2, scale='thin', thin=0.7, vis='front')
+        else:
+            A.on(n_, 'skull', 'attach', scale='thin', thin=0.6, phi=68 * sg_, out=0.72 / 0.927)
+    A.on('hair', 'skull', 'front')
+    A.on('puff_l', 'skull', 'attach')
+    A.on('puff_r', 'skull', 'attach')
+    A.on('hat', 'skull', 'outline')
+    if S['muzzle'] != 'none':                                      # a snout stands out of the head in profile
+        A.on('muzzle', 'skull', 'attach', phi=0, scale='thin', thin=0.74, vis='front')
     trail, face = [], {'eye_l': 0.3, 'eye_r': 0.3, 'brow_l': 0.32, 'brow_r': 0.32, 'muzzle': 0.42, 'cheeks': 0.3,
                        'ear_l': -0.1, 'ear_r': -0.1, 'hair': 0.05, 'hat': 0.03, 'puff_l': -0.12, 'puff_r': -0.12}
 
@@ -132,7 +152,7 @@ def build(spec, pal):
 
     # ---- behind everything: hair at the back, a tail
     hair = S['hair']
-    if hair in ('bob', 'spiky', 'puffs', 'fringe') and HR != SK:
+    if hair in FULL_HAIR and HR != SK:
         A.skin(HR, 10 * k, group='hair')
     if hair == 'bob':
         A.add('hair', T([(-a * 1.12, -b * 1.1, a * 0.8), (a * 1.12, -b * 1.1, a * 0.8), (a * 1.2, b * 1.02, a * 0.3), (-a * 1.2, b * 1.02, a * 0.3)],
@@ -142,7 +162,16 @@ def build(spec, pal):
             x = (-0.72 + i * 0.36) * a
             A.add('hair', T([(x - a * 0.22, -b * 0.8, 0), (x + (i - 2) * a * 0.07, -b * (1.34 + 0.12 * (i % 2)), 9 * k), (x + a * 0.22, -b * 0.8, 0)], 0, hy),
                   HR, skin='only', group='hair')
-    if hair in ('fringe', 'puffs'):
+    if hair == 'long':
+        A.add('hair', T([(-a * 1.1, -b * 1.1, a * 0.8), (a * 1.1, -b * 1.1, a * 0.8), (a * 1.16, b * 1.5, a * 0.3), (a * 0.7, b * 1.62, a * 0.2),
+                         (-a * 0.7, b * 1.62, a * 0.2), (-a * 1.16, b * 1.5, a * 0.3)], 0, hy), HR, skin='only', group='hair')
+    if hair == 'curly':
+        for i in range(9):
+            an = math.radians(-200 + i * 27.5)
+            A.add('hair', squircle(a * 1.02 * math.cos(an), hy - b * 0.2 + b * 1.0 * math.sin(an), a * (0.3 + 0.04 * (i % 2)), a * 0.3), HR, skin='only', group='hair')
+    if hair == 'bun':
+        A.add('hair', squircle(0, hy - b * 1.3, a * 0.36, a * 0.32), HR, skin='only', group='hair')
+    if hair in ('fringe', 'puffs', 'curly', 'bun'):
         A.add('hair', T([(-a * 1.02, -b * 1.08, a * 0.7), (a * 1.02, -b * 1.08, a * 0.7), (a * 1.05, -b * 0.1, a * 0.2), (-a * 1.05, -b * 0.1, a * 0.2)],
                         0, hy), HR, skin='only', group='hair')
     if hair == 'puffs':
@@ -178,6 +207,7 @@ def build(spec, pal):
         if S['feet'] == 'paw':
             A.add(nm, pen([(cx - fw + 6 * k, -40 * k, 16 * k), (cx + fw - 6 * k, -40 * k, 16 * k), (cx + fw, 2 * k, 13 * k), (cx - fw, 2 * k, 14 * k)]),
                   SK, skin='only')
+            A.add(nm, pen([(cx - fw * 0.7, -30 * k, 0), (cx, -24 * k, None), (cx + fw * 0.7, -30 * k, 0)], closed=False), SKs, stroke=4 * k)
             for i in range(3):
                 tx = cx + (i - 1) * fw * 0.62
                 A.add(nm, oval(tx, -6 * k, fw * 0.3, 10 * k), tone(pal, SK, -0.3))
@@ -189,6 +219,7 @@ def build(spec, pal):
             A.add(nm, pen([(cx - fw * 1.2, -9 * k, 0), (cx + fw * 1.2, -9 * k, 0), (cx + fw * 1.2, 6 * k, 0), (cx - fw * 1.2, 6 * k, 0)]),
                   'paper', clip='shoe_' + nm, a=0.92)
             A.add(nm, oval(cx - fw * 0.3, top + 12 * k, fw * 0.3, 5 * k), 'paper', a=0.25)
+            A.add(nm, pen([(cx - fw * 0.9, -12 * k, 0), (cx + fw * 0.9, -12 * k, 0)], closed=False), tone(pal, SH, -0.25), stroke=3 * k, clip='shoe_' + nm)
             for j in range(2):
                 A.add(nm, pen([(cx - fw * 0.32, top + (14 + j * 9) * k, 0), (cx + fw * 0.32, top + (12 + j * 9) * k, 0)], closed=False),
                       'paper', stroke=3 * k, a=0.9)
@@ -206,6 +237,8 @@ def build(spec, pal):
     A.add('body', pen(body_verts(S['body'], bw, yb, yt)), SK, name='body', skin='only',
           keys={'breath': pen(body_verts(S['body'], bw, yb, yt, 5 * k))})
     shade(A, 'body', 'body', SKs, -bw * 1.3, bw * 1.3, yb - bh * 0.3, bh * 0.4, a=0.5)
+    A.add('body', pen([(bw * 0.7, yb - bh * 0.9), (bw * 1.1, yb - bh * 0.9), (bw * 1.1, yb - bh * 0.3), (bw * 0.86, yb - bh * 0.3)]), SKl, clip='body', a=0.22,
+          on='outline')
     if S['belly'] and not human:
         A.add('body', pen([(-bw * 0.56, yb - 10 * k, bw * 0.36), (bw * 0.6, yb - 8 * k, bw * 0.38), (bw * 0.5, yt + bh * 0.24, bw * 0.48),
                            (-bw * 0.44, yt + bh * 0.26, bw * 0.42)]), SK2, clip='body', name='belly')
@@ -243,7 +276,7 @@ def build(spec, pal):
     yw = yb - bh * 0.4                                            # the waist
     big = bw * 1.6
     if 'tee' in clothes or 'overalls' in clothes or 'dress' in clothes:
-        A.add('body', pen([(-big, yt - 30 * k, 0), (big, yt - 30 * k, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL, clip='body', name='top')
+        A.add('body', pen([(-big, yt - 30 * k, 0), (big, yt - 30 * k, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL, clip='body', name='top', on='outline')
         shade(A, 'body', ('top', 'body'), CLs, -big, big, yw - bh * 0.1, bh * 0.2, a=0.6)
         A.add('body', pen([(-bw * 0.26, yt - 6 * k, 0), (0, yt + 30 * k, None), (bw * 0.26, yt - 6 * k, 0)]), SK, clip='body')
         A.add('body', pen([(-bw * 0.3, yt + 2 * k, 0), (0, yt + 38 * k, None), (bw * 0.3, yt + 2 * k, 0)], closed=False), CLs, stroke=5 * k, clip='body')
@@ -251,16 +284,16 @@ def build(spec, pal):
             A.add('body', pen([(sg * bw * 0.3, yt - 2 * k, 0), (sg * bw * 0.02, yt + 34 * k, 3 * k), (sg * bw * 0.44, yt + 40 * k, 6 * k), (sg * bw * 0.6, yt + 4 * k, 0)]),
                   'paper', clip='body', a=0.95)
     if 'tee' in clothes:
-        A.add('body', pen([(-big, yw, 0), (big, yw, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL2, clip='body', name='pants')
+        A.add('body', pen([(-big, yw, 0), (big, yw, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL2, clip='body', name='pants', on='outline')
         shade(A, 'body', ('pants', 'body'), CL2s, -big, big, yb - bh * 0.16, bh * 0.2, a=0.6)
-        A.add('body', pen([(-big, yw, 0), (big, yw, 0)], closed=False), CL2s, stroke=5 * k, clip='body')
+        A.add('body', pen([(-big, yw, 0), (big, yw, 0)], closed=False), CL2s, stroke=5 * k, clip='body', on='outline')
         for j in range(2):                                         # two stripes across the chest
             y = yt + bh * (0.3 + 0.1 * j)
-            A.add('body', pen([(-big, y, 0), (big, y, 0), (big, y + 12 * k, 0), (-big, y + 12 * k, 0)]), ACC, clip='body', a=0.95)
+            A.add('body', pen([(-big, y, 0), (big, y, 0), (big, y + 12 * k, 0), (-big, y + 12 * k, 0)]), ACC, clip='body', a=0.95, on='outline')
         A.add('body', pen([(0, yw + 6 * k, 0), (0, yb, 0)], closed=False), CL2s, stroke=4 * k, clip='body')
     if 'overalls' in clothes:
         yo = yt + bh * 0.4
-        A.add('body', pen([(-big, yw, 0), (big, yw, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL2, clip='body', name='pants')
+        A.add('body', pen([(-big, yw, 0), (big, yw, 0), (big, yb + 20 * k, 0), (-big, yb + 20 * k, 0)]), CL2, clip='body', name='pants', on='outline')
         A.add('body', pen([(-bw * 0.46, yo, 12 * k), (bw * 0.46, yo, 12 * k), (bw * 0.56, yw + 10 * k, 0), (-bw * 0.56, yw + 10 * k, 0)]), CL2, clip='body', name='bib')
         shade(A, 'body', ('pants', 'body'), CL2s, -big, big, yb - bh * 0.16, bh * 0.2, a=0.6)
         for sg in (-1, 1):
@@ -274,15 +307,16 @@ def build(spec, pal):
         A.add('body', pen([(0, yw + 30 * k, 0), (0, yb, 0)], closed=False), CL2s, stroke=4 * k, clip='body')
     if 'dress' in clothes:
         A.add('body', pen([(-bw * 0.8, yw - 10 * k, 10 * k), (bw * 0.8, yw - 10 * k, 10 * k), (bw * 1.3, yb + 6 * k, 22 * k), (-bw * 1.3, yb + 6 * k, 22 * k)]),
-              CL, name='skirt')
+              CL, name='skirt', on='outline')
         shade(A, 'body', 'skirt', CLs, -big, big, yb - bh * 0.16, bh * 0.24, a=0.6)
-        A.add('body', pen([(-big, yb - 22 * k, 0), (big, yb - 22 * k, 0), (big, yb - 10 * k, 0), (-big, yb - 10 * k, 0)]), ACC, clip='skirt')
+        A.add('body', pen([(-big, yb - 22 * k, 0), (big, yb - 22 * k, 0), (big, yb - 10 * k, 0), (-big, yb - 10 * k, 0)]), ACC, clip='skirt', on='outline')
         for i in range(5):
             A.add('body', oval((i - 2) * bw * 0.42, yw + bh * (0.1 + 0.07 * (i % 2)), 7 * k, 7 * k), 'paper', clip='skirt', a=0.85)
-        A.add('body', pen([(-bw * 0.8, yw - 8 * k, 0), (bw * 0.8, yw - 8 * k, 0)], closed=False), ACC, stroke=7 * k)
+        A.add('body', pen([(-bw * 0.8, yw - 8 * k, 0), (bw * 0.8, yw - 8 * k, 0)], closed=False), ACC, stroke=7 * k, on='outline')
         for sg in (-1, 1):
             A.add('body', pen([(sg * bw * 0.4, yw - 6 * k, 0), (sg * bw * 0.62, yb + 2 * k, 0)], closed=False), CLs, stroke=3 * k, clip='skirt')
     if 'vest' in clothes:
+        A.add('body', pen([(-big, yt - 20 * k, 0), (big, yt - 20 * k, 0), (big, yb - bh * 0.16, 0), (-big, yb - bh * 0.16, 0)]), CL, clip='body', on='back')
         for sg, nm in ((-1, 'vest_l'), (1, 'vest_r')):
             A.add('body', pen([(sg * big, yt - 20 * k, 0), (sg * bw * 0.16, yt - 20 * k, 0), (sg * bw * 0.42, yt + bh * 0.56, 34 * k),
                                (sg * bw * 0.6, yb - bh * 0.16, 18 * k), (sg * big, yb - bh * 0.16, 0)]), CL, clip='body', name=nm)
@@ -292,11 +326,14 @@ def build(spec, pal):
         for j in range(2):
             A.add('body', oval(-bw * 0.52, yt + bh * (0.4 + 0.16 * j), 6 * k, 6 * k), ACC, clip='body')
 
+    A.add('body', pen([(-bw * 1.4, yt - 10 * k, 0), (bw * 1.4, yt - 10 * k, 0), (bw * 1.4, yt + 30 * k, 0), (0, yt + 52 * k, None), (-bw * 1.4, yt + 30 * k, 0)]),
+          tone(pal, 'ink', 0.0), clip='body', a=0.13, on='outline')         # the head's shadow on the chest
+
     # ---- round the neck
     if 'scarf' in clothes:
         yn = yt + 22 * k
         A.add('neck', pen([(-bw * 0.86, yn - 30 * k, 14 * k), (bw * 0.9, yn - 34 * k, 14 * k), (bw * 0.86, yn + 22 * k, 20 * k), (-bw * 0.82, yn + 26 * k, 20 * k)]),
-              CL, name='band')
+              CL, name='band', on='outline')
         shade(A, 'neck', 'band', CLs, -bw, bw, yn + 4 * k, 30 * k, a=0.8)
         for i in range(3):
             x = (-0.1 + i * 0.34) * bw
@@ -316,34 +353,53 @@ def build(spec, pal):
 
     # ---- head: ears behind, the head, its shade and light, cheeks
     ears = S['ears']
-    for sg, nm in ((-1, 'ear_l'), (1, 'ear_r')):
+
+    def ear_shapes(sg, nm, ahead):
+        """one ear's shapes: behind the head, and again in front of it for when the ear faces the lens"""
+        def put(part, shape, colour, **kw):
+            if ahead:
+                kw = dict(kw, on=dict(A.parts[nm]['on'], vis='ahead'), skin=None)
+                if 'name' in kw:
+                    kw['name'] += '_a'
+                if isinstance(kw.get('clip'), str):
+                    kw['clip'] += '_a'
+            A.add(part, shape, colour, **kw)
         ex = sg * a * 0.72
         ty = hy - b
         if ears == 'round':
-            A.add(nm, pen([(ex - 30 * k, ty - 26 * k, 24 * k), (ex + 30 * k, ty - 30 * k, 24 * k), (ex + 34 * k, ty + 34 * k, 8 * k), (ex - 34 * k, ty + 38 * k, 8 * k)]), SK, skin='only')
-            A.add(nm, pen([(ex - 17 * k, ty - 14 * k, 14 * k), (ex + 17 * k, ty - 16 * k, 14 * k), (ex + 18 * k, ty + 24 * k, 5 * k), (ex - 18 * k, ty + 26 * k, 5 * k)]), EIN)
+            put(nm, pen([(ex - 30 * k, ty - 26 * k, 24 * k), (ex + 30 * k, ty - 30 * k, 24 * k), (ex + 34 * k, ty + 34 * k, 8 * k), (ex - 34 * k, ty + 38 * k, 8 * k)]), SK, skin='only')
+            put(nm, pen([(ex - 17 * k, ty - 14 * k, 14 * k), (ex + 17 * k, ty - 16 * k, 14 * k), (ex + 18 * k, ty + 24 * k, 5 * k), (ex - 18 * k, ty + 26 * k, 5 * k)]), EIN)
         elif ears == 'pointed':
-            A.add(nm, pen([(ex - 44 * k, ty + 40 * k, 0), (ex + sg * 12 * k, ty - 66 * k, 12 * k), (ex + 44 * k, ty + 36 * k, 0)]), SK, skin='only')
-            A.add(nm, pen([(ex - 22 * k, ty + 34 * k, 0), (ex + sg * 8 * k, ty - 38 * k, 8 * k), (ex + 24 * k, ty + 32 * k, 0)]), EIN)
+            put(nm, pen([(ex - 44 * k, ty + 40 * k, 0), (ex + sg * 12 * k, ty - 66 * k, 12 * k), (ex + 44 * k, ty + 36 * k, 0)]), SK, skin='only')
+            put(nm, pen([(ex - 22 * k, ty + 34 * k, 0), (ex + sg * 8 * k, ty - 38 * k, 8 * k), (ex + 24 * k, ty + 32 * k, 0)]), EIN)
         elif ears == 'long':
-            A.add(nm, pen([(ex - 26 * k, ty + 40 * k, 0), (ex - 30 * k + sg * 10 * k, ty - 130 * k, 26 * k), (ex + 30 * k + sg * 10 * k, ty - 134 * k, 26 * k), (ex + 26 * k, ty + 40 * k, 0)]),
+            put(nm, pen([(ex - 26 * k, ty + 40 * k, 0), (ex - 30 * k + sg * 10 * k, ty - 130 * k, 26 * k), (ex + 30 * k + sg * 10 * k, ty - 134 * k, 26 * k), (ex + 26 * k, ty + 40 * k, 0)]),
                   SK, skin='only')
-            A.add(nm, pen([(ex - 12 * k, ty + 30 * k, 0), (ex - 14 * k + sg * 10 * k, ty - 108 * k, 12 * k), (ex + 14 * k + sg * 10 * k, ty - 110 * k, 12 * k), (ex + 12 * k, ty + 30 * k, 0)]), EIN)
-            trail.append((nm, 1.1, 3.0 + 0.3 * sg))
+            put(nm, pen([(ex - 12 * k, ty + 30 * k, 0), (ex - 14 * k + sg * 10 * k, ty - 108 * k, 12 * k), (ex + 14 * k + sg * 10 * k, ty - 110 * k, 12 * k), (ex + 12 * k, ty + 30 * k, 0)]), EIN)
+            (trail.append if not ahead else (lambda _: None))((nm, 1.1, 3.0 + 0.3 * sg))
         elif ears == 'floppy':
             fx = sg * a * 0.92
-            A.add(nm, pen([(fx - 30 * k, ty + 10 * k, 20 * k), (fx + 30 * k, ty + 10 * k, 20 * k), (fx + sg * 44 * k + 26 * k, ty + b * 1.16, 26 * k),
+            put(nm, pen([(fx - 30 * k, ty + 10 * k, 20 * k), (fx + 30 * k, ty + 10 * k, 20 * k), (fx + sg * 44 * k + 26 * k, ty + b * 1.16, 26 * k),
                            (fx + sg * 44 * k - 26 * k, ty + b * 1.2, 26 * k)]), tone(pal, SK, -0.24), name='flop_' + nm)
-            shade(A, nm, 'flop_' + nm, tone(pal, SK, -0.36), fx - 90 * k, fx + 90 * k, ty + b * 0.86, b * 0.4, a=0.7)
-            trail.append((nm, 1.2, 2.8 + 0.3 * sg))
+            if not ahead:
+                shade(A, nm, 'flop_' + nm, tone(pal, SK, -0.36), fx - 90 * k, fx + 90 * k, ty + b * 0.86, b * 0.4, a=0.7)
+            (trail.append if not ahead else (lambda _: None))((nm, 1.2, 2.8 + 0.3 * sg))
+        elif ears == 'big':                                         # a mouse's or a monkey's round ears at the sides
+            bx_, by_ = sg * a * 1.02, hy - b * 0.5
+            put(nm, squircle(bx_, by_, a * 0.44, a * 0.46), SK, skin='only')
+            put(nm, squircle(bx_ + sg * a * 0.04, by_ + a * 0.02, a * 0.28, a * 0.3), EIN)
+            put(nm, oval(bx_ - a * 0.08, by_ - a * 0.14, a * 0.1, a * 0.05, -20), 'paper', a=0.25)
         elif ears == 'bump':                                        # a frog's eye mounds on top of the head
             mx = sg * S['eye_gap'] * k / 2
-            A.add(nm, squircle(mx, hy + b * S['eye_y'] - 6 * k, S['eye'] * k * 1.42, S['eye'] * k * 1.5), SK, skin='only')
-            A.add(nm, oval(mx - 10 * k, hy + b * S['eye_y'] - S['eye'] * k * 1.2, S['eye'] * k * 0.5, 6 * k, -10), SKl, a=0.35)
+            put(nm, squircle(mx, hy + b * S['eye_y'] - 6 * k, S['eye'] * k * 1.42, S['eye'] * k * 1.5), SK, skin='only')
+            put(nm, oval(mx - 10 * k, hy + b * S['eye_y'] - S['eye'] * k * 1.2, S['eye'] * k * 0.5, 6 * k, -10), SKl, a=0.35)
         elif ears == 'side':
             sx_ = sg * a * 0.98
-            A.add(nm, squircle(sx_, hy + b * 0.08, 20 * k, 26 * k), SK, skin='only')
-            A.add(nm, oval(sx_ + sg * 3 * k, hy + b * 0.08, 8 * k, 13 * k), SKs, a=0.8)
+            put(nm, squircle(sx_, hy + b * 0.08, 20 * k, 26 * k), SK, skin='only')
+            put(nm, oval(sx_ + sg * 3 * k, hy + b * 0.08, 8 * k, 13 * k), SKs, a=0.8)
+
+    for sg, nm in ((-1, 'ear_l'), (1, 'ear_r')):
+        ear_shapes(sg, nm, False)
     if hair == 'tuft':
         for i, (x0, x1, top) in enumerate(((-0.5, -0.26, 1.2), (-0.34, -0.08, 1.3), (-0.16, 0.06, 1.18))):
             A.add('hair', pen([(x0 * a, hy - b * 0.94, 0), ((x0 + x1) / 2 * a + i * 6 * k, hy - b * top, 10 * k), (x1 * a, hy - b * 0.94, 0)]), SK, skin='only')
@@ -351,6 +407,7 @@ def build(spec, pal):
     A.add('head', T(head_verts(S['head'], a, b), 0, hy), SK, name='head', skin=True)
     A.add('head', T([(-a * 0.86, -b * 0.94), (-a * 0.2, -b * 0.98), (-a * 0.36, -b * 0.6), (-a * 0.82, -b * 0.5)], 0, hy), SKl, clip='head', a=0.3)
     shade(A, 'head', 'head', SKs, -a * 1.2, a * 1.2, hy + b * 0.66, b * 0.5, a=0.5)
+    A.add('head', pen([(a * 0.8, hy - b * 0.7), (a * 1.2, hy - b * 0.7), (a * 1.2, hy + b * 0.3), (a * 0.9, hy + b * 0.3)]), SKl, clip='head', a=0.22, on='outline')
     if marks == 'spots':
         for dx, dy, r in ((-0.52, -0.8, 17), (-0.24, -0.9, 10), (0.34, -0.84, 15), (0.62, -0.7, 9), (0.08, -0.74, 7)):
             A.add('head', oval(a * dx, hy + b * dy, r * k, r * 0.8 * k, 10), MK, clip='head', a=0.8)
@@ -381,12 +438,19 @@ def build(spec, pal):
     mclip = None
     if mz == 'slab':
         A.add('muzzle', pen([(-a * 0.62, hy + b * 0.02, a * 0.32), (a * 0.64, hy, a * 0.34), (a * 0.74, hy + b * 0.92, a * 0.26), (-a * 0.7, hy + b * 0.95, a * 0.26)]),
-              SK2, clip='head', name='muzzle')
+              SK2, name='muzzle')
         shade(A, 'muzzle', 'muzzle', SK2s, -a, a, hy + b * 0.72, b * 0.34, a=0.6)
     elif mz == 'round':
-        A.add('muzzle', oval(0, hy + b * 0.5, a * 0.44, b * 0.36), SK2, clip='head', name='muzzle')
+        A.add('muzzle', oval(0, hy + b * 0.5, a * 0.44, b * 0.36), SK2, name='muzzle')
         shade(A, 'muzzle', 'muzzle', SK2s, -a, a, hy + b * 0.68, b * 0.3, a=0.6)
-    if S['whiskers'] and not human:
+    elif mz == 'beak':
+        A.add('muzzle', pen([(-a * 0.3, hy + b * 0.18, a * 0.1), (a * 0.3, hy + b * 0.18, a * 0.1), (a * 0.2, hy + b * 0.62, a * 0.12), (-a * 0.2, hy + b * 0.62, a * 0.12)]),
+              NOSE, name='muzzle')
+        shade(A, 'muzzle', 'muzzle', tone(pal, NOSE, -0.2), -a, a, hy + b * 0.44, b * 0.3, a=0.7)
+        A.add('muzzle', oval(-a * 0.1, hy + b * 0.25, a * 0.1, a * 0.035, -8), 'paper', a=0.4)
+        for sg in (-1, 1):
+            A.add('muzzle', oval(sg * a * 0.07, hy + b * 0.3, 3.4 * k, 4.4 * k), tone(pal, NOSE, -0.4))
+    if S['whiskers'] and not human and mz != 'beak':
         for sg in (-1, 1):
             for dx, dy in ((0.42, 0.34), (0.52, 0.46), (0.4, 0.52)):
                 A.add('muzzle', oval(sg * a * dx, hy + b * dy, 3.6 * k, 3.6 * k), EIN)
@@ -408,7 +472,7 @@ def build(spec, pal):
     elif nose == 'human':
         A.add('muzzle', pen([(-9 * k, ny + 22 * k, 0), (0, ny + 30 * k, None), (10 * k, ny + 21 * k, 0)], closed=False), SKs, stroke=5 * k)
         A.add('muzzle', oval(0, ny + 16 * k, 9 * k, 6 * k), SKl, a=0.5)
-    mw = a * (0.5 if not human else 0.4)
+    mw = a * (0.5 if not human else 0.4) * (0.6 if mz == 'beak' else 1.0)
     mouth(A, 'muzzle', 0, my, mw, teeth=S['teeth'], drop=0.9 if human else 1.0)
 
     # ---- eyes and brows
@@ -438,8 +502,12 @@ def build(spec, pal):
         A.add('brow_l', pen([(-gap - rx * 0.9, by - t_ + 2 * k, t_), (-gap + rx * 0.7, by - t_, t_), (-gap + rx * 0.7, by + t_, t_), (-gap - rx * 0.9, by + t_ + 2 * k, t_)]), bc)
         A.add('brow_r', pen([(gap - rx * 0.7, by - 6 * k - t_, t_), (gap + rx * 1.0, by - 4 * k - t_, t_), (gap + rx * 1.0, by - 4 * k + t_, t_), (gap - rx * 0.7, by - 6 * k + t_, t_)]), bc)
 
+    if ears in ('side', 'floppy', 'round', 'big'):
+        for sg, nm in ((-1, 'ear_l'), (1, 'ear_r')):
+            ear_shapes(sg, nm, True)
+
     # ---- hair in front, hats, glasses
-    if hair in ('bob', 'fringe', 'puffs', 'spiky'):
+    if hair in FULL_HAIR:
         fy = hy - b * (0.42 if hair != 'spiky' else 0.5)
         vs = [(-a * 1.3, hy - b * 1.4, 0), (a * 1.3, hy - b * 1.4, 0), (a * 1.3, fy + 10 * k, 0)]
         n = 5
@@ -447,6 +515,9 @@ def build(spec, pal):
             x = a * (0.9 - 1.8 * i / (n - 1))
             vs.append((x, fy - (26 if i % 2 else 0) * k - (10 * k if hair == 'spiky' else 0), (18 if hair != 'spiky' else 4) * k))
         vs.append((-a * 1.3, fy + 10 * k, 0))
+        A.add('hair', pen([(-a * 1.3, hy - b * 1.4, 0), (a * 1.3, hy - b * 1.4, 0), (a * 1.3, fy - 34 * k, 0), (-a * 1.3, fy - 34 * k, 0)]), HR, clip='head',
+              on='outline')
+        A.add('hair', pen([(-a * 1.3, hy - b * 1.4, 0), (a * 1.3, hy - b * 1.4, 0), (a * 1.3, hy + b * (0.5 if hair not in ('bob', 'long') else 1.3), 0), (-a * 1.3, hy + b * (0.5 if hair not in ('bob', 'long') else 1.3), 0)]), HR, clip='head', on='back')
         A.add('hair', pen(vs), HR, clip='head', name='fringe')
         A.add('hair', T([(-a * 0.7, -b * 0.96), (-a * 0.1, -b * 1.0), (-a * 0.24, -b * 0.74), (-a * 0.66, -b * 0.66)], 0, hy), HRl, clip=('fringe', 'head'), a=0.5)
         for dx in (0.2, 0.44):
@@ -456,6 +527,12 @@ def build(spec, pal):
         for i in range(5):
             x = (-0.72 + i * 0.36) * a
             A.add('hair', pen([(x - a * 0.06, hy - b * 0.92, 0), (x + (i - 2) * a * 0.05, hy - b * (1.2 + 0.1 * (i % 2)), 0)], closed=False), HRl, stroke=4 * k, a=0.6)
+    if hair == 'bun':
+        A.add('hair', oval(-a * 0.1, hy - b * 1.4, a * 0.14, a * 0.07, -20), HRl, a=0.5, on='outline')
+        A.add('hair', pen([(-a * 0.3, hy - b * 1.06, 0), (0, hy - b * 1.0, None), (a * 0.3, hy - b * 1.06, 0)], closed=False), ACC, stroke=7 * k, on='outline')
+    if hair == 'curly':
+        for i in range(4):
+            A.add('hair', oval(a * (-0.6 + i * 0.4), hy - b * (0.92 - 0.06 * (i % 2)), a * 0.1, a * 0.05, -20), HRl, a=0.45, clip='head')
     if hair == 'puffs':
         for sg, nm in ((-1, 'puff_l'), (1, 'puff_r')):
             cx, cy = sg * a * 1.08, hy - b * 0.78
@@ -466,7 +543,8 @@ def build(spec, pal):
         ty = hy - b * 0.6
         A.add('hat', pen([(-a * 0.9, ty, 0), (-a * 0.84, ty - b * 0.74, a * 0.66), (a * 0.84, ty - b * 0.74, a * 0.66), (a * 0.9, ty, 0)]), CL2, name='capdome')
         shade(A, 'hat', 'capdome', CL2s, -a, a, ty - b * 0.2, b * 0.24, a=0.6)
-        A.add('hat', pen([(-a * 0.3, ty - 14 * k, 12 * k), (a * 1.24, ty - 10 * k, 14 * k), (a * 1.2, ty + 14 * k, 14 * k), (-a * 0.3, ty + 10 * k, 10 * k)]), ACC)
+        A.add('hat', pen([(-a * 0.3, ty - 14 * k, 12 * k), (a * 1.24, ty - 10 * k, 14 * k), (a * 1.2, ty + 14 * k, 14 * k), (-a * 0.3, ty + 10 * k, 10 * k)]), ACC,
+              on=dict(surf='skull', mode='attach', at=a * 0.47, phi=20, scale='thin', thin=0.55, vis='front'))
         A.add('hat', oval(0, ty - b * 0.7, 10 * k, 7 * k), ACC)
         A.add('hat', pen([(0, ty - b * 0.66, 0), (a * 0.1, ty - 10 * k, 0)], closed=False), CL2s, stroke=3 * k)
     if 'beanie' in acc:
@@ -513,7 +591,9 @@ def build(spec, pal):
     for sg, nm, hn in ((-1, 'arm_l', 'hand_l'), (1, 'arm_r', 'hand_r')):
         root = (sg * (tw - aw * 0.5), yt + bh * 0.24)
         A.limb(nm, 'body', root, hn, L * 0.52, L * 0.48, (aw * 1.1, aw, aw * 0.86), SK, bend=float(sg), rest=(sg * L * 0.3, L * 0.9), shade=SKs,
-               skin=True, sleeve=sleeve)
+               skin=True, sleeve=sleeve, on=dict(surf='torso', mode='attach'))
+        A.part(hn, 'body', pivot=(0, 0))
+        A.on(hn, None)
         if S['hands'] == 'paw':
             hand(A, hn, 'body', SK, sx=-sg, size=aw / 22 * k / k, kind='paw', pad=tone(pal, SK, -0.36), pad_light=tone(pal, SK, -0.22), line=SKs)
         else:
@@ -525,13 +605,14 @@ def build(spec, pal):
     return ch
 
 
-VEHICLE = dict(name='car', scale=1.0, kind='car', length=520, height=150, cabin_w=300, cabin_h=150, cabin_x=-20, wheel=58,
-               eye=40, eye_tall=1.2, eye_gap=120, uneven=1.14, extras=('antenna', 'rack'))
+VEHICLE = dict(name='car', scale=1.0, kind='car', length=520, width=290, height=150, cabin_w=300, cabin_h=150, cabin_x=-20, wheel=58,
+               eye=44, eye_tall=1.2, eye_gap=116, uneven=1.14, extras=('antenna', 'rack'), yaw=40)
 
 
 def vehicle(spec, pal):
-    """a Character that rolls, from a spec (see VEHICLE): a car, truck or bus seen from the side with its face on
-    the cabin, wheels that turn, a body that rocks and bends on its springs, the same eyes and mouth as any mascot"""
+    """a Character that rolls, from a spec (see VEHICLE): a car, truck or bus drawn as a box (a side, a nose, a
+    tail) so `yaw` shows it from any side; the eyes are the windscreen, the mouth is the grille, the wheels turn,
+    the body rocks and bends on its springs. It stands at a three-quarter view (`yaw` in the spec)."""
     S = dict(VEHICLE, **spec)
     C = dict(skin='accent', cloth='paper', accent='paper', glass=None, tyre='ink', line='ink')
     C.update(S.get('colors', {}))
@@ -539,12 +620,14 @@ def vehicle(spec, pal):
     SK = C['skin']
     SKs, SKl, SKd = tone(pal, SK, -0.14), tone(pal, SK, 0.24), tone(pal, SK, -0.3)
     ACC, ACCs = C['accent'], tone(pal, C['accent'], -0.16)
-    GL = C['glass'] or tone(pal, SK, 0.62)
+    GL = C['glass'] or tone(pal, SK, 0.7)
+    GLs = tone(pal, GL, -0.12)
     TY = C['tyre']
     TYl, RIM = tone(pal, TY, 0.2), tone(pal, TY, 0.78)
     RIMs = tone(pal, TY, 0.6)
+    RED = (0.92, 0.3, 0.3)
     kind = S['kind']
-    hl = S['length'] * k / 2
+    hl, hw = S['length'] * k / 2, S['width'] * k / 2
     r = S['wheel'] * k
     y0 = -r * 0.62                                                 # the body's underside
     y1 = y0 - S['height'] * k                                      # its shoulder
@@ -555,45 +638,75 @@ def vehicle(spec, pal):
     if kind == 'truck':
         cx = hl - cw - 26 * k
     yc = y1 - chh                                                  # the roof
+    hc = hw * 0.9                                                  # the cabin's half-width
     wx = [-hl * 0.6, hl * 0.6] if kind != 'bus' else [-hl * 0.64, hl * 0.64]
     A = Art()
+    A.box('car', hl, hw)
+    A.box('cab', cw, hc, nose=cx + cw * 0.9, tail=cx - cw * 0.94)
     A.part('root')
     A.part('shadow', 'root')
     A.part('body', 'root', pivot=(0, y0))
     A.bend('body', (0, y0), (0, yc))
+    A.on('body', 'car', 'side')
     A.part('load', 'body', pivot=(-hl * 0.5, y1))
-    A.part('head', 'body', pivot=(cx, y1 + 10 * k))
-    A.part('rack', 'head', pivot=(cx, yc))
-    A.part('aerial', 'head', pivot=(cx - cw * 0.7, yc + 6 * k))
-    A.part('cheeks', 'head', pivot=(cx, y1 - 10 * k))
-    A.part('muzzle', 'body', pivot=(cx, (y0 + y1) / 2))
+    A.part('cabin', 'body', pivot=(cx, y1 + 10 * k))
+    A.on('cabin', 'cab', 'side')
+    A.part('aerial', 'cabin', pivot=(cx - cw * 0.7, yc + 6 * k))
+    A.part('rack', 'cabin', pivot=(cx, yc))
+    A.part('back', 'body', pivot=(0, y1))                          # what is seen from behind
+    A.on('back', 'car', 'tail')
+    A.part('backcab', 'back', pivot=(0, y1))
+    A.on('backcab', 'cab', 'tail')
+    A.part('nose', 'body', pivot=(0, y1))                          # the front of the body
+    A.on('nose', 'car', 'nose')
+    A.part('muzzle', 'nose', pivot=(0, (y0 + y1) / 2))
+    A.part('cheeks', 'nose', pivot=(0, y1 + 30 * k))
+    A.part('head', 'body', pivot=(0, y1 + 10 * k))                 # the front of the cabin: the windscreen
+    A.on('head', 'cab', 'nose')
+    A.part('rackf', 'head', pivot=(0, yc))
     for i, x in enumerate(wx):
         A.part('wheel_' + 'lr'[i], 'root', pivot=(x, -r))
+        A.on('wheel_' + 'lr'[i], 'car', 'side')
+    A.part('tyres', 'root', pivot=(0, -r))
+    A.on('tyres', 'car', 'nose')
+    A.part('tyres_b', 'root', pivot=(0, -r))
+    A.on('tyres_b', 'car', 'tail')
     trail = []
-    A.add('shadow', oval(0, 3 * k, hl * 1.05, 13 * k), 'shadow', a=0.16)
+    A.add('shadow', oval(0, 3 * k, hl * 1.0, 13 * k), 'shadow', a=0.16)
+    extras = tuple(S['extras'])
 
-    # ---- behind: the exhaust, an aerial, what rides on the roof or in the bed
+    # ---- behind everything: the tyres seen from the front and from behind, the exhaust, the aerial, the load
+    for part in ('tyres', 'tyres_b'):
+        for sg in (-1, 1):
+            A.add(part, pen([(sg * hw * 0.92 - 24 * k, -r * 1.7, 12 * k), (sg * hw * 0.92 + 24 * k, -r * 1.7, 12 * k), (sg * hw * 0.92 + 24 * k, 0, 12 * k),
+                             (sg * hw * 0.92 - 24 * k, 0, 12 * k)]), TY)
+            for j in range(3):
+                A.add(part, pen([(sg * hw * 0.92 - 18 * k, -r * (0.3 + 0.36 * j), 0), (sg * hw * 0.92 + 18 * k, -r * (0.3 + 0.36 * j), 0)], closed=False), TYl, stroke=4 * k)
     A.add('body', pen([(-hl - 22 * k, y0 - 26 * k, 5 * k), (-hl + 20 * k, y0 - 26 * k, 0), (-hl + 20 * k, y0 - 10 * k, 0), (-hl - 22 * k, y0 - 10 * k, 5 * k)]), RIMs)
     A.add('body', oval(-hl - 20 * k, y0 - 18 * k, 4 * k, 7 * k), TY)
-    extras = tuple(S['extras'])
     if 'antenna' in extras:
         ax = cx - cw * 0.7
         A.add('aerial', pen([(ax, yc + 10 * k, 0), (ax - 14 * k, yc - 84 * k, 0)], closed=False), TYl, stroke=4 * k)
         A.add('aerial', oval(ax - 14 * k, yc - 88 * k, 9 * k, 9 * k), ACC)
         A.add('aerial', oval(ax - 17 * k, yc - 91 * k, 3 * k, 3 * k), 'paper', a=0.7)
         trail.append(('aerial', 1.6, 3.4))
-    if 'rack' in extras:
-        A.add('rack', pen([(cx - cw * 0.5, yc - 12 * k, 0), (cx + cw * 0.5, yc - 12 * k, 0)], closed=False), TYl, stroke=5 * k)
+
+    def luggage(part, c0, half):
+        """a case and a bag on the roof bars, c0 = the middle, half = the half-width of the roof seen from there"""
+        A.add(part, pen([(c0 - half * 0.5, yc - 12 * k, 0), (c0 + half * 0.5, yc - 12 * k, 0)], closed=False), TYl, stroke=5 * k)
         for sg in (-1, 1):
-            A.add('rack', pen([(cx + sg * cw * 0.42, yc - 12 * k, 0), (cx + sg * cw * 0.42, yc + 8 * k, 0)], closed=False), TYl, stroke=5 * k)
-        A.add('rack', pen([(cx - cw * 0.4, yc - 62 * k, 9 * k), (cx + cw * 0.06, yc - 62 * k, 9 * k), (cx + cw * 0.06, yc - 14 * k, 6 * k), (cx - cw * 0.4, yc - 14 * k, 6 * k)]),
-              ACC, name='case')
-        shade(A, 'rack', 'case', ACCs, cx - cw, cx + cw, yc - 30 * k, 20 * k, a=0.8, sag=0.0)
-        A.add('rack', pen([(cx - cw * 0.26, yc - 62 * k, 0), (cx - cw * 0.26, yc - 14 * k, 0)], closed=False), SKd, stroke=4 * k, clip='case')
-        A.add('rack', pen([(cx - cw * 0.08, yc - 62 * k, 0), (cx - cw * 0.08, yc - 14 * k, 0)], closed=False), SKd, stroke=4 * k, clip='case')
-        A.add('rack', squircle(cx + cw * 0.26, yc - 34 * k, 28 * k, 22 * k), SKd, name='bag')
-        A.add('rack', oval(cx + cw * 0.2, yc - 44 * k, 10 * k, 5 * k, -16), 'paper', a=0.25)
-        A.add('rack', pen([(cx + cw * 0.12, yc - 34 * k, 0), (cx + cw * 0.4, yc - 34 * k, 0)], closed=False), ACC, stroke=4 * k, clip='bag')
+            A.add(part, pen([(c0 + sg * half * 0.42, yc - 12 * k, 0), (c0 + sg * half * 0.42, yc + 8 * k, 0)], closed=False), TYl, stroke=5 * k)
+        nm = 'case_' + part
+        A.add(part, pen([(c0 - half * 0.4, yc - 62 * k, 9 * k), (c0 + half * 0.06, yc - 62 * k, 9 * k), (c0 + half * 0.06, yc - 14 * k, 6 * k), (c0 - half * 0.4, yc - 14 * k, 6 * k)]),
+              ACC, name=nm)
+        shade(A, part, nm, ACCs, c0 - half, c0 + half, yc - 30 * k, 20 * k, a=0.8, sag=0.0)
+        for f in (0.26, 0.08):
+            A.add(part, pen([(c0 - half * f, yc - 62 * k, 0), (c0 - half * f, yc - 14 * k, 0)], closed=False), SKd, stroke=4 * k, clip=nm)
+        A.add(part, squircle(c0 + half * 0.26, yc - 34 * k, 28 * k, 22 * k), SKd, name='bag_' + part)
+        A.add(part, oval(c0 + half * 0.2, yc - 44 * k, 10 * k, 5 * k, -16), 'paper', a=0.25)
+        A.add(part, pen([(c0 + half * 0.12, yc - 34 * k, 0), (c0 + half * 0.4, yc - 34 * k, 0)], closed=False), ACC, stroke=4 * k, clip='bag_' + part)
+    if 'rack' in extras:
+        luggage('rack', cx, cw)
         trail.append(('rack', 0.25, 3.0))
     if kind == 'truck':                                            # a load in the bed, behind its wall
         bx0, bx1 = -hl + 30 * k, cx - cw - 16 * k
@@ -605,69 +718,91 @@ def vehicle(spec, pal):
             A.add('load', oval(x + w_ * 0.3, y1 - hgt * k + 10 * k, w_ * 0.2, 4 * k), 'paper', a=0.3)
         trail.append(('load', 0.3, 2.6))
 
-    # ---- the one skin: body and cabin are one outline
-    A.skin(SK, 12 * k)
+    # ---- the one skin: side, nose and tail of the body and of the cabin are one outline
+    A.skin(SK, 30 * k)
     nose_r = 54 * k if kind != 'bus' else 30 * k
     A.add('body', pen([(-hl, y0, 20 * k), (hl, y0, 24 * k), (hl, y1 + 16 * k, nose_r), (hl - 60 * k, y1, 30 * k), (-hl, y1, 34 * k)]), SK, name='body', skin='only',
           keys={'breath': pen([(-hl - 3 * k, y0, 20 * k), (hl + 3 * k, y0, 24 * k), (hl + 3 * k, y1 + 13 * k, nose_r), (hl - 60 * k, y1 - 4 * k, 30 * k), (-hl - 3 * k, y1 - 4 * k, 34 * k)])})
-    A.add('head', pen([(cx - cw, y1 + 30 * k, 0), (cx + cw, y1 + 30 * k, 0), (cx + cw * 0.84, yc, cw * 0.42), (cx - cw * 0.9, yc, cw * 0.36)]), SK, name='head', skin=True)
-    A.add('head', pen([(cx - cw * 0.8, yc + 8 * k), (cx - cw * 0.1, yc + 6 * k), (cx - cw * 0.3, yc + 40 * k), (cx - cw * 0.76, yc + 46 * k)]), SKl, clip='head', a=0.3)
+    A.add('cabin', pen([(cx - cw, y1 + 30 * k, 0), (cx + cw, y1 + 30 * k, 0), (cx + cw * 0.84, yc, 26 * k), (cx - cw * 0.9, yc, cw * 0.36)]), SK, name='cabin', skin='only')
+    for part, nm in (('nose', 'front'), ('back', 'rearbody')):
+        A.add(part, pen([(-hw, y0, 22 * k), (hw, y0, 22 * k), (hw, y1 + 10 * k, 30 * k), (-hw, y1 + 10 * k, 30 * k)]), SK, name=nm, skin='only')
+    for part, nm in (('head', 'head'), ('backcab', 'rearcab')):
+        A.add(part, pen([(-hc, y1 + 30 * k, 0), (hc, y1 + 30 * k, 0), (hc * 0.9, yc, hc * 0.2), (-hc * 0.9, yc, hc * 0.2)]), SK, name=nm, skin='only')
+
+    # ---- the side
+    A.add('cabin', pen([(cx - cw * 0.8, yc + 8 * k), (cx - cw * 0.1, yc + 6 * k), (cx - cw * 0.3, yc + 40 * k), (cx - cw * 0.76, yc + 46 * k)]), SKl, clip='cabin', a=0.3)
     shade(A, 'body', 'body', SKs, -hl * 1.2, hl * 1.2, y0 - S['height'] * k * 0.34, S['height'] * k * 0.5, a=0.5, sag=0.12)
     A.add('body', pen([(-hl * 0.9, y1 + 10 * k, 5 * k), (hl * 0.7, y1 + 10 * k, 5 * k), (hl * 0.7, y1 + 20 * k, 5 * k), (-hl * 0.9, y1 + 20 * k, 5 * k)]), SKl, clip='body', a=0.4)
-    sy = y0 - S['height'] * k * 0.5                                # a stripe along the side
-    A.add('body', pen([(-hl * 1.1, sy - 9 * k, 0), (hl * 1.1, sy - 9 * k, 0), (hl * 1.1, sy + 9 * k, 0), (-hl * 1.1, sy + 9 * k, 0)]), ACC, clip='body', a=0.95)
-    A.add('body', pen([(-hl * 1.1, sy + 15 * k, 0), (hl * 1.1, sy + 15 * k, 0)], closed=False), ACCs, stroke=3 * k, clip='body')
+    sy = y0 - S['height'] * k * 0.5                                # a stripe along the side, round the nose and the tail
+    for part, clip, big in (('body', 'body', hl * 1.1), ('nose', 'front', hw * 1.1), ('back', 'rearbody', hw * 1.1)):
+        A.add(part, pen([(-big, sy - 9 * k, 0), (big, sy - 9 * k, 0), (big, sy + 9 * k, 0), (-big, sy + 9 * k, 0)]), ACC, clip=clip, a=0.95)
+        A.add(part, pen([(-big, sy + 15 * k, 0), (big, sy + 15 * k, 0)], closed=False), ACCs, stroke=3 * k, clip=clip)
     for x in wx:                                                   # the wheel arches, cut out of the side
         A.add('body', oval(x, -r, r * 1.2, r * 1.2), SKd, clip='body')
         A.add('body', pen([(x - r * 1.28, y0 + 2 * k, 0), (x - r * 1.28, -r, None), (x, -r * 2.28, None), (x + r * 1.28, -r, None), (x + r * 1.28, y0 + 2 * k, 0)], closed=False),
               SKs, stroke=5 * k, clip='body')
-    # lights, bumpers, the door
-    A.add('body', pen([(hl - 16 * k, y0 - 30 * k, 8 * k), (hl + 16 * k, y0 - 30 * k, 8 * k), (hl + 16 * k, y0 - 4 * k, 8 * k), (hl - 30 * k, y0 - 4 * k, 8 * k)]), RIMs)
-    A.add('body', pen([(hl - 10 * k, y0 - 24 * k, 0), (hl + 10 * k, y0 - 24 * k, 0)], closed=False), 'paper', stroke=3 * k, a=0.6)
+    A.add('body', pen([(hl - 16 * k, y0 - 30 * k, 8 * k), (hl + 10 * k, y0 - 30 * k, 8 * k), (hl + 10 * k, y0 - 4 * k, 8 * k), (hl - 30 * k, y0 - 4 * k, 8 * k)]), RIMs)
     A.add('body', pen([(-hl - 14 * k, y0 - 30 * k, 8 * k), (-hl + 22 * k, y0 - 30 * k, 8 * k), (-hl + 30 * k, y0 - 4 * k, 8 * k), (-hl - 14 * k, y0 - 4 * k, 8 * k)]), RIMs)
-    hx, hyy = hl - 40 * k, y1 + 44 * k
-    A.add('body', squircle(hx, hyy, 22 * k, 19 * k), RIMs, clip='body')
-    A.add('body', squircle(hx + 2 * k, hyy, 15 * k, 13 * k), 'paper', name='lamp')
-    A.add('body', oval(hx - 3 * k, hyy - 5 * k, 5 * k, 3.4 * k, -20), ACC, a=0.7)
-    A.add('body', squircle(-hl + 12 * k, y1 + 40 * k, 12 * k, 17 * k), (0.92, 0.3, 0.3), clip='body')
-    A.add('body', oval(-hl + 12 * k, y1 + 34 * k, 5 * k, 4 * k), 'paper', clip='body', a=0.4)
+    A.add('body', squircle(hl - 22 * k, y1 + 44 * k, 14 * k, 17 * k), 'paper', clip='body')
+    A.add('body', squircle(-hl + 12 * k, y1 + 40 * k, 12 * k, 17 * k), RED, clip='body')
     if kind != 'bus':
         dx0, dx1 = cx - cw * 0.16, cx + cw * 0.7
         A.add('body', pen([(dx0, y1 + 28 * k, 0), (dx0, y0 - 14 * k, 12 * k), (dx1, y0 - 14 * k, 12 * k), (dx1, y1 + 28 * k, 0)], closed=False), SKs, stroke=4 * k, clip='body')
         A.add('body', pen([(dx0 + 16 * k, sy - 26 * k, 4 * k), (dx0 + 46 * k, sy - 26 * k, 4 * k), (dx0 + 46 * k, sy - 18 * k, 4 * k), (dx0 + 16 * k, sy - 18 * k, 4 * k)]), SKd, clip='body')
-    else:
-        for i in range(4):                                         # a row of windows along a bus
-            x = -hl * 0.86 + i * hl * 0.3
-            if abs(x - cx) < 120 * k:                              # the face needs the room
-                continue
-            A.add('body', squircle(x, y1 + 46 * k, hl * 0.11, 24 * k), GL, clip='body', name=f'win{i}')
-            A.add('body', pen([(x - hl * 0.12, y1 + 22 * k, 0), (x - hl * 0.02, y1 + 22 * k, 0), (x - hl * 0.08, y1 + 60 * k, 0), (x - hl * 0.16, y1 + 60 * k, 0)]), 'paper', clip=f'win{i}', a=0.4)
+    n_win = 2 if kind != 'bus' else 5                              # side windows
+    for i in range(n_win):
+        x0_ = cx - cw * 0.78 + i * cw * 1.56 / n_win
+        x1_ = x0_ + cw * 1.56 / n_win - 14 * k
+        A.add('cabin', pen([(x0_, yc + 22 * k, 12 * k), (x1_, yc + 22 * k, 12 * k), (x1_ + (6 * k if i == n_win - 1 else 0), y1 + 4 * k, 8 * k), (x0_, y1 + 4 * k, 8 * k)]),
+              GL, clip='cabin', name=f'win{i}')
+        A.add('cabin', pen([(x0_ + 12 * k, yc + 10 * k, 0), (x0_ + 36 * k, yc + 10 * k, 0), (x0_ + 10 * k, y1 + 10 * k, 0), (x0_ - 14 * k, y1 + 10 * k, 0)]), 'paper', clip=f'win{i}', a=0.45)
+    A.add('cabin', pen([(cx - cw * 0.7, yc + 6 * k, 0), (cx + cw * 0.62, yc + 6 * k, 0)], closed=False), SKl, stroke=4 * k, clip='cabin', a=0.6)
     for i in range(3):                                             # bolts along the sill
         A.add('body', oval(-hl * 0.3 + i * hl * 0.3, y0 - 8 * k, 3.4 * k, 3.4 * k), SKd, clip='body')
-    # a rear window in the cabin, the roof's edge
-    if kind == 'car':
-        A.add('head', pen([(cx - cw * 0.86, yc + 20 * k, 16 * k), (cx - cw * 0.56, yc + 20 * k, 8 * k), (cx - cw * 0.56, y1 + 6 * k, 8 * k), (cx - cw * 0.94, y1 + 6 * k, 8 * k)]),
-              GL, clip='head', name='rear')
-        A.add('head', pen([(cx - cw * 0.84, yc + 24 * k, 0), (cx - cw * 0.7, yc + 24 * k, 0), (cx - cw * 0.84, y1, 0), (cx - cw * 0.98, y1, 0)]), 'paper', clip='rear', a=0.4)
-    A.add('head', pen([(cx - cw * 0.7, yc + 6 * k, 0), (cx + cw * 0.62, yc + 6 * k, 0)], closed=False), SKl, stroke=4 * k, clip='head', a=0.6)
-    A.add('cheeks', oval(cx - S['eye_gap'] * k * 0.5 - S['eye'] * k * 1.5, y1 - 2 * k, 18 * k, 11 * k), (1.0, 0.52, 0.48), clip='head', a=0.55)
-    A.add('cheeks', oval(cx + S['eye_gap'] * k * 0.5 + S['eye'] * k * 1.5, y1 - 4 * k, 19 * k, 12 * k), (1.0, 0.52, 0.48), clip='head', a=0.55)
 
-    # ---- the face: eyes on the cabin, the mouth on the side below it
+    # ---- the tail
+    shade(A, 'back', 'rearbody', SKs, -hw * 1.2, hw * 1.2, y0 - S['height'] * k * 0.34, S['height'] * k * 0.5, a=0.5, sag=0.12)
+    A.add('back', pen([(-hw - 8 * k, y0 - 30 * k, 8 * k), (hw + 8 * k, y0 - 30 * k, 8 * k), (hw + 8 * k, y0 - 4 * k, 8 * k), (-hw - 8 * k, y0 - 4 * k, 8 * k)]), RIMs)
+    for sg in (-1, 1):
+        A.add('back', squircle(sg * hw * 0.72, y1 + 42 * k, 24 * k, 16 * k), RED, clip='rearbody')
+        A.add('back', oval(sg * hw * 0.72 - 6 * k, y1 + 37 * k, 8 * k, 4 * k), 'paper', clip='rearbody', a=0.4)
+    A.add('back', pen([(-34 * k, sy + 24 * k, 4 * k), (34 * k, sy + 24 * k, 4 * k), (34 * k, sy + 50 * k, 4 * k), (-34 * k, sy + 50 * k, 4 * k)]), 'paper', clip='rearbody')
+    A.add('back', pen([(-20 * k, sy + 37 * k, 0), (20 * k, sy + 37 * k, 0)], closed=False), SKd, stroke=5 * k, clip='rearbody')
+    A.add('backcab', pen([(-hc * 0.74, yc + 22 * k, 14 * k), (hc * 0.74, yc + 22 * k, 14 * k), (hc * 0.82, y1 + 6 * k, 8 * k), (-hc * 0.82, y1 + 6 * k, 8 * k)]), GL, clip='rearcab', name='rearwin')
+    A.add('backcab', pen([(-hc * 0.5, yc + 10 * k, 0), (-hc * 0.2, yc + 10 * k, 0), (-hc * 0.5, y1 + 10 * k, 0), (-hc * 0.8, y1 + 10 * k, 0)]), 'paper', clip='rearwin', a=0.45)
+
+    # ---- the nose: bumper, lamps, the grille that is the mouth
+    shade(A, 'nose', 'front', SKs, -hw * 1.2, hw * 1.2, y0 - S['height'] * k * 0.34, S['height'] * k * 0.5, a=0.5, sag=0.12)
+    A.add('nose', pen([(-hw * 0.9, y1 + 14 * k, 5 * k), (hw * 0.9, y1 + 14 * k, 5 * k), (hw * 0.9, y1 + 22 * k, 5 * k), (-hw * 0.9, y1 + 22 * k, 5 * k)]), SKl, clip='front', a=0.4)
+    A.add('nose', pen([(-hw - 8 * k, y0 - 30 * k, 8 * k), (hw + 8 * k, y0 - 30 * k, 8 * k), (hw + 8 * k, y0 - 4 * k, 8 * k), (-hw - 8 * k, y0 - 4 * k, 8 * k)]), RIMs)
+    A.add('nose', pen([(-hw * 0.9, y0 - 24 * k, 0), (hw * 0.9, y0 - 24 * k, 0)], closed=False), 'paper', stroke=3 * k, a=0.6)
+    for sg in (-1, 1):
+        hx = sg * hw * 0.72
+        A.add('nose', squircle(hx, y1 + 46 * k, 27 * k, 23 * k), RIMs, clip='front')
+        A.add('nose', squircle(hx, y1 + 46 * k, 20 * k, 17 * k), 'paper')
+        A.add('nose', oval(hx - 6 * k, y1 + 40 * k, 6 * k, 4 * k, -20), ACC, a=0.7)
+        A.add('cheeks', oval(sg * hw * 0.42, y1 + 64 * k, 17 * k, 10 * k), (1.0, 0.52, 0.48), clip='front', a=0.5)
+    mouth(A, 'muzzle', 0, y1 + 52 * k, 100 * k, teeth='row', drop=0.8)
+
+    # ---- the windscreen: the glass, and the eyes that fill it
+    A.add('head', pen([(-hc * 0.78, yc + 20 * k, 16 * k), (hc * 0.78, yc + 20 * k, 16 * k), (hc * 0.86, y1 + 8 * k, 10 * k), (-hc * 0.86, y1 + 8 * k, 10 * k)]), GL, clip='head', name='screen')
+    shade(A, 'head', 'screen', GLs, -hc, hc, y1 - chh * 0.2, chh * 0.3, a=0.6, sag=0.2)
+    A.add('head', pen([(-hc * 0.7, yc + 8 * k, 0), (hc * 0.64, yc + 8 * k, 0)], closed=False), SKl, stroke=4 * k, clip='head', a=0.6)
     u = S['uneven']
     rx = S['eye'] * k
-    ry = rx * S['eye_tall']
+    ry = min(rx * S['eye_tall'], chh * 0.36)
     gap = S['eye_gap'] * k / 2
-    ey = y1 - chh * 0.42
-    eye(A, 'l', cx - gap - 2 * k, ey + 3 * k, rx / math.sqrt(u), ry / math.sqrt(u), SK, socket=SKs, lash=C['line'], shade=SKs)
-    eye(A, 'r', cx + gap + 2 * k, ey - 3 * k, rx * math.sqrt(u), ry * math.sqrt(u), SK, socket=SKs, lash=C['line'], shade=SKs)
-    by = ey - ry * math.sqrt(u) - 14 * k
-    A.part('brow_l', 'head', pivot=(cx - gap, by))
-    A.part('brow_r', 'head', pivot=(cx + gap, by - 5 * k))
+    ey = (yc + 20 * k + y1 + 8 * k) / 2 + 2 * k
+    eye(A, 'l', -gap - 2 * k, ey + 3 * k, rx / math.sqrt(u), ry / math.sqrt(u), GL, lash=C['line'], shade=GLs)
+    eye(A, 'r', gap + 2 * k, ey - 3 * k, rx * math.sqrt(u), ry * math.sqrt(u), GL, lash=C['line'], shade=GLs)
+    by = yc + 10 * k
+    A.part('brow_l', 'head', pivot=(-gap, by))
+    A.part('brow_r', 'head', pivot=(gap, by - 3 * k))
     t_ = 6 * k
-    A.add('brow_l', pen([(cx - gap - rx * 0.9, by - t_ + 2 * k, t_), (cx - gap + rx * 0.7, by - t_, t_), (cx - gap + rx * 0.7, by + t_, t_), (cx - gap - rx * 0.9, by + t_ + 2 * k, t_)]), SKd)
-    A.add('brow_r', pen([(cx + gap - rx * 0.7, by - 5 * k - t_, t_), (cx + gap + rx * 1.0, by - 3 * k - t_, t_), (cx + gap + rx * 1.0, by - 3 * k + t_, t_), (cx + gap - rx * 0.7, by - 5 * k + t_, t_)]), SKd)
-    mouth(A, 'muzzle', cx, y1 + 36 * k, 96 * k, teeth='row', drop=0.8)
+    A.add('brow_l', pen([(-gap - rx * 0.9, by - t_ + 2 * k, t_), (-gap + rx * 0.7, by - t_, t_), (-gap + rx * 0.7, by + t_, t_), (-gap - rx * 0.9, by + t_ + 2 * k, t_)]), SKd)
+    A.add('brow_r', pen([(gap - rx * 0.7, by - 3 * k - t_, t_), (gap + rx * 1.0, by - 1 * k - t_, t_), (gap + rx * 1.0, by - 1 * k + t_, t_), (gap - rx * 0.7, by - 3 * k + t_, t_)]), SKd)
+    for sg in (-1, 1):                                             # wipers at rest
+        A.add('head', pen([(sg * hc * 0.2, y1 + 6 * k, 0), (sg * hc * 0.62, y1 - 2 * k, 0)], closed=False), TYl, stroke=4 * k, clip='head')
 
     # ---- wheels in front: tyre, tread, rim, spokes, nuts
     wheels = []
@@ -686,8 +821,9 @@ def vehicle(spec, pal):
         A.add(nm, oval(x, -r, r * 0.2, r * 0.2), SK)
         A.add(nm, oval(x - r * 0.05, -r - r * 0.05, r * 0.08, r * 0.08), 'paper', a=0.5)
         wheels.append((nm, r))
-    face = {'eye_l': 0.26, 'eye_r': 0.26, 'brow_l': 0.28, 'brow_r': 0.28, 'cheeks': 0.26, 'muzzle': 0.12}
-    ch = Character(S['name'], A, trail=trail, wheels=wheels, kind='roller', face=face, stiff={'head': 0.22, 'body': 0.5})
+    face = {'eye_l': 0.2, 'eye_r': 0.2, 'brow_l': 0.22, 'brow_r': 0.22, 'cheeks': 0.1, 'muzzle': 0.1}
+    ch = Character(S['name'], A, trail=trail, wheels=wheels, kind='roller', face=face, stiff={'head': 0.0, 'body': 0.5},
+                   rest={'yaw': float(S['yaw'])})
     ch.spec = S
     return ch
 

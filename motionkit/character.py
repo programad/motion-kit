@@ -24,7 +24,7 @@ from .drawn import Art, blend, oval, pen, squircle
 from .rig import Follow, smooth
 
 EYE_KEYS = ('blink', 'happy', 'sad')
-MOUTH_KEYS = ('open', 'wide', 'round')
+MOUTH_KEYS = ('open', 'wide', 'round', 'frown')
 
 
 # ---------------------------------------------------------------- the part library
@@ -48,16 +48,21 @@ def eye(art, side, cx, cy, rx, ry, lid, socket=None, lash='ink', white='paper', 
     art.add('pupil_' + side, shp(cx, cy + 2, pr, pr * 1.12), pupil, clip='white_' + side)
     art.add('pupil_' + side, oval(cx - pr * 0.38, cy - pr * 0.42, pr * 0.34, pr * 0.34), 'paper', clip='white_' + side)
     art.add('pupil_' + side, oval(cx + pr * 0.36, cy + pr * 0.5, pr * 0.17, pr * 0.17), 'paper', clip='white_' + side, a=0.8)
+    art.add('pupil_' + side, oval(cx - pr * 0.05, cy + pr * 0.62, pr * 0.5, pr * 0.2), 'paper', clip='white_' + side, a=0.14)
+    art.add(n, pen([(cx - rx * 0.8, cy + ry * 0.86, 0), (cx, cy + ry * 0.97, None), (cx + rx * 0.8, cy + ry * 0.86, 0)], closed=False), 'paper',
+            clip='white_' + side, stroke=max(2.0, rx * 0.07), a=0.7)
     top, lo, hi = cy - ry - 12, cy - ry * 0.9, cy + ry + 8
     out, inn = (0.1, 0.9) if side == 'l' else (0.9, 0.1)
     art.add(n, pen([(cx - rx - 8, top, 0), (cx + rx + 8, top, 0), (cx + rx + 8, lo, 0), (cx, lo + 4, None), (cx - rx - 8, lo, 0)]),
             lid, clip='white_' + side, keys={
                 'blink': pen([(cx - rx - 8, top, 0), (cx + rx + 8, top, 0), (cx + rx + 8, hi - 12, 0), (cx, hi, None), (cx - rx - 8, hi - 12, 0)]),
+                'blink_' + side: pen([(cx - rx - 8, top, 0), (cx + rx + 8, top, 0), (cx + rx + 8, hi - 12, 0), (cx, hi, None), (cx - rx - 8, hi - 12, 0)]),
                 'sad': pen([(cx - rx - 8, top, 0), (cx + rx + 8, top, 0), (cx + rx + 8, cy - ry * inn, 0), (cx, cy - ry * 0.5, None),
                             (cx - rx - 8, cy - ry * out, 0)])})
     art.add(n, pen([(cx - rx - 4, lo, 0), (cx, lo + 4, None), (cx + rx + 4, lo, 0)], closed=False), lash, clip='white_' + side,
             stroke=max(3.0, rx * 0.11),
-            keys={'blink': pen([(cx - rx - 4, cy + ry * 0.22, 0), (cx, cy + ry * 0.5, None), (cx + rx + 4, cy + ry * 0.22, 0)], closed=False)})
+            keys={'blink': pen([(cx - rx - 4, cy + ry * 0.22, 0), (cx, cy + ry * 0.5, None), (cx + rx + 4, cy + ry * 0.22, 0)], closed=False),
+                  'blink_' + side: pen([(cx - rx - 4, cy + ry * 0.22, 0), (cx, cy + ry * 0.5, None), (cx + rx + 4, cy + ry * 0.22, 0)], closed=False)})
     art.add(n, pen([(cx - rx - 8, hi + 4, 0), (cx - rx - 8, hi, 0), (cx, hi, None), (cx + rx + 8, hi, 0), (cx + rx + 8, hi + 4, 0)]),
             lid, clip='white_' + side,
             keys={'happy': pen([(cx - rx - 8, hi + 4, 0), (cx - rx - 8, cy + ry * 0.75, 0), (cx, cy + ry * 0.28, None),
@@ -78,7 +83,8 @@ def mouth(art, part, cx, cy, w, colour='mouth', tongue='tongue', teeth=None, too
     k = d / h
     opn = [(-1, -0.13, 0.2), (-0.4, -0.2, None), (0.4, -0.2, None), (1, -0.13, 0.2), (0.57, k - 0.15, 0.55), (-0.57, k - 0.15, 0.55)]
     rnd = [(-0.53, -0.04, 0.26), (-0.28, -0.19, None), (0.28, -0.19, None), (0.53, -0.04, 0.26), (0.32, k * 0.5, 0.34), (-0.32, k * 0.5, 0.34)]
-    art.add(part, P(rest), colour, name='mouth', clip=clip, keys={'open': P(opn), 'wide': P(wide), 'round': P(rnd)})
+    frn = [(-0.9, 0.24, 0.06), (-0.4, 0.0, None), (0.4, 0.0, None), (0.9, 0.24, 0.06), (0.4, 0.16, None), (-0.4, 0.16, None)]
+    art.add(part, P(rest), colour, name='mouth', clip=clip, keys={'open': P(opn), 'wide': P(wide), 'round': P(rnd), 'frown': P(frn)})
     ty = cy + d * 0.45
     art.add(part, pen([(cx - h * 0.7, ty, h * 0.34), (cx + h * 0.7, ty, h * 0.34), (cx + h * 0.8, ty + d, h * 0.2), (cx - h * 0.8, ty + d, h * 0.2)]),
             tongue, clip='mouth',
@@ -100,7 +106,8 @@ def hand(art, name, part, colour, sx=1, size=1.0, kind='mitten', pad=None, pad_l
     """a hand at the end of an arm (drawn pointing down from the wrist): 'mitten' (palm, thumb, a finger line),
     'paw' (palm, thumb, three dark fingers with pads) or 'fingers' (palm, thumb, four rounded fingers)"""
     k = size
-    art.part(name, part, pivot=(0, 0))
+    if name not in art.parts:
+        art.part(name, part, pivot=(0, 0))
     art.add(name, pen([(-20 * k, -10 * k, 14 * k), (20 * k, -10 * k, 14 * k), (23 * k, 30 * k, 17 * k), (-23 * k, 30 * k, 17 * k)]),
             colour, skin=True, group=group)
     art.add(name, oval(sx * 22 * k, 8 * k, 9 * k, 12 * k, sx * 20), colour, skin=True, group=group)
@@ -121,7 +128,7 @@ def shade(art, part, clip, colour, x0, x1, y, depth, a=0.5, sag=0.3, tag=None):
     way to give a flat form a round underside"""
     m = (x0 + x1) / 2
     art.add(part, pen([(x0, y, None), (m, y + depth * sag, None), (x1, y, None), (x1, y + depth, 0), (x0, y + depth, 0)]), colour,
-            clip=clip, a=a, tag=tag)
+            clip=clip, a=a, tag=tag, on='outline' if (art.parts[part].get('on') or {}).get('mode') == 'front' else None)
 
 
 # ---------------------------------------------------------------- the character
@@ -203,8 +210,14 @@ class Actor:
         if (turn or nod) and ch.face and 'head' in A.names:
             hp = A.names['head']['shape'].pts
             hx, R, Rv = (hp[:, 0].max() + hp[:, 0].min()) / 2, np.ptp(hp[:, 0]) / 2, np.ptp(hp[:, 1]) / 2
+            wraps = bool(A.surfs) and ch.kind != 'roller'             # a head on a surface really turns
+            if wraps:
+                p['head_yaw'] = p.get('head_yaw', 0.0) + 40.0 * turn
             for part, depth in ch.face.items():
                 if part not in A.parts:
+                    continue
+                if wraps:
+                    _add(p, part, dy=nod * depth * Rv * 0.6)
                     continue
                 side = 1.0 if A.parts[part]['pivot'][0] > hx + 1 else (-1.0 if A.parts[part]['pivot'][0] < hx - 1 else 0.0)
                 near = max(turn * side * (1 if depth > 0 else -1), 0.0)            # this part nears the head's edge
@@ -269,6 +282,38 @@ def standard_poses(ch, rest=None):
     P['lean'] = blend(R, {'body': dict(rot=7, bend=20), 'head': dict(rot=-26), 'foot_l': dict(dy=-22 * k, rot=24, dx=-10 * k),
                           'keys': {'happy': 1.0, 'wide': 1.0, 'open': 0.3}, 'pupil_l': dict(dx=-9 * k), 'pupil_r': dict(dx=-10 * k)}, 1.0)
     return P
+
+
+EXPRESSIONS = {
+    'neutral': {},
+    'happy': dict(keys=dict(happy=1.0, wide=0.9, open=0.3), brows=(-10, -8, 8)),
+    'laugh': dict(keys=dict(happy=1.0, blink=0.55, open=1.0, wide=0.5, tongue=0.3), brows=(-14, -12, 12), head=-8),
+    'sad': dict(keys=dict(sad=1.0, frown=1.0), brows=(-2, -22, 22), look=(0, 8), head=6),
+    'angry': dict(keys=dict(frown=0.9, sad=0.15), brows=(12, 22, -22), head=3),
+    'surprised': dict(keys=dict(round=1.0, open=0.35), brows=(-22, -4, 4), pupil=0.78),
+    'scared': dict(keys=dict(round=0.5, open=0.6, frown=0.5), brows=(-18, -20, 20), pupil=0.6, look=(0, -4)),
+    'sleepy': dict(keys=dict(blink=0.62, round=0.35), brows=(6, -6, 6), head=8),
+    'wink': dict(keys=dict(blink_r=1.0, happy=0.6, wide=1.0, open=0.2), brows=(-8, -6, -8)),
+    'cheeky': dict(keys=dict(blink_l=1.0, wide=0.6, open=0.6, tongue=1.0), brows=(-10, 10, 14), head=-10),
+    'worried': dict(keys=dict(sad=0.7, frown=0.6, round=0.2), brows=(-8, -18, 18), look=(-6, 4)),
+    'shy': dict(keys=dict(happy=0.7, wide=0.3), brows=(-4, -10, 10), look=(8, 9), head=9),
+}
+
+
+def express(ch, name, k=1.0):
+    """a named expression as a pose to blend over any character's pose (`drawn.blend(pose, express(ch, 'sad'), 1)`):
+    eye and mouth keys, brows (lift, and each brow's tilt), where the pupils look and how big they are, a head tilt"""
+    e = EXPRESSIONS[name]
+    u = ch.measure()['height'] / 560.0
+    up, tl, tr = e.get('brows', (0, 0, 0))
+    lx, ly = e.get('look', (0, 0))
+    ps = 1.0 + (e.get('pupil', 1.0) - 1.0) * k
+    p = {'keys': {n: v * k for n, v in e.get('keys', {}).items()},
+         'brow_l': dict(dy=up * u * k, rot=tl * k), 'brow_r': dict(dy=up * 1.15 * u * k, rot=tr * k),
+         'pupil_l': dict(dx=lx * u * k, dy=ly * u * k, sx=ps, sy=ps), 'pupil_r': dict(dx=lx * 1.1 * u * k, dy=ly * u * k, sx=ps, sy=ps)}
+    if e.get('head'):
+        p['head'] = dict(rot=e['head'] * k)
+    return p
 
 
 def say(m, smile=0.0):

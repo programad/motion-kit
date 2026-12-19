@@ -39,7 +39,7 @@ ch = presets.build(dict(name='Tobi', head='egg', ears='long', muzzle='round', no
 
 1. `character.audit(ch)` must return an empty list (100 shapes or more, the standard parts and keys, one skin, a
    body that bends, uneven eyes, hands that reach in every standard pose). Fix the spec, never the audit.
-2. Draw the sheet of the six standard poses and a head turn (as `crew.py` does) and LOOK at it: is it that animal
+2. Draw the four sheets (standing, every side, every expression, the poses, as `crew.py` does) and LOOK at them: is it that animal
    in black silhouette, do the clothes follow the body, is the face readable in every pose?
 3. A part the presets lack (a trunk, wings, a tractor's scoop) is added to `motionkit/presets.py` as a new
    preset, with a one-line docstring where it is a function, so the next mascot gets it too. Only a one-off
@@ -55,7 +55,9 @@ actor.draw(cv, t, x, ground_y, scale)                # breath, blinks and traili
 
 - **Talk or sing**: `keys = character.say(lips_obj.at(t))` in the pose (see `motionkit.lips`: phonemes from
   espeak-ng, or Rhubarb on a dry voice; for a song use the vocal stem).
-- **Look at someone**: `turn` and `nod` in the pose (-1..1). The face slides across the head; no second drawing.
+- **Turn**: `yaw` in the pose (degrees: 0 front, 90 facing right, 180 back) turns the whole mascot from its one
+  drawing; `turn` and `nod` (-1..1) turn and tip the head alone to look at someone.
+- **Feel**: `drawn.blend(pose, character.express(ch, 'worried'), 1.0)`; the names are `character.EXPRESSIONS`.
 - **Cover ground**: `character.travel(ch, dist)` added to the pose; move `x` by the same `dist`.
 - **Wear**: clothes and accessories are in the spec; a tag can be put on and off with the pose's `wear`.
 - A story is several actors on one clock: who speaks is lip-synced, the others turn to the speaker
@@ -69,5 +71,6 @@ the person approves. Say plainly what you could not check (you cannot watch moti
 
 ## Limits today
 
-One view (front, with a head that turns about 40 degrees each way); no side or back view yet. A walker steps in
-place while it travels (no profile walk). Shading is flat. A quadruped on four legs is `motionkit.animals`.
+Profile and back views come from wrapping the front drawing round a cylinder: they hold together but are plain (a
+flat human profile, the same hands and feet from every side). A walker steps in place while it travels. A
+vehicle's eyes are its windscreen, never its side. Shading is flat. A quadruped on four legs is `motionkit.animals`.

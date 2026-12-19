@@ -6,6 +6,8 @@ Capi, who is drawn by hand. All of them keep the same contract, so the same acti
 import os
 import sys
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
@@ -36,6 +38,40 @@ SPECS = dict(
               head='wedge', head_w=380, head_h=220, ears='bump', muzzle='none', nose='dots', kind='animal', fur=False, marks='spots', hands='paw', body='pear', body_w=260, body_h=200,
               eye=46, eye_tall=1.1, eye_gap=190, eye_y=-0.5, eyes='round', brows='none', whiskers=False, accessories=('crown',),
               cheeks=True, belly=True, chest=False, arm=126),
+    rafa=dict(name='Rafa', colors=dict(skin='rafa_fur', skin2='rafa_light', nose='rafa_nose', cloth='rafa_cloth', accent='rafa_cloth', ear_in='rafa_nose'),
+              head='wedge', head_w=350, head_h=240, ears='pointed', muzzle='round', nose='button', tail='fluffy', body='wedge', body_w=220,
+              body_h=220, eye=36, eye_tall=1.3, eye_gap=140, clothes=('scarf',), hands='paw', marks='none'),
+    bento=dict(name='Bento', colors=dict(skin='bento_fur', skin2='bento_light', nose='bento_nose', cloth='bento_cloth', cloth2='bento_cloth2'),
+               head='round', head_w=330, head_h=290, ears='round', muzzle='slab', nose='slab', tail='stub', body='pear', body_w=280,
+               body_h=240, eye=32, eye_gap=128, accessories=('beanie',), clothes=('vest',), hands='paw'),
+    pipa=dict(name='Pipa', colors=dict(skin='pipa_skin', skin2='pipa_light', nose='pipa_nose', cloth='pipa_cloth', accent='pipa_cloth', ear_in='pipa_nose'),
+              head='slab', head_w=330, head_h=270, ears='pointed', muzzle='round', nose='dots', whiskers=False, tail='stub', body='pear',
+              body_w=270, body_h=220, eye=34, eye_tall=1.25, eye_gap=136, fur=False, accessories=('flower',), clothes=('bow',), marks='spots', hands='paw'),
+    pio=dict(name='Pio', colors=dict(skin='pio_fur', skin2='pio_light', nose='pio_beak', cloth='pio_cloth', accent='pio_cloth'),
+             head='egg', head_w=300, head_h=260, ears='none', muzzle='beak', nose='none', hair='tuft', body='pear', body_w=250,
+             body_h=200, eye=40, eye_tall=1.2, eye_gap=132, eye_y=-0.2, fur=False, arm=96, clothes=('scarf',), marks='spots', tail='stub', accessories=('beanie',)),
+    nino=dict(name='Nino', colors=dict(skin='nino_fur', skin2='nino_light', nose='nino_nose', cloth='nino_cloth', cloth2='nino_cloth2', ear_in='nino_nose'),
+              head='pear', head_w=300, head_h=250, ears='big', muzzle='round', nose='button', teeth='buck', tail='long', body='bean',
+              body_w=200, body_h=200, eye=36, eye_tall=1.3, eye_gap=124, clothes=('tee',), hands='paw', chest=False, belly=False),
+    leo=dict(name='Leo', colors=dict(skin='leo_fur', skin2='leo_light', hair='leo_mane', nose='leo_nose', cloth='leo_cloth'),
+             head='trapezoid', head_w=320, head_h=270, ears='round', muzzle='slab', nose='slab', hair='curly', tail='long', body='box',
+             body_w=250, body_h=230, eye=34, eye_gap=136, accessories=('crown',), hands='paw', kind='animal'),
+    nana=dict(name='Nana', colors=dict(skin='nana_skin', hair='nana_hair', cloth='nana_cloth', accent='nana_accent', shoe='nana_shoe'),
+              head='round', head_w=310, head_h=280, ears='side', muzzle='none', nose='human', hair='bun', body='pear', body_w=230,
+              body_h=210, legs=40, feet='shoe', eye=32, eye_tall=1.15, eye_gap=132, brows='arc', whiskers=False, clothes=('dress',),
+              accessories=('glasses',), hands='fingers', arm=104, arm_w=19, belly=False, chest=False),
+    beto=dict(name='Beto', colors=dict(skin='beto_skin', hair='beto_hair', cloth='beto_cloth', cloth2='beto_cloth2', accent='beto_accent', shoe='beto_shoe'),
+              head='slab', head_w=290, head_h=270, ears='side', muzzle='none', nose='human', teeth='row', hair='fringe', body='tee',
+              body_w=220, body_h=230, legs=110, feet='boot', eye=30, eye_tall=1.2, eye_gap=120, eye_y=0.0, brows='slab', whiskers=False,
+              clothes=('tee',), accessories=('cap',), freckles=True, hands='fingers', arm=128, arm_w=21, belly=False, chest=False),
+    maya=dict(name='Maya', colors=dict(skin='maya_skin', hair='maya_hair', cloth='maya_cloth', cloth2='maya_cloth2', accent='maya_accent', shoe='maya_shoe'),
+              head='egg', head_w=310, head_h=285, ears='side', muzzle='none', nose='human', hair='long', body='bean', body_w=190,
+              body_h=180, legs=60, feet='shoe', eye=40, eye_tall=1.25, eye_gap=136, brows='arc', whiskers=False, freckles=True, lashes=True,
+              clothes=('overalls',), accessories=('flower',), hands='fingers', arm=104, arm_w=19, belly=False, chest=False),
+    kai=dict(name='Kai', colors=dict(skin='kai_skin', hair='kai_hair', cloth='kai_cloth', cloth2='kai_cloth2', accent='kai_accent', shoe='kai_shoe'),
+             head='trapezoid', head_w=320, head_h=280, ears='side', muzzle='none', nose='human', teeth='row', hair='curly', body='box',
+             body_w=200, body_h=180, legs=56, feet='shoe', eye=38, eye_tall=1.25, eye_gap=134, eye_y=0.02, brows='slab', whiskers=False,
+             clothes=('tee',), accessories=('glasses',), hands='fingers', arm=104, arm_w=19, belly=False, chest=False),
 )
 CREW = {n: presets.build(s, PAL) for n, s in SPECS.items()}
 RIDES = dict(
@@ -47,45 +83,86 @@ RIDES = dict(
 CREW.update({n: presets.vehicle(s, PAL) for n, s in RIDES.items()})
 
 
+GROUPS = dict(animals1=['mimi', 'tobi', 'dudu', 'zeca', 'rafa', 'bento'], animals2=['pipa', 'pio', 'nino', 'leo'],
+              people=['lia', 'theo', 'maya', 'kai', 'nana', 'beto'], rides=['bibi', 'tuco', 'bus'])
+YAWS = (0, 35, 70, 90, 135, 180, 225, 270, 325)
+
+
 def main():
-    """the review sheets: the crew standing, and the crew in the six standard poses"""
+    """the review sheets, one set per group: standing, every side, every expression, the standard poses"""
     import cairo
-    from motionkit import rig
+    from motionkit import rig, drawn
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/crew'
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
-    names = list(CREW)
 
     def page(w, h):
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
         c = cairo.Context(s)
         c.set_source_rgb(*PAL['bg'][:3])
         c.paint()
-        return s, rig.CairoCanvas(c, PAL)
-    names = [n for n in CREW if n not in RIDES]
-    s, cv = page(330 * len(names), 520)
-    for i, n in enumerate(names):
-        ch = CREW[n]
-        ch.actor(lambda t, ch=ch: ch.rest, blinks=False).draw(cv, 9.0, 165 + 330 * i, 490, 0.62)
-        cv.text(f"{ch.name}: {ch.art.count()['shapes']} shapes", 16 + 330 * i, 28, 18, 'muted', 'l')
-    s.write_to_png(out + '-lineup.png')
-    names = list(CREW)
-    s, cv = page(560 * len(RIDES), 420)
-    for i, n in enumerate(RIDES):
-        ch = CREW[n]
-        ch.actor(lambda t, ch=ch: ch.rest, blinks=False).draw(cv, 9.0, 280 + 560 * i, 390, 0.7)
-        cv.text(f"{ch.name}: {ch.art.count()['shapes']} shapes", 16 + 560 * i, 28, 18, 'muted', 'l')
-    s.write_to_png(out + '-rides.png')
-    for n in names:
-        ch = CREW[n]
-        P = character.standard_poses(ch)
-        s, cv = page(330 * 7, 470)
-        for i, (pn, pose) in enumerate(list(P.items()) + [('turn', dict(P['rest'], turn=0.9, nod=-0.3))]):
-            ch.actor(lambda t, pose=pose: pose, blinks=False).draw(cv, 9.0, 165 + 330 * i, 445, 0.58)
-            cv.text(pn, 16 + 330 * i, 28, 18, 'muted', 'l')
-        s.write_to_png(f'{out}-{n}.png')
-    for n in names:
-        print(n, CREW[n].art.count(), character.audit(CREW[n]))
+        return s, c, rig.CairoCanvas(c, PAL)
+
+    def still(ch, pose, cv, x, y, sc):
+        ch.actor(lambda t: pose, blinks=False).draw(cv, 9.0, x, y, sc)
+    for g, names in GROUPS.items():
+        ride = g == 'rides'
+        cw_ = 520 if ride else 330
+        s, c, cv = page(cw_ * len(names), 520)                       # standing
+        for i, n in enumerate(names):
+            ch = CREW[n]
+            still(ch, ch.rest, cv, cw_ / 2 + cw_ * i, 490, 0.6 if ride else 0.62)
+            cv.text(f"{ch.name}: {ch.art.count()['shapes']} shapes", 16 + cw_ * i, 28, 18, 'muted', 'l')
+        s.write_to_png(f'{out}-{g}-standing.png')
+        cw_, rh = (330, 230) if ride else (215, 280)                 # every side
+        s, c, cv = page(cw_ * len(YAWS), rh * len(names) + 30)
+        for j, n in enumerate(names):
+            ch = CREW[n]
+            for i, yw in enumerate(YAWS):
+                still(ch, dict(ch.rest, yaw=yw), cv, cw_ / 2 + cw_ * i, 30 + rh * (j + 1) - 14, 0.36 if ride else 0.4)
+                if j == 0:
+                    cv.text(f'{yw} degrees', 10 + cw_ * i, 22, 15, 'muted', 'l')
+        s.write_to_png(f'{out}-{g}-sides.png')
+        ex = list(character.EXPRESSIONS)                             # every expression
+        cw_, rh = (270, 200) if ride else (180, 190)
+        s, c, cv = page(cw_ * len(ex), rh * len(names) + 30)
+        for j, n in enumerate(names):
+            ch = CREW[n]
+            hp = ch.art.names['head']['shape'].pts
+            hx, hy_, hh = 0.0, (hp[:, 1].max() + hp[:, 1].min()) / 2, np.ptp(hp[:, 1])
+            sc = 0.3 if ride else min(150.0 / np.ptp(hp[:, 0]), 150.0 / hh) * 0.86
+            for i, e in enumerate(ex):
+                c.save()
+                c.rectangle(cw_ * i, 30 + rh * j, cw_, rh)
+                c.clip()
+                pose = drawn.blend(dict(ch.rest, yaw=(25 if ride else 18 * ((i % 3) - 1))), character.express(ch, e), 1.0)
+                if ride:
+                    still(ch, pose, cv, cw_ / 2 + cw_ * i, 30 + rh * (j + 1) - 20, sc)
+                else:
+                    still(ch, pose, cv, cw_ / 2 + cw_ * i, 30 + rh * j + rh / 2 + 6 - hy_ * sc, sc)
+                c.restore()
+                if j == 0:
+                    cv.text(e, 10 + cw_ * i, 22, 15, 'muted', 'l')
+        s.write_to_png(f'{out}-{g}-faces.png')
+        P = {n: character.standard_poses(CREW[n]) for n in names}   # the standard poses, a little turned
+        pn = list(P[names[0]])
+        cw_, rh = (330, 230) if ride else (215, 290)
+        s, c, cv = page(cw_ * len(pn) * (1 if ride else 2), rh * ((len(names) + (0 if ride else 1)) // (1 if ride else 2)) + 30)
+        for j, n in enumerate(names):
+            col, row = (0, j) if ride else (j % 2, j // 2)
+            for i, q in enumerate(pn):
+                x = cw_ / 2 + cw_ * (i + col * len(pn))
+                still(CREW[n], dict(P[n][q], yaw=CREW[n].rest.get('yaw', 0.0) + (0 if ride else (-22 if i % 2 else 22))), cv, x, 30 + rh * (row + 1) - 14,
+                      0.36 if ride else 0.4)
+                if row == 0:
+                    cv.text(q, x - cw_ / 2 + 10, 22, 15, 'muted', 'l')
+        s.write_to_png(f'{out}-{g}-poses.png')
+    bad = 0
+    for n, ch in CREW.items():
+        a = character.audit(ch)
+        bad += len(a)
+        print(n, ch.art.count()['shapes'], a or 'ok')
+    return bad
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(1 if main() else 0)

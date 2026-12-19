@@ -223,6 +223,28 @@ kids' stories and educational songs, from "tons of presets on body parts".
 - Not done: a side and a back view (so a profile walk), Capi ported onto `character`, soft shading, a story
   script layer (who is on screen, who says what) on top of `Actor`.
 
+## Round 9: every side, expressions, more cast (owner: "Cars have eyes on the side?", "all sides, expressions", 19 Dec)
+
+- **Every side from one drawing.** `drawn.Art` has surfaces now. `art.surface(name, cx, R, depth)` is a round form
+  seen from above as an ellipse; `art.on(part, surface, mode)` says how a part's shapes lie on it: `front` (each
+  vertex wraps round by its angle and goes out of sight at the edge), `back` (drawn as seen from behind),
+  `outline` (the form itself narrows to its depth), `attach` (rides a point: ears, a snout that stands out in
+  profile, a tail that mirrors, feet, shoulders). The pose's `yaw` turns the body, `head_yaw` the head on it.
+  It is a cylinder model, not a second drawing: profile and back are plain but hold together.
+- **Vehicles are boxes** (`art.box`): shapes drawn as a side, a nose and a tail, each slid and squeezed by the
+  yaw. The eyes fill the windscreen, the mouth is the grille, and the rest pose is a three-quarter view.
+- **Expressions**: `character.EXPRESSIONS` (neutral, happy, laugh, sad, angry, surprised, scared, sleepy, wink,
+  cheeky, worried, shy) and `character.express(ch, name)`; the mouth has a `frown` key and each eye its own blink.
+- **More presets**: hair `long`, `curly`, `bun`; ears `big`; muzzle `beak`; more shading on every build (eye
+  rim, the head's shadow on the chest, rim lights, soles).
+- **The cast is 19**: cat, rabbit, dog, frog, fox, bear, pig, chick, mouse, lion; four children, a grandmother,
+  a father; a car, a truck, a bus. `crew.py` writes four sheets per group (standing, sides, faces, poses).
+- Clips: `crew_turn`, `crew_faces`, and `crew_talk` / `crew_go` now turn bodies (a walker faces where it walks, a
+  vehicle is side on while it drives and turns to the lens as it stops). Pops: none.
+- Weak spots: a human profile is flat (no nose or chin line), hands and feet do not change shape with the view,
+  a vehicle has no bonnet or roof top so the three-quarter view is two flat faces, and the walk in profile
+  still steps on the spot.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

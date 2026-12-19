@@ -466,7 +466,7 @@ def clip_capi_parts():
 
 def clip_crew_act():
     """six mascots built from specs go through the same poses: one acting, scaled to each body"""
-    names = ['mimi', 'tobi', 'dudu', 'lia', 'theo', 'zeca']
+    names = ['rafa', 'pio', 'maya', 'leo', 'beto']
     order = ['rest', 'happy', 'wave', 'lean', 'sing', 'oops', 'rest']
     times = [0.0, 0.7, 1.9, 3.3, 4.6, 5.9, 7.2]
     actors = []
@@ -490,9 +490,9 @@ def clip_crew_act():
     def draw(cv, t):
         floor(cv, t)
         for i, a in enumerate(actors):
-            a.draw(cv, t, 125 + 206 * i, GROUND, 0.46)
+            a.draw(cv, t, 150 + 245 * i, GROUND, 0.5)
         cur = [o for t0, o in zip(times, order) if t >= t0][-1]
-        label(cv, 'Six mascots from specs, one acting: ' + cur)
+        label(cv, 'Five more mascots from specs, one acting: ' + cur)
     return 8.2, draw, None
 
 
@@ -525,6 +525,7 @@ def clip_crew_talk():
             keys['happy'] = 0.3 + 0.3 * (1 - mine)
             look = min(max(who - i, -1.0), 1.0)                    # the others look at the speaker
             return drawn.blend(ch.rest, {
+                'yaw': ch.rest.get('yaw', 0.0) + (22.0 if ch.kind != 'roller' else 12.0) * look,
                 'turn': 0.85 * look, 'nod': 0.25 * mine * math.sin(t * 5.0),
                 'body': dict(rot=2 * look + 2 * mine * math.sin(t * 2.4), bend=7 * look, dy=4 * mine * loud),
                 'head': dict(rot=5 * look + 6 * mine * math.sin(t * 3.1)),
@@ -564,11 +565,14 @@ def clip_crew_go():
                 b['bend'] = b.get('bend', 0.0) - 0.05 * (dist(t + 0.15, t_in, speed, t_stop) - 2 * d + dist(t - 0.15, t_in, speed, t_stop)) / 0.0225 * 0.2
             p['body'] = b
             p['keys'] = dict(p.get('keys', {}), happy=0.5, wide=0.7, open=0.25 * min(abs(v) / 200.0, 1.0))
-            p['turn'] = 0.6 * min(max(v / 200.0, -1.0), 1.0)
+            if ch.kind == 'roller':                                 # side on while it drives, turning to the lens as it stops
+                p['yaw'] = ch.rest['yaw'] + (90.0 - ch.rest['yaw']) * smooth(min(abs(v) / 160.0, 1.0))
+            else:                                                  # a walker faces where it goes
+                p['yaw'] = 62.0 * math.copysign(smooth(min(abs(v) / 70.0, 1.0)), v)
             return p
         ride[ch.name] = (ch.actor(pose), x0, t_in, speed, t_stop)
     mover(tuco, -400, 0.2, 235, 4.6)
-    mover(juba, -1500, 0.6, 300, 6.2)
+    mover(juba, -1620, 0.6, 300, 6.2)
     mover(mimi, 1420, 0.3, -105, 4.4)
 
     def draw(cv, t):
@@ -580,9 +584,61 @@ def clip_crew_go():
     return dur, draw, None
 
 
-CLIPS = dict(crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+def clip_crew_turn():
+    """five mascots turn all the way round on the spot: front, three-quarter, side and back from one drawing each"""
+    names = ['mimi', 'dudu', 'lia', 'kai', 'bibi']
+    xs = [130, 365, 600, 830, 1100]
+    actors = []
+    for i, n in enumerate(names):
+        ch = crew.CREW[n]
+
+        def pose(t, ch=ch, i=i):
+            u = min(max((t - 0.5 - 0.1 * i) / 4.8, 0.0), 1.0)
+            sw = math.sin(t * 2.2 + i)
+            return drawn.blend(ch.rest, {'yaw': ch.rest.get('yaw', 0.0) + 360.0 * (u * u * (3 - 2 * u)), 'body': dict(bend=3 * sw),
+                                         'head': dict(rot=3 * sw), 'keys': {'happy': 0.5, 'wide': 0.7}}, 1.0)
+        actors.append(ch.actor(pose))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for a, x in zip(actors, xs):
+            a.draw(cv, t, x, GROUND, 0.52 if a.ch.kind != 'roller' else 0.46)
+        label(cv, 'Every side from one drawing: front, three-quarter, side, back')
+    return 6.0, draw, None
+
+
+def clip_crew_faces():
+    """three mascots go through the twelve named expressions together"""
+    names = ['nino', 'nana', 'pipa']
+    ex = list(character.EXPRESSIONS)
+    step = 0.62
+    actors = []
+    for i, n in enumerate(names):
+        ch = crew.CREW[n]
+        E = [character.express(ch, e) for e in ex]
+        plan = [(j * step, drawn.blend(ch.rest, E[j], 1.0)) for j in range(len(ex))] + [(len(ex) * step, ch.rest)]
+
+        def pose(t, plan=plan, i=i):
+            p = drawn.act(plan, t - 0.05 * i, 0.5)
+            p['yaw'] = 16.0 * math.sin(t * 0.9 + i * 1.3)
+            return p
+        actors.append(ch.actor(pose, blinks=False))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for i, a in enumerate(actors):
+            a.draw(cv, t, 230 + 410 * i, GROUND, 0.86)
+        label(cv, 'Expressions: ' + ex[min(int(max(t, 0) / step), len(ex) - 1)])
+    return len(ex) * step + 0.8, draw, None
+
+
+CLIPS = dict(crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    crew_turn='Each mascot is ONE front drawing. What is drawn on the head and the body wraps round them as they turn (eyes slide to the '
+              'edge and go out of sight, the snout stands out in profile, hair and clothes cover the back). A vehicle is a box: a side, '
+              'a nose with the eyes in the windscreen and the mouth in the grille, and a tail.',
+    crew_faces='Twelve named expressions (character.express) made of the same eye, brow and mouth keys on every mascot.',
     crew_act='Six mascots built by motionkit.presets from short specs (head, ears, muzzle, hair, body, clothes, accessories, '
              'colours). They keep one contract (motionkit.character), so one set of poses, scaled to each body, moves them all.',
     crew_talk='The same lip sync drives any mouth, and a head turns without a second drawing: eyes, brows and muzzle '
@@ -612,7 +668,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(crew_act='NEW: six mascots, one acting', crew_talk='NEW: any mascot talks', crew_go='NEW: vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(crew_turn='NEW: every side', crew_faces='NEW: expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

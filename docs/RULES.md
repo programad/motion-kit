@@ -336,6 +336,17 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **A head turns without a second drawing**: the face parts slide across the head by their depth and squash
     toward its edge; the head's outline does not change.
   - The written procedure for an agent is `.claude/skills/make-mascot/SKILL.md`.
+- Eighth remark (19 Dec): "Cars have eyes on the side? Also need all of them to demonstrate all capabilities
+  including all sides, expressions, more details more refinement... more mascots more animals more humans". Rules:
+  - **A vehicle's eyes are its windscreen and its mouth is its grille.** A face is never painted on the side of
+    a vehicle. A vehicle is a box (`art.box`: a side, a nose, a tail) and stands at a three-quarter view so the
+    face and the wheels both show.
+  - **Every mascot turns all the way round from its one drawing** (the pose's `yaw`): what is drawn on a head or a
+    body lies on a surface (`art.surface`, `art.on`) and wraps round it, a snout stands out in profile, hair and
+    clothes cover the back. A new preset part says how it lies (`front`, `back`, `outline`, `attach`).
+  - **A cast is shown whole**: for every mascot the sheets show every side, every named expression
+    (`character.EXPRESSIONS`, `character.express`) and the standard poses
+    (`python examples/mascot-lab/crew.py out/crew`), before a clip is made.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and
