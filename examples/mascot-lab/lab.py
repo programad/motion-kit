@@ -823,6 +823,8 @@ def clip_critters_go():
             if up:                                                   # higher in the air: the body rises, the shadow stays on the ground
                 add = dict(add, body=dict(add.get('body', {}), dy=add.get('body', {}).get('dy', 0.0) + up / sc))
             going = smooth(min(max(t - 0.2, 0) / 0.5, 1)) * (1 - smooth(min(max(t - dur + 1.2, 0) / 0.6, 1)))
+            if nm == 'owl':                                          # it turns its body to where it is going, then back to us
+                return critters.face(nm, drawn.blend(rest, add, 1.0), 62.0 * going, 10.0 * going)
             return critters.look(nm, drawn.blend(rest, add, 1.0), 0.75 * going)
         actors.append((critters.Critter(art, pose, follow, alive=alive), where, x0, sc, up))
 
@@ -831,6 +833,32 @@ def clip_critters_go():
         for c, where, x0, sc, up in actors:
             c.draw(cv, t, x0 + where(t)[0], GROUND, sc)
         label(cv, 'Each one travels in its own way')
+    return dur, draw, None
+
+
+def clip_critters_turn():
+    """every direction: the owl turns all the way round on the spot, the bee and the snail turn to face the other way"""
+    dur = 12.0
+
+    def ramp(t, t0, t1):
+        return smooth(min(max((t - t0) / (t1 - t0), 0.0), 1.0))
+    actors = []
+    for nm, x, sc in (('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8)):
+        art, rest, poses, follow, alive = critters.CAST[nm]
+
+        def pose(t, nm=nm, rest=rest):
+            if nm == 'owl':                                          # eight stops round the circle, a short hold at each
+                yaw = sum(45.0 * ramp(t, 0.6 + k * 1.3, 1.4 + k * 1.3) for k in range(8))
+                return critters.face(nm, rest, yaw, 25.0 * math.sin(t * 1.4))
+            d = 1.0 - 2.0 * ramp(t, 1.5, 2.4) + 2.0 * ramp(t, 6.5, 7.4)       # right, left, right again
+            return critters.around(nm, rest, d, 30.0 * math.sin(t * 1.2))
+        actors.append((critters.Critter(art, pose, follow, alive=alive), x, sc))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for c, x, sc in actors:
+            c.draw(cv, t, x, GROUND, sc)
+        label(cv, 'Every direction')
     return dur, draw, None
 
 
@@ -915,7 +943,7 @@ def clip_arms():
                     'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
 
 
-CLIPS = dict(critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+CLIPS = dict(critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
     critters='An owl, a bee and a snail, each drawn by hand with its own anatomy: the owl has a facial disc, iris eyes, a beak and '
@@ -924,6 +952,8 @@ NOTES = dict(
                   'its stalks. The head turns by sliding the face across the head, as in a Rive file.',
     critters_go='Travel is written per body too: a hop with a crouch and open wings, a flight that banks, a crawl where the '
                 'front reaches out and the tail catches up.',
+    critters_turn='The owl is round, so its one drawing turns all the way: belly, wings, tail and face ride round the body. The bee and '
+                  'the snail are drawn from the side: they turn to face the other way, the head leading.',
     critters_talk='The same lip sync opens a beak, a bee\'s jaws and a snail\'s mouth.',
     bodies='A body plan is a preset like any other part: a long body behind a raised chest (slug, snail, snake, caterpillar), an '
            'abdomen behind a thorax in the air (bee, dragonfly), a barrel and hind legs behind the chest (four legs), wings for arms and '
@@ -974,7 +1004,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters='NEW: owl, bee, snail', critters_sing='NEW: they sing and dance', critters_go='NEW: they travel', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters='NEW: owl, bee, snail', critters_sing='NEW: they sing and dance', critters_go='NEW: they travel', critters_turn='NEW: every direction', critters_talk='NEW: they talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

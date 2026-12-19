@@ -464,6 +464,18 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **A head turn can be read**: the head takes longer than the body to swing (0.8 s for a wide turn); the pop
     check flags a turn that is too fast. A face part that reaches the head's edge shortens as it leaves.
   - **Each traveller has its lane**: mascots that cross a stage do not pass through each other.
+- Eighteenth remark (19 Dec): "The bee is rotating her head around, and the head is almost facing her own body...
+  the owl is not rotating her body to walk around. We need to make all the characters be able to rotate in all
+  directions. And also, the slug eyes are merging. We should use their merging technique for limbs, not for those
+  eye antennas." Rules:
+  - **A head turns only as far as its neck** (`critters.NECK`, applied in `critters.look`): a head never faces into
+    its own body. A film asks for a look; the mascot clamps it.
+  - **A mascot faces every direction with its whole body** (`critters.face(name, pose, yaw, head)`): it turns its
+    body to where it walks. A round mascot's one drawing turns all the way (belly, wings, feet, tail and face ride
+    round the body). A mascot drawn from the side faces right or left and passes through the turn head first
+    (`critters.around`); a true front or back view of it is a second drawing, not a squash.
+  - **The merged skin is for limbs on a body**: arms, feet, ears and tufts join the body's outline. Thin parts that
+    stand apart (eye stalks, feelers, antennae) are their own shapes, so two that come close stay two.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

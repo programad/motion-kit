@@ -2,6 +2,13 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 18:40 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 17: every direction
+- Owner: bee head turned into her body, owl did not turn its body to walk, snail eye stalks merged. Rules in
+  docs/RULES.md (eighteenth remark), notes in docs/MASCOT-RIG.md (round 17).
+- `critters.py`: `NECK`, `face`, `around`, stalks out of the skin; lab clip critters_turn. Check passes, pops none.
+- Stands: stills and strips only. The bee and the snail turn by mirroring; front and back drawings of them are
+  the next step if the owner wants a real turn. The owl's back is plain.
+
 ## 2026-12-19 15:45 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 16: owl and snail turns, travel
 - Owner: keep improving everything. Rules in docs/RULES.md (seventeenth remark), notes in docs/MASCOT-RIG.md (round 16).
 - `critters.py`: owl discs on the ball head (72 degrees), snail face turn, `travel`, chest scallops; lab clip

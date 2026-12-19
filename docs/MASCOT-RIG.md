@@ -398,6 +398,16 @@ person in a costume, whatever body it had. This round starts the designs again, 
 - Still not done: a back view, the standard test for these three, a story layer that strings acting, talk and
   travel from a script. Shapes of the owl's wings and feet and the snail's foot are first drafts.
 
+## Round 17: every direction (owner: "all the characters be able to rotate in all directions", 19 Dec)
+
+- `critters.face`: the owl's whole body turns through 360 degrees from its one drawing. The belly is a part on the
+  body ball, each wing rides its side (hidden on the far side), the feet step round, the tail swings out behind,
+  the head adds its own turn within `NECK`. The back is plain feathers: nothing is drawn for it yet.
+- `critters.around`: the bee and the snail face right or left (the drawing mirrored), the head turning to the lens
+  on the way. This is a turn through a narrow frame, not a front view. Rive files do the same with a mirrored
+  artboard; a real front or back view of these two needs a second drawing each.
+- The snail's stalks, eyes and feelers left the merged skin. `critters.check` covers twelve directions.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless
