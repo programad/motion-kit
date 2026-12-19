@@ -79,6 +79,14 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Stands: stills, strips and the measure only, never watched at speed. Next: the owner's verdict; front and back
   drawings of the bee and the snail; the owl's back and profile; a script layer for stories.
 
+## 2026-12-19 19:10 BRT · Claude Code on the owner's Mac, Opus 5.5 · Rive files, round two
+- Owner: "you're not studying Rive well enough". Listed Rive's public repos (1,184 .riv files), drew 24 characters at
+  exact frames with the official runtime, read them with `tools/rive_anatomy.py` (fixed: data binds are not artboard
+  objects; unnamed parts are named by their parent). Findings in docs/MASCOT-RESEARCH.md ("round two"): a cat's
+  180-degree head turn keyed pose by pose with the face clipped by the head, a muzzle turned by reshaping the outline,
+  constraint clamps for necks, and a defect list of our owl, bee and snail by angle. No code in motionkit/ or
+  examples/ changed (the cloud thread owns them). Nothing pushed.
+
 ## 2026-12-19 18:40 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 17: every direction
 - Owner: bee head turned into her body, owl did not turn its body to walk, snail eye stalks merged. Rules in
   docs/RULES.md (eighteenth remark), notes in docs/MASCOT-RIG.md (round 17).

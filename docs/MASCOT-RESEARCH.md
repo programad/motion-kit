@@ -140,6 +140,58 @@ a sliver, far side opposite, mirror flip, stepped order switch at the sliver, co
 outline per limb; a body plan is the list of chains (two legs, four legs, six legs, none), not one humanoid kit.
 (3) Draw rules live on each far limb and tail, switched by the angle.
 
+## Rive files, round two: turns measured frame by frame (owner: "you're not studying Rive well enough")
+
+Rive's 17 public repositories hold 1,184 `.riv` files. 24 of them are characters; they were drawn at exact frames
+with the official runtime (`@rive-app/canvas`, low-level API: one artboard instance per frame, an animation advanced
+to a time and applied, or a named node moved), and read with `tools/rive_anatomy.py`. Study only; none is in this repo.
+
+**A cat that turns its head 180 degrees to follow a point (`cat_follow_cursor_demo.riv`).** The head is driven by a
+two-axis joystick (a Horizontal and a Vertical timeline, blended by where the look target is). Horizontal has three
+key poses: left profile (frame 0), front (30), right profile (60). What is keyed between them:
+
+| part | left profile | front | right profile |
+|---|---|---|---|
+| head outline (and its clipping shape) | scaleX 0.82 | 1.0 | 0.82 |
+| face group (eyes, nose, mouth together) | x -131, scaleX 0.35 | 0, 1.0 | x +133, scaleX 0.35 |
+| mouth on its own | scaleX 0.43 | 1.0 | 0.43 |
+| far eye | scaleX 0.01, at the rim | 1.0 | (mirrored) |
+| ears | x +13 (both near the middle) | x +-85 (apart) | x +13 |
+| pupils | x -1 | 0 | +1 |
+
+- **Everything on the face is clipped by the head outline** (a clipping shape that is the head itself, scaled with
+  it). The face slides 131 px, further than the head is wide, so the mouth and nose leave by passing the rim and
+  being cut off. Captured frames: the mouth is gone at about 65 % of the way to profile; the near eye ends sitting ON
+  the rim, half cut, which reads as a bulging eye in profile. Nothing on the face is ever drawn outside the head.
+- The head narrows to 82 % at profile and the two ears close together into one tuft: the silhouette itself turns.
+- The four legs: each a three-bone chain with two IK constraints (as the centaur); the far legs carry a draw rule
+  that puts them below the body.
+
+**A head that turns its muzzle (`coyote.riv`, a fan drawing; mechanism only).** Same joystick blend, but the muzzle
+is not a separate part that slides: about 30 points of the head and muzzle outline are keyed per pose (the snout
+tip's x goes 37 at one side to 158 at the other), so the muzzle swings out past the head on the side it points to
+and the far cheek shrinks. The eyes slide and narrow (scaleX 0.75 to 0.86 at the sides).
+
+**Neck limits.** Rive's rotation, translation and scale constraints carry a clamp: `min`/`max` switches with
+`minValue`/`maxValue` (property keys 190-191, 183-184). In the samples: a rider's part clamped to +-0.44 rad (25
+degrees), a robot's feet clamped flat. A head that must not look back into its own body is a clamped rotation.
+
+**Antennae, ears and stalks are separate parts.** In every sample the ears, antennae and tails are their own shapes
+moved by nodes or constraints (the cat's ears follow a node at strength -0.5, the opposite way); only the body and
+legs are skinned outlines. No sample merges a thin feeler into the body outline.
+
+**Our three critters drawn the same way (critters.py at origin 6f9e781, every 15 degrees).** Defects found:
+- Bee and snail: `around` turns the body by squashing the whole drawing in x, so at yaw 0 (facing the lens) and 180
+  each is a paper-thin card, and every other angle is the same side view or its mirror. There is no front or back
+  view, so the bee "always faces the camera" in three-quarter. Rive's answer is the cat's: turn the head and body by
+  keyed poses (front, profile, back), with parts sliding and narrowing inside a clipping outline, never a card flip.
+- Bee head: `look` with k below -0.35 is clamped at -28 degrees, but that turn slides the eyes toward the thorax: the
+  face turns into her own body. A side-drawn bee's head should only turn toward the lens (0 to +90), never back.
+- Owl: its outline is the same at every yaw (profile as wide as the front; ear tufts stay at both corners); the cat
+  narrows to 82 % and brings the ears together. The tail shows beside the body in front views (0 to 60, 300 to 345)
+  and is hidden in the back view (180), where it should be most visible: its draw order does not flip with yaw.
+- Owl face parts are not clipped by the head outline: they hide by scale only, so they vanish late; the cat clips.
+
 ## What it means here, per bug (ranked)
 
 1. **Far arm on the camera side.** Give each limb a depth anchor: z = r cos(yaw + slot angle) from its shoulder on

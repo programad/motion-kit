@@ -114,7 +114,7 @@ def artboards(objs):
         if t == 'Artboard':
             cur = dict(name=p.get('name'), objs=[(t, p)], anims=[])
             out.append(cur)
-        elif cur is None or t.startswith(MACHINE):
+        elif cur is None or t.startswith(MACHINE) or t.startswith(('DataBind', 'DataConverter')):   # these hang off the file, not the artboard
             continue
         elif t == 'LinearAnimation':
             cur['anims'].append(dict(name=p.get('name'), p=p, keyed=[]))
@@ -141,8 +141,14 @@ def main():
             continue
         O = ab['objs']
 
-        def name(i):
-            return (O[i][1].get('name') or O[i][0]) if isinstance(i, int) and 0 <= i < len(O) else '-'
+        def name(i, up=2):
+            """an object's name; an unnamed one is called by its type and the nearest named parent"""
+            if not (isinstance(i, int) and 0 <= i < len(O)):
+                return '-'
+            t, p = O[i]
+            if p.get('name') or not up:
+                return p.get('name') or t
+            return '%s@%s' % (t, name(p.get('parentId'), up - 1))
         print('\n=== %s  %s' % (ab['name'], dict(collections.Counter(t for t, _ in O).most_common(12))))
         for t, p in O:
             if t in SHOWN:
