@@ -156,7 +156,8 @@ class Art:
         """how a part's shapes (and its children's) lie on a surface. On a round one: 'front' (drawn on the front,
         wraps round and goes out of sight at the edge), 'back' (drawn as seen from behind), 'outline' (the form
         itself: narrows to its depth), 'attach' (rides a point of the surface: phi = its angle in degrees,
-        scale = 'rigid' | 'thin' | 'mirror' | 'round' (a snout: r = its half width, deep = its depth, forms = the names of the shapes
+        scale = 'rigid' | 'thin' | 'mirror' | 'round' (a snout: r = its half width, deep = its depth, side = its profile drawing
+        {top: (at the root, at the tip), bot: (...), drop} with cy and hh its middle and half height, forms = the names of the shapes
         that ARE the snout; the rest wraps round it), vis = 'front' fades it out behind, 'side' sends it behind the form,
         'ahead' shows it only when it faces the lens). On a box: 'side', 'nose', 'tail'. surf=None: the part is left alone."""
         self.parts[part]['on'] = dict(dict(surf=surf, mode=mode, at=self.parts[part]['pivot'][0]), **opts) if surf else False
@@ -232,6 +233,20 @@ class Art:
                         alpha = smooth(min(max((rs * cs - 2.0 * Lz * float(u0.mean()) * sn) / (0.15 * rs), 0.0), 1.0))
                     rel = e(u) + (rel - u0 * rs) * max(cs, 0.0)
                 self._wa = alpha
+                sd = on.get('side')                                 # the snout's PROFILE drawing: how its top and bottom run from
+                if sd and abs(sn) > 1e-3:                           # the root to the tip (a fox's tapers, a parrot's hooks down),
+                    ends_ = [e(-1.0), e(1.0)] + ([e(us)] if abs(us) < 1.0 else [])   # blended in as the head turns to the side
+                    l0, h0 = min(ends_), max(ends_)
+                    wg = smooth(min(abs(sn) / 0.9, 1.0))
+                    if sub == 'tip':
+                        t_ = np.full(len(pts), min(on.get('tipk', 0.92) + 0.08, 1.0))
+                        y_ = np.full(len(pts), float(pts[:, 1].mean() - on['cy']))
+                    else:
+                        t_ = np.clip(((np.asarray(rel, float) - l0) if sn > 0 else (h0 - np.asarray(rel, float))) / max(h0 - l0, 1e-6), 0.0, 1.0)
+                        y_ = pts[:, 1] - on['cy']
+                    (t0_, t1_), (b0_, b1_) = sd.get('top', (1.0, 1.0)), sd.get('bot', (1.0, 1.0))
+                    k_ = np.where(y_ < 0, t0_ + (t1_ - t0_) * t_, b0_ + (b1_ - b0_) * t_)
+                    pts[:, 1] += y_ * (k_ - 1.0) * wg + sd.get('drop', 0.0) * on['hh'] * t_ * t_ * wg
                 rel = rel * (1.0 + 0.6 * min(cs, 0.0))              # turned away, its round end recedes: it is gone by 140 degrees
                 nx = R * w * on.get('out', 1.0) * sn + rel
                 if on.get('vis') == 'side':                         # past the profile the form covers it (see draw)

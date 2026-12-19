@@ -311,7 +311,8 @@ profile and never widens while the head turns away.
   has a long mouth line from the side).
 - `add(near=True)`: a second copy of a part on the back, in front of the body while the back faces the lens (wings,
   a house).
-- Weak: no muzzle has drawings per view yet (front, three-quarter, profile); the snake is an upright body on a coil, it does not slither; nothing wraps round a body.
+- `on(..., side=dict(top=, bot=, drop=))`: the snout's profile drawing per kind, blended in by the turn.
+- Weak: the snake is an upright body on a coil, it does not slither; nothing wraps round a body.
 
 ## How good it is (honest)
 

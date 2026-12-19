@@ -12,7 +12,8 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Stands: all 55 mascots pass the standard test; pops none on garden, garden2, arms, snouts, zoo_turn. Looked at as
   stills and contact strips only, never in motion.
 - Added after: `add(near=True)`, wings and a house in front of the body from behind (zoo 36 of 36 pass).
-- Next: drawings per view for muzzles, a slithering snake, the story layer. The owner's verdict on this round is open.
+- Added after: a profile drawing per muzzle kind (`side=`), all 55 pass.
+- Next: a slithering snake, the story layer. The owner's verdict on this round is open.
 
 ## 2026-12-19 09:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10c: mouths deformed on the snout
 - Owner: "still some bugs in the mouth shape when they turn. Maybe we need to deform the shape". Rules in

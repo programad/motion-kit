@@ -686,7 +686,7 @@ def clip_zoo_act():
 
 def clip_snouts():
     """four animals with a muzzle, a trunk or a beak turn slowly, close up, while their mouths move"""
-    cast = [(crew.CAST, 'dudu'), (zoo.CAST, 'popo'), (zoo.CAST, 'tito'), (zoo.CAST, 'lolo')]
+    cast = [(crew.CAST, 'rafa'), (zoo.CAST, 'croco'), (zoo.CAST, 'tito'), (zoo.CAST, 'lolo')]
     actors = []
     for i, (C, n) in enumerate(cast):
         ch = C[n]
@@ -701,7 +701,7 @@ def clip_snouts():
         floor(cv, t)
         for i, a in enumerate(actors):
             a.draw(cv, t, 175 + 310 * i, GROUND, 0.74)
-        label(cv, 'A snout is a form: the mouth wraps round it, the nose is on its tip')
+        label(cv, 'Each snout has its own profile: a fox tapers, a crocodile is long, a parrot hooks')
     return 8.0, draw, None
 
 

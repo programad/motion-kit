@@ -696,6 +696,14 @@ def build(spec, pal):
     if mz != 'trunk':
         mouth(A, 'muzzle', 0, my, mw, teeth=S['teeth'] if S['teeth'] != 'tusks' else None, drop=0.9 if human else 1.0)
 
+    side_ = dict(pointed=dict(top=(1.0, 0.5), bot=(1.0, 0.6)), beak=dict(top=(1.0, 0.25), bot=(1.0, 0.2)), hook=dict(top=(1.0, 0.6), bot=(1.0, 0.1), drop=0.45),
+                 bill=dict(top=(0.75, 0.45), bot=(0.8, 0.5)), long=dict(top=(0.9, 0.62), bot=(1.0, 0.8)), slab=dict(top=(1.0, 0.82), bot=(1.0, 0.9)),
+                 round=dict(top=(1.0, 0.8), bot=(1.0, 0.85)), wide=dict(top=(0.95, 0.9), bot=(1.0, 0.9))).get(mz_)
+    if side_ and 'muzzle' in A.names:                              # each kind of snout has its PROFILE: it tapers, hooks or stays flat
+        ys_ = A.names['muzzle']['shape'].pts[:, 1]
+        for pn_ in ('muzzle', 'nosep', 'trunk'):
+            A.parts[pn_]['on'].update(side=side_, cy=float(ys_.min() + ys_.max()) / 2, hh=float(ys_.max() - ys_.min()) / 2)
+
     # ---- eyes and brows
     ey = hy + b * S['eye_y']
     rx = S['eye'] * k

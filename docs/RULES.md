@@ -396,6 +396,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **What is on the back is in front from behind**: wings and a snail's house are painted twice, behind everything
     and once more over the body (`add(near=True)`), and the second copy shows only while that side faces the lens,
     coming in over the body's edge.
+  - **A snout has a profile drawing too**: what other tools do with a drawing per view, the kit does with `side=`
+    on the snout's form (how its top and bottom run from root to tip, and a drop for a hook), blended in as the
+    head turns; the mouth, the teeth and the nose follow it.
   - **A small animal is still a full mascot**: wings (`back='wings'|'beewings'`), a snail's house (`back='house'`),
     a snake's coil (`tail='coil'`), feelers, wing cases (`clothes=('elytra',)`), rings, `arms=False` and
     `feet='none'` are preset parts, and a mascot without arms or feet passes the same standard test.
