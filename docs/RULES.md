@@ -417,6 +417,18 @@ broken; the others are for whoever writes the film (you, or Claude).
     of its hover height, `ch.hover`), every other mascot still stands on the floor.
   - **A pose handed out is the caller's own**: `drawn.act` returns a copy, so a film that writes a yaw into the
     pose it got cannot change a mascot's rest pose (that made a whole cast spin; the self-test now checks it).
+- Fourteenth remark (19 Dec): "Still terrible. They all look like having human faces... We are just like repeating
+  the same face on all of them. That breaks the immersion of the character. Some of them have muzzles and different
+  features on their faces." Rules:
+  - **A mascot's face is its animal's anatomy, never a shared face**: the same eyes, brows and mouth on every head
+    make people in costumes. An owl is a facial disc, iris eyes with no white and a hooked beak; a bee is two dark
+    glossy eyes, feelers and small jaws; a snail has its eyes at the tips of stalks. No eyebrows or lips on an
+    animal that has none: ear tufts, feelers, stalks and lids do the acting.
+  - **A hero mascot is its own drawing**: placed by hand with `drawn.pen` in one view, as in a Rive file
+    (`examples/mascot-lab/critters.py`). Only the tools underneath are shared: parts, keys, the one skin, the bend,
+    followers, blinks, lip sync (`critters.Critter`, `critters.talk`). The preset kit (`presets.build`) stays for
+    crowds and children, not for a story's main animals.
+  - **Quality before number**: no new species until the ones on the table are approved by the owner.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

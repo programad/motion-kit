@@ -352,6 +352,23 @@ chains above and a head carried forward); from straight behind a long body is hi
 house stay behind a long body from the back; the slug is a wedge; the snake does not slither; the ladybird and
 the grasshopper are still upright.
 
+## Round 13: each animal its own drawing (owner: "They all look like having human faces", 19 Dec)
+
+The preset kit puts one face (two eyes with whites, brows, a mouth) on every head, so every animal read as a
+person in a costume, whatever body it had. This round starts the designs again, not the engine.
+
+- `examples/mascot-lab/critters.py`: an owl (128 shapes), a bee (87) and a snail (62), each drawn by hand in one
+  view with its own anatomy and its own poses. Owl: one neckless mass, heart-shaped facial disc, amber iris eyes
+  with no white, a beak whose lower half drops to talk, layered wings that lift at the shoulder, talons, tufts that
+  act as brows. Bee: in the air, three-quarter, striped abdomen, fluffy thorax, a head that is mostly two dark eyes,
+  elbowed feelers, four beating wings, six legs (the front pair are its hands). Snail: side view, frilled foot, a
+  neck that bends as one tube, eyes on stalks that lean and pull in, a spiral house.
+- Shared underneath: `Art` parts and keys, the one skin, `bend`, `Critter` (breath, blinks, followers, an `alive`
+  hook for what the animal does by itself), `talk` (lip shapes to an opening beak or mouth).
+- Lab clips `critters` (acting) and `critters_talk` (one narration, three mouths); pops none.
+- Not done: these three have one view each (no turn), no walk or crawl cycle, and they are not on the
+  `character` contract or in the standard test yet. Judged from stills and strips only.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

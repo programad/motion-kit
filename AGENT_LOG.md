@@ -2,6 +2,14 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 14:30 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 13: owl, bee, snail as their own drawings
+- Owner: the preset animals all have the same human face; rethink from scratch. Rules in docs/RULES.md (fourteenth
+  remark), notes in docs/MASCOT-RIG.md (round 13).
+- `examples/mascot-lab/critters.py`: three hand-drawn mascots with species anatomy, own poses, `Critter`, `talk`.
+  Lab clips critters, critters_talk (pops none). Colours in the lab's brand.json.
+- Stands: one view each, no turn, no travel, not in the standard test. Stills and strips only, never seen in motion.
+- Next: the owner's verdict on these three before any other species; then a turn and a move cycle for each.
+
 ## 2026-12-19 14:10 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 12: body plans
 - Owner: every animal was the same upright build; wants a real slug, bee, owl with wings. Rules in docs/RULES.md
   (thirteenth remark); notes and what Rive's sample files do in docs/MASCOT-RIG.md (round 12).
