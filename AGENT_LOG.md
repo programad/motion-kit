@@ -136,6 +136,14 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Added after: a profile drawing per muzzle kind (`side=`), all 55 pass.
 - Next: a slithering snake, the story layer. The owner's verdict on this round is open.
 
+## 2026-12-19 12:40 BRT · Claude Code on the owner's Mac, Opus 5.5 · Research: how Rive, Spine and others turn mascots
+- Owner: "a very deep research on Rive, Spine 2D, and maybe some other strategies". Four web research passes (Rive
+  docs and runtime source, Spine guide and runtime source, Live2D/Moho/Harmony/Character Animator/games, papers and
+  GitHub). Findings and a ranked fix list per bug in docs/MASCOT-RESEARCH.md. No code changed (the cloud thread owns
+  motionkit/ and examples/mascot-lab/).
+- Next: apply the ranked list in drawn.py: limb depth anchors with two stepped slots, shadows in the limb's group,
+  feature depth weights plus stepped view swaps for muzzles, tusks with a Z offset.
+
 ## 2026-12-19 09:50 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 10c: mouths deformed on the snout
 - Owner: "still some bugs in the mouth shape when they turn. Maybe we need to deform the shape". Rules in
   docs/RULES.md (eleventh remark).

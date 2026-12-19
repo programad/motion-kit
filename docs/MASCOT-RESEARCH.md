@@ -1,0 +1,127 @@
+# How Rive, Spine and others animate mascots (research, 19 Dec 2026)
+
+The owner asked for deep research on how Rive, Spine and other tools animate mascots properly, after these bugs in
+the drawn mascots (`motionkit/drawn.py`): the far arm drawn on the camera side when a mascot turns, the far arm's
+shadow on the near side, muzzles and mouths that stay frontal and vanish late, tusks that vanish as an elephant
+turns, parts that look disconnected. This page is what the tools do, with sources, and what it means here.
+Web research only (docs, runtime source, papers, forum posts where marked); nothing was copied from any tool.
+
+## The one finding
+
+**No tool sorts a turning character automatically, and none fades a part out by its own geometry.** Every tool
+drives a turn from **one angle value** that looks up, per part and per group:
+
+1. a **stepped draw order** (never blended, switched at a chosen angle, while the part is hidden),
+2. **stepped drawing swaps** (front / three-quarter / profile mouth, muzzle, tusk),
+3. **blended deformation** (features slide by depth, the silhouette moves least).
+
+Our `drawn.Art` paints in the fixed order of `add`, and decides visibility from each shape's own wrap. That is the
+root of the far-arm, shadow, mouth and tusk bugs.
+
+## Rive (docs and `rive-runtime` source read)
+
+- **Draw order** is the hierarchy order unless a **Draw Rule** pulls a drawable (or a whole group) above or below a
+  named target shape. Each frame, `Artboard::sortDrawOrder` (src/artboard.cpp) moves drawables with an active
+  target into that target's list and splices it before or after the target. The active target can be set by
+  index, so **one number switches a whole block**. Draw-order keys are **hold keys**: "Draw Order cannot be
+  interpolated". rive.app/docs/editor/animate-mode/animating-draw-order, github.com/rive-app/rive-runtime
+  (src/draw_rules.cpp, src/artboard.cpp).
+- **Solos** show exactly one child of a group, switched instantly and keyable. Used to switch views of a rig (a
+  front muzzle, a 3/4 muzzle, a profile muzzle). rive.app/docs/editor/manipulating-shapes/solos
+- **Skinning**: vertices and Bezier handles weighted to up to 4 bones, linear blend skinning
+  (src/bones/weight.cpp, skin.cpp). One outline bends across shoulder and elbow: no seams.
+- **Constraints**: IK (bend direction flip, strength blends FK/IK), distance (keep features within the face),
+  translation/rotation/scale with strength and clamps.
+- **Head turns are hand-posed timelines** scrubbed by a **joystick** or a 1D **blend state** over front / 3/4 / side.
+  Parallax: parts in front (hair, glasses, snout) move more than the face, held on the face by a distance
+  constraint (rive.app/blog/animated-avatars, seen in excerpts only).
+- **State machine layers** run together (body, mouth, blink); additive blends stack expressions.
+- **Duolingo** (blog.duolingo.com/world-character-visemes, rive.app/blog/duolingo-s-ai-powered-video-call-brings-lily-to-life):
+  20+ mouth shapes per character, each phoneme mapped to a viseme from speech timing, mouth states run beside
+  body states; Lily is head and body as nested artboards, 8 x 8 idles, under 1 MB.
+
+## Spine (user guide, examples and `spine-runtimes` source read)
+
+- **Draw order is a list of slots**, keyable. `DrawOrderTimeline.apply` (spine-ts 4.2 Animation.ts) replaces the
+  whole order at a key and never reads alpha: **a step, never a blend**. esotericsoftware.com/spine-slots,
+  esotericsoftware.com/blog/keyable-draw-order
+- **When to switch**: "when the new side that should come to the front is about to be revealed"
+  (esotericsoftware.com/blog/Rotating-diamond-tutorial). The swap happens while the part is hidden.
+- **Spine 4.3**: draw-order **folders** reorder one group (arm and its shading) without the rest; **sliders**
+  map one bone value to a frame of a turn animation, and "drive draw order so the arms pass naturally in front of
+  and behind the body" and swap mouth images (en.esotericsoftware.com/blog/Spine-4.3-released).
+- **Turnarounds**: one template turn animation (attachments swapped by stepped keys, null hides a part); swapping
+  face images makes features "snap" unless the swap is hidden (forum, snippets only).
+- **The owl head turn** (esotericsoftware.com/spine-examples-owl): bones `head`, `control`, `control-back`; a
+  transform constraint makes `control-back` follow `control` at **-100 %** (the back of the head slides the other
+  way). The head mesh is in rings: the middle weighted to `control`, the rim to `control-back`, the silhouette
+  moves least. Eyes are weighted head + control, pupils fully on control, the beak like the eyes. Mix-and-match:
+  eyes and hair follow the control at about 20 % (parallax and drag).
+- **IK softness** slows the bones as the limb straightens (no snap at full reach); **physics constraints** lag
+  hair, ears and cloth (inertia, damping, deterministic mode); clipping attachments mask a run of slots.
+
+## Live2D, Moho, Toon Boom, Character Animator, games
+
+- **Live2D Cubism**: Angle X/Y drive one **warp deformer per feature** (contour, each eye, nose, mouth, each ear);
+  features shift toward the turn, the far side squeezes, diagonals blend on a 2D grid of keys
+  (docs.live2d.com/en/cubism-editor-tutorials/xy). The 3D rotation tool gives each point a **Z before rotating**
+  (docs.live2d.com/en/cubism-editor-manual/apply-3d-rotation-expression). Draw order is keyed to a parameter inside
+  **draw-order groups** (docs.live2d.com/en/cubism-editor-manual/drawing-order-group). Inochi2D is the open
+  equivalent.
+- **Moho**: a Smart Bone morphs the head from front to 3/4; the mouth sits in a switch layer per view, teeth and
+  tongue slide inside it; layer sorting by depth breaks across groups, so **one sorting authority per group**
+  (Lost Marble forum, not the manual).
+- **Toon Boom Harmony**: a grid of head drawings per direction and a copy per mouth pose, one Master Controller
+  drives both, so the mouth set always matches the view (Harmony 17 release notes).
+- **Character Animator**: Head Turner hard-switches tagged views (front, quarter, profile); each view holds its own
+  mouth and eyes (community threads only). After Effects: Joysticks 'n Sliders blend extreme poses; RubberHose
+  "Autoflop" flips a limb's bend at a threshold.
+- **Games**: project a 3D skeleton, keep its z, draw parts by depth; the shadow is the same skeleton drawn again,
+  offset and darkened (remvst.substack.com/p/creating-fake-3d-characters-in-a).
+
+## Papers and open source
+
+- **Rivers, Igarashi, Durand, "2.5D Cartoon Models", SIGGRAPH 2010**
+  (www-ui.is.s.u-tokyo.ac.jp/~takeo/papers/alec_siggraph2010_cartoon.pdf): a stroke's **shape** is interpolated
+  between drawn key views; its **position and z-order** come from **one 3D anchor point** that rotates. Strokes
+  that belong together (pupil and eye) share one anchor so they never drift apart. A few explicit rules: "A above B
+  for this range of views", "visible for this range" (the mouth pops from a frontal to a profile drawing), mouth not
+  mirrored. Popping happens when two outlines overlap at the moment their order changes: avoid overlap at the
+  switch angle. Hair wrapping the head is their stated failure.
+- **Meta AnimatedDrawings** (github.com/facebookresearch/AnimatedDrawings, examples/config/README.md): body-part
+  groups, each with a depth from chosen joints, drawn sorted by depth; per-limb projection plane.
+- **Smith, He, Ye, "Animating Childlike Drawings with 2.5D Character Rigs", 2025** (arxiv.org/html/2502.17866v1):
+  sort joints by depth, draw attached parts far to near; facing away, left and right limbs swap; `hide-on-back`
+  and `enclosed` (clip to parent) flags; eyes and mouth slide between per-view positions.
+- **McCann and Pollard, "Local Layering", SIGGRAPH 2009**: order per overlap region, not one list (a snake coiling
+  over itself, a tail round the body).
+- **DrawingSpinUp, SIGGRAPH Asia 2024**: contours depend on the view; remove them and redraw after the turn.
+
+## What it means here, per bug (ranked)
+
+1. **Far arm on the camera side.** Give each limb a depth anchor: z = r cos(yaw + slot angle) from its shoulder on
+   the body surface. Each limb has two slots, behind the body and in front of it, and its group (arm, hand, sleeve,
+   held prop, its shadow) moves as one block. The slot is chosen by the sign of z, **stepped**, switched only while
+   the arm is inside the body's silhouette, with a small hysteresis band. Sorting is local to the torso group.
+   A test: at the switch angle the arm's outline must not overlap the body's outline outside the body.
+2. **Far arm's shadow on the near side.** The shadow belongs to the arm's group (moves with it) and is clipped to
+   the surface it falls on and to that surface's near side; a far limb's shadow is never drawn on the near side.
+3. **Muzzle and mouth frontal, vanishing late.** Feature depth weights (Spine owl, Live2D Z): the snout tip moves
+   most with the turn, the silhouette least, the back of the head the opposite way. Plus **stepped view swaps**:
+   a frontal, a 3/4 and a profile mouth/muzzle drawing per species, switched at chosen angles (about 35 and 65
+   degrees) while hidden or at matching shapes, never one frontal shape sliding off the edge.
+4. **Tusks vanishing.** Tusks, horns and beaks get a Z offset outside the surface (they stick out, not lie on it)
+   and their own anchor in the sort; no visibility cut-off, only an order rule ("far tusk behind the trunk past
+   x degrees").
+5. **Parts disconnected.** Skin one outline across the joints (Rive, Spine weights), keep features inside the head
+   with a distance clamp, draw outlines from the merged silhouette, lag loose parts (ears, tails, antennae) with a
+   deterministic physics follow.
+6. **New creatures.** Snakes and tails wrapping the body need per-overlap order (Local Layering). Ears and
+   antennae can be billboards (always face the lens) that still sort through their parent (Rivers).
+
+## Not confirmed
+
+The full Rive "Animated avatars" post; any official Rive or Spine turnaround tutorial; Spine forum threads (read
+as search snippets only); whether Live2D interpolates draw order; Moho and Character Animator manuals (forum
+sources); AnimatedDrawings' sort direction; how Hollow Knight or Cuphead handle turns; any published source for
+yaw-sort hysteresis (standard practice, not sourced).
