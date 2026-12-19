@@ -2,6 +2,13 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-19 00:40 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 7: one organic body
+- Owner on Capi: "a little bit better. The parts of his body look a little bit disconnected... one organic thing
+  with clothes, glasses, accessories." Rules in docs/RULES.md (one skin, bend not hinge, clothes cut by the body).
+- `drawn.py`: `skin` (one merged outline), `bend` (a curved spine), several clips, tags and `wear`. Capi: one fur
+  outline, a body that bends, a vest and glasses. New clip `capi_wear`.
+- Next: the owner's verdict; soft (feathered) shade; a walk; a second view.
+
 ## 2026-12-18 23:55 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 6: a drawn mascot (Capi)
 - Owner: "The Rive mascots have hundreds of parts. We need to achieve the same level of quality." Rules in
   docs/RULES.md (a mascot is a drawing first; the rig is small; nothing jumps or is too quick to read).

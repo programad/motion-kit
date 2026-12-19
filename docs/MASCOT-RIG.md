@@ -179,6 +179,24 @@ Clips: `capi`, `capi_act`, `capi_sing` (mouth keys open, wide, round, tongue fro
 Limits, said plainly: one view only (a second view is a second drawing, as in Rive); the arms are still soft tubes;
 no walk yet; the drawing was made by an agent from stills and has not been watched in motion by it.
 
+## Round 7: one organic body (owner: "parts look disconnected", 19 Dec)
+
+What Rive does, read from `rive-runtime` (`src/bones/skin.cpp`, `tendon`, `weight`, `clipping_shape`) and from
+`joel_v3.riv`: the chest's contour, colour, light and detail paths are all skinned to the same three bones
+(Hips and two more), the head's contour, face and beard to the same two (Head, Beard), each vertex weighted to up
+to four bones; details are clipped (`Chest_detail` by the chest light, teeth by the mouth). So a region is never a
+rigid sticker turning on a pin: all its layers deform together, and the joins are hidden inside one colour.
+
+Here, in `motionkit/drawn.py`:
+- `art.skin(colour)`: every shape and limb marked `skin=` becomes one outline (union, inward corners filled, small
+  holes closed). Capi's body, head, ears, tufts, feet, arms and paws are one fur shape; the head and the arms are
+  painted again in their place in the order, so the seam is never seen.
+- `art.bend(part, base, top)`: the part's shapes follow a spine of constant curvature (`bend` degrees in the pose);
+  children and hands ride the spine at their pivot. A lean is now a curve.
+- limb shade is clipped by the body, clips can be several (`clip=('vest_l', 'body')`), `tag=` and the pose's `wear`
+  put on a vest (cut by the body) and glasses (children of the eyes and head).
+- Rive's newer soft shading (feather) has no equivalent here yet: shade is still a flat darker shape.
+
 ## How good it is (honest)
 
 - Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless

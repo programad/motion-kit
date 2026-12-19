@@ -335,7 +335,7 @@ def clip_capi():
     def pose(t):
         gx = 9 * math.sin(t * 0.8) * smooth(min(abs(math.sin(t * 0.4)) * 3, 1))
         sw = math.sin(t * math.pi / 2)
-        return drawn.blend(capi.REST, {'body': dict(rot=3 * sw), 'head': dict(rot=-5 * sw + 2 * math.sin(t * 1.3)),
+        return drawn.blend(capi.REST, {'body': dict(rot=1 * sw, bend=4 * sw), 'head': dict(rot=-5 * sw + 2 * math.sin(t * 1.3)),
                                        'pupil_l': dict(dx=gx, dy=-2), 'pupil_r': dict(dx=gx * 1.1, dy=-2),
                                        'strum': math.sin(t * math.pi * 2), 'keys': {'happy': 0.25 + 0.25 * sw, 'wide': 0.4},
                                        'foot_r': dict(dy=-7 * max(0.0, math.sin(t * math.pi * 2)))}, 1.0)
@@ -344,7 +344,7 @@ def clip_capi():
     def draw(cv, t):
         floor(cv, t)
         c.draw(cv, t, W * 0.5, GROUND, 0.98)
-        label(cv, 'Capi: 151 hand-placed shapes, one view, a layer tree and two soft arms')
+        label(cv, 'Capi: one fur outline, a body that bends, hand-placed shapes on top')
     return 8.0, draw, None
 
 
@@ -376,6 +376,19 @@ def clip_capi_act():
     return 11.0, draw, None
 
 
+def clip_capi_wear():
+    """Capi dressed: glasses that sit on the face and a vest cut by the body's outline, bending with it"""
+    P = capi.POSES
+    plan = [(0.0, P['rest']), (1.0, P['happy']), (2.6, P['lean']), (4.4, P['wave']), (6.2, P['rest'])]
+    c = capi.Capi(lambda t: drawn.act(plan, t, 0.8))
+
+    def draw(cv, t):
+        floor(cv, t)
+        capi.ART.draw(cv, dict(c.pose(t), wear={'glasses', 'vest'}), W * 0.5, GROUND, 0.98)
+        label(cv, 'Dressed: glasses on the face, a vest cut by the body outline')
+    return 7.5, draw, None
+
+
 def clip_capi_sing():
     """Capi sings the goat chorus: drawn mouth shapes blended from phonemes and loudness, dancing on the beats"""
     g = GOAT
@@ -403,7 +416,7 @@ def clip_capi_sing():
         loud = L.loud(t)
         odd = n % 2
         return drawn.blend(capi.REST, {
-            'body': dict(rot=17 * sway, dy=10 * hit, sy=-0.05 * hit + 1.0, sx=0.035 * hit + 1.0),
+            'body': dict(rot=4 * sway, bend=16 * sway, dy=10 * hit, sy=-0.05 * hit + 1.0, sx=0.035 * hit + 1.0),
             'head': dict(rot=-21 * sway, dy=6 * hit), 'uke': dict(rot=-5 * sway),
             'foot_l': dict(dy=-18 * hit * odd * max(sway, 0), rot=16 * hit * odd * max(sway, 0)),
             'foot_r': dict(dy=-18 * hit * (1 - odd) * max(-sway, 0), rot=-16 * hit * (1 - odd) * max(-sway, 0)),
@@ -445,11 +458,11 @@ def clip_capi_parts():
         h['arm_r'] = (h['arm_r'][0] + 130 * e, h['arm_r'][1] + 30 * e)
         p['hands'] = h
         A.draw(cv, p, W * 0.5, GROUND - 20 * e, 0.98 - 0.22 * e)
-        label(cv, 'The drawing taken apart: 151 shapes on 23 parts')
+        label(cv, 'The drawing taken apart')
     return 7.0, draw, None
 
 
-CLIPS = dict(capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+CLIPS = dict(capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
     cast='Four original puppets from four design records: a fox, a penguin, a dinosaur and a child. Each is balls '
@@ -475,7 +488,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

@@ -309,6 +309,18 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **Nothing jumps and nothing is too quick to read**: `lab.py --pops` now draws the half frame too. A change that
     does not split in two is a pop; a move that changes more than `FAST_AREA` in one frame is too violent. A beat
     accent lands over a few frames (never `exp(-t)` from the beat itself); a blink eases shut and open.
+- Sixth remark (19 Dec), on the first drawn mascot: "a little bit better. The parts of his body look a little bit
+  disconnected from each other... Make them look like one thing, one organic thing with clothes, glasses,
+  accessories." How Rive does it was read in its runtime source and sample files (every layer of a body is bound
+  to the same bones; clothes and details are clipped by the body). Rules:
+  - **One animal, one skin.** Everything in the skin colour (body, head, ears, arms, paws, feet, tufts) is painted
+    as ONE outline with the inward corners filled (`art.skin(colour)`, shapes marked `skin=`). No limb is a
+    separate sausage with its own dark edge: an arm's shade falls only on the body (it is clipped by it).
+  - **A body bends, it does not hinge.** A lean is mostly `bend` along the spine (`art.bend(part, base, top)`),
+    a little `rot`. Everything drawn on the body bends with it and what hangs from it rides the spine.
+  - **Clothes are cut by the body.** A garment is drawn larger than the body and clipped by the body's outline
+    (`clip='body'`), so its edge IS the body's edge at every pose; glasses and hats are children of the head.
+    What is worn is a tag (`tag=`, the pose's `wear`), not a second drawing.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

@@ -24,7 +24,7 @@ import math
 
 import numpy as np
 
-from .rig import Shape, apply, ellipse, hull, ik2, mat
+from .rig import Shape, apply, bezier_points, ellipse, hull, ik2, mat
 
 K = 0.58
 
@@ -78,20 +78,71 @@ def flip(shape, about=0.0):
     return shape.with_pts(p)
 
 
+def geom(shape, n=7):
+    """a closed shape as a shapely area (curves cut into short lines), to be merged with others"""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    rings, cur, i = [], [], 0
+    for op in shape.ops:
+        k = {'M': 1, 'L': 1, 'C': 3, 'Z': 0}[op]
+        if op == 'M':
+            if len(cur) > 2:
+                rings.append(cur)
+            cur = [tuple(shape.pts[i])]
+        elif op == 'L':
+            cur.append(tuple(shape.pts[i]))
+        elif op == 'C':
+            q = bezier_points(np.array(cur[-1]), shape.pts[i], shape.pts[i + 1], shape.pts[i + 2], n)
+            cur += [tuple(v) for v in q[1:]]
+        i += k
+    if len(cur) > 2:
+        rings.append(cur)
+    return unary_union([Polygon(r).buffer(0) for r in rings])
+
+
+def _no_pinholes(g, r):
+    """an area with every hole shrunk by r: the gap an arm leaves against the body does not read as a hole in the
+    animal, and a growing gap opens from nothing instead of popping in"""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    out = []
+    for p in getattr(g, 'geoms', [g]):
+        if p.geom_type != 'Polygon':
+            continue
+        holes = [Polygon(h).buffer(-r) for h in p.interiors]
+        out.append(Polygon(p.exterior).difference(unary_union([h for h in holes if not h.is_empty])) if holes else p)
+    return unary_union(out)
+
+
 class Art:
     """a drawn character: parts (layers with a parent and a pivot) and items painted in the order they were added"""
 
     def __init__(self):
-        self.parts, self.items, self.limbs, self.names = {}, [], {}, {}
+        self.parts, self.items, self.limbs, self.names, self.bends = {}, [], {}, {}, {}
+        self.wear = set()
 
     def part(self, name, parent=None, pivot=(0.0, 0.0)):
         """a layer that turns and scales about its pivot and follows its parent"""
         self.parts[name] = dict(parent=parent, pivot=pivot)
 
-    def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0):
+    def bend(self, part, base, top):
+        """let a part curve instead of hinge: its shapes follow a spine from base to top that the pose bends
+        (`{part: dict(bend=degrees)}`); its children ride the spine where their pivot is. This is what Rive's
+        skinning does when every layer of a body is bound to the same bones: the body and all that is drawn on
+        it move as one."""
+        self.bends[part] = (np.array(base, float), np.array(top, float))
+
+    def skin(self, colour, join=12.0):
+        """here in the paint order, paint every shape and limb marked `skin=` as ONE outline in one colour, the
+        inward corners where they meet filled by a curve: body, head, ears, arms and feet become one animal"""
+        self.items.append(dict(kind='skin', part=None, colour=colour, join=join))
+
+    def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0, skin=None, tag=None):
         """paint a shape with its part: keys = {key name: the same outline redrawn}, clip = the name of a shape it
-        stays inside, stroke = a line width instead of a fill"""
-        it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a)
+        stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
+        too) or 'only' (part of the skin only), tag = worn only when the pose's `wear` names it"""
+        it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
+                  skin=skin, tag=tag)
         for k, s in it['keys'].items():
             assert s.ops == shape.ops, f'key {k!r} of {name or colour} has another structure'
         if name:
@@ -99,11 +150,12 @@ class Art:
         self.items.append(it)
         return it
 
-    def limb(self, name, part, root, hand_part, l1, l2, widths, colour, bend=1.0, rest=(0.0, 100.0), shade=None):
+    def limb(self, name, part, root, hand_part, l1, l2, widths, colour, bend=1.0, rest=(0.0, 100.0), shade=None,
+             skin=None):
         """a soft two-bone limb from a point of a part to the pivot of the hand part, painted here in the order;
         the pose places the hand (`hands[name] = (x, y)` in the part's own space, default `rest` from the root)"""
         it = dict(kind='limb', name=name, part=part, root=root, hand=hand_part, l1=l1, l2=l2, widths=widths,
-                  colour=colour, bend=bend, rest=rest, shade=shade)
+                  colour=colour, bend=bend, rest=rest, shade=shade, skin=skin)
         self.limbs[name] = it
         self.items.append(it)
 
@@ -113,6 +165,37 @@ class Art:
         px, py = self.parts[name]['pivot']
         return (mat(px + p.get('dx', 0.0), py + p.get('dy', 0.0), math.radians(p.get('rot', 0.0)),
                     p.get('sx', 1.0), p.get('sy', 1.0)) @ mat(-px, -py))
+
+    def _bent(self, part, pose, pts):
+        """points of a bent part moved onto its curved spine"""
+        A = math.radians(pose.get(part, {}).get('bend', 0.0)) if part in self.bends else 0.0
+        if abs(A) < 1e-6:
+            return pts
+        b, top = self.bends[part]
+        L = float(np.linalg.norm(top - b))
+        ax = (top - b) / L
+        nx = np.array([-ax[1], ax[0]])
+        q = np.asarray(pts, float) - b
+        u, d = q @ ax / L, q @ nx
+        uc = np.clip(u, 0.0, 1.0)
+        th = A * uc
+        c = b + (np.outer(np.sin(th), ax) + np.outer(1 - np.cos(th), nx)) * (L / A)
+        c = c + np.outer(np.minimum(u, 0.0) * L, ax)
+        c = c + np.outer(np.maximum(u - 1.0, 0.0) * L, ax * math.cos(A) + nx * math.sin(A))
+        return c + d[:, None] * (np.outer(np.cos(th), nx) - np.outer(np.sin(th), ax))
+
+    def _frame(self, part, pose, at):
+        """the rigid frame of a bent part's spine at a point (what a child or a hand there rides)"""
+        A = math.radians(pose.get(part, {}).get('bend', 0.0)) if part in self.bends else 0.0
+        if abs(A) < 1e-6:
+            return np.eye(3)
+        b, top = self.bends[part]
+        L = float(np.linalg.norm(top - b))
+        ax = (top - b) / L
+        u = float((np.array(at, float) - b) @ ax / L)
+        s0 = b + ax * L * u
+        c = self._bent(part, pose, np.array([s0]))[0]
+        return mat(c[0], c[1], A * min(max(u, 0.0), 1.0)) @ mat(-s0[0], -s0[1])
 
     def solve(self, pose, x=0.0, y=0.0, s=1.0):
         """every part's matrix for a pose (hands are placed by their limbs)"""
@@ -136,12 +219,14 @@ class Art:
                 ang = math.atan2(ty - ey, tx - ex) - math.pi / 2             # the hand art points down at rest
                 p = pose.get(name, {})
                 px, py = self.parts[name]['pivot']
-                M = P @ mat(tx, ty, ang + math.radians(p.get('rot', 0.0)), p.get('sx', 1.0), p.get('sy', 1.0)) @ mat(-px, -py)
+                G = self._frame(l['part'], pose, (tx, ty))
+                M = P @ G @ mat(tx, ty, ang + math.radians(p.get('rot', 0.0)), p.get('sx', 1.0), p.get('sy', 1.0)) @ mat(-px, -py)
                 W[name] = M
                 W['@' + l['name']] = (l['root'], (ex, ey), (tx, ty))
                 return M
             par = self.parts[name]['parent']
-            W[name] = (world(par) if par else root) @ self._local(name, pose)
+            up = (world(par) @ self._frame(par, pose, self.parts[name]['pivot'])) if par else root
+            W[name] = up @ self._local(name, pose)
             return W[name]
         for n in self.parts:
             world(n)
@@ -157,47 +242,79 @@ class Art:
                 if w:
                     pts = pts + (alt.pts - s.pts) * w
             s = s.with_pts(pts)
+        if it['part'] in self.bends:
+            s = s.with_pts(self._bent(it['part'], pose, s.pts))
         return s.transformed(W[it['part']])
+
+    def _limb(self, it, pose, W):
+        """a limb's circles in view space (a soft curve through the elbow)"""
+        r0, el, hd = W['@' + it['name']]
+        P = W[it['part']]
+        sc = math.sqrt(abs(np.linalg.det(P[:2, :2])))
+        w0, w1, w2 = it['widths']
+        n, Q, R = 7, [], []
+        for i in range(n + 1):
+            u = i / n
+            a = np.array(r0) * (1 - u) ** 2 + np.array(el) * 2 * u * (1 - u) + np.array(hd) * u ** 2
+            b = (np.array(r0) * (1 - 2 * u) + np.array(el) * 2 * u) if u < 0.5 else (np.array(el) * (2 - 2 * u) + np.array(hd) * (2 * u - 1))
+            Q.append(a * 0.55 + b * 0.45)
+            R.append(((w0 + (w1 - w0) * u * 2) if u < 0.5 else (w1 + (w2 - w1) * (u - 0.5) * 2)) * sc)
+        Q = apply(P, self._bent(it['part'], pose, np.array(Q)))
+        return [(q[0], q[1], r) for q, r in zip(Q, R)], sc
 
     def draw(self, cv, pose, x=0.0, y=0.0, s=1.0, only=None):
         """paint the character in a pose with its feet origin at (x, y), scaled by s"""
         W = self.solve(pose, x, y, s)
         hide = pose.get('hide', ())
+        wear = pose.get('wear', self.wear)
+        self._core = None
         for it in self.items:
             if only and it['part'] not in only:
                 continue
             if it['part'] in hide:
                 continue
+            if it.get('tag') and it['tag'] not in wear:
+                continue
+            if it['kind'] == 'skin':
+                from .puppet import circles, merge, to_shape
+                core, arms = [], []
+                for o in self.items:
+                    if not o.get('skin') or o['part'] in hide:
+                        continue
+                    if o['kind'] == 'limb':
+                        C, _ = self._limb(o, pose, W)
+                        arms.append(circles([((cx, cy), r) for cx, cy, r in C]))
+                    else:
+                        core.append(geom(self._shape(o, pose, W)))
+                core_g = merge(core, it['join'] * s)
+                self._core = to_shape(core_g)
+                cv.fill(to_shape(_no_pinholes(merge([core_g] + arms, it['join'] * s), 20 * s)), it['colour'])
+                continue
+            if it.get('skin') == 'only':
+                continue
             if it['kind'] == 'limb':
-                r0, el, hd = W['@' + it['name']]
-                P = W[it['part']]
-                sc = math.sqrt(abs(np.linalg.det(P[:2, :2])))
-                w0, w1, w2 = it['widths']
-                n = 7
-                C = []
-                for i in range(n + 1):                                         # a soft bend: a curve through the elbow
-                    u = i / n
-                    a = np.array(r0) * (1 - u) ** 2 + np.array(el) * 2 * u * (1 - u) + np.array(hd) * u ** 2
-                    b = (np.array(r0) * (1 - u) + np.array(el) * u) if u < 0.5 else (np.array(el) * (1 - u) + np.array(hd) * u)
-                    q = a * 0.55 + (np.array(r0) * (1 - u) + np.array(hd) * u) * 0.0 + b * 0.45
-                    r = (w0 + (w1 - w0) * u * 2) if u < 0.5 else (w1 + (w2 - w1) * (u - 0.5) * 2)
-                    wq = apply(P, np.array([q]))[0]
-                    C.append((wq[0], wq[1], r * sc))
+                C, sc = self._limb(it, pose, W)
                 sh = hull(C)
                 if it['shade']:
-                    cv.fill(sh, it['shade'], offset=(0.0, 5.0 * sc))
+                    core = getattr(self, '_core', None)
+                    if core is not None:
+                        cv.clip(core)
+                    cv.fill(sh, it['shade'], 0.55, offset=(0.0, 6.0 * sc))
+                    if core is not None:
+                        cv.unclip()
                 cv.fill(sh, it['colour'])
                 continue
             sh = self._shape(it, pose, W)
             a = it['a']
-            if it['clip']:
-                cv.clip(self._shape(self.names[it['clip']], pose, W))
+            clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
+            for c in clips:
+                cv.clip(self._shape(self.names[c], pose, W))
             if it['stroke']:
                 sc = math.sqrt(abs(np.linalg.det(W[it['part']][:2, :2])))
                 cv.stroke(sh, it['colour'], it['stroke'] * sc, a)
             else:
                 cv.fill(sh, it['colour'], a)
-            if it['clip']:
+            for c in clips:
                 cv.unclip()
 
     def count(self):
@@ -223,7 +340,7 @@ def blend(a, b, k):
             for m in set(ka) | set(kb):
                 pa, pb = ka.get(m, kb.get(m)), kb.get(m, ka.get(m))
                 out[n][m] = (pa[0] * (1 - k) + pb[0] * k, pa[1] * (1 - k) + pb[1] * k)
-        elif n == 'hide':
+        elif n in ('hide', 'wear'):
             out[n] = (vb if k > 0.5 else va) or ()
         else:
             pa, pb = va or {}, vb or {}
@@ -250,7 +367,7 @@ def act(plan, t, fade=0.5):
         if u >= 1.0:
             cur = p
             continue
-        mid = blend(cur, p, back_out(u))
+        mid = blend(cur, p, back_out(u * u * (3 - 2 * u)))          # eases in, arrives a little past, settles
         dip = math.sin(math.pi * min(u * 1.6, 1.0)) * 0.05
         b = dict(mid.get('body', {}))
         b['sy'] = b.get('sy', 1.0) - dip

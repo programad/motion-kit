@@ -60,8 +60,8 @@ def _eye(art, side, cx, cy, rx, ry):
 def _hand(art, name, sx):
     """a paw at the end of an arm: palm, thumb, three dark fingers with pads (drawn pointing down from the wrist)"""
     art.part(name, 'body', pivot=(0, 0))
-    art.add(name, pen([(-20, -10, 14), (20, -10, 14), (23, 30, 17), (-23, 30, 17)]), F)
-    art.add(name, oval(sx * 22, 8, 9, 12, sx * 20), F)
+    art.add(name, pen([(-20, -10, 14), (20, -10, 14), (23, 30, 17), (-23, 30, 17)]), F, skin=True)
+    art.add(name, oval(sx * 22, 8, 9, 12, sx * 20), F, skin=True)
     for i, (fx, fy) in enumerate(((-14, 33), (0, 38), (14, 33))):
         art.add(name, oval(fx, fy, 8, 10), 'capi_paw')
         art.add(name, oval(fx - 1, fy + 2, 4, 5), 'capi_paw_light')
@@ -89,11 +89,14 @@ def build():
     a.part('brow_r', 'head', pivot=(64, -478))
     a.part('muzzle', 'head', pivot=(4, -310))
 
+    a.bend('body', (4, -24), (4, -246))
+
     a.add('shadow', oval(4, 2, 150, 15), 'shadow', a=0.16)
+    a.skin(F, 14)                                             # the whole animal as one fur outline, painted here
 
     # ---- feet: a dark slab each, three lighter toes, a pad line
     for nm, x0, x1 in (('foot_l', -124, -40), ('foot_r', 44, 130)):
-        a.add(nm, pen([(x0 + 8, -34, 16), (x1 - 6, -34, 16), (x1, 2, 13), (x0, 2, 15)]), 'capi_paw')
+        a.add(nm, pen([(x0 + 8, -40, 16), (x1 - 6, -40, 16), (x1, 2, 13), (x0, 2, 15)]), F, skin='only')
         for i in range(3):
             cx = x0 + 16 + i * (x1 - x0 - 32) / 2
             a.add(nm, oval(cx, -6, 13, 10), 'capi_paw_light')
@@ -103,8 +106,8 @@ def build():
     for vs in ([(-104, -160, 0), (-128, -128, 12), (-100, -118, 0)], [(-108, -116, 0), (-136, -82, 12), (-106, -70, 0)],
                [(104, -168, 0), (130, -138, 12), (102, -128, 0)], [(112, -120, 0), (142, -88, 12), (110, -78, 0)],
                [(-112, -72, 0), (-134, -42, 12), (-110, -34, 0)]):
-        a.add('body', pen(vs), F)
-    a.add('body', pen([(-120, -14, 58), (130, -10, 62), (100, -256, 74), (-86, -252, 62)]), F, name='body',
+        a.add('body', pen(vs), F, skin='only')
+    a.add('body', pen([(-120, -14, 58), (130, -10, 62), (100, -256, 74), (-86, -252, 62)]), F, name='body', skin='only',
           keys={'breath': pen([(-126, -14, 58), (136, -10, 62), (102, -260, 74), (-88, -256, 62)])})
     a.add('body', pen([(-150, -84), (0, -44), (150, -92), (150, 6, 0), (-150, 6, 0)]), FS, clip='body', a=0.5)
     a.add('body', pen([(-64, -24, 42), (84, -20, 46), (66, -196, 62), (-46, -192, 52)]), 'capi_belly', clip='body', name='belly',
@@ -117,6 +120,19 @@ def build():
         a.add('body', pen(vs, closed=False), FS, stroke=4)
     for vs in ([(-18, -70), (-8, -58), (-16, -48)], [(24, -64), (34, -52), (26, -42)]):
         a.add('body', pen(vs, closed=False), 'capi_belly_shade', stroke=4)
+
+    # ---- a vest (worn when the pose says so): two panels cut by the body's own outline, so it fits like cloth
+    for sg, nm in ((-1, 'vest_l'), (1, 'vest_r')):
+        vs = [(sg * 150, -270, 0), (sg * 22 + 8, -270, 0), (sg * 50 + 6, -120, 34), (sg * 74 + 4, -58, 18), (sg * 150, -58, 0)]
+        a.add('body', pen(vs), 'capi_vest', clip='body', name=nm, tag='vest')
+        a.add('body', pen([(sg * 150, -100, 0), (sg * 40, -88, None), (sg * 40, -50, 0), (sg * 150, -50, 0)]), 'capi_vest_shade',
+              clip=(nm, 'body'), tag='vest', a=0.8)
+        a.add('body', pen([(sg * 22 + 8, -270, 0), (sg * 50 + 6, -120, 34), (sg * 74 + 4, -58, 18)], closed=False), 'capi_vest_trim',
+              stroke=5, clip='body', tag='vest')
+    a.add('body', pen([(70, -150, 5), (104, -152, 5), (102, -122, 9), (72, -120, 9)]), 'capi_vest_shade', clip='body', tag='vest')
+    a.add('body', pen([(70, -148, 0), (104, -150, 0)], closed=False), 'capi_vest_trim', stroke=3, clip='body', tag='vest')
+    for by in (-170, -130):
+        a.add('body', oval(-66, by, 6, 6), 'accent', clip='body', tag='vest')
 
     # ---- scarf: the band round the neck, three stripes, a knot and two tails with their stripes
     a.add('scarf', pen([(-104, -266, 14), (112, -272, 14), (108, -216, 20), (-100, -212, 20)]), 'capi_scarf', name='band')
@@ -132,6 +148,7 @@ def build():
     a.add('scarf_tail', pen([(-50, -152, 0), (-46, -140, 0)], closed=False), 'capi_scarf', stroke=4)
     a.add('scarf', oval(-62, -226, 19, 16, -12), 'capi_scarf_shade')
     a.add('scarf', oval(-64, -229, 12, 9, -12), 'capi_scarf')
+    a.add('head', pen([(-158, -486, 86), (148, -496, 96), (176, -236, 76), (-168, -228, 82)]), 'capi_scarf_shade', clip='band', a=0.85)
 
     # ---- ukulele (drawn along its neck, then laid across the body)
     U = lambda s, *k, **kw: a.add('uke', _uke(s), *k, **kw)   # noqa: E731
@@ -156,14 +173,14 @@ def build():
         U(pen([(-47, sy * 1.5, 0), (158, sy, 0)], closed=False), 'uke_string', stroke=1.6, a=0.95)
 
     # ---- head, behind it: ears and the hair tuft (same fur: they join the head's outline)
-    a.add('ear_l', pen([(-152, -524, 24), (-98, -528, 24), (-90, -468, 8), (-154, -460, 8)]), F)
+    a.add('ear_l', pen([(-152, -524, 24), (-98, -528, 24), (-90, -468, 8), (-154, -460, 8)]), F, skin='only')
     a.add('ear_l', pen([(-140, -512, 14), (-110, -514, 14), (-108, -474, 5), (-140, -472, 5)]), 'capi_ear_in')
-    a.add('ear_r', pen([(92, -534, 24), (148, -528, 24), (152, -466, 8), (86, -474, 8)]), F)
+    a.add('ear_r', pen([(92, -534, 24), (148, -528, 24), (152, -466, 8), (86, -474, 8)]), F, skin='only')
     a.add('ear_r', pen([(104, -520, 14), (136, -516, 14), (138, -480, 5), (104, -482, 5)]), 'capi_ear_in')
     for vs in ([(-88, -490, 0), (-84, -528, 10), (-58, -494, 0)], [(-68, -494, 0), (-50, -546, 11), (-30, -496, 0)],
                [(-42, -496, 0), (-18, -528, 10), (-10, -498, 0)]):
-        a.add('tuft', pen(vs), F)
-    a.add('head', pen([(-158, -500, 86), (148, -510, 96), (176, -250, 76), (-168, -242, 82)]), F, name='head')
+        a.add('tuft', pen(vs), F, skin='only')
+    a.add('head', pen([(-158, -500, 86), (148, -510, 96), (176, -250, 76), (-168, -242, 82)]), F, name='head', skin=True)
     a.add('head', pen([(-146, -494), (-40, -504), (-62, -452), (-140, -436)]), FL, clip='head', a=0.3)
     a.add('head', pen([(-190, -296), (0, -262), (190, -304), (190, -220, 0), (-190, -220, 0)]), FS, clip='head', a=0.5)
     for vs in ([(-18, -486), (-12, -474)], [(-2, -488), (2, -475)], [(14, -486), (16, -474)]):
@@ -200,6 +217,15 @@ def build():
     a.add('brow_l', pen([(-100, -474, 7), (-42, -472, 7), (-42, -459, 7), (-100, -460, 7)]), 'capi_nose')
     a.add('brow_r', pen([(34, -484, 7), (100, -488, 7), (100, -474, 7), (34, -470, 7)]), 'capi_nose')
 
+    # ---- glasses (worn when the pose says so): frames round both eyes, a bridge, arms to the ears, a glare
+    for cx, cy, rx, ry, nm in ((-68, -412, 35, 42, 'l'), (64, -418, 42, 49, 'r')):
+        a.add('eye_' + nm, pen([(cx - rx * 0.9, cy - ry, 0), (cx - rx * 0.3, cy - ry, 0), (cx - rx * 0.9, cy + ry * 0.2, 0),
+                                (cx - rx * 1.5, cy + ry * 0.2, 0)]), 'paper', clip='white_' + nm, a=0.35, tag='glasses')
+        a.add('eye_' + nm, squircle(cx, cy, rx + 6, ry + 6), 'capi_glass', stroke=7, tag='glasses')
+    a.add('head', pen([(-27, -424, 0), (-4, -434, None), (16, -428, 0)], closed=False), 'capi_glass', stroke=7, tag='glasses')
+    a.add('head', pen([(-109, -424, 0), (-150, -436, 0)], closed=False), 'capi_glass', stroke=6, tag='glasses')
+    a.add('head', pen([(112, -430, 0), (158, -444, 0)], closed=False), 'capi_glass', stroke=6, tag='glasses')
+
     # ---- the mandarin on the head
     a.add('fruit', oval(46, -497, 34, 7), 'capi_nose', clip='head', a=0.25)
     a.add('fruit', pen([(12, -560, 30), (80, -562, 30), (84, -500, 30), (10, -498, 30)]), 'fruit', name='fruit')
@@ -212,9 +238,9 @@ def build():
     a.add('leaf', pen([(48, -568, 0), (88, -585, 0)], closed=False), 'leaf_dark', stroke=2.5, clip='leaf')
 
     # ---- arms last: soft two-bone limbs in the fur colour, then the paws
-    a.limb('arm_l', 'body', (-84, -204), 'hand_l', 58, 56, (25, 22, 19), F, bend=-1.0, rest=(56, 90), shade=FS)
+    a.limb('arm_l', 'body', (-84, -204), 'hand_l', 58, 56, (25, 22, 19), F, bend=-1.0, rest=(56, 90), shade=FS, skin=True)
     _hand(a, 'hand_l', 1)
-    a.limb('arm_r', 'body', (92, -206), 'hand_r', 66, 62, (25, 22, 19), F, bend=1.0, rest=(-18, 44), shade=FS)
+    a.limb('arm_r', 'body', (92, -206), 'hand_r', 66, 62, (25, 22, 19), F, bend=1.0, rest=(-18, 44), shade=FS, skin=True)
     _hand(a, 'hand_r', -1)
     return a
 
@@ -226,23 +252,23 @@ FRET = (112.0, -4.0)                      # where the other paw holds the neck
 REST = {'hand_l': dict(rot=20), 'hand_r': dict(rot=-60)}
 POSES = {
     'rest': REST,
-    'happy': blend(REST, {'body': dict(rot=-6), 'head': dict(rot=10, dy=-6), 'keys': {'happy': 1.0, 'open': 0.55, 'wide': 0.6},
+    'happy': blend(REST, {'body': dict(rot=-2, bend=-5), 'head': dict(rot=10, dy=-6), 'keys': {'happy': 1.0, 'open': 0.55, 'wide': 0.6},
                           'brow_l': dict(dy=-8, rot=-8), 'brow_r': dict(dy=-10, rot=8), 'ear_l': dict(rot=-14), 'ear_r': dict(rot=14),
                           'fruit': dict(rot=-8), 'scarf_tail': dict(rot=12)}, 1.0),
-    'wave': blend(REST, {'body': dict(rot=9), 'head': dict(rot=-14), 'free': {'arm_r': 1.0}, 'hands': {'arm_r': (186, -322)},
+    'wave': blend(REST, {'body': dict(rot=3, bend=8), 'head': dict(rot=-14), 'free': {'arm_r': 1.0}, 'hands': {'arm_r': (186, -322)},
                          'hand_r': dict(rot=10), 'keys': {'open': 0.8, 'wide': 0.3, 'happy': 0.4}, 'brow_l': dict(dy=-8),
                          'brow_r': dict(dy=-12), 'uke': dict(rot=-14, dx=-8, dy=10), 'fruit': dict(rot=10),
                          'scarf_tail': dict(rot=-14), 'pupil_l': dict(dx=8, dy=-3), 'pupil_r': dict(dx=9, dy=-3)}, 1.0),
-    'sing': blend(REST, {'body': dict(rot=-13, sy=1.03), 'head': dict(rot=-12, dy=-4), 'keys': {'open': 1.0, 'blink': 1.0, 'tongue': 0.6},
+    'sing': blend(REST, {'body': dict(rot=-4, bend=-13, sy=1.03), 'head': dict(rot=-12, dy=-4), 'keys': {'open': 1.0, 'blink': 1.0, 'tongue': 0.6},
                          'brow_l': dict(dy=-14, rot=-14), 'brow_r': dict(dy=-16, rot=14), 'ear_l': dict(rot=-10), 'ear_r': dict(rot=10),
                          'foot_r': dict(dy=-16, rot=-22), 'fruit': dict(rot=14, dx=4), 'scarf_tail': dict(rot=24)}, 1.0),
-    'oops': blend(REST, {'body': dict(rot=5, sy=0.94, sx=1.04), 'head': dict(rot=7, dy=10), 'keys': {'round': 1.0, 'sad': 0.9},
+    'oops': blend(REST, {'body': dict(rot=2, bend=5, sy=0.94, sx=1.04), 'head': dict(rot=7, dy=10), 'keys': {'round': 1.0, 'sad': 0.9},
                          'brow_l': dict(dy=-4, rot=-20), 'brow_r': dict(dy=-6, rot=20), 'ear_l': dict(rot=26), 'ear_r': dict(rot=-26),
                          'fruit': dict(dx=30, dy=-46, rot=50), 'leaf': dict(rot=30), 'pupil_l': dict(dx=6, dy=-14),
                          'pupil_r': dict(dx=7, dy=-16), 'free': {'arm_r': 1.0, 'arm_l': 1.0},
                          'hands': {'arm_r': (176, -150), 'arm_l': (-172, -140)}, 'hand_r': dict(rot=40), 'hand_l': dict(rot=-40),
                          'uke': dict(rot=18, dy=18)}, 1.0),
-    'lean': blend(REST, {'body': dict(rot=22), 'head': dict(rot=-26), 'foot_l': dict(dy=-22, rot=24, dx=-10),
+    'lean': blend(REST, {'body': dict(rot=7, bend=20), 'head': dict(rot=-26), 'foot_l': dict(dy=-22, rot=24, dx=-10),
                          'keys': {'happy': 1.0, 'wide': 1.0, 'open': 0.3}, 'fruit': dict(rot=-16), 'scarf_tail': dict(rot=-30),
                          'ear_l': dict(rot=12), 'ear_r': dict(rot=-8), 'pupil_l': dict(dx=-9), 'pupil_r': dict(dx=-10)}, 1.0),
 }
@@ -269,7 +295,8 @@ class Capi:
 
     def _swing(self, t):
         p = self.fn(t)
-        return p.get('body', {}).get('rot', 0.0) + p.get('head', {}).get('rot', 0.0)
+        b = p.get('body', {})
+        return b.get('rot', 0.0) + b.get('bend', 0.0) + p.get('head', {}).get('rot', 0.0)
 
     def pose(self, t):
         """the full pose at t"""
@@ -340,6 +367,10 @@ def main():
                 c.fill()
             i += n
     s.write_to_png(out + '-drawing.png')
+    s, c, cv = page(1500, 760)
+    for i, wear in enumerate(((), ('glasses',), ('vest',), ('glasses', 'vest'))):
+        ART.draw(cv, dict(Capi(lambda t: POSES['lean' if i == 3 else 'rest'], blinks=False).pose(9.0), wear=set(wear)), 190 + 372 * i, 700, 0.66)
+    s.write_to_png(out + '-wear.png')
     names = list(POSES)
     s, c, cv = page(330 * len(names), 420)
     for i, n in enumerate(names):

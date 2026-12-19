@@ -120,7 +120,11 @@
     "fruit_shade": "#F07E12",
     "fruit_light": "#FFC36B",
     "leaf": "#5FC23C",
-    "leaf_dark": "#3F9E2B"
+    "leaf_dark": "#3F9E2B",
+    "capi_vest": "#5B6EE1",
+    "capi_vest_shade": "#4656C4",
+    "capi_vest_trim": "#FFF3E0",
+    "capi_glass": "#2B2A4A"
   },
   "outline": 0,
   "pattern": "none",
