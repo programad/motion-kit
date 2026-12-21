@@ -3,7 +3,8 @@
 The film sits people on `seat_l`, `seat_m`, `seat_r` (the bottom of the chest) and puts its picture in `tv` (box).
 dial 0: a tidy afternoon. dial 1: night, the blind half down, the lamp on, pictures askew, parcels by the sofa, mugs
 and crumpled paper on the table: a binge. Anchors: seat_l, seat_m, seat_r, tv (box), table (x, y of its top), window
-(box), floor, person_h. Options: tv_on (0..1, default 1), blank_tv is not needed: the screen is always blank.
+(box), floor, person_h. Options: tv_on (0..1, default 1), blank_tv is not needed: the screen is always blank; pics
+(which of the two pictures hang on the wall, default (0, 1); () = a bare wall, for words set over it).
 """
 import math
 from motionkit import core as C, look, props, widgets as Wd
@@ -71,6 +72,8 @@ def back(ctx, t, dial=0.0, **o):
     wx, wy, ww, wh = A['_']['win']
     props.window(ctx, wx, wy, ww, wh, night=n, t=t, blind=0.45 * C.smooth(C.clamp(dial * 2 - 0.6)))
     for i, (px, py, pw, ph, kind) in enumerate(A['_']['pics']):
+        if i not in o.get('pics', (0, 1)):
+            continue
         tilt = (0.11 if i == 0 else -0.16) * C.smooth(C.clamp(dial * 1.6 - 0.3 - 0.2 * i))
         with C.at(ctx, px, py - ph / 2, rot=tilt):          # it hangs from its top edge, so it swings from there
             props.picture(ctx, 0, ph / 2, pw, ph, kind, frame=None if i == 0 else 'ink')

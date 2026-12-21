@@ -4,7 +4,8 @@ Someone of the cast sleeps in it (who='pop-sam'); the film sits them up on `edge
 phone on the nightstand is lit and buzzing, and its glow reaches the whole room. Anchors: pillow (where the head
 rests), phone (x, y: the phone's middle), edge (where someone sits up), window (box), clock, floor, person_h.
 Options: sleeper (0..1, default 1), who (the build asleep), head (False: nobody is drawn, the film draws its own
-sleeper), buzz (0..1, default follows the dial), hours (the clock, default 3.05).
+sleeper), buzz (0..1, default follows the dial), hours (the clock, default 3.05), clock (x, y: hang the clock somewhere
+else, when lettering needs its place).
 """
 import math
 import cairo
@@ -62,7 +63,7 @@ def back(ctx, t, dial=0.0, **o):
     with C.bleed():                                           # the moonlight the window lays on the floor
         ctx.set_source(C.lgrad(0, fl, 0, H, [(0, C.alpha(tone('sky'), 0.1 + 0.05 * C.wob(t, 0.25))), (1, C.alpha(tone('sky'), 0.0))]))
         C.poly(ctx, [(wx - ww * 0.4, fl), (wx + ww * 0.4, fl), (wx + ww * 0.1, H + 50), (wx - ww * 0.9, H + 50)]); ctx.fill()
-    props.wall_clock(ctx, *A['clock'], bw * 0.055, o.get('hours', 3.05), t)
+    props.wall_clock(ctx, *o.get('clock', A['clock']), bw * 0.055, o.get('hours', 3.05), t)
     with C.bleed():
         props.rug(ctx, bx - bw * 0.1, fl + (H - fl) * 0.45, bw * 0.9, (H - fl) * 0.4, col='soft', trim='primary')
     props.nightstand(ctx, nx, fl, nh)

@@ -1,5 +1,5 @@
 """Drawing helpers, the brand, the camera, the storyboard and the small tools."""
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, types, unittest
 
 import cairo
 import numpy as np
@@ -33,6 +33,13 @@ class Text(unittest.TestCase):
     def test_a_lyric_row_of_only_a_dash(self):
         words = [timing.Word('"', 0, 0.2, 0), timing.Word('yes', 0.3, 0.6, 0)]
         self.assertEqual(len(lyrics.Block(words, (0, 0, 400, 200), rows=[1, 1]).places), 2)
+
+    def test_a_line_keeps_its_commas_when_asked(self):
+        W = [types.SimpleNamespace(text=q, t0=i, t1=i + 0.5) for i, q in enumerate(('Não,', 'desliga,'))]
+        self.assertEqual(lyrics.Block(W, (0, 0, 900, 200)).texts, ['NÃO', 'DESLIGA'])
+        b = lyrics.Block(W, (0, 0, 900, 200), commas=True, accent=('NÃO,', 'desliga'))
+        self.assertEqual(b.texts, ['NÃO,', 'DESLIGA'])                # never after the last word
+        self.assertEqual(b.accent, {'não', 'desliga'})
 
 
 class HandDrawn(unittest.TestCase):

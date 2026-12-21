@@ -2,6 +2,17 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 21:05 BRT · Claude Code cloud thread, Opus 5.6 · Lettering that keeps its commas, rooms that make way for words
+- From a music video in the making (63 shots, a phone cord as the running object; the film itself is not in the kit).
+- `lyrics.Block(commas=True)` keeps the commas inside a line: 'NÃO, DESLIGA' and 'NÃO DESLIGA' are opposites. An accent
+  word is found with or without its punctuation. Living room: `pics=()` hangs a bare wall for words; on-call bedroom:
+  `clock=(x, y)` moves the clock out of the lettering's way. Tests for the three in `tests/`.
+- Learned: `forensics --draw` found 67 moves of one frame in a film that passed `--check`; nearly all came from one
+  helper that jumped to 1 on a beat and only eased on the way out. A pulse on a beat swells in over the 0.12 s before it.
+- Checked: `tests/`, `scenes --check` on the two rooms, `check_all --quick`.
+- Stands: the film's preview is with its owner. Next, once approved: its two mascots, card, phone cord, receipt and card
+  machine move into the kit.
+
 ## 2026-12-21 20:02 BRT · Claude Code cloud thread, Opus 5.6 · Styles, scenes and effects: about sixty pops, skies, nights, people in the background
 - Owner asked for a bug-fix and technique pass over the whole kit in four parallel threads; this one owned the styles,
   manners, finishes, scenes, props, buildings, vehicles, effects, lettering, moves and transitions. Rules in docs/RULES.md.

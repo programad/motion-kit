@@ -177,6 +177,14 @@ class Bed(unittest.TestCase):
         self.assertGreater(abs(a - b).max(), 60)
         self.assertGreater(len({tuple(c // 24) for c in face.reshape(-1, face.shape[2])}), 6)      # hair, skin, eye, shirt: no plain ball
 
+    def test_a_room_makes_way_for_lettering(self):
+        for name, o, at in (('living-room', {'pics': ()}, lambda A: [q[:2] for q in A['_']['pics']]),
+                            ('on-call-bedroom', {'clock': (-500, -500), 'head': False}, lambda A: [A['clock']])):
+            sc = scenes.load(name)
+            a, b = (steady.picture(lambda ctx, t: sc.back(ctx, t, 0.0, **k), 1.0, 1.0).astype(int) for k in ({'head': False}, o))
+            for x, y in at(sc.layout()):
+                self.assertGreater(abs(a - b)[int(y) - 40:int(y) + 40, int(x) - 40:int(x) + 40].max(), 40, name)
+
 
 class Films(unittest.TestCase):
     def test_a_face_or_a_pose_in_the_example_reels_never_changes_in_one_frame(self):

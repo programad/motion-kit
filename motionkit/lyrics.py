@@ -23,10 +23,11 @@ from . import look
 ENTRANCES = ('pop', 'slam', 'drop', 'left', 'right', 'rise', 'grow')
 
 
-def clean(s, upper=True):
-    """a sung word as lettering: quotes and end punctuation off, upper case"""
+def clean(s, upper=True, comma=False):
+    """a sung word as lettering: quotes and end punctuation off, upper case; comma=True keeps a comma that ends it"""
+    keep = ',' if comma and s.rstrip('"”').endswith(',') else ''
     s = re.sub(r'^[\s"“(\[]+|[\s"”)\],.;:]+$', '', s.replace('’', "'"))
-    s = re.sub(r'[",;:]+$', '', s)
+    s = re.sub(r'[",;:]+$', '', s) + keep
     return s.upper() if upper else s
 
 
@@ -34,11 +35,12 @@ class Block:
     """a line of sung or spoken words as moving type in a box: every word arrives on its own time"""
     def __init__(self, words, box, rows=None, enter='pop', fname='display', fill='paper', accent=(), accent_fill='accent',
                  size=150, gap=0.34, t1=None, hold=0.5, align='c', tilt=0.0, upper=True, style='title', fade=0.25,
-                 band='ink'):
+                 band='ink', commas=False):
+        """commas=True keeps the commas inside the line (never after its last word): 'NÃO, DESLIGA' is not 'NÃO DESLIGA'"""
         self.words = list(words)
-        self.texts = [clean(w.text, upper) for w in self.words]
+        self.texts = [clean(w.text, upper, commas and i < len(self.words) - 1) for i, w in enumerate(self.words)]
         self.box, self.enter, self.fname, self.fill, self.accent_fill = box, enter, fname, fill, accent_fill
-        self.accent = {a.lower() for a in accent}
+        self.accent = {a.lower().strip("?!.,'") for a in accent}
         self.t0 = self.words[0].t0
         self.t1 = t1 if t1 is not None else self.words[-1].t1 + hold
         self.tilt, self.style, self.fade = tilt, style, fade
@@ -150,7 +152,7 @@ class Block:
                 elif way == 'grow':
                     sc = 0.6 + 0.4 * C.out_cubic(k)
                 sc *= 1 + 0.08 * C.spring(t, w.t0, 3.0, 7.0)         # a small settle after it lands
-                fill = self.accent_fill if (self.texts[i].lower().strip("?!.'") in self.accent) else self.fill
+                fill = self.accent_fill if (self.texts[i].lower().strip("?!.,'") in self.accent) else self.fill
 
                 def one(px=px, base=base, s=s, ww=ww, fill=fill, i=i):
                     with C.at(ctx, px + ww / 2 + dx, base - s / 2 + dy, scale=sc, rot=rot):
