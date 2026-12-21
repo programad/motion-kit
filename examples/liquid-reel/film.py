@@ -720,6 +720,7 @@ DROP10 = dict(period=DRIP10, size=22, to=C.H + 140, col='juice', seed=6, nozzle=
 CUES += [(HIT10, 'tick'), (HIT10 + 0.45, 'thud')] + [(tl, 'blip') for tl in LANDS10]
 TITLE_IN = LANDS10[0] - 0.6
 DUR = T10 + 4 * BAR
+FADES = (0.5, 0.6)      # the fade to black is short: the last words land late
 
 
 def _edge_x():

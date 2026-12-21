@@ -25,6 +25,7 @@ BRANDS = {s: style.load(styles.brand_of(s)) for s in SLUGS}
 PLACES = [scenes.load(n) for n in ('late-night-desk', 'standup-circle', 'pitch-stage', 'phone-screen', 'server-room')]
 EACH, A = 3.0, 1.6                  # seconds per style, and how long its title shot lasts
 DUR = EACH * len(SLUGS)
+FADES = (0.5, 0.5)      # the fade to black is short: the last words land late
 SWATCH = ('primary', 'secondary', 'accent', 'soft', 'muted')
 
 

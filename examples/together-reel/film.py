@@ -413,6 +413,7 @@ def album(ctx, t, t0):
 CUES += [(x, 'blip', -5) for x in LAND] + [(TITLE, 'ding')]
 
 DUR = SHOTS[-1][1]
+FADES = (0.5, 0.5)      # the fade to black is short: the last words land late
 TRACK = Track(**music.grid(DUR, 'bright', BPM))
 SEAMS = {
     T_FIVE: tr.whip(0.4, angle=180),         # they walk off to the left; the lens whips after them to the park

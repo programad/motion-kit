@@ -2,8 +2,8 @@
 (docs/REVIEW.md). Each turns one rule into a number, and each has a self-test that proves it catches its broken case.
 
   END       The words on screen at the end land and hold: every word on the last frame is whole on screen, at
-            rest and at full strength for at least END_HOLD seconds before the end (before the fade to black,
-            when the film has FADES). A title that lands 0.6 s before the end is never read.
+            rest and at full strength for at least END_HOLD seconds before the end (before the fade to black:
+            render.fades). A title that lands 0.6 s before the end is never read.
   LABELS    No words ride through a seam. While a designed seam (SEAMS) lays two shots together, the words of the
             outgoing shot and the words of the incoming one never show at once in the same place (two headings
             cross-fading into noise), and the seam never carries words across the frame edge (a heading pushed off
@@ -152,7 +152,8 @@ def _camera_moves(m, t0, t1):
 def check_end(m, hold=END_HOLD):
     """the words on the last frame (before the fade to black) are whole on screen, at rest and at full strength for
     at least `hold` seconds before the end; returns the finding lines"""
-    fade = float((getattr(m, 'FADES', None) or (0, 0))[1] or 0)
+    from .render import fades
+    fade = fades(m)[1]
     t_end = m.DUR - max(fade, 1.0 / C.FPS)
     need = t_end - hold
     if need <= 0:
@@ -433,8 +434,7 @@ def _toy(shots, dur, seams=None, overlay=None, fades=None, folder=None, cam=None
     m = types.SimpleNamespace(DUR=dur, SHOTS=sorted(shots, key=lambda s: s[0]), SEAMS=seams or {}, _dir=folder)
     if overlay:
         m.overlay = overlay
-    if fades:
-        m.FADES = fades
+    m.FADES = fades                     # None: no fade, whatever the kit's default is
     if cam is not None:
         m.CAM = cam
     render._film = m

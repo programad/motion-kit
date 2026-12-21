@@ -50,17 +50,27 @@ def build(path, out_dir=None, scale=0.5, fps=None, t0=0.0, t1=None, jobs=None):
                 os.replace(both, mp4)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-    fades = getattr(m, 'FADES', None)
-    if fades and whole:
+    fades = R.fades(m)
+    if any(fades) and whole:
         R.ends(mp4, *fades, crf=CRF, preset=PRESET)
     shots = [{'t0': round(a - t0, 3), 't1': round(b - t0, 3), 'name': _name(fn)}
              for a, b, fn in m.SHOTS if b > t0 and a < t1]
     shots[0]['t0'], shots[-1]['t1'] = 0.0, round(t1 - t0, 3)
-    info = {'title': slug, 'fps': fps, 'from': t0, 'shots': shots, 'fades': list(fades) if fades and whole else None}
+    info = {'title': slug, 'fps': fps, 'from': t0, 'shots': shots, 'fades': list(fades) if any(fades) and whole else None}
     page = _PAGE.replace('/*INFO*/null', json.dumps(info)).replace('<title>Preview</title>', f'<title>{slug} preview</title>')
-    with open(os.path.join(out_dir, 'preview.html'), 'w') as f:
+    with open(os.path.join(out_dir, 'preview.html'), 'w', encoding='utf-8') as f:
         f.write(page)
     return mp4
+
+
+def byte_range(header, size):
+    """(first, last) byte asked for by a Range header ('bytes=0-499', 'bytes=500-', 'bytes=-500': the last 500)"""
+    mt = re.match(r'bytes=(\d*)-(\d*)', header or '')
+    a, b = mt.groups() if mt else ('', '')
+    if not a and b:
+        return max(0, size - int(b)), size - 1
+    a = min(int(a or 0), max(0, size - 1))
+    return a, max(a, min(int(b) if b else size - 1, size - 1))
 
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
@@ -76,11 +86,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         path = self.translate_path(self.path)
         if not rng or not os.path.isfile(path):
             return super().send_head()
-        mt = re.match(r'bytes=(\d*)-(\d*)', rng)
         size = os.path.getsize(path)
-        a = int(mt.group(1)) if mt and mt.group(1) else 0
-        b = int(mt.group(2)) if mt and mt.group(2) else size - 1
-        b = min(b, size - 1)
+        a, b = byte_range(rng, size)
         f = open(path, 'rb')
         f.seek(a)
         self.send_response(206)

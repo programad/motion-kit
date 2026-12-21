@@ -198,8 +198,8 @@ def offset(ref, got, sr=8000, at=0.0, span=20.0, search=0.25):
 
 def sound(path, m):
     """findings in the sound against the film's song (its first AUDIO entry), or its music bed: [(t, 'sync', why)]"""
-    spec = getattr(m, 'AUDIO', None)
-    entries = [] if not spec else [{'file': spec}] if isinstance(spec, str) else list(spec)
+    from .render import sounds
+    entries = sounds(m)
     tmp = None
     if entries:
         e = entries[0]

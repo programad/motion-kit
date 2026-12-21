@@ -18,8 +18,9 @@ from motionkit import transitions as tr
 import cast
 from cast import S, blip, member, gary, say, name_tag
 
-DUR = 54.0
-BED_SKIP = 5.64                      # the bed is 59.64 s long: skip its start so that it ENDS with the film
+DUR = 55.0
+FADES = (0.5, 1.0)
+BED_SKIP = 5.64                      # the bed is 59.64 s long: skip its start so that its last note lands where the fade to black begins
 TRACK = T = Track.load('timing/promo', beats_from='timing/bed', beats_offset=-BED_SKIP)     # TRACK: the renderer checks the cuts against it
 AUDIO = [dict(file='audio/narration.mp3', gain=0),
          dict(file='audio/bed.mp3', gain=-15, skip=BED_SKIP, fade_in=0.3)]

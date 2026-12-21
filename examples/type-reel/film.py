@@ -98,7 +98,9 @@ def land(ctx, t, t0):
     C.group(ctx, lambda: K.wave(ctx, 'and it floats', CX, 800, 84, t, 'secondary'), a)
 
 
-DUR = len(SHOTS) * BAR
+SHOTS[-1] = (SHOTS[-1][0], SHOTS[-1][1] + 1.0, SHOTS[-1][2])      # the last words are read, then the film fades out
+DUR = SHOTS[-1][1]
+FADES = (0.5, 1.0)
 TRACK = Track(**music.grid(DUR, 'bright', 80))
 HOLDS = []
 SEAMS = {4 * BAR: tr.brush()}           # a brush stroke paints the poster in (a film over 20 s has a designed seam)

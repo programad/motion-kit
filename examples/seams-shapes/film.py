@@ -13,6 +13,7 @@ from motionkit.timing import Track
 S = style.load('brand.json')
 BAR = 3.0                                   # 80 bpm, four beats a bar
 DUR = 11 * BAR
+FADES = (0.5, 0.9)      # the fade to black is short: the last words land late
 BED = dict(mood='bright', bpm=80, seed=9)   # a light, low bed made in code (docs/RULES.md, Music beds)
 TRACK = Track(**{k: v for k, v in music.grid(DUR, 'bright', 80).items()})
 CAM = Camera()

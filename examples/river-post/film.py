@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BRANDS = {s: style.load(str(ROOT/'styles'/s/'brand.json')) for s in
           ('pixel-art', 'glass-ui', 'editorial-chart', 'paper-diorama')}
 DUR = 18.0
+FADES = (0.5, 0.4)      # the fade to black is short: the last words land late
 CAM = camera.Camera().project_on_hit(16.2, ry=.24, rx=-.09, dur=1.2)
 BED = dict(mood='cozy', bpm=100, seed=81)
 CUES = [(0.15,'blip'),(1.45,'tick'),(4.32,'whoosh'),(6.08,'blip'),

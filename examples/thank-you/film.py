@@ -23,7 +23,8 @@ from cast import S, blip, member, say
 V = template.load()                              # this version: the defaults, or one row of the batch
 template.apply_brand(V)                          # the customer's colour becomes the brand colour 'customer'
 
-DUR = 15.0
+DUR = 16.0
+FADES = (0.5, 1.0)
 BED_SKIP = 8.081                                 # a bar line of the music bed: the film starts on the one
 TRACK = T = Track.load('.', beats_from='../kerfuffle/timing/bed', beats_offset=-BED_SKIP)
 AUDIO = [dict(file='../kerfuffle/audio/bed.mp3', gain=-6, skip=BED_SKIP, fade_out=1.2)]

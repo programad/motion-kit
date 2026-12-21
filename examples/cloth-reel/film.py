@@ -288,6 +288,7 @@ def kite(ctx, t, lt, t0):
 
 
 DUR = SHOTS[-1][1]
+FADES = (0.5, 0.6)      # the fade to black is short: the last words land late
 TRACK = Track(**music.grid(DUR, 'bright', BPM))
 SEAMS = {
     T2: tr.wind(angle=0),

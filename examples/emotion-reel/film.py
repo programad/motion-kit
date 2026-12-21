@@ -80,6 +80,7 @@ for i, (pair, exprs, bg) in enumerate(PLAN):
     t0, done = t0 + BEAT * len(exprs), done + len(exprs)
 
 DUR = SHOTS[-1][1]
+FADES = (0.5, 0.5)      # the fade to black is short: the last words land late
 # half way, an iris opens on the next pair from between them (a film over 20 s has a designed seam)
 SEAMS = {SHOTS[4][0]: tr.iris(x=C.W / 2, y=C.H * 0.55)}
 

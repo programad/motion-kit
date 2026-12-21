@@ -110,6 +110,7 @@ def charts(ctx, t, lt):
 
 
 DUR = len(SHOTS) * LEN
+FADES = (0.5, 0.8)      # the fade to black is short: the last words land late
 TRACK = Track(**music.grid(DUR, 'bright', 80))
 
 

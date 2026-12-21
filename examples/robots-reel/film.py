@@ -458,6 +458,7 @@ def end(ctx, t, t0):
 CUES += [(T10 + 0.1 + i * BEAT / 2, 'blip') for i in range(len(NAMES))] + [(T10 + 4 * BEAT, 'ding')]
 
 DUR = SHOTS[-1][1]
+FADES = (0.5, 1.1)      # the fade to black is short: the last words land late
 TRACK = Track(**music.grid(DUR, 'bright', BPM))
 SEAMS = {
     T3: tr.whip(angle=0),
