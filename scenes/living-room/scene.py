@@ -7,7 +7,7 @@ and crumpled paper on the table: a binge. Anchors: seat_l, seat_m, seat_r, tv (b
 """
 import math
 from motionkit import core as C, look, props, widgets as Wd
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, come
 
 STANDINS = {'seat_m': 'bust'}
 
@@ -22,8 +22,8 @@ def layout():
              'pics': ((W * 0.42, H * 0.2, W * 0.09, H * 0.17, 'hills'), (W * 0.52, H * 0.24, W * 0.06, H * 0.12, 'abstract'))}
     else:
         fl = H * 0.56
-        A = {'floor': fl, 'sofa': (W * 0.46, fl, W * 0.8), 'tvu': (W * 0.68, H * 0.9, W * 0.5), 'win': (W * 0.33, H * 0.2, W * 0.4, H * 0.17),
-             'lamp': (W * 0.93, fl), 'plant': (W * 0.1, H * 0.9), 'table': (W * 0.3, H * 0.74), 'table_w': W * 0.46, 'person_h': H * 0.24,
+        A = {'floor': fl, 'sofa': (W * 0.46, fl, W * 0.8), 'tvu': (W * 0.68, H * 0.97, W * 0.5), 'win': (W * 0.33, H * 0.2, W * 0.4, H * 0.17),
+             'lamp': (W * 0.93, fl), 'plant': (W * 0.14, H * 0.95), 'table': (W * 0.52, H * 0.655), 'table_w': W * 0.44, 'person_h': H * 0.24,
              'pics': ((W * 0.76, H * 0.15, W * 0.2, H * 0.1, 'hills'), (W * 0.76, H * 0.27, W * 0.14, H * 0.07, 'abstract'))}
     sx, sy, sw = A['sofa']
     h = sw * 0.36
@@ -85,7 +85,7 @@ def back(ctx, t, dial=0.0, **o):
     props.sofa(ctx, sx, sy, sw, cushion='accent')
     # the mess by the sofa: parcels that arrive one by one, each growing from the floor
     for i in range(3):
-        k = C.out_back(C.clamp(dial * 3.2 - 0.9 - i * 0.5))
+        k = C.out_back(come(dial, (1.4 + i * 0.5) / 3.2, 0.12))
         if k > 0.01:
             bx = sx + sw * (0.57 + 0.09 * (i % 2)) if landscape() else sx - sw * 0.34 + i * sw * 0.02
             bw = sw * (0.14 - 0.03 * i)
@@ -106,10 +106,6 @@ def front(ctx, t, dial=0.0, **o):
     s = look.S()
     A = layout()
     n = _n(dial)
-    if not landscape():
-        tx, ty, tw = A['_']['tvu']
-        props.tv(ctx, tx, ty, tw, on=o.get('tv_on', 1.0), t=t)
-        props.plant(ctx, *A['_']['plant'], A['person_h'] * 0.7, t=t)
     x, y = A['table']
     w = A['_']['table_w']
     top = C.mixc(tone('wood'), s.paper, 0.18)
@@ -121,14 +117,18 @@ def front(ctx, t, dial=0.0, **o):
     # a remote always; mugs and crumpled paper with the dial
     C.rect(ctx, x + w * 0.28, y - w * 0.018, w * 0.12, w * 0.02, C.mixc(s.ink, s.muted, 0.2), w * 0.008)
     for i in range(4):
-        k = C.out_back(C.clamp(dial * 3.6 - 0.5 - i * 0.6))
+        k = C.out_back(come(dial, (1.0 + i * 0.6) / 3.6, 0.12))
         if k > 0.01:
             mx = x - w * 0.38 + i * w * 0.16
             with C.grow_from(ctx, mx, y, k):
                 Wd.mug(ctx, mx, y, w * 0.1, fill=('paper', 'accent', 'soft', 'secondary')[i], t=t, steam=1.0 if i == 0 else 0.0)
     for i in range(5):
-        k = C.out_back(C.clamp(dial * 3.0 - 1.2 - i * 0.3))
+        k = C.out_back(come(dial, (1.7 + i * 0.25) / 3.0, 0.12))
         if k > 0.01:
             bx = x - w * 0.02 + i * w * 0.055
             with C.grow_from(ctx, bx, y, k):
                 look.block(ctx, lambda bx=bx, i=i: C.star_path(ctx, bx, y - w * 0.022, w * 0.028, w * 0.02, 7, rot=i), C.mixc(s.paper, s.ink, 0.06), shadow=False)
+    if not landscape():                                        # they stand nearer than the table, so they come last
+        tx, ty, tw = A['_']['tvu']
+        props.tv(ctx, tx, ty, tw, on=o.get('tv_on', 1.0), t=t)
+        props.plant(ctx, *A['_']['plant'], A['person_h'] * 0.7, t=t)

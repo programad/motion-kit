@@ -12,8 +12,7 @@ display's frame: "next"), door (0..1 opens the door), clerk (a function the scen
 clerk, display (box), clock, window (box), floor, person_h.
 """
 import math
-from motionkit import core as C, look, props
-from motionkit.vehicles import _rpoly
+from motionkit import core as C, extras, look, props
 from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_3': ('bust', 0.56), 'counter': 'stand'}
@@ -307,7 +306,7 @@ def _bin_cups(ctx, A, s, d):
     x, y = A['_']['bin'], A['floor'] + ph * 0.02
     w = ph * 0.2
     for i in range(4):
-        k = C.out_back(C.clamp(d * 4.5 - 0.9 - i * 0.7))
+        k = C.out_back(come(d, (1.4 + i * 0.7) / 4.5, 0.1))
         if k > 0.01:
             cx = x + w * (-0.24 + 0.16 * i)
             cy = y - ph * 0.26 * 0.86 - w * 0.06 - (w * 0.07 if i % 2 else 0)
@@ -358,54 +357,6 @@ def _seats(ctx, A, s):
         props._shade(ctx, pan, 0, top, 0, top + ph * 0.04, 0.2)
 
 
-def _sitter(ctx, x, top, h, col, kind, t, seed, tap=0.0):
-    """an extra waiting on a seat, facing the camera with the face hidden (bowed over a phone, behind a magazine, under
-    a cap): only the film's cast has a face and a story here"""
-    s = look.S()
-    dark = C.mixc(col, s.ink, 0.35)
-    skin = C.mixc(tone('skin'), s.ink, 0.15 * (seed % 3))
-    hair = C.mixc(s.ink, (s.accent, s.muted, s.ink)[seed % 3], 0.3)
-    fy = top + h * 0.2                                       # the floor under the feet, as the cast's feet land
-    for q in (-1, 1):                                        # shins and shoes; one foot taps when impatient
-        lift = h * 0.025 * max(0.0, math.sin(t * 9 + seed)) * tap if q == 1 else 0.0
-        C.rect(ctx, x + q * h * 0.055 - h * 0.032, top + h * 0.01, h * 0.064, fy - top - h * 0.02 - lift, dark, h * 0.02)
-        C.rect(ctx, x + q * h * 0.055 - h * 0.042, fy - h * 0.03 - lift, h * 0.084, h * 0.03, C.mixc(s.ink, s.muted, 0.2), h * 0.012)
-    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.1, top - h * 0.03, h * 0.2, h * 0.06, h * 0.025), dark, shadow=False, outline=False)   # the knees
-    torso = [(x - h * 0.13, top - h * 0.36), (x + h * 0.13, top - h * 0.36), (x + h * 0.11, top - h * 0.01), (x - h * 0.11, top - h * 0.01)]
-    look.block(ctx, lambda: _rpoly(ctx, torso, h * 0.05), col, shadow=False, outline=False)
-    nod = 0.03 * math.sin(t * 0.6 + seed)
-    hx, hy, hr = x, top - h * 0.44, h * 0.085
-    if kind == 'mag':                                        # a magazine held up, the face behind it
-        C.circle(ctx, hx, hy, hr, skin)
-        ctx.new_path(); ctx.arc(hx, hy, hr * 1.04, math.pi * 1.05, math.pi * 1.95); ctx.close_path(); C.fill(ctx, hair)
-        for q in (-1, 1):
-            C.line(ctx, [(x + q * h * 0.12, top - h * 0.32), (x + q * h * 0.11, top - h * 0.24), (x + q * h * 0.1, top - h * 0.36)], col, h * 0.05)
-        mw, mh = h * 0.17, h * 0.2
-        with C.at(ctx, x, top - h * 0.38, rot=nod * 0.5):
-            for q in (-1, 1):
-                ctx.new_path(); ctx.move_to(0, -mh * 0.45); ctx.line_to(q * mw, -mh * 0.5); ctx.line_to(q * mw, mh * 0.5); ctx.line_to(0, mh * 0.45); ctx.close_path()
-                C.fill(ctx, C.mixc((s.accent, s.secondary, s.soft)[seed % 3], s.paper, 0.15 + 0.15 * (q > 0)))
-            C.line(ctx, [(0, -mh * 0.45), (0, mh * 0.45)], C.alpha(s.ink, 0.2), h * 0.006)
-            for q in (-1, 1):
-                C.circle(ctx, q * mw * 0.98, mh * 0.2, h * 0.022, skin)
-    else:                                                    # bowed over a phone (or a cap pulled down)
-        with C.at(ctx, hx, hy + h * 0.035, rot=nod):      # bowed: the crown to the camera, the face down out of sight
-            C.circle(ctx, 0, 0, hr, skin)
-            if kind == 'cap':
-                ctx.new_path(); ctx.arc(0, 0, hr * 1.05, math.pi, 0); C.fill(ctx, (s.primary, s.accent, s.secondary)[seed % 3])
-                C.rect(ctx, -hr * 1.2, -hr * 0.05, hr * 2.4, hr * 0.32, C.mixc((s.primary, s.accent, s.secondary)[seed % 3], s.ink, 0.25), hr * 0.15)
-            else:
-                ctx.new_path(); ctx.arc(0, hr * 0.18, hr * 1.06, math.pi * 0.92, math.pi * 2.08); ctx.close_path(); C.fill(ctx, hair)
-                C.circle(ctx, 0, -hr * 0.12, hr * 0.98, hair)
-                C.line(ctx, [(-hr * 0.2, -hr * 0.55), (hr * 0.05, hr * 0.1)], C.alpha(s.paper, 0.12), hr * 0.12)   # the parting's sheen
-        for q in (-1, 1):                                    # the arms come in to the hands at the lap
-            C.line(ctx, [(x + q * h * 0.12, top - h * 0.32), (x + q * h * 0.12, top - h * 0.17), (x + q * h * 0.035, top - h * 0.11)], col, h * 0.05)
-        C.circle(ctx, x, top - h * 0.11, h * 0.028, skin)
-        if kind == 'phone':
-            C.rect(ctx, x - h * 0.03, top - h * 0.16, h * 0.06, h * 0.07, C.mixc(s.ink, s.muted, 0.2), h * 0.01)
-            glow(ctx, x, top - h * 0.17, h * 0.12, tone('glow'), 0.25 + 0.1 * math.sin(t * 1.3 + seed))
-
-
 def _crowd(ctx, A, s, t, d, n):
     """the extras: they take the free seats one by one as the dial rises, then a queue forms at the counter"""
     G = A['_']
@@ -420,10 +371,10 @@ def _crowd(ctx, A, s, t, d, n):
         col = _tones(s)[(j + 1) % 4]
         if isinstance(i, int):
             h = ph * (0.88 + 0.08 * ((j * 5) % 3) / 2)
-            C.group(ctx, lambda i=i, h=h, col=col, j=j: _sitter(ctx, G['seats'][i], G['top'], h, col, kinds[j % 4], t, j + 3,
-                                                               tap=C.clamp(d * 3 - 1.8)), a)
+            C.group(ctx, lambda i=i, h=h, col=col, j=j: extras.sitter(ctx, G['seats'][i], G['top'], h, col, t, j + 3, kinds[j % 4],
+                                                                     tap=C.clamp(d * 3 - 1.8)), a)
         else:
-            C.group(ctx, lambda i=i, col=col, j=j: _stander(ctx, *_stand_spot(A, i), ph * 0.93, col, t, j, back=True), a)
+            C.group(ctx, lambda i=i, col=col, j=j: extras.stander(ctx, *_stand_spot(A, i), ph * 0.93, col, t, j, view='back'), a)
 
 
 def _stand_spot(A, i):
@@ -438,34 +389,6 @@ def _stand_spot(A, i):
 def _tones(s):
     """the extras' clothes: muted, each with a hint of a brand colour"""
     return (s.muted, C.mixc(s.muted, s.primary, 0.35), C.mixc(s.muted, s.accent, 0.35), C.mixc(s.muted, s.secondary, 0.35))
-
-
-def _stander(ctx, x, y, h, col, t, seed, back=False):
-    """an extra standing, seen from the front with the head down over a phone, or from behind (back=True)"""
-    s = look.S()
-    dark = C.mixc(col, s.ink, 0.35)
-    skin = C.mixc(tone('skin'), s.ink, 0.12 * (seed % 3))
-    hair = C.mixc(s.ink, (s.muted, s.accent, s.ink)[seed % 3], 0.3)
-    sway = 0.008 * math.sin(t * 0.5 + seed)
-    C.soft_shadow(ctx, x, y, h * 0.16, h * 0.02, 0.18)
-    with C.at(ctx, x, y, rot=sway):
-        for q in (-1, 1):
-            C.rect(ctx, q * h * 0.05 - h * 0.035, -h * 0.47, h * 0.07, h * 0.45, dark, h * 0.025)
-            C.rect(ctx, q * h * 0.05 - h * 0.045, -h * 0.03, h * 0.09, h * 0.03, C.mixc(s.ink, s.muted, 0.2), h * 0.012)
-        look.block(ctx, lambda: C.rrect(ctx, -h * 0.13, -h * 0.82, h * 0.26, h * 0.4, h * 0.08), col, shadow=False, outline=False)
-        if back:
-            for q in (-1, 1):
-                C.line(ctx, [(q * h * 0.12, -h * 0.76), (q * h * 0.135, -h * 0.6), (q * h * 0.12, -h * 0.47)], C.mixc(col, s.ink, 0.12), h * 0.05)
-            C.rect(ctx, -h * 0.035, -h * 0.84, h * 0.07, h * 0.04, skin, h * 0.015)
-            C.circle(ctx, 0, -h * 0.9, h * 0.088, hair)
-            return
-        for q in (-1, 1):
-            C.line(ctx, [(q * h * 0.12, -h * 0.76), (q * h * 0.13, -h * 0.6), (q * h * 0.03, -h * 0.55)], col, h * 0.05)
-        C.circle(ctx, 0, -h * 0.55, h * 0.026, skin)
-        C.rect(ctx, -h * 0.028, -h * 0.6, h * 0.056, h * 0.065, C.mixc(s.ink, s.muted, 0.2), h * 0.01)
-        C.circle(ctx, 0, -h * 0.89, h * 0.085, skin)
-        ctx.new_path(); ctx.arc(0, -h * 0.875, h * 0.09, math.pi * 0.98, math.pi * 2.02); ctx.close_path(); C.fill(ctx, hair)
-        C.circle(ctx, 0, -h * 0.905, h * 0.08, hair)
 
 
 def _fore_row(ctx, A, s, t, d):

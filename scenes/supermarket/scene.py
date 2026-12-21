@@ -215,8 +215,7 @@ def _window_wall(ctx, P, s, t, S):
                 cz = z0 + ((t * 0.04 + j * 0.37 + i * 0.21) % 1.3) - 0.15
                 cx, cy = P(X, 1.35 - 0.2 * j, cz)
                 r = P.k / cz * 0.09
-                C.circle(ctx, cx, cy, r, C.alpha(s.paper, 0.8 * (1 - S['dusk'])))
-                C.circle(ctx, cx + r * 0.9, cy + r * 0.2, r * 0.7, C.alpha(s.paper, 0.8 * (1 - S['dusk'])))
+                amb.cloud(ctx, cx, cy, r * 2.6, C.alpha(s.paper, 0.8 * (1 - S['dusk'])), j + 1, t)
             P.quad(ctx, [(X, 0.25, z0 - 0.2), (X, 0.34, z0 - 0.2), (X, 0.34, z1 + 0.2), (X, 0.25, z1 + 0.2)])     # the far kerb's hedge
             C.fill(ctx, C.mixc(C.mixc(tone('plant'), s.ink, 0.4), tone('night'), 0.6 * S['dusk']))
             if i % 2:                                        # a lamp post out in the car park

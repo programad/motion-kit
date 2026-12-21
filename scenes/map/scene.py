@@ -8,15 +8,16 @@ region(i) returns a region's outline (i from 1) for the film's own highlight.
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, deep_sky, fit, landscape, come
 
 STANDINS = {}
 
-_P = {'a': (0.18, 0.30), 'b': (0.34, 0.14), 'c': (0.55, 0.10), 'd': (0.76, 0.18), 'e': (0.88, 0.38), 'f': (0.84, 0.62),
-      'g': (0.70, 0.82), 'h': (0.50, 0.90), 'i': (0.30, 0.84), 'j': (0.14, 0.64), 'k': (0.10, 0.46),
-      'm': (0.40, 0.40), 'n': (0.62, 0.42), 'p': (0.50, 0.64)}
+_P = {'a': (0.15, 0.24), 'b': (0.35, 0.15), 'c': (0.57, 0.13), 'd': (0.82, 0.09), 'e': (0.90, 0.36), 'f': (0.80, 0.58),
+      'g': (0.73, 0.78), 'h': (0.56, 0.94), 'i': (0.36, 0.80), 'j': (0.21, 0.63), 'k': (0.09, 0.44),
+      'm': (0.40, 0.40), 'n': (0.62, 0.41), 'p': (0.52, 0.62)}
 _R = ('kabm', 'bcnm', 'cden', 'nefgp', 'mnp', 'pghi', 'kmpij')
 _COAST = 'abcdefghijk'
+_HUE = (2, 1, 0, 2, 0, 0, 1)                      # which of the three colours each region takes: no two neighbours share one
 
 
 def _box():
@@ -39,15 +40,21 @@ def _edge(k1, k2):
     a, b = sorted((k1, k2))
     (ax, ay), (bx, by) = _P[a], _P[b]
     seed = ord(a) * 31 + ord(b)
-    n = 4
-    amp = 0.03 if (a in _COAST and b in _COAST) else 0.016
+    coast = a in _COAST and b in _COAST
+    ln = math.hypot(bx - ax, by - ay) or 1.0
+    nx, ny = -(by - ay) / ln, (bx - ax) / ln
+    out = 1.0 if nx * ((ax + bx) / 2 - 0.5) + ny * ((ay + by) / 2 - 0.5) > 0 else -1.0
+    n = 14 if coast else 9
     pts = []
     for q in range(1, n):
         u = q / n
-        off = math.sin(seed * 1.7 + q * 2.4) * amp
-        nx, ny = -(by - ay), bx - ax
-        ln = math.hypot(nx, ny) or 1.0
-        pts.append((ax + (bx - ax) * u + nx / ln * off, ay + (by - ay) * u + ny / ln * off))
+        env = math.sin(math.pi * u) ** 0.6                    # nothing moves at the corners, where regions meet
+        if coast:                                             # a shore swells out to sea, with bays and small teeth on it
+            off = out * 0.012 + 0.02 * math.sin(seed * 1.7 + u * 7.4) + 0.006 * math.sin(seed * 0.9 + u * 19.0)
+        else:                                                 # a border follows a river
+            off = 0.013 * math.sin(seed * 1.7 + u * 6.4) + 0.004 * math.sin(seed * 0.7 + u * 16.0)
+        off *= env
+        pts.append((ax + (bx - ax) * u + nx * off, ay + (by - ay) * u + ny * off))
     if a != k1:
         pts.reverse()
     x0, y0, size = _box()
@@ -107,7 +114,7 @@ def back(ctx, t, dial=0.0, **o):
     A = layout()
     d = C.clamp(dial)
     x0, y0, size = _box()
-    sea = C.mixc(C.mixc(tone('sky'), s.primary, 0.3), s.paper, 0.15)
+    sea = C.mixc(deep_sky(0.3), s.paper, 0.15)
     with C.bleed():
         C.rect(ctx, -300, -300, W + 600, H + 600, sea)
         step = size * 0.125                                     # a faint chart grid
@@ -143,12 +150,12 @@ def back(ctx, t, dial=0.0, **o):
     fills = []
     for rank, i in enumerate(order):
         pts = region(i)
-        raw = C.clamp(vals[i - 1]) if vals else C.clamp(d * 8.2 - rank)
-        k = raw if vals else C.smooth(raw)
+        raw = C.clamp(vals[i - 1]) if vals else come(d, (rank + 0.5) / 8.2, 0.12)
+        k = raw
         fills.append((i, raw))
         if k > 0.01:
             mx, my = A[f'region_{i}']
-            col = C.mixc(cols[rank % len(cols)], s.paper, 0.12 + 0.12 * (rank % 2))
+            col = C.mixc(cols[(_HUE[i - 1] if len(cols) == 3 else rank) % len(cols)], s.paper, 0.12 + 0.12 * (rank % 2))
             with C.clip(ctx, lambda pts=pts: _path(ctx, pts)):
                 C.circle(ctx, mx, my, R * k, col)                   # the colour spreads from the region's middle
                 C.circle(ctx, mx, my, R * k * 0.98, C.alpha(s.paper, 0.06))

@@ -7,7 +7,7 @@ driver, passenger (x, y = where a seated person's chest bottom is: draw people b
 """
 import math
 from motionkit import core as C, look, neon
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, come
 
 STANDINS = {'driver': 'bust', 'passenger': 'bust'}
 
@@ -54,7 +54,7 @@ def back(ctx, t, dial=0.0, **o):
         neon.road(ctx, hz, -t, speed=o.get('speed', 1.4), width=W * 0.25)
         for i in range(5):                                              # fires on the horizon behind
             fx_ = W * (0.15 + 0.17 * i)
-            k = C.clamp((dial - 0.2 - i * 0.1) * 3)
+            k = come(dial, 0.32 + i * 0.13, 0.2)
             if k > 0:
                 hh = H * 0.05 * k * (0.7 + 0.3 * C.noise1(t * 3 + i, seed=i))
                 C.poly(ctx, [(fx_ - 18, hz), (fx_, hz - hh), (fx_ + 18, hz)]); C.fill(ctx, neon._c('sunset'))

@@ -17,7 +17,7 @@ book_l, book_r (on the table top), shelf (feet), window (box), clock (the dial),
 import math
 import cairo
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow, come, pieces
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come, pieces
 
 SEAT_H = 0.2214                                          # the chairs' seat tops above the floor, in person heights (pop-sam's)
 TABLE_H = 0.42                                           # the table top above the floor
@@ -180,7 +180,7 @@ def _window(ctx, A, s, t, S):
                            ctx.line_to(x - grow, y + r), ctx.arc(x + r, y + r, r + grow, math.pi, 0),
                            ctx.line_to(x + w + grow, y + h), ctx.close_path())
     look.block(ctx, lambda: arch(ph * 0.05), frame, shadow=False)
-    top = C.mixc(C.mixc(tone('sky'), s.primary, 0.25), C.mixc(tone('night'), s.primary, 0.2), S['night'])
+    top = C.mixc(deep_sky(0.25), C.mixc(tone('night'), s.primary, 0.2), S['night'])
     low = C.mixc(C.mixc(C.mixc(tone('sky'), s.paper, 0.3), C.mixc(s.accent, tone('alarm'), 0.3 * S['red']), 0.25 + 0.5 * S['red']),
                  C.mixc(tone('night'), s.primary, 0.35), S['night'])
     with C.clip(ctx, arch):

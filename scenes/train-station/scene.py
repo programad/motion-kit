@@ -7,8 +7,8 @@ rail), floor, person_h. Options: train (0 not here yet, 1 stopped, 2 gone; defau
 hours (the clock at dial 0, default 8.1).
 """
 import math
-from motionkit import core as C, look, vehicles, buildings, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit import core as C, amb, extras, look, vehicles, buildings, props
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come
 
 STANDINS = {'wait': 'stand', 'wait_2': 'stand'}
 SHEET = {'board': {'train': 0.0}}                          # the sheet shows the empty track once
@@ -56,19 +56,7 @@ def _late(d, i):
 
 def _here(d, i, n):
     """is waiter i of n on the platform at dial d? (0 or 1, each arriving at its own moment)"""
-    return C.clamp((d - (0.05 + 0.9 * (i + 0.5) / n)) * 40 + 0.5)
-
-
-def _waiter(ctx, x, y, h, col, sway):
-    """a plain person waiting, seen from behind: no face, so the film's cast stays the only one with a story"""
-    s = look.S()
-    hr = h * 0.105
-    ctx.save(); ctx.translate(x, y); ctx.rotate(sway); ctx.translate(-x, -y)
-    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.1, y - h * 0.46, h * 0.085, h * 0.46, h * 0.03), C.mixc(col, s.ink, 0.35), shadow=False, outline=False)
-    look.block(ctx, lambda: C.rrect(ctx, x + h * 0.015, y - h * 0.46, h * 0.085, h * 0.46, h * 0.03), C.mixc(col, s.ink, 0.35), shadow=False, outline=False)
-    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.14, y - h * 0.8, h * 0.28, h * 0.42, h * 0.09), col, shadow=False, outline=False)
-    look.block(ctx, lambda: ctx.arc(x, y - h + hr, hr, 0, C.TAU), C.mixc(col, s.ink, 0.25), shadow=False, outline=False)
-    ctx.restore()
+    return come(d, 0.05 + 0.9 * (i + 0.5) / n, 0.025)
 
 
 def train_x(k):
@@ -91,15 +79,14 @@ def back(ctx, t, dial=0.0, **o):
     n = C.smooth(C.clamp((d - 0.45) / 0.45))                  # evening comes on
     ph, fl, rail, edge, c = A['person_h'], A['floor'], A['track'], G['edge'], G['c']
     with C.bleed():
-        top = C.mixc(C.mixc(tone('sky'), s.primary, 0.25), C.mixc(tone('night'), s.ink, 0.4), n)
+        top = C.mixc(deep_sky(0.25), C.mixc(tone('night'), s.ink, 0.4), n)
         bot = C.mixc(C.mixc(tone('sky'), s.paper, 0.4), C.mixc(C.mixc(s.accent, tone('alarm'), 0.3), tone('night'), 0.45), n)
         ctx.set_source(C.lgrad(0, 0, 0, rail, [(0, top), (1, bot)]))
         ctx.rectangle(-300, -300, W + 600, H + 600); ctx.fill()
         for i in range(3):                                    # clouds drift by day
             cx = (W * (0.2 + 0.37 * i) + t * ph * (0.09 + 0.03 * i)) % (W * 1.3) - W * 0.15
             cy = G['can'] + ph * (0.5 + 0.22 * (i % 2))
-            for q, r in ((-1.0, 0.6), (0.0, 1.0), (1.1, 0.7)):
-                C.circle(ctx, cx + q * ph * 0.2, cy - r * ph * 0.05, ph * 0.17 * r, C.alpha(s.paper, 0.85 * (1 - n)))
+            amb.cloud(ctx, cx, cy, ph * 0.5, C.alpha(s.paper, 0.85 * (1 - n)), i + 1, t)
     wall_top = G['roof'] - ph * 0.45
     buildings.skyline(ctx, -60, W + 60, wall_top + 4, ph * 1.3, seed=5, col=C.mixc(top, s.ink, 0.25 + 0.2 * n), lit=n, frac=0.4, t=t)
     wall = C.mixc(C.mixc(tone('wall'), s.muted, 0.3), tone('night'), 0.45 * n)
@@ -143,14 +130,14 @@ def back(ctx, t, dial=0.0, **o):
     if o.get('crowd', True):
         spots = (0.72, 0.9, 0.61, 0.82, 0.385, 0.2, 0.96, 0.55, 0.05, 0.68)
         tones_ = (s.muted, C.mixc(s.muted, s.primary, 0.35), C.mixc(s.muted, s.accent, 0.3), C.mixc(s.muted, s.secondary, 0.3))
-        for i, u in enumerate(spots):
+        for i, u in sorted(enumerate(spots), key=lambda q: q[0] % 3):     # the row further back first
             a = _here(d, i, len(spots))
             if a <= 0.004:
                 continue
             h = ph * (0.8 + 0.1 * ((i * 7) % 3) / 2)
             y = edge + ph * (0.17 + 0.05 * (i % 3))
             col = C.mixc(tones_[i % 4], tone('night'), 0.3 * n)
-            C.group(ctx, lambda u=u, y=y, h=h, col=col, i=i: _waiter(ctx, W * u, y, h, col, 0.012 * math.sin(t * (0.7 + 0.13 * i) + i)), a)
+            C.group(ctx, lambda u=u, y=y, h=h, col=col, i=i: extras.stander(ctx, W * u, y, h, col, t, i, view='back', sway=0.012 * math.sin(t * (0.7 + 0.13 * i) + i)), a)
 
 
 def front(ctx, t, dial=0.0, **o):

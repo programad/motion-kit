@@ -6,7 +6,7 @@ top: cameras that went off, a frozen tile, mute marks, and a ring round `speaker
 dial 1: most cameras off, one tile frozen. Anchors: tile0..tile5 (boxes), face0..face5, toolbar (box), person_h.
 """
 import math
-from motionkit import core as C, look
+from motionkit import core as C, look, props
 from motionkit.scenes import tone, fit, landscape, come
 
 N = 6
@@ -70,47 +70,93 @@ def _off_k(i, dial):
     return C.smooth(C.clamp((dial - t0 + 0.04) / 0.08))
 
 
+WALLS = ('soft', 'secondary', 'accent', 'primary', 'muted', 'paper')
+
+
+def _room(ctx, i, x, y, w, h, t):
+    """what is behind person i: six homes made of the kit's own furniture, standing on floors below the picture's edge"""
+    s = look.S()
+    wall = C.mixc(s.col(WALLS[i]), s.paper, 0.45)
+    C.rect(ctx, x, y, w, h, wall)
+    u = min(w, h)
+    low = y + h * 1.1                                         # the floor, out of the picture
+    if i == 0:                                                # a bookcase and a lamp to read by
+        props.bookshelf(ctx, x + w * 0.17, low, min(w * 0.3, u * 0.55), h * 0.98, rows=5, fill=0.9, seed=4, shadow=False)
+        props.floor_lamp(ctx, x + w * 0.88, low, h * 0.86, lit=0.7, col='accent', t=t, shadow=False)
+    elif i == 1:                                              # a window with a draught in its curtains
+        props.window(ctx, x + w * 0.76, y + h * 0.36, w * 0.28, h * 0.44, t=t + 7, curtains='accent')
+        props.plant(ctx, x + w * 0.13, low, u * 0.72, 'snake', pot='primary', t=t, seed=1, shadow=False)
+    elif i == 2:                                              # two pictures and a big plant
+        props.picture(ctx, x + w * 0.2, y + h * 0.3, u * 0.36, u * 0.28, 'hills')
+        props.picture(ctx, x + w * 0.76, y + h * 0.2, u * 0.2, u * 0.24, 'abstract', frame='ink')
+        props.plant(ctx, x + w * 0.88, low, u * 0.74, 'leafy', col='secondary', pot='primary', t=t, seed=3, shadow=False)
+    elif i == 3:                                              # a shelf of records and a guitar
+        for k in range(2):
+            sy = y + h * (0.27 + 0.24 * k)
+            C.rect(ctx, x + w * 0.05, sy, w * 0.27, u * 0.022, C.mixc(tone('wood'), s.ink, 0.1), u * 0.006)
+            props.binders(ctx, x + w * 0.065, sy, w * (0.24 if k else 0.16), u * 0.15, seed=9 + k, tilt=k == 0)
+        props.plant(ctx, x + w * 0.27, y + h * 0.27, u * 0.13, 'succulent', pot='soft', t=t, seed=5, shadow=False)
+        props.guitar(ctx, x + w * 0.88, low, h * 0.86, col='accent', t=t, shadow=False)
+    elif i == 4:                                              # calling from the kitchen
+        props.fridge(ctx, x + w * 0.14, low, h * 1.0, col='paper', notes=4, seed=2, t=t, shadow=False)
+        sy = y + h * 0.3
+        C.rect(ctx, x + w * 0.66, sy, w * 0.3, u * 0.022, C.mixc(tone('wood'), s.ink, 0.1), u * 0.006)
+        for k, c in enumerate(('primary', 'paper', 'accent')):
+            props.cup(ctx, x + w * 0.72 + k * w * 0.08, sy, u * 0.085, c, steam=0.0, t=t)
+        props.pendant(ctx, x + w * 0.5, y - u * 0.02, u * 0.13, u * 0.17, lit=0.5, col='accent', t=t + i)
+    else:                                                     # a spare room with a board and a clock
+        bb = props.whiteboard(ctx, x + w * 0.22, y + h * 0.32, w * 0.34, h * 0.36)['board']
+        pts = [(bb[0] + bb[2] * (0.1 + 0.2 * k), bb[1] + bb[3] * v) for k, v in enumerate((0.8, 0.55, 0.62, 0.35, 0.2))]
+        C.line(ctx, pts, s.primary, u * 0.014)
+        C.line(ctx, [(bb[0] + bb[2] * 0.06, bb[1] + bb[3] * 0.1), (bb[0] + bb[2] * 0.06, bb[1] + bb[3] * 0.9), (bb[0] + bb[2] * 0.94, bb[1] + bb[3] * 0.9)], C.alpha(s.ink, 0.5), u * 0.009)
+        props.wall_clock(ctx, x + w * 0.8, y + h * 0.22, u * 0.09, 10.2, t)
+        props.plant(ctx, x + w * 0.88, low, u * 0.6, 'snake', pot='accent', t=t, seed=8, shadow=False)
+    # the light of the room breathes, and the room is a little out of focus behind its person: paler than the cast
+    C.rect(ctx, x, y, w, h, C.alpha(wall, 0.2 + 0.03 * C.wob(t, 0.25, i)))
+    ctx.set_source(C.lgrad(0, y, 0, y + h, [(0, C.alpha(s.paper, 0.1)), (0.5, C.alpha(s.paper, 0.0)), (1, C.alpha(s.ink, 0.14))]))
+    ctx.rectangle(x, y, w, h); ctx.fill()
+
+
 def back(ctx, t, dial=0.0, **o):
-    """the call window and every tile's own room: a wall colour, a shelf or a window or a poster, a lamp"""
+    """the call window and every tile's own room, furnished with the kit's props"""
     W, H = C.W, C.H
     s = look.S()
     A = layout()
     with C.bleed():
         C.rect(ctx, -300, -300, W + 600, H + 600, C.mixc(s.ink, tone('night'), 0.3))
-    walls = ('soft', 'secondary', 'accent', 'primary', 'muted', 'paper')
     for i in range(N):
         x, y, w, h = A[f'tile{i}']
-        r = C.rnd(30 + i)
-        wall = C.mixc(s.col(walls[i]), s.paper, 0.45)
         with C.clip(ctx, lambda x=x, y=y, w=w, h=h: C.rrect(ctx, x, y, w, h, 16)):
-            C.rect(ctx, x, y, w, h, wall)
-            kind = i % 3
-            if kind == 0:                                     # a bookshelf
-                for k in range(2):
-                    sy = y + h * (0.25 + k * 0.22)
-                    C.rect(ctx, x + w * 0.05, sy, w * 0.3, 8, C.shade(wall, -0.3))
-                    bx = x + w * 0.06
-                    for b in range(5):
-                        bw, bh = r.uniform(10, 18), r.uniform(h * 0.08, h * 0.14)
-                        C.rect(ctx, bx, sy - bh, bw, bh, s.col(walls[(b + i) % 6]), 2)
-                        bx += bw + 3
-            elif kind == 1:                                   # a window with a moving cloud
-                wx, wy, ww, wh = x + w * 0.62, y + h * 0.12, w * 0.3, h * 0.38
-                C.rect(ctx, wx, wy, ww, wh, tone('sky'), 6)
-                cx = wx + ((t * 8 + i * 40) % (ww + 80)) - 40
-                with C.clip(ctx, lambda: ctx.rectangle(wx, wy, ww, wh)):
-                    C.circle(ctx, cx, wy + wh * 0.35, wh * 0.12, C.alpha(s.paper, 0.9))
-                    C.circle(ctx, cx + wh * 0.12, wy + wh * 0.32, wh * 0.15, C.alpha(s.paper, 0.9))
-                C.rect(ctx, wx + ww / 2 - 3, wy, 6, wh, C.shade(wall, -0.3))
-            else:                                             # a poster and a plant
-                C.rect(ctx, x + w * 0.1, y + h * 0.14, w * 0.2, h * 0.3, C.mixc(s.col(walls[(i + 2) % 6]), s.ink, 0.15), 4)
-                with C.at(ctx, x + w * 0.85, y + h * 0.95, rot=0.04 * C.wob(t, 0.2, i)):
-                    for a in (-0.6, 0, 0.6):
-                        C.oval(ctx, h * 0.12 * math.sin(a), -h * 0.3 - h * 0.08 * math.cos(a), h * 0.04, h * 0.12)
-                        C.fill(ctx, tone('plant'))
-                    C.rect(ctx, -h * 0.06, -h * 0.16, h * 0.12, h * 0.16, s.primary, 3)
-            # a little lamp light that breathes
-            C.circle(ctx, x + w * 0.5, y + h * 0.05, w * 0.35, C.alpha(s.paper, 0.06 + 0.03 * C.wob(t, 0.25, i)))
+            _room(ctx, i, x, y, w, h, t)
+
+
+def _icon(ctx, kind, x, y, r, col, off=0.0):
+    """a control's sign, r half its height: 'mic', 'cam', 'share', 'chat', 'end'. off 0..1 draws the bar across it"""
+    lw = r * 0.2
+    if kind == 'mic':
+        C.rect(ctx, x - r * 0.3, y - r * 0.95, r * 0.6, r * 1.1, col, r * 0.3)
+        ctx.new_path(); ctx.arc(x, y - r * 0.15, r * 0.55, 0.1, math.pi - 0.1); C.stroke(ctx, col, lw)
+        C.line(ctx, [(x, y + r * 0.4), (x, y + r * 0.8)], col, lw)
+        C.line(ctx, [(x - r * 0.35, y + r * 0.85), (x + r * 0.35, y + r * 0.85)], col, lw)
+    elif kind == 'cam':
+        C.rect(ctx, x - r * 0.95, y - r * 0.55, r * 1.25, r * 1.1, col, r * 0.22)
+        C.poly(ctx, [(x + r * 0.42, y - r * 0.08), (x + r * 0.95, y - r * 0.5), (x + r * 0.95, y + r * 0.5), (x + r * 0.42, y + r * 0.08)]); C.fill(ctx, col)
+    elif kind == 'share':
+        ctx.new_path(); C.rrect(ctx, x - r * 0.9, y - r * 0.65, r * 1.8, r * 1.2, r * 0.18); C.stroke(ctx, col, lw)
+        C.line(ctx, [(x, y + r * 0.3), (x, y - r * 0.32)], col, lw)
+        C.line(ctx, [(x - r * 0.28, y - r * 0.08), (x, y - r * 0.36), (x + r * 0.28, y - r * 0.08)], col, lw)
+        C.line(ctx, [(x - r * 0.4, y + r * 0.85), (x + r * 0.4, y + r * 0.85)], col, lw)
+    elif kind == 'chat':
+        C.rect(ctx, x - r * 0.9, y - r * 0.75, r * 1.8, r * 1.2, col, r * 0.35)
+        C.poly(ctx, [(x - r * 0.45, y + r * 0.35), (x + r * 0.05, y + r * 0.35), (x - r * 0.5, y + r * 0.9)]); C.fill(ctx, col)
+    else:                                                     # a handset lying down
+        ctx.new_path(); ctx.arc(x, y + r * 0.75, r * 0.95, math.pi * 1.2, math.pi * 1.8); C.stroke(ctx, col, r * 0.42, cap_round=False)
+        for q in (-1, 1):
+            with C.at(ctx, x + q * r * 0.76, y + r * 0.2, rot=q * 0.62):
+                C.rect(ctx, -r * 0.24, -r * 0.24, r * 0.48, r * 0.52, col, r * 0.12)
+    if off > 0.01:
+        a, b = (x - r * 0.8, y - r * 0.8), (x + r * 0.8, y + r * 0.8)
+        C.line(ctx, [a, (C.mix(a[0], b[0], off), C.mix(a[1], b[1], off))], col, lw * 1.2)
 
 
 def front(ctx, t, dial=0.0, speaker=None, **o):
@@ -149,8 +195,9 @@ def front(ctx, t, dial=0.0, speaker=None, **o):
         muted = C.mix((i + int(q)) % 3 == 0, (i + int(q) + 1) % 3 == 0, C.smooth(C.clamp((q % 1.0 - 0.7) / 0.35 + 0.5)))
         px, py = x + w * 0.06, y + h - h * 0.1
         C.rect(ctx, px, py - h * 0.035, w * 0.28, h * 0.07, C.alpha(s.ink, 0.55), h * 0.035)
-        C.rect(ctx, px + w * 0.06, py - h * 0.008, w * 0.16, h * 0.016, C.alpha(s.paper, 0.7), 3)
-        C.circle(ctx, px + w * 0.03, py, h * 0.022, C.mixc(tone('ok'), tone('alarm'), muted))
+        C.rect(ctx, px + h * 0.085, py - h * 0.008, w * 0.15, h * 0.016, C.alpha(s.paper, 0.7), 3)
+        C.circle(ctx, px + h * 0.035, py, h * 0.032, C.mixc(tone('ok'), tone('alarm'), muted))
+        _icon(ctx, 'mic', px + h * 0.035, py, h * 0.019, s.paper, off=muted)
         if speaker == i:
             a = 0.6 + 0.4 * math.sin(t * 7)
             look.ink(ctx, lambda x=x, y=y, w=w, h=h: C.rrect(ctx, x + 3, y + 3, w - 6, h - 6, 14), lw=7, col=C.alpha(s.secondary, a))
@@ -163,4 +210,5 @@ def front(ctx, t, dial=0.0, speaker=None, **o):
         cx = bx + bw / 2 + (k - (nb - 1) / 2) * bh * 1.2
         col = C.mixc(C.mixc(s.paper, s.ink, 0.3), tone('alarm'), 1.0 if k == nb - 1 else come(dial, 0.53) if k == 0 else 0.0)
         C.circle(ctx, cx, by + bh / 2, bh * 0.32, col)
-        C.rect(ctx, cx - bh * 0.1, by + bh / 2 - bh * 0.1, bh * 0.2, bh * 0.2, C.alpha(s.ink, 0.6), 3)
+        hot = 1.0 if k == nb - 1 else come(dial, 0.53) if k == 0 else 0.0
+        _icon(ctx, ('mic', 'cam', 'share', 'chat', 'end')[k], cx, by + bh / 2, bh * 0.15, C.mixc(C.mixc(s.ink, s.muted, 0.15), s.paper, hot), off=hot if k == 0 else 0.0)

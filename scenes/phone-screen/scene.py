@@ -7,7 +7,7 @@ bubbles (list of boxes), dialog, yes, no, banner_y.
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, come
 
 SHEET = {'insert': {'dialog': 1.0, 'lines': True}}      # the review sheet shows the prompt in the insert framing
 
@@ -100,7 +100,12 @@ def back(ctx, t, dial=0.0, dialog=0.0, **o):
                     a = 0.3 + 0.7 * max(0, math.sin(t * 6 - k * 0.8))
                     C.circle(ctx, sx + sw * (0.1 + k * 0.05), ty, sh * 0.009, C.alpha(s.ink, a))
             # notifications fall in from the top as the dial rises, newest on top
-            arr = [C.clamp((6 * C.clamp(dial) - i) * 2.5) for i in range(6)]
+            arr = [come(C.clamp(dial), (i + 0.2) / 6, 0.08) for i in range(6)]
+            shade = sum(arr)                              # the chat goes pale under them, so no scrap of it shows between two
+            if shade > 0.001:
+                sb = A['banner_y'] + shade * sh * 0.077
+                with C.clip(ctx, lambda: ctx.rectangle(sx, sy + sh * 0.055, sw, max(1.0, sb - sy - sh * 0.055))):
+                    C.rect(ctx, sx, sy + sh * 0.055, sw, sh, C.alpha(C.mixc(scr, s.ink, 0.06), C.clamp(shade)))
             for i in range(6):                            # each new one pushes the older ones down, smoothly
                 if arr[i] <= 0.001:
                     continue

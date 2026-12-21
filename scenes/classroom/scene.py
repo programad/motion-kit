@@ -12,7 +12,7 @@ floor, person_h.
 """
 import math
 from motionkit import core as C, look, amb, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow, come, pieces
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come, pieces
 
 STANDINS = {'teacher': 'stand', 'pupil_1': ('bust', 0.7), 'pupil_2': ('bust', 0.7)}
 SHEET = {'medium': {'hand': 1.0}}
@@ -137,7 +137,7 @@ def _windows(ctx, A, s, t, d, gold):
     look.block(ctx, lambda: C.rrect(ctx, x - ph * 0.04, y - ph * 0.04, w + ph * 0.08, h + ph * 0.08, ph * 0.01), frame, shadow=False)
     glass = lambda: ctx.rectangle(x, y, w, h)
     with C.clip(ctx, glass):
-        top = C.mixc(C.mixc(tone('sky'), s.primary, 0.2), C.mixc(s.accent, s.primary, 0.35), gold * 0.6)
+        top = C.mixc(deep_sky(0.2), C.mixc(s.accent, s.primary, 0.35), gold * 0.6)
         bot = C.mixc(C.mixc(tone('sky'), s.paper, 0.45), C.mixc(s.accent, s.paper, 0.35), gold)
         ctx.set_source(C.lgrad(0, y, 0, y + h, [(0, top), (1, bot)])); ctx.paint()
         sx = x + w * (0.15 + 0.6 * C.smooth(d))              # the sun crosses the sky
@@ -207,7 +207,7 @@ def _board(ctx, A, s, t, d, o):
     if o.get('chalk', True):
         x0, x1 = bx + bw * 0.64, bx + bw * 0.97
         cw = x1 - x0
-        steps = [C.clamp((d - a) / 0.12) for a in (0.15, 0.3, 0.45, 0.6, 0.72, 0.84)]
+        steps = [C.clamp((d - a) / 0.12) for a in (0.1, 0.26, 0.37, 0.52, 0.62, 0.8)]   # each done before a film holds the dial
         if steps[0] > 0:                                     # a triangle with its sides marked
             k = steps[0]
             pts = [(x0 + cw * 0.08, by + bh * 0.42), (x0 + cw * 0.44, by + bh * 0.42), (x0 + cw * 0.08, by + bh * 0.1)]

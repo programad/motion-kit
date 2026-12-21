@@ -7,7 +7,7 @@ y of its top), paper (box), window (box), floor, person_h.
 """
 import math
 from motionkit import core as C, look, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come
 
 STANDINS = {'founder': 'bust', 'investor_2': 'bust'}
 
@@ -65,7 +65,7 @@ def back(ctx, t, dial=0.0, **o):
     tx, ty = A['table']
     wx, wy, ww, wh = A['window']
     warm = C.mixc(s.accent, s.paper, 0.45)
-    cold = C.mixc(tone('sky'), s.primary, 0.35)
+    cold = deep_sky(0.35)
     wall = C.mixc(C.mixc(tone('wall'), tone('wood'), 0.3), C.mixc(tone('night'), s.primary, 0.2), 0.75 * n)
     with C.bleed():
         C.rect(ctx, -300, -300, W + 600, H + 600, wall)
@@ -114,7 +114,7 @@ def back(ctx, t, dial=0.0, **o):
     while x < ix[0] - step * 0.5:
         empties.append(x); x += step
     for j, x in enumerate(reversed(empties)):
-        _chair(ctx, x, ty + ph * 0.3, ph * 1.02, C.mixc(leather, wall, 0.25), C.out_back(C.clamp(d * (len(empties) + 1.5) - 0.4 - j)))
+        _chair(ctx, x, ty + ph * 0.3, ph * 1.02, C.mixc(leather, wall, 0.25), C.out_back(come(d, (0.9 + j) / (len(empties) + 1.5), 0.14)))
     _chair(ctx, fx, ty + ph * 0.3, ph * 1.02, C.mixc(leather, s.secondary, 0.25))
     for x in ix:
         _chair(ctx, x, ty + ph * 0.3, ph * 1.12, leather)

@@ -19,7 +19,7 @@ middle of the table top), floor, person_h.
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow, come, pieces, arrive
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come, pieces, arrive
 
 SEAT_H = 0.2214                                          # the seats' tops above the floor, in person heights (pop-sam's)
 TABLE_H = 0.5                                            # the folding table's top
@@ -302,8 +302,7 @@ def _windows(ctx, A, s, t, S):
         with C.clip(ctx, lambda: ctx.rectangle(-300, y0, W + 600, h)):
             for i in range(5):
                 cx = ((t * ph * 0.03 + i * W * 0.27) % (W * 1.4)) - W * 0.2
-                for dx, rr in ((-0.07, 0.05), (0, 0.075), (0.08, 0.05)):
-                    C.circle(ctx, cx + dx * ph * 1.4, y0 + h * 0.55, rr * ph * 1.2, C.alpha(s.paper, 0.8 * (1 - S['night'])))
+                amb.cloud(ctx, cx, y0 + h * 0.55, ph * 0.3, C.alpha(s.paper, 0.8 * (1 - S['night'])), i + 1, t)
             r = C.rnd(5)
             for i in range(20):
                 C.circle(ctx, r.random() * W, y0 + r.random() * h, max(1.2, ph * 0.004), C.alpha(s.paper, S['night'] * (0.5 + 0.5 * C.wob(t, 0.4, i))))
@@ -398,7 +397,7 @@ def _washing(ctx, cx, cy, r, s, t, rot, seed, kind):
     if kind == 'w':                                                   # the water and its foam
         lvl = cy + r * 0.25 + r * 0.04 * math.sin(t * 3 + seed)
         with C.clip(ctx, lambda: ctx.arc(cx, cy, r, 0, C.TAU)):
-            C.rect(ctx, cx - r, lvl, r * 2, r, C.alpha(C.mixc(tone('sky'), s.primary, 0.4), 0.45))
+            C.rect(ctx, cx - r, lvl, r * 2, r, C.alpha(deep_sky(0.4), 0.45))
             for k in range(9):
                 bx = cx - r + (k * r * 0.25 + t * r * 0.2 * (1 if k % 2 else -1)) % (r * 2.2)
                 C.circle(ctx, bx, lvl - r * 0.02, r * (0.06 + 0.03 * (k % 3)), C.alpha(s.paper, 0.7))

@@ -66,7 +66,7 @@ def _sample_film(brand):
 
     def title(ctx, t):
         look.backdrop(ctx, t)
-        look.title(ctx, S.name.upper()[:18], W / 2, H * 0.36, C.fit_size(S.name.upper()[:18], W * 0.8, 150, 'display'), 'primary')
+        look.title(ctx, S.name.upper(), W / 2, H * 0.36, C.fit_size(S.name.upper(), W * 0.84, 150, 'display'), 'primary')      # the whole name, however long
         look.pill(ctx, 'the same shapes, another hand', W / 2, H * 0.5, 40, 'ink', 'paper')
         names = [n for n in ('primary', 'secondary', 'accent', 'soft', 'muted', 'paper', 'ink') if n in S.colors]
         sw = W * 0.09

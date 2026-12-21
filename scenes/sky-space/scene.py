@@ -7,7 +7,7 @@ floor, person_h. Options: climb (0..1 lifts the view above the hills into space,
 """
 import math
 from motionkit import core as C, look, amb
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow
 
 STANDINS = {'hill': 'stand'}
 SHEET = {'up': {'climb': 1.0}}                             # the sheet shows the view from above the air
@@ -32,13 +32,14 @@ def framings():
 
 
 def _sky(d):
-    """top and bottom colours of the sky at dial d: dawn, day, dusk, night"""
+    """top and bottom colours of the sky at dial d: dawn, day, the golden hour, dusk, night"""
     s = look.S()
-    day_t, day_b = C.mixc(tone('sky'), s.primary, 0.25), C.mixc(tone('sky'), s.paper, 0.35)
-    dawn_t, dawn_b = C.mixc(tone('sky'), s.primary, 0.45), C.mixc(s.accent, s.paper, 0.45)
+    day_t, day_b = deep_sky(0.25), C.mixc(tone('sky'), s.paper, 0.35)
+    dawn_t, dawn_b = deep_sky(0.45), C.mixc(s.accent, s.paper, 0.45)
     dusk_t, dusk_b = C.mixc(C.mixc(tone('night'), s.primary, 0.5), s.secondary, 0.15), C.mixc(s.accent, tone('alarm'), 0.25)
     night_t, night_b = C.mixc(tone('night'), s.ink, 0.6), C.mixc(tone('night'), s.primary, 0.3)
-    keys = ((0.0, dawn_t, dawn_b), (0.35, day_t, day_b), (0.65, dusk_t, dusk_b), (1.0, night_t, night_b))
+    gold_t, gold_b = deep_sky(0.5), C.mixc(s.accent, s.paper, 0.25)      # day straight to dusk would pass through grey
+    keys = ((0.0, dawn_t, dawn_b), (0.35, day_t, day_b), (0.5, gold_t, gold_b), (0.65, dusk_t, dusk_b), (1.0, night_t, night_b))
     for (d0, t0, b0), (d1, t1, b1) in zip(keys, keys[1:]):
         if d <= d1:
             k = C.smooth((d - d0) / (d1 - d0))

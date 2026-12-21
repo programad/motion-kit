@@ -7,8 +7,8 @@ terminal (box of the glass front), floor, person_h. Options: flight (0 parked ..
 and climbs away), bridge=False, plane_col, tail_col.
 """
 import math
-from motionkit import core as C, look, vehicles, buildings
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit import core as C, look, amb, vehicles, buildings
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow
 
 STANDINS = {'marshal': 'stand', 'stairs': 'stand'}
 SHEET = {'medium': {'flight': 0.56}}       # the sheet shows the takeoff once
@@ -68,7 +68,7 @@ def back(ctx, t, dial=0.0, **o):
     n = C.smooth(C.clamp((d - 0.4) / 0.5))
     L, fl, hz, ph = G['L'], A['floor'], G['hz'], A['person_h']
     night = C.mixc(tone('night'), s.ink, 0.45)
-    top = C.mixc(C.mixc(tone('sky'), s.primary, 0.3), night, n)
+    top = C.mixc(deep_sky(0.3), night, n)
     dusk = C.mixc(s.accent, tone('alarm'), 0.25)
     bot = C.mixc(C.mixc(C.mixc(tone('sky'), s.paper, 0.45), dusk, math.sin(C.clamp(d / 0.8) * math.pi) * 0.7), C.mixc(night, s.primary, 0.3), n)
     with C.bleed():
@@ -87,8 +87,7 @@ def back(ctx, t, dial=0.0, **o):
         for i in range(4):                                     # clouds drift
             cx = (W * (0.1 + 0.3 * i) + t * L * (0.012 + 0.004 * i)) % (W * 1.4) - W * 0.2
             cy = hz * (0.2 + 0.13 * ((i * 3) % 4))
-            for q, rr in ((-1.0, 0.6), (0.0, 1.0), (1.1, 0.72), (2.0, 0.45)):
-                C.circle(ctx, cx + q * L * 0.035, cy - rr * L * 0.008, L * 0.03 * rr, C.alpha(C.mixc(s.paper, night, 0.55 * n), 0.85 - 0.45 * n))
+            amb.cloud(ctx, cx, cy, L * 0.1, C.alpha(C.mixc(s.paper, night, 0.55 * n), 0.85 - 0.45 * n), i + 1, t)
     # the far land and a far skyline
     buildings.skyline(ctx, -60, W + 60, hz + 2, L * 0.09, seed=9, col=C.mixc(bot, s.ink, 0.3 + 0.2 * n), lit=n, frac=0.3, t=t)
     with C.bleed():
@@ -98,7 +97,7 @@ def back(ctx, t, dial=0.0, **o):
     stalk = C.mixc(C.mixc(s.paper, s.muted, 0.35), night, 0.45 * n)
     look.block(ctx, lambda: C.poly(ctx, [(tx - L * 0.02, hz), (tx - L * 0.014, ty + L * 0.02), (tx + L * 0.014, ty + L * 0.02), (tx + L * 0.02, hz)]), stalk, shadow=False)
     cab = [(tx - L * 0.045, ty + L * 0.022), (tx - L * 0.058, ty - L * 0.022), (tx + L * 0.058, ty - L * 0.022), (tx + L * 0.045, ty + L * 0.022)]
-    look.block(ctx, lambda: C.poly(ctx, cab), C.mixc(C.mixc(tone('sky'), s.primary, 0.35), C.mixc(s.paper, s.accent, 0.45), n), shadow=False)
+    look.block(ctx, lambda: C.poly(ctx, cab), C.mixc(deep_sky(0.35), C.mixc(s.paper, s.accent, 0.45), n), shadow=False)
     for q in (-0.5, 0.0, 0.5):
         C.rect(ctx, tx + q * L * 0.05 - L * 0.002, ty - L * 0.022, L * 0.004, L * 0.044, C.alpha(s.ink, 0.35))
     look.block(ctx, lambda: C.rrect(ctx, tx - L * 0.064, ty - L * 0.034, L * 0.128, L * 0.014, L * 0.005), C.mixc(stalk, s.ink, 0.2), shadow=False)
@@ -111,7 +110,7 @@ def back(ctx, t, dial=0.0, **o):
     wall = C.mixc(C.mixc(s.paper, s.muted, 0.25), night, 0.5 * n)
     look.block(ctx, lambda: ctx.rectangle(x0 - 40, hz - th * 0.9, tw + 40, th * 0.9 + 4), wall, shadow=False)
     gx, gy, gw, gh = x0 - 40, hz - th * 0.82, tw + 40 - th * 0.08, th * 0.6
-    C.rect(ctx, gx, gy, gw, gh, C.mixc(C.mixc(tone('sky'), s.primary, 0.4), C.mixc(s.paper, s.accent, 0.5), 0.85 * n))
+    C.rect(ctx, gx, gy, gw, gh, C.mixc(deep_sky(0.4), C.mixc(s.paper, s.accent, 0.5), 0.85 * n))
     ctx.set_source(C.lgrad(0, gy, 0, gy + gh, [(0, C.alpha(s.paper, 0.25 * (1 - n))), (1, C.alpha(s.ink, 0.12))]))
     ctx.rectangle(gx, gy, gw, gh); ctx.fill()
     step = th * 0.22
@@ -169,7 +168,7 @@ def back(ctx, t, dial=0.0, **o):
         bc = C.mixc(C.mixc(s.paper, s.muted, 0.3), night, 0.4 * n)
         C.rect(ctx, x_from + L * 0.03, by_ + L * 0.05, L * 0.012, fl - by_ - L * 0.05, C.mixc(tone('metal'), s.ink, 0.25))
         look.block(ctx, lambda: C.rrect(ctx, x_to, by_ - L * 0.006, x_from - x_to + L * 0.07, L * 0.058, L * 0.008), bc, shadow=False)
-        C.rect(ctx, x_to + L * 0.012, by_ + L * 0.006, max(x_from - x_to + L * 0.046, 1), L * 0.02, C.mixc(C.mixc(tone('sky'), s.primary, 0.4), C.mixc(s.paper, s.accent, 0.5), 0.8 * n), L * 0.004)
+        C.rect(ctx, x_to + L * 0.012, by_ + L * 0.006, max(x_from - x_to + L * 0.046, 1), L * 0.02, C.mixc(deep_sky(0.4), C.mixc(s.paper, s.accent, 0.5), 0.8 * n), L * 0.004)
         C.rect(ctx, x_to - L * 0.004, by_ - L * 0.008, L * 0.012, L * 0.062, C.mixc(bc, s.ink, 0.45), L * 0.003)
     if dx < W * 1.1 + L * 0.9:
         if gear > 0.5 and dy > -L * 0.2:

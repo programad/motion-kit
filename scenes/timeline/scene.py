@@ -14,7 +14,7 @@ Options: marker=False (the film's own traveller rides `marker`), cards=False (th
 """
 import math
 from motionkit import core as C, look, amb, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow
 
 EVENTS = 5
 STANDINS = {'guide': 'stand'}
@@ -243,7 +243,7 @@ def back(ctx, t, dial=0.0, events=EVENTS, **o):
     hz = A['horizon']
     us = A['_']['us']
     night = C.mixc(tone('night'), s.primary, 0.28)
-    top = C.mixc(night, C.mixc(tone('sky'), s.primary, 0.14), D)
+    top = C.mixc(night, deep_sky(0.14), D)
     low = C.mixc(C.mixc(s.accent, s.paper, 0.4), C.mixc(tone('sky'), s.paper, 0.6), D)
     with C.bleed():
         ctx.set_source(C.lgrad(0, 0, 0, hz, [(0, top), (1, low)]))

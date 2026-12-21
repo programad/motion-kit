@@ -13,7 +13,7 @@ labels come back as blank boxes for the film.
 """
 import math
 from . import core as C
-from . import look
+from . import amb, look
 from .vehicles import _rpoly, _tone, _glow
 
 
@@ -301,8 +301,7 @@ def window(ctx, x, y, w, h, night=0.0, t=0.0, curtains='soft', blind=0.0):
         for i in range(2):                                    # two clouds drifting, gone by night
             cx = b[0] + ((t * w * 0.012 * (1 + i * 0.6) + w * (0.2 + 0.55 * i)) % (w * 1.5)) - w * 0.25
             cy = b[1] + h * (0.25 + 0.3 * i)
-            for dx, rr in ((-0.07, 0.05), (0, 0.07), (0.08, 0.05)):
-                C.circle(ctx, cx + dx * w, cy, rr * w, C.alpha(s.paper, 0.9 * (1 - n)))
+            amb.cloud(ctx, cx, cy, w * 0.21, C.alpha(s.paper, 0.9 * (1 - n)), i + 3, t)
         if blind > 0.01:
             bh = h * C.clamp(blind)
             C.rect(ctx, b[0], b[1], w, bh, C.mixc(s.paper, s.muted, 0.25))

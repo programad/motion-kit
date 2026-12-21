@@ -6,8 +6,8 @@ heads), cups piling up. battery(dial) gives the laptop's charge for the film's o
 (the middle of the lid's back), screen (the lid's back, a box), cup, table (x, y of its top), window (box), counter
 (x, y of its top), floor, person_h. Options: lid (0..1).
 """
-from motionkit import core as C, look, props, vehicles
-from motionkit.scenes import tone, fit, landscape
+from motionkit import core as C, extras, look, props
+from motionkit.scenes import tone, fit, landscape, come
 
 STANDINS = {'seat': 'bust'}
 
@@ -85,13 +85,16 @@ def back(ctx, t, dial=0.0, **o):
     # the other tables: empty in the morning, a plain head at each by the end
     for i, (ox, k) in enumerate(G['others']):
         oh = ph * 0.5 * k
-        b = props.cafe_table(ctx, ox, fl - ph * 0.04, G['tw'] * 0.55 * k, oh)
-        props.stool(ctx, ox - G['tw'] * 0.42 * k, fl - ph * 0.04, oh * 0.82)
-        g = C.out_back(C.clamp(d * 2.6 - 0.5 - i * 0.7))
+        yf = fl - ph * 0.04
+        sx, st = ox - G['tw'] * 0.02 * k, ph * 0.3 * k            # the stool behind the table, and its height
+        g = C.out_back(come(d, (1.0 + i * 0.7) / 2.6, 0.14))
+        props.stool(ctx, sx, yf, st)
         if g > 0.01:
-            hx, hy = ox + G['tw'] * 0.08 * k, b['top'] - ph * 0.2 * k
-            with C.grow_from(ctx, hx, b['top'], g):
-                vehicles.bust(ctx, hx, hy, ph * 0.095 * k)
+            with C.grow_from(ctx, sx, yf, g):
+                extras.sitter(ctx, sx, yf - st, ph * 0.92 * k, C.mixc(extras.clothes(i + 1), tone('night'), 0.25 * n), t, i, 'down', drop=st / (ph * 0.92 * k))
+        b = props.cafe_table(ctx, ox, yf, G['tw'] * 0.55 * k, oh)
+        if g > 0.01:
+            with C.grow_from(ctx, ox - G['tw'] * 0.1 * k, b['top'], g):
                 props.laptop(ctx, ox - G['tw'] * 0.1 * k, b['top'], G['tw'] * 0.2 * k, back=True)
         props.cup(ctx, ox + G['tw'] * 0.18 * k, b['top'], ph * 0.07 * k, ('accent', 'secondary')[i], steam=0.6 * d, t=t + i)
     for i, lx in enumerate(G['lamps']):
@@ -116,7 +119,7 @@ def front(ctx, t, dial=0.0, **o):
     cx, cy = A['cup']
     props.cup(ctx, cx, cy, ph * 0.1, 'paper', kind='paper', steam=1.0 - 0.8 * d, t=t)
     for i in range(3):                                         # the empties arrive one by one
-        g = C.out_back(C.clamp(d * 3.4 - 0.8 - i * 0.7))
+        g = C.out_back(come(d, (1.3 + i * 0.7) / 3.4, 0.12))
         if g > 0.01:
             ex = cx + ph * (0.13 + 0.11 * i)
             with C.grow_from(ctx, ex, cy, g):

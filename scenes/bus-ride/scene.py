@@ -11,8 +11,8 @@ button. Options: dist, speed, doors, stop, crowd=False. Anchors: seat_1, seat_2,
 display (box), ad (box), floor, person_h.
 """
 import math
-from motionkit import core as C, look, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit import core as C, extras, look, props
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_3': ('bust', 0.56), 'stand': 'stand'}
 SHEET = {'door': {'doors': 1.0, 'dist': 0.0, 'stop': 1.0}}
@@ -104,7 +104,7 @@ def _slots(dist, depth, gap, margin):
 
 def _here(d, i, n, start=0.08, span=0.84):
     """is extra i of n on board at dial d? 0 or 1, each boarding at its own moment and switching fast"""
-    return C.clamp((d - (start + span * (i + 0.5) / n)) * 40 + 0.5)
+    return come(d, start + span * (i + 0.5) / n, 0.025)
 
 
 def _night(d):
@@ -121,7 +121,7 @@ def _outside(ctx, A, s, t, dist, n, glass):
     wt, wb = G['wt'], G['wb']
     base = wb - q * 0.14                                   # the far pavement's edge, a strip of it over the sill
     with C.clip(ctx, glass):
-        sky_t = C.mixc(C.mixc(tone('sky'), s.primary, 0.2), C.mixc(tone('night'), s.ink, 0.35), n)
+        sky_t = C.mixc(deep_sky(0.2), C.mixc(tone('night'), s.ink, 0.35), n)
         sky_b = C.mixc(C.mixc(tone('sky'), s.paper, 0.45), C.mixc(C.mixc(s.accent, tone('night'), 0.55), s.primary, 0.15), n)
         ctx.set_source(C.lgrad(0, wt, 0, base, [(0, sky_t), (1, sky_b)])); ctx.paint()
         far = C.mixc(sky_t, C.mixc(s.primary, s.ink, 0.5), 0.35 + 0.2 * n)
@@ -343,55 +343,6 @@ def _bench(ctx, A, s, t, d):
         C.rect(ctx, px - ph * 0.016, G['rail'], ph * 0.032, top - G['rail'] - ph * 0.02, C.mixc(s.accent, s.paper, 0.1), ph * 0.016)
 
 
-def _rider(ctx, x, top, h, col, kind, t, seed, sway):
-    """an extra sitting on the bench, the face hidden (bowed over a phone, or looking out of the window behind)"""
-    s = look.S()
-    dark = C.mixc(col, s.ink, 0.35)
-    skin = C.mixc(tone('skin'), s.ink, 0.15 * (seed % 3))
-    hair = C.mixc(s.ink, (s.accent, s.muted, s.ink)[seed % 3], 0.3)
-    fy = top + h * 0.2
-    for q in (-1, 1):
-        C.rect(ctx, x + q * h * 0.055 - h * 0.032, top + h * 0.01, h * 0.064, fy - top - h * 0.02, dark, h * 0.02)
-        C.rect(ctx, x + q * h * 0.055 - h * 0.042, fy - h * 0.03, h * 0.084, h * 0.03, C.mixc(s.ink, s.muted, 0.2), h * 0.012)
-    with C.at(ctx, x, top, rot=sway):
-        look.block(ctx, lambda: C.rrect(ctx, -h * 0.1, -h * 0.03, h * 0.2, h * 0.06, h * 0.025), dark, shadow=False, outline=False)
-        look.block(ctx, lambda: C.rrect(ctx, -h * 0.125, -h * 0.37, h * 0.25, h * 0.37, h * 0.07), col, shadow=False, outline=False)
-        if kind == 'window':                              # turned to the window: we see the back of the head
-            C.rect(ctx, -h * 0.03, -h * 0.4, h * 0.06, h * 0.05, skin, h * 0.015)
-            C.circle(ctx, -h * 0.01, -h * 0.45, h * 0.086, hair)
-            C.circle(ctx, h * 0.07, -h * 0.44, h * 0.022, skin)                      # an ear
-            for q in (-1, 1):
-                C.line(ctx, [(q * h * 0.115, -h * 0.33), (q * h * 0.12, -h * 0.17), (q * h * 0.05, -h * 0.1)], C.mixc(col, s.ink, 0.1), h * 0.05)
-        else:                                             # bowed over a phone
-            C.circle(ctx, 0, -h * 0.42, h * 0.085, skin)
-            ctx.new_path(); ctx.arc(0, -h * 0.42 + h * 0.015, h * 0.09, math.pi * 0.92, math.pi * 2.08); ctx.close_path(); C.fill(ctx, hair)
-            C.circle(ctx, 0, -h * 0.44, h * 0.083, hair)
-            for q in (-1, 1):
-                C.line(ctx, [(q * h * 0.115, -h * 0.33), (q * h * 0.12, -h * 0.17), (q * h * 0.035, -h * 0.12)], C.mixc(col, s.ink, 0.1), h * 0.05)
-            C.circle(ctx, 0, -h * 0.12, h * 0.028, skin)
-            C.rect(ctx, -h * 0.03, -h * 0.17, h * 0.06, h * 0.07, C.mixc(s.ink, s.muted, 0.2), h * 0.01)
-            glow(ctx, 0, -h * 0.18, h * 0.12, tone('glow'), 0.3 + 0.1 * math.sin(t * 1.3 + seed))
-
-
-def _stander(ctx, x, y, h, col, t, seed, hold):
-    """an extra standing in the aisle, seen from behind, one hand up on a strap (hold: the handle's point)"""
-    s = look.S()
-    dark = C.mixc(col, s.ink, 0.35)
-    skin = C.mixc(tone('skin'), s.ink, 0.12 * (seed % 3))
-    hair = C.mixc(s.ink, (s.muted, s.accent, s.ink)[seed % 3], 0.3)
-    C.soft_shadow(ctx, x, y, h * 0.16, h * 0.02, 0.18)
-    for q in (-1, 1):
-        C.rect(ctx, x + q * h * 0.05 - h * 0.035, y - h * 0.47, h * 0.07, h * 0.45, dark, h * 0.025)
-        C.rect(ctx, x + q * h * 0.05 - h * 0.045, y - h * 0.03, h * 0.09, h * 0.03, C.mixc(s.ink, s.muted, 0.2), h * 0.012)
-    hx, hy = hold
-    C.line(ctx, [(x + h * 0.1, y - h * 0.78), (C.mix(x + h * 0.1, hx, 0.5) + h * 0.03, C.mix(y - h * 0.78, hy, 0.5)), (hx, hy + h * 0.02)], C.mixc(col, s.ink, 0.1), h * 0.05)
-    look.block(ctx, lambda: C.rrect(ctx, x - h * 0.13, y - h * 0.82, h * 0.26, h * 0.4, h * 0.08), col, shadow=False, outline=False)
-    C.line(ctx, [(x - h * 0.12, y - h * 0.76), (x - h * 0.135, y - h * 0.6), (x - h * 0.12, y - h * 0.47)], C.mixc(col, s.ink, 0.1), h * 0.05)
-    C.circle(ctx, hx, hy + h * 0.02, h * 0.028, skin)
-    C.rect(ctx, x - h * 0.035, y - h * 0.84, h * 0.07, h * 0.04, skin, h * 0.015)
-    C.circle(ctx, x, y - h * 0.9, h * 0.088, hair)
-
-
 def _riders(ctx, A, s, t, d, n, standing=False):
     """the extras: they board one by one as the dial rises, onto the free seats first (drawn behind the cast), then
     standing in the aisle (standing=True: drawn in front of it, where the cast is not)"""
@@ -409,10 +360,10 @@ def _riders(ctx, A, s, t, d, n, standing=False):
         col = C.mixc(tones_[(j + 2) % 4], tone('night'), 0.2 * n)
         if kind == 'seat':
             h = ph * (0.88 + 0.08 * ((j * 5) % 3) / 2)
-            C.group(ctx, lambda i=i, h=h, col=col, j=j: _rider(ctx, G['seats'][i], G['top'], h, col, ('phone', 'window')[j % 2], t, j + 3, sway), a)
+            C.group(ctx, lambda i=i, h=h, col=col, j=j: extras.sitter(ctx, G['seats'][i], G['top'], h, col, t, j + 3, ('phone', 'window')[j % 2], sway=sway), a)
         else:
             x, y, hold = stand[i]
-            C.group(ctx, lambda x=x, y=y, hold=hold, col=col, j=j: _stander(ctx, x, y, ph * 0.95, col, t, j, hold), a)
+            C.group(ctx, lambda x=x, y=y, hold=hold, col=col, j=j: extras.stander(ctx, x, y, ph * 0.95, col, t, j, view='back', hold=hold, sway=0.0), a)
 
 
 def _stand_spots(A):

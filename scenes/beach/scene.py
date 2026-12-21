@@ -12,7 +12,7 @@ Anchors: seat_1, seat_2, umbrella (the canopy's middle), shore, shore_h, towel, 
 """
 import math
 from motionkit import core as C, look, amb
-from motionkit.scenes import tone, fit, landscape, glow, come
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_2': ('bust', 0.56), 'shore': ('stand', 0.55)}
 SHEET = {'close': {}}
@@ -100,7 +100,7 @@ def back(ctx, t, dial=0.0, **o):
     ph, yf, hz = A['person_h'], A['floor'], G['hz']
     eve = C.smooth(C.clamp((d - 0.35) / 0.65))                # how far into the evening light
     sx, sy = _sun_at(A, d)
-    sky_t = C.mixc(C.mixc(tone('sky'), s.primary, 0.35), C.mixc(s.primary, tone('night'), 0.5), eve)
+    sky_t = C.mixc(deep_sky(0.35), C.mixc(s.primary, tone('night'), 0.5), eve)
     sky_b = C.mixc(C.mixc(tone('sky'), s.paper, 0.45), C.mixc(s.accent, tone('alarm'), 0.3), eve)
     with C.bleed():
         ctx.set_source(C.lgrad(0, -300, 0, hz, [(0, sky_t), (0.7, C.mixc(sky_t, sky_b, 0.6)), (1, sky_b)])); ctx.rectangle(-300, -300, W + 600, hz + 304); ctx.fill()

@@ -11,7 +11,7 @@ Anchors: seat_1, seat_2, bench (x, y of its feet), path, lamp (the light), pond 
 """
 import math
 from motionkit import core as C, look, amb, vfx, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow, come
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_2': ('bust', 0.56), 'path': 'stand'}
 SHEET = {'close': {}}
@@ -114,7 +114,7 @@ def back(ctx, t, dial=0.0, **o):
     rain = rain if o.get('rain', True) else 0.0
     ph, yf, hz = A['person_h'], A['floor'], G['hz']
     grey = C.mixc(s.muted, s.ink, 0.25)
-    sky_t = C.mixc(C.mixc(tone('sky'), s.primary, 0.25), grey, cloud * 0.7)
+    sky_t = C.mixc(deep_sky(0.25), grey, cloud * 0.7)
     sky_t = C.mixc(sky_t, C.mixc(tone('night'), s.primary, 0.2), dusk * 0.75)
     sky_b = C.mixc(C.mixc(tone('sky'), s.paper, 0.5), C.mixc(grey, s.paper, 0.3), cloud * 0.7)
     sky_b = C.mixc(sky_b, C.mixc(tone('night'), s.accent, 0.25), dusk * 0.7)
@@ -286,7 +286,7 @@ def _pigeons(ctx, A, s, t, d):
     for i in range(4):
         x0 = bx + ph * (-0.75 + 0.42 * i + 0.07 * (i % 2))
         y0 = yf + ph * (0.12 + 0.05 * (i % 2))
-        go = C.clamp((d - (0.42 + 0.04 * i)) / 0.06)
+        go = come(d, 0.45 + 0.04 * i, 0.06)
         if go >= 1:
             continue
         x = x0 - ph * 3 * go * go

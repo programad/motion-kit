@@ -91,6 +91,24 @@ def bokeh(ctx, t, n=10, seed=1, col='paper', box=None, r=(30, 90), alpha=0.12, s
             ctx.new_path(); ctx.arc(px, py, rad, 0, C.TAU); ctx.set_source(g); ctx.fill()
 
 
+def cloud(ctx, x, y, s, col='paper', seed=1, t=0.0):
+    """one puffy cloud, about 1.5 s wide, its flat base at y + s / 4: a row of puffs, tallest near the middle, all standing on
+    the base (none hangs under it), in one flat colour that may be see-through; each swells and shrinks a hair with t"""
+    r = C.rnd(seed * 97 + 3)
+    base, top = y + 0.25 * s, r.uniform(-0.25, 0.25)              # where along the base the tallest puff stands
+    puffs = []
+    for j in range(5):
+        u = -1 + 0.5 * j + r.uniform(-0.1, 0.1) * (0 < j < 4)
+        pr = s * (0.17 + 0.22 * math.exp(-((u - top) / 0.55) ** 2)) * r.uniform(0.88, 1.12)
+        puffs.append((u * 0.56 * s, pr * (1 + 0.035 * C.wob(t, 0.09, seed * 7.3 + j * 1.9))))
+    ctx.new_path()
+    for dx, pr in puffs:
+        ctx.new_sub_path(); ctx.arc(x + dx, base - pr, pr, 0, C.TAU)
+    (x0, r0), (x1, r1) = puffs[0], puffs[-1]
+    ctx.new_sub_path(); ctx.rectangle(x + x0, base - min(r0, r1), x1 - x0, min(r0, r1))
+    C.fill(ctx, _col(col))
+
+
 def clouds(ctx, t, n=4, seed=1, col='paper', y=(120, 380), size=(140, 260), speed=(8, 22), alpha=1.0):
     """puffy clouds sailing slowly sideways across a band of the sky (y = top and bottom of the band)"""
     r = C.rnd(seed * 171 + 5)
@@ -101,12 +119,7 @@ def clouds(ctx, t, n=4, seed=1, col='paper', y=(120, 380), size=(140, 260), spee
             s = r.uniform(*size)
             cy = r.uniform(*y)
             cx = _wrap(r.uniform(0, span) + r.uniform(*speed) * t, -400, span)
-            puffs = [(r.uniform(-0.55, 0.55) * s, r.uniform(-0.18, 0.05) * s, r.uniform(0.28, 0.42) * s) for _ in range(5)]
-            ctx.new_path()
-            for dx, dy, pr in puffs:
-                ctx.new_sub_path(); ctx.arc(cx + dx, cy + dy, pr, 0, C.TAU)
-            ctx.new_sub_path(); C.rrect(ctx, cx - 0.7 * s, cy - 0.05 * s, 1.4 * s, 0.3 * s, 0.15 * s)
-            C.fill(ctx, c)
+            cloud(ctx, cx, cy, s, c, seed * 31 + i, t)
 
 
 def grass(ctx, t, x0, x1, y, n=60, h=(40, 90), seed=1, col='secondary', wind=0.22, lw=7):

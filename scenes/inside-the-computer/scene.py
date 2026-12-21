@@ -15,7 +15,7 @@ drawn, `problems()` checks that none runs backwards, jumps or overlaps, and `sel
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape, glow, come
+from motionkit.scenes import tone, fit, landscape, glow, come, pieces
 
 STANDINS = {}
 COLS = ('paper', 'accent', 'soft', 'primary', 'paper', 'accent', 'soft')
@@ -498,9 +498,10 @@ def front(ctx, t, dial=0.0, **o):
     lamp = C.mixc(tone('ok'), s.accent, C.clamp(d * 2.2)) if d < 0.5 else C.mixc(s.accent, tone('alarm'), C.clamp((d - 0.5) * 2.6))
     beat = (1 - jam) * (0.82 + 0.18 * math.sin(t * 1.6)) + jam * (0.6 + 0.4 * math.sin(t * 5.0))
     n = 16
+    full = dict(pieces(n, d))
     for i in range(n):                                         # the buffer gauge round the light: it fills as the queue grows
         a = -math.pi / 2 + C.TAU * (i + 0.5) / n
-        k = C.smooth(C.clamp(d * n * 1.02 - i + 0.6))
+        k = full.get(i, 0.0)
         seg = C.mixc(C.mixc(body, s.ink, 0.4), C.mixc(tone('ok'), tone('alarm'), C.clamp(i / (n - 1) * 1.3 - 0.15)), k)
         ctx.new_path(); ctx.arc(jx, jy, jh * 0.66, a - C.TAU / n * 0.36, a + C.TAU / n * 0.36); C.stroke(ctx, seg, p * 0.34, cap_round=False)
     C.circle(ctx, jx, jy, jh * 0.44, C.mixc(body, s.ink, 0.45))

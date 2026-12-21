@@ -7,7 +7,7 @@ first box: x, y, w), label (box), mailbox, person_h. Options: door (0..1 opens t
 """
 import math
 from motionkit import core as C, look, amb, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'visitor': 'stand'}
 
@@ -138,7 +138,7 @@ def front(ctx, t, dial=0.0, **o):
                 jit = r.uniform(-0.06, 0.06)
                 hgt = bw * r.uniform(0.62, 0.8)
                 order = (j * cols_ + (i * 5) % cols_) / (rows_ * cols_)
-                k = C.out_back(C.clamp((d * 1.5 - order * 1.25) * 3.0))
+                k = C.out_back(come(d, (order * 1.25 + 0.17) / 1.5, 0.12))
                 bx = x0 + (i + 0.5 + jit + 0.35 * (j % 2)) * bw
                 by = H * 1.02 - j * bw * 0.72
                 if k > 0.01:

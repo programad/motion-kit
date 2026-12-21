@@ -28,7 +28,7 @@ import functools
 import math
 import cairo
 from motionkit import core as C, look, amb, props, figure as F
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come
 
 YAW, PITCH = -32.0, 18.0                                # the camera on the flight (degrees, the figure rig's own map)
 N = 8                                                   # risers from the hall to the landing
@@ -257,7 +257,7 @@ def _sky(d):
     """the hour in the window: (top, bottom, dusk) from the morning's pale sky to the evening's"""
     s = look.S()
     dusk = C.smooth(C.clamp((d - 0.55) / 0.45))
-    top = C.mixc(C.mixc(tone('sky'), s.primary, 0.15), C.mixc(tone('night'), s.primary, 0.25), dusk)
+    top = C.mixc(deep_sky(0.15), C.mixc(tone('night'), s.primary, 0.25), dusk)
     bot = C.mixc(C.mixc(tone('sky'), s.paper, 0.5), C.mixc(s.accent, s.soft, 0.35), dusk)
     return top, bot, dusk
 
@@ -280,14 +280,14 @@ def _boxes(d):
     landing's bottom spots first) and in (the top of each pile first); the last two wait on the landing."""
     out = []
     for i in range(6):                                   # into the hall, the bottoms of the piles first
-        a_in = C.clamp((d - (0.14 + 0.04 * i)) * 30)
+        a_in = come(d, 0.157 + 0.04 * i, 0.034)
         k = UP.index(i)
-        a_up = C.clamp((d - (0.48 + 0.055 * k)) * 30)
+        a_up = come(d, 0.497 + 0.055 * k, 0.034)
         if a_in > 0 and a_up < 1:
             out.append(('foot', i, a_in * (1 - a_up)))
     for k in range(6):                                   # landing spot k gets the k-th box up
-        a_up = C.clamp((d - (0.48 + 0.055 * k)) * 30)
-        a_flat = C.clamp((d - (0.8 + 0.05 * INTO.index(k))) * 30) if k in INTO else 0.0
+        a_up = come(d, 0.497 + 0.055 * k, 0.034)
+        a_flat = come(d, 0.817 + 0.05 * INTO.index(k), 0.034) if k in INTO else 0.0
         if a_up > 0 and a_flat < 1:
             out.append(('top', k, a_up * (1 - a_flat)))
         if a_flat > 0:
@@ -491,8 +491,7 @@ def _window(ctx, A, P, s, t, d, sky_t, sky_b, dusk):
                 cx = ((t * 0.05 + i * 0.41) % 1.3 - 0.15) * w
                 cy = h * (0.16 + 0.13 * i)
                 col = C.alpha(C.mixc(s.paper, sky_t, 0.15 + 0.45 * dusk), 0.92)
-                for dx, dy, r in ((-0.34, 0.05, 0.2), (0, -0.04, 0.3), (0.32, 0.06, 0.19)):
-                    C.circle(ctx, cx + dx, cy + dy, r, col)
+                amb.cloud(ctx, cx, cy, 0.8, col, i + 1, t)
             roofs = C.mixc(sky_b, C.mixc(s.primary, s.ink, 0.5), 0.45)
             ctx.new_path(); ctx.move_to(-0.1, h + 0.1)
             for x, y in ((0.0, 0.7), (0.17, 0.7), (0.17, 0.58), (0.33, 0.58), (0.33, 0.75), (0.54, 0.75), (0.54, 0.55), (0.61, 0.49), (0.69, 0.55), (0.69, 0.68), (1.0, 0.68)):

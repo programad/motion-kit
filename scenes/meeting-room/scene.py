@@ -8,7 +8,7 @@ Options: diagram=False (the film draws its own board), hours (the clock at dial 
 """
 import math
 from motionkit import core as C, look, props
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, come
 
 STANDINS = {'presenter': 'stand', 'seat_2': 'bust'}
 
@@ -59,23 +59,26 @@ def _spaghetti(ctx, box, d, t):
     lw = max(2.0, w * 0.006)
     with C.clip(ctx, lambda: ctx.rectangle(x, y, w, h)):
         for i, (nx, ny) in enumerate(nodes):
-            k = C.smooth(C.clamp(d * 5 - i * 0.5))
+            k = come(d, 0.06 + i * 0.08, 0.12)                    # all five are there before an arrow needs them
             if k > 0.01:
                 bw_, bh_ = w * 0.11, h * 0.16
                 ctx.new_path(); C.rrect(ctx, nx - bw_ / 2, ny - bh_ / 2, bw_ * k, bh_, h * 0.02)
                 C.stroke(ctx, C.alpha(cols[i % 4], 0.9 * C.clamp(k * 5)), lw)
         pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 2), (1, 3), (4, 0), (2, 4), (3, 0), (4, 1), (1, 4), (0, 3), (2, 0), (3, 1)]
         for j, (a, b) in enumerate(pairs):
-            k = C.smooth(C.clamp(d * 9.5 - 1.8 - j * 0.55))
+            k = come(d, (2.3 + j * 0.55) / 9.5, 0.1)
+            r1, r2 = r.random() - 0.5, r.random() - 0.5
             if k <= 0.01:
                 continue
             (x0, y0), (x1, y1) = nodes[a], nodes[b]
-            bend = (r.random() - 0.5) * h * (0.5 + 1.2 * j / len(pairs))
-            mx, my = (x0 + x1) / 2 + (r.random() - 0.5) * w * 0.1 * (j > 3), (y0 + y1) / 2 + bend
+            bend = r1 * h * (0.5 + 1.2 * j / len(pairs))
+            mx, my = (x0 + x1) / 2 + r2 * w * 0.1 * (j > 3), (y0 + y1) / 2 + bend
             pts = []
-            for q in range(25):
-                u = q / 24 * k
-                pts.append(((1 - u) ** 2 * x0 + 2 * u * (1 - u) * mx + u * u * x1, (1 - u) ** 2 * y0 + 2 * u * (1 - u) * my + u * u * y1))
+            for u in (q / 48 for q in range(49)):                # from the edge of one box to the edge of the other
+                px, py = (1 - u) ** 2 * x0 + 2 * u * (1 - u) * mx + u * u * x1, (1 - u) ** 2 * y0 + 2 * u * (1 - u) * my + u * u * y1
+                if all(abs(px - nx) > w * 0.062 or abs(py - ny) > h * 0.1 for nx, ny in (nodes[a], nodes[b])):
+                    pts.append((px, py))
+            pts = pts[:max(4, int(round(len(pts) * k)))]
             C.line(ctx, pts, C.alpha(cols[(j + 1) % 4], 0.85), lw)
             tip = C.smooth(C.clamp((k - 0.8) / 0.18))
             if tip > 0:
@@ -117,8 +120,8 @@ def back(ctx, t, dial=0.0, **o):
     for i, x in enumerate(A['_']['xs']):
         k = C.smooth(C.clamp(d * 2.4 - 0.5 - 0.3 * (i % 3)))
         dx = (r.random() - 0.5) * ph * 0.5 * k
-        up = ph * 0.1 * k
-        props.office_chair(ctx, x + dx, A['table'][1] + ph * 0.42 - up, ph * 0.98 * (1 - 0.06 * k), col=('primary', 'secondary')[i % 2],
+        up = ph * 0.05 * k                                   # a seat is lower than a table: only the backs and the arms show over it
+        props.office_chair(ctx, x + dx, A['table'][1] + ph * 0.42 - up, ph * 0.82 * (1 - 0.06 * k), col=('primary', 'secondary')[i % 2],
                            turn=(r.random() - 0.5) * 2 * k + 0.08 * math.sin(t * 0.5 + i) * (0.3 + k), shadow=False)
     if n > 0.01:
         with C.bleed():
@@ -136,11 +139,11 @@ def front(ctx, t, dial=0.0, **o):
     wood = C.mixc(tone('wood'), s.paper, 0.12)
     with C.bleed():
         C.soft_shadow(ctx, tx, H + 10, tw * 0.5, ph * 0.1, 0.2)
-        C.rect(ctx, tx - tw * 0.44, ty + ph * 0.05, tw * 0.88, H - ty + 60, C.mixc(wood, s.ink, 0.3))
+        C.rect(ctx, tx - tw * 0.47, ty + ph * 0.05, tw * 0.94, H - ty + 60, C.mixc(wood, s.ink, 0.3))
         look.block(ctx, lambda: C.rrect(ctx, tx - tw / 2, ty, tw, ph * 0.08, ph * 0.03), wood, shadow=False)
     xs = A['_']['xs']
     for i in range(6):                                         # cups and paper arrive as it drags on
-        k = C.out_back(C.clamp(d * 3.6 - 0.6 - i * 0.45))
+        k = C.out_back(come(d, (1.1 + i * 0.45) / 3.6, 0.12))
         if k > 0.01:
             x = xs[i % 4] + ph * (0.24 if i % 2 else -0.26)
             with C.grow_from(ctx, x, ty, k):

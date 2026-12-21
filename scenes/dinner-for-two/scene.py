@@ -11,8 +11,8 @@ Anchors: seat_l, seat_r, table (x, y of the middle of the table top), plate_l, p
 (the flame), between (a point between the two faces), window (box), floor, person_h.
 """
 import math
-from motionkit import core as C, look, amb, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow, come, pieces, arrive
+from motionkit import core as C, extras, look, amb, props, buildings as B
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come, pieces, arrive
 
 STANDINS = {'seat_l': ('bust', 0.56), 'seat_r': ('bust', 0.56)}
 SHEET = {'close': {}}
@@ -127,7 +127,7 @@ def _window(ctx, A, s, t, d, n):
     frame = C.mixc(s.ink, s.muted, 0.25)
     look.block(ctx, lambda: ctx.rectangle(x - ph * 0.03, y - ph * 0.03, w + ph * 0.06, h + ph * 0.06), frame, shadow=False)
     with C.clip(ctx, lambda: ctx.rectangle(x, y, w, h)):
-        top = C.mixc(C.mixc(tone('sky'), s.primary, 0.55), tone('night'), 0.25 + 0.75 * n)
+        top = C.mixc(deep_sky(0.55), tone('night'), 0.25 + 0.75 * n)
         bot = C.mixc(C.mixc(s.accent, tone('alarm'), 0.35), C.mixc(tone('night'), s.primary, 0.3), n)
         ctx.set_source(C.lgrad(0, y, 0, y + h, [(0, top), (0.75, bot), (1, bot)])); ctx.paint()
         if n > 0.3:                                          # stars once the sky is dark enough
@@ -286,17 +286,6 @@ def _candle(ctx, x, y, h, s, t, left, seed=0):
     return fy - fh
 
 
-def _diner(ctx, x, top, h, face, col, hair, t, seed):
-    """a diner at a far table, seen from the side with no face: shoulders over the table, the back of the head"""
-    lean = 0.06 + 0.03 * math.sin(t * 0.7 + seed * 1.3)
-    with C.at(ctx, x, top, rot=face * lean):
-        look.block(ctx, lambda: C.rrect(ctx, -h * 0.075, -h * 0.33, h * 0.15, h * 0.34, h * 0.06), col, shadow=False, outline=False)
-        C.line(ctx, [(face * h * 0.02, -h * 0.27), (face * h * 0.1, -h * 0.13), (face * h * 0.2, -h * 0.2)], C.mixc(col, look.S().ink, 0.1), h * 0.045)
-        C.circle(ctx, face * h * 0.015, -h * 0.415, h * 0.075, C.mixc(tone('skin'), look.S().ink, 0.1 * (seed % 3)))
-        C.circle(ctx, -face * h * 0.012, -h * 0.425, h * 0.078, hair)     # turned a little away: the hair hides the face
-        C.circle(ctx, face * h * 0.02, -h * 0.41, h * 0.016, C.mixc(tone('skin'), look.S().ink, 0.1 * (seed % 3) + 0.08))
-
-
 def _back_table(ctx, A, s, t, d, x, yf, k, i, o):
     """a table further back with a candle and two diners who leave as the night goes on, then the chairs go up"""
     ph = A['person_h']
@@ -311,8 +300,8 @@ def _back_table(ctx, A, s, t, d, x, yf, k, i, o):
         j = i * 2 + (q + 1) // 2
         C.group(ctx, lambda: _chair(ctx, cx, yf, h, -q, chair, s), C.clamp(2 - 2 * up))
         if o.get('crowd', True):
-            hair = C.mixc(s.ink, (s.accent, tone('wood'), s.muted, s.ink)[j % 4], 0.3)
-            C.group(ctx, lambda: _diner(ctx, cx, yf - h * SEAT_H, h, -q, C.mixc(cols[(j + 1) % 4], s.ink, 0.15), hair, t, j), 1 - _gone(d, j, 4))
+            C.group(ctx, lambda: extras.sitter(ctx, cx, yf - h * SEAT_H, h, C.mixc(cols[(j + 1) % 4], s.ink, 0.15), t, j, view='side', face=-q,
+                                               sway=0.03 * math.sin(t * 0.7 + j * 1.3), drop=SEAT_H), 1 - _gone(d, j, 4))
     _cloth(ctx, x, top, yf, tw, h, s)
     for q in (-1, 1):                                           # then the chairs go up, set down on the table from above
         C.group(ctx, lambda: _chair_up(ctx, x + q * tw * 0.25, top - h * 0.12 * (1 - up), h, q, chair, s), C.clamp(2 * up - 1))

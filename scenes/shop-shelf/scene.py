@@ -7,7 +7,7 @@ one), banner (box), person_h.
 """
 import math
 from motionkit import core as C, look, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'shopper': 'stand'}
 
@@ -101,7 +101,7 @@ def front(ctx, t, dial=0.0, **o):
     ph = A['person_h']
     with C.bleed():
         for i in range(4):
-            k = C.out_back(C.clamp(d * 3.4 - 1.0 - i * 0.45))
+            k = C.out_back(come(d, (1.5 + i * 0.45) / 3.4, 0.12))
             if k > 0.01:
                 bx = W * (0.08 + 0.27 * i + 0.05 * math.sin(i * 5))
                 by = H * (0.985 + 0.012 * (i % 2))

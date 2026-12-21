@@ -15,7 +15,7 @@ coat rack's two front hooks), mat (the middle of the doormat), mirror (box), flo
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow, come, pieces, arrive
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come, pieces, arrive
 
 SEAT_H = 0.2214                                         # the bench's seat top above the floor, in person heights (pop-sam's)
 STANDINS = {'hall': 'stand', 'bench': ('seated', 1.0)}
@@ -291,7 +291,7 @@ def _tulips(ctx, x, top, ph, s, t, S):
     vase = lambda: C.poly(ctx, [(x - ph * 0.03, top - vh), (x + ph * 0.03, top - vh), (x + ph * 0.045, top - vh * 0.25), (x + ph * 0.035, top), (x - ph * 0.035, top), (x - ph * 0.045, top - vh * 0.25)])
     look.block(ctx, vase, C.alpha(C.mixc(tone('sky'), s.paper, 0.5), 0.85), shadow=False)
     with C.clip(ctx, vase):
-        C.rect(ctx, x - ph * 0.06, top - vh * 0.5, ph * 0.12, vh * 0.5, C.alpha(C.mixc(tone('sky'), s.primary, 0.2), 0.4 * (1 - 0.6 * wilt)))
+        C.rect(ctx, x - ph * 0.06, top - vh * 0.5, ph * 0.12, vh * 0.5, C.alpha(deep_sky(0.2), 0.4 * (1 - 0.6 * wilt)))
     cols = (s.accent, tone('alarm'), C.mixc(s.accent, s.soft, 0.5))
     for i, q in enumerate((-1, 0, 1)):
         sway = 0.035 * math.sin(t * 0.8 + i * 2.0)
@@ -401,7 +401,7 @@ def _letter(ctx, ph, s, kind, i, flat=1.0):
         C.line(ctx, [(-w / 2, -h / 2), (0, h * 0.05), (w / 2, -h / 2)], C.alpha(s.ink, 0.18), ph * 0.003)
         C.rect(ctx, w * 0.28, -h * 0.38, w * 0.14, h * 0.28, C.mixc(s.accent, s.primary, 0.5))
     elif kind == 'card':
-        C.rect(ctx, -w * 0.45, -h * 0.4, w * 0.4, h * 0.8, C.mixc(tone('sky'), s.primary, 0.3), ph * 0.002)
+        C.rect(ctx, -w * 0.45, -h * 0.4, w * 0.4, h * 0.8, deep_sky(0.3), ph * 0.002)
     else:
         for q in range(3):
             C.rect(ctx, -w * 0.4, -h * 0.3 + q * h * 0.2, w * 0.8, h * 0.06, C.alpha(s.paper, 0.6))

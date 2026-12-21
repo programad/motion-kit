@@ -877,7 +877,7 @@ def plane(ctx, x, y, L, col='paper', tail='primary', facing=1, tilt=0.0, gear=0.
         return (x + f * u * L, y - v * L)
 
     if shadow:
-        C.soft_shadow(ctx, x, y + L * 0.16, L * 0.45, L * 0.02, 0.22)
+        C.soft_shadow(ctx, x, y + L * 0.114, L * 0.45, L * 0.02, 0.22)             # where the wheels stand
     # the far wing and the far tailplane, a shade darker, behind the body
     far = C.mixc(body_col, s.ink, 0.25)
     C.poly(ctx, [P(0.06, 0.03), P(-0.13, 0.085), P(-0.18, 0.085), P(-0.08, 0.03)]); C.fill(ctx, far)
@@ -888,7 +888,7 @@ def plane(ctx, x, y, L, col='paper', tail='primary', facing=1, tilt=0.0, gear=0.
     # the wheels, when down
     g = C.smooth(C.clamp(gear))
     if g > 0.01:
-        for u, n in ((0.36, 1), (-0.06, 2)):
+        for u, n in ((0.36, 1), (-0.075, 2)):
             for q in range(n):
                 wx_, wy_ = P(u - q * 0.035, -0.052 - 0.045 * g)
                 C.line(ctx, [P(u - q * 0.035, -0.04), (wx_, wy_)], C.mixc(metal, s.ink, 0.3), L * 0.008)
@@ -912,17 +912,18 @@ def plane(ctx, x, y, L, col='paper', tail='primary', facing=1, tilt=0.0, gear=0.
     # the near tailplane, the near wing and its engine
     C.poly(ctx, [P(-0.37, 0.0), P(-0.49, -0.035), P(-0.515, -0.035), P(-0.45, 0.0)])
     C.fill(ctx, C.mixc(body_col, s.ink, 0.1))
-    eng = [P(0.0, -0.065), P(0.0, -0.118), P(-0.1, -0.11), P(-0.1, -0.072)]
-    look.block(ctx, lambda: _rpoly(ctx, eng, L * 0.014), C.mixc(body_col, s.ink, 0.06), shadow=False)
-    C.rect(ctx, min(P(-0.012, 0)[0], P(0.004, 0)[0]), y + L * 0.063, L * 0.016, L * 0.057, tc, L * 0.004)
-    wing = [P(0.07, -0.02), P(-0.17, -0.1), P(-0.23, -0.1), P(-0.1, -0.02)]
-    look.block(ctx, lambda: _rpoly(ctx, wing, L * 0.01), C.mixc(body_col, s.ink, 0.12), shadow=False)
-    C.poly(ctx, [P(-0.17, -0.1), P(-0.23, -0.1), P(-0.245, -0.128), P(-0.222, -0.128)]); C.fill(ctx, tc)
+    # (all of it clear of the runway, ahead of the wheels, which stand behind the engine in full view)
+    eng = [P(0.05, -0.05), P(0.05, -0.097), P(-0.03, -0.089), P(-0.045, -0.056)]
+    look.block(ctx, lambda: _rpoly(ctx, eng, L * 0.013), C.mixc(body_col, s.ink, 0.3), shadow=False)
+    C.rect(ctx, min(P(0.038, 0)[0], P(0.053, 0)[0]), y + L * 0.048, L * 0.015, L * 0.051, tc, L * 0.005)
+    wing = [P(0.075, -0.022), P(-0.175, -0.077), P(-0.232, -0.077), P(-0.1, -0.018)]
+    C.poly(ctx, [P(-0.185, -0.074), P(-0.23, -0.074), P(-0.262, -0.03), P(-0.243, -0.03)]); C.fill(ctx, tc)       # the winglet turns up
+    look.block(ctx, lambda: _rpoly(ctx, wing, L * 0.01), C.mixc(body_col, s.ink, 0.13), shadow=False)
     if lights > 0.01:
         k = C.smooth(C.clamp(0.2 + math.sin(t * 2 * math.pi * 0.7) * 1.2)) * lights
         _glow(ctx, *P(-0.03, 0.06), L * 0.05, _tone('alarm'), 0.8 * k)
         C.circle(ctx, *P(-0.03, 0.056), L * 0.006, C.alpha(_tone('alarm'), 0.3 + 0.7 * k))
-        _glow(ctx, *P(-0.235, -0.115), L * 0.035, s.paper, 0.7 * (1 - k) * lights)
+        _glow(ctx, *P(-0.25, -0.035), L * 0.035, s.paper, 0.7 * (1 - k) * lights)
     ctx.restore()
     return {'nose': P(0.5, -0.008), 'tail': P(-0.5, 0.045), 'windows': wb, 'fin': (min(P(-0.47, 0)[0], P(-0.4, 0)[0]), y - L * 0.17, L * 0.07, L * 0.1),
             'ground': y + L * (0.052 + 0.045 + 0.017)}

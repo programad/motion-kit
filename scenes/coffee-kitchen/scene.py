@@ -7,7 +7,7 @@ queue_2, queue_3, machine (the pot's box), fridge (the door's box), clock, count
 """
 import math
 from motionkit import core as C, look, props
-from motionkit.scenes import tone, fit, landscape, pieces
+from motionkit.scenes import tone, fit, landscape, pieces, come
 
 STANDINS = {'drinker': 'stand'}
 
@@ -121,7 +121,7 @@ def back(ctx, t, dial=0.0, **o):
     # mugs waiting on the counter: more of them as the pot runs dry
     from motionkit import widgets as Wd
     for i in range(4):
-        k = C.out_back(C.clamp(d * 3.5 - 0.6 - i * 0.6))
+        k = C.out_back(come(d, (1.1 + i * 0.6) / 3.5, 0.12))
         if k > 0.01:
             ux = mx + mh * (0.75 + 0.3 * i)
             with C.grow_from(ctx, ux, top, k):

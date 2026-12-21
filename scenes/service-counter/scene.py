@@ -7,8 +7,8 @@ top), stamp (box), ticket (box), shelf (box), clock, floor, person_h. Options: p
 queue=False (the film draws its own).
 """
 import math
-from motionkit import core as C, look, props
-from motionkit.scenes import tone, fit, landscape
+from motionkit import core as C, extras, look, props
+from motionkit.scenes import tone, fit, landscape, come
 
 STANDINS = {'customer': 'stand', 'clerk': 'stand'}
 
@@ -45,13 +45,6 @@ def framings():
             'insert': fit(3.2, cx + A['_']['cw'] * 0.3, top - ph * 0.08)}
 
 
-def _person(ctx, x, y, h, col, lean=0.0):
-    """a plain waiting figure: a round head on a soft body, one colour"""
-    with C.at(ctx, x, y, rot=lean):
-        look.block(ctx, lambda: C.rrect(ctx, -h * 0.14, -h * 0.78, h * 0.28, h * 0.78, h * 0.11), col, shadow=False)
-        look.block(ctx, lambda: ctx.arc(0, -h * 0.89, h * 0.11, 0, 2 * math.pi), col, shadow=False)
-
-
 def _queue(ctx, t, d, A, row):
     """the people behind the customer (row 0, on the floor line) or the line doubling back along the wall (row 1)"""
     s = look.S()
@@ -60,11 +53,10 @@ def _queue(ctx, t, d, A, row):
     x0 = A['customer'][0]
     n = int((x0 + ph) / gap) + 1
     for i in range(1, n + 1) if row == 0 else range(n + 1, 2 * n + 2):
-        k = C.smooth(C.clamp((d * (2 * n + 2) * 1.08 - (i - 1) + 0.999) / 1.4)) if i > 1 else 1.0
+        k = come(d, (i - 1.3) / ((2 * n + 2) * 1.08), 0.08) if i > 1 else 1.0
         if k <= 0.004:
             continue
-        sway = math.sin(t * 0.8 + i * 1.7) * 0.025
-        tone_ = C.mixc(C.mixc((s.secondary, s.primary, s.accent, s.muted)[i % 4], s.muted, 0.55), tone('wall'), 0.15 + (0.4 if row else 0.0))
+        sway = math.sin(t * 0.8 + i * 1.7) * 0.012
         if row == 0:
             x, y, h = x0 - i * gap, fl, ph * (0.94 + 0.08 * math.sin(i * 2.3))
         else:
@@ -73,7 +65,9 @@ def _queue(ctx, t, d, A, row):
             if x > x0 - gap * 0.6:
                 continue
         x -= gap * 0.9 * (1 - k)                              # each steps in from the end of the line
-        C.group(ctx, lambda x=x, y=y, h=h, tone_=tone_, sway=sway: _person(ctx, x, y, h, tone_, sway), k)
+        C.group(ctx, lambda x=x, y=y, h=h, i=i, sway=sway: extras.stander(ctx, x, y, h, extras.clothes(i + 2, 0.5), t, i, view='side',   # all facing the counter,
+                                                                            face=1 if row == 0 else -1, sway=sway,                   # or doubling back
+                                                                            hazy=0.45 if row else 0.0, haze=tone('wall')), k)
 
 
 def back(ctx, t, dial=0.0, **o):

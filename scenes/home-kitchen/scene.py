@@ -16,7 +16,7 @@ sit(name, build, fitted=True)). Anchors: sink, kettle, door (feet), seat_l, seat
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow, come, arrive
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow, come, arrive
 
 STANDINS = {'sink': 'stand', 'seat_l': ('seated-r', 1.0), 'seat_r': ('seated-l', 1.0)}
 SHEET = {'medium': {}}
@@ -213,7 +213,7 @@ def _window(ctx, A, s, t, S):
     low = abs(S['sun'] - 0.5) * 2
     frame = C.mixc(s.paper, s.muted, 0.12)
     look.block(ctx, lambda: C.rrect(ctx, gx - ph * 0.035, gy - ph * 0.035, gw + ph * 0.07, gh + ph * 0.07, ph * 0.012), frame, shadow=False)
-    top = C.mixc(C.mixc(tone('sky'), s.primary, 0.15), C.mixc(tone('night'), s.primary, 0.2), n)
+    top = C.mixc(deep_sky(0.15), C.mixc(tone('night'), s.primary, 0.2), n)
     hor = C.mixc(C.mixc(top, s.paper, 0.3), s.accent, 0.55 * low * (1 - n))
     with C.clip(ctx, lambda: ctx.rectangle(gx, gy, gw, gh)):
         ctx.set_source(C.lgrad(0, gy, 0, gy + gh, [(0, top), (1, hor)])); ctx.paint()
@@ -223,8 +223,7 @@ def _window(ctx, A, s, t, S):
         for i in range(2):                                      # clouds drifting by day
             cx = gx + ((t * gw * 0.015 * (1 + i * 0.6) + gw * (0.15 + 0.5 * i)) % (gw * 1.5)) - gw * 0.25
             cy = gy + gh * (0.2 + 0.22 * i)
-            for dx, rr in ((-0.07, 0.045), (0, 0.065), (0.08, 0.045)):
-                C.circle(ctx, cx + dx * gw, cy, rr * gw, C.alpha(C.mixc(s.paper, s.accent, 0.3 * low), 0.85 * (1 - n)))
+            amb.cloud(ctx, cx, cy, gw * 0.19, C.alpha(C.mixc(s.paper, s.accent, 0.3 * low), 0.85 * (1 - n)), i + 2, t)
         leaf = C.mixc(C.mixc(tone('plant'), s.ink, 0.25), C.mixc(C.mixc(tone('night'), tone('plant'), 0.3), s.ink, 0.1), 0.7 * n)
         trunk = C.mixc(C.mixc(tone('wood'), s.ink, 0.4), tone('night'), 0.6 * n)
         tx0 = gx + gw * 0.82

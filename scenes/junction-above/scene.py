@@ -12,7 +12,7 @@ cars=False, green ('ew' or 'ns' holds one road green; default they take turns).
 """
 import math
 from motionkit import core as C, look, vehicles
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, deep_sky, fit, landscape, glow
 
 STANDINS = {}
 COLS = ('primary', 'accent', 'paper', 'secondary', 'soft', 'muted')
@@ -181,7 +181,7 @@ def _roof(ctx, i, box, n, t):
                     C.line(ctx, [(fx_, fy_), (fx_ + math.cos(a) * L * 0.09, fy_ + math.sin(a) * L * 0.09)], C.alpha(s.paper, 0.7), L * 0.025)
                 if rw_ > L * 1.4 and rh > L * 1.4:
                     sx_, sy_ = rx + rw_ * 0.62, ry + rh * 0.66
-                    lit = C.mixc(C.mixc(tone('sky'), s.primary, 0.35), C.mixc(s.paper, s.accent, 0.5), n if (i + q) % 2 else n * 0.3)
+                    lit = C.mixc(deep_sky(0.35), C.mixc(s.paper, s.accent, 0.5), n if (i + q) % 2 else n * 0.3)
                     C.rect(ctx, sx_, sy_, L * 0.5, L * 0.34, lit, L * 0.03)                                  # a skylight, lit at night
                     C.rect(ctx, sx_ + L * 0.24, sy_, L * 0.02, L * 0.34, C.alpha(s.ink, 0.3))
                     if (i + q) % 2:

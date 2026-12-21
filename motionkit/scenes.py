@@ -28,7 +28,7 @@ In a film:
         person(ctx, *A['seat'], ...)                        # the film's own cast, placed on an anchor
         DESK.front(ctx, t, dial=C.lin(t, 0, 8))
 """
-import argparse, importlib.util, math, os, subprocess, sys, types
+import argparse, colorsys, importlib.util, math, os, re, subprocess, sys, types
 import cairo
 from concurrent.futures import ThreadPoolExecutor
 from . import core as C
@@ -64,6 +64,22 @@ def tone(name):
         return s.colors[name]
     return TONES[name](s)
 
+
+def deep_sky(k):
+    """the sky higher up, or the sea and glass under it: the brand's sky made deeper by k (0..1) in its own hue. A sky
+    mixed with the brand's main colour turns to mud when that colour is warm (a teal sky and a coral give grey)"""
+    s = _style.CURRENT
+    sky = tone('sky')
+    h0, l0, s0 = colorsys.rgb_to_hls(*sky[:3])
+    near = None
+    for c in (s.primary, s.secondary, s.soft, s.accent):          # the brand's colour that is the same hue, if it has one
+        h, l_, sat = colorsys.rgb_to_hls(*c[:3])
+        gap = abs((h - h0 + 0.5) % 1.0 - 0.5)
+        if sat > 0.25 and s0 > 0.08 and gap < 0.12 and l_ < l0 and (near is None or gap < near[0]):
+            near = (gap, c)
+    if near:
+        return C.mixc(sky, near[1], k)
+    return (*colorsys.hls_to_rgb(h0, l0 * (1 - 0.5 * k), s0), *sky[3:])
 
 
 def landscape():
@@ -309,6 +325,24 @@ def held(sc):
     return out
 
 
+_BY_HAND = re.compile(r'clamp\([^#\n]*\b(?:d|dial)\b[^#\n]*-\s*(?:[\d.]+\s*-\s*)?(?:i|j|order|rank)\b')
+
+
+def by_hand(src):
+    """[line number] where a scene times things that come one by one with the dial by hand (clamp(dial * 3 - i)): one of
+    them is half there wherever a film holds the dial. come() and pieces() step aside from those places"""
+    return [n for n, ln in enumerate(src.splitlines(), 1) if _BY_HAND.search(ln.split('#')[0])]
+
+
+_MUD = re.compile(r"mixc\(tone\('sky'\), *(?:s|look\.S\(\))\.(?:primary|accent)\b")
+
+
+def muddy_sky(src):
+    """[line number] where a scene mixes the sky straight with the brand's main or accent colour: a warm one turns the sky
+    grey. deep_sky() keeps the sky's own hue"""
+    return [n for n, ln in enumerate(src.splitlines(), 1) if _MUD.search(ln.split('#')[0])]
+
+
 def check_one(slug, brand):
     """what is wrong with one ready scene at the current screen size: [problem, ...]"""
     import numpy as np
@@ -328,6 +362,10 @@ def check_one(slug, brand):
         return bad
     if not (sc.__doc__ or '').strip():
         bad.append(f'{slug}: scene.py has no module docstring')
+    with open(sc.__file__, encoding='utf-8') as f:
+        src = f.read()
+    bad += [f'{slug}: scene.py:{n} times things by hand with the dial, so one rests half there: use come() or pieces()' for n in by_hand(src)]
+    bad += [f'{slug}: scene.py:{n} mixes the sky with the main colour, which turns to mud when that is warm: use deep_sky()' for n in muddy_sky(src)]
     fr = sc.framings()
     for need in ('wide', 'close'):
         if need not in fr:

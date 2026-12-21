@@ -9,7 +9,7 @@ import math
 from motionkit import widgets as Wd
 import cairo
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit as _fit, landscape as _land, glow
+from motionkit.scenes import tone, fit as _fit, landscape as _land, glow, come
 
 STANDINS = {'seat': 'bust'}             # the review sheet puts a grey person here
 
@@ -264,7 +264,7 @@ def back(ctx, t, dial=0.0, **o):
         nx = mx + mw - 10 + r.uniform(-8, 18) if i % 2 else mx - 30 + r.uniform(-10, 10)
         ny = my + 10 + (i // 2) * 52
         rot = r.uniform(-0.2, 0.2)
-        k = C.clamp(1 + 5 * dial - i) if i else 1.0      # each note is stuck on over a fifth of the dial, never popped
+        k = come(dial, (i - 0.5) / 5, 0.12) if i else 1.0      # each note is stuck on over a stretch of the dial
         if k <= 0.004:
             continue
         gx, gy = turned(nx + 22, ny + 22, A)
@@ -349,7 +349,7 @@ def front(ctx, t, dial=0.0, **o):
     gap = 80 if _land() else 62
     spots = [(0, top * 0.62), (-gap, top * 0.52), (-2 * gap, top * 0.45), (-3 * gap, top * 0.4)]   # all to the left: the right edge stays clear in every framing
     for i in reversed(range(len(spots))):
-        k = C.clamp(3 * C.clamp(dial) - i + 1) if i else 1.0     # each mug fades in over a quarter of the dial
+        k = come(C.clamp(dial), (i - 0.5) / 3, 0.12) if i else 1.0     # each mug fades in over a stretch of the dial
         if k <= 0.004:
             continue
         x, y = mxm + spots[i][0], dy + spots[i][1]

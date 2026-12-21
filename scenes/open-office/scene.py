@@ -7,8 +7,8 @@ colour. Anchors: desk_1..3, screen_1..3, boss, door (box), clock, floor, person_
 follows the dial), door (0..1 opens the glass door).
 """
 import math
-from motionkit import core as C, look, props, vehicles
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit import core as C, extras, look, props
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'desk_1': ('bust', 0.8), 'desk_2': ('bust', 0.8), 'desk_3': ('bust', 0.8), 'boss': 'stand'}
 
@@ -99,11 +99,12 @@ def back(ctx, t, dial=0.0, **o):
         x = xs[0] - step * 0.5 + j * step * sc * 1.25 + step * 0.4
         if x < A['door'][0] + A['door'][2] + G['dw'] * 0.2 and landscape():
             continue
-        up = C.out_back(C.clamp(k * 2.2 - 0.25 * (j % 3)))                    # they stand up one after the other
-        hr = ph * 0.085 * sc
-        hy = by - ph * sc * 1.04 - ph * sc * 0.4 * up + math.sin(t * 1.1 + j) * ph * 0.006
+        up = come(d, (0.38, 0.57, 0.68)[j % 3], 0.14)                         # they stand up one after the other
+        hh = ph * 0.92                                                          # a little bigger than the desks, so a head shows over its screen
         props.office_chair(ctx, x, by, ph * 0.82 * sc, col=('secondary', 'primary')[j % 2], turn=0.5 * up * (1 if j % 2 else -1), shadow=False)
-        vehicles.bust(ctx, x, hy, hr * 1.25)
+        # sitting, then up on the feet: the same body, lower while it sits (the desk hides the knees)
+        extras.stander(ctx, x, by + ph * 0.02, hh, C.mixc(extras.clothes(j + 2), s.ink, 0.1), t, j + 1, view='front', arms=False, shadow=False,
+                       down=0.2 * (1 - up))
         a = props.desk(ctx, x, by + ph * 0.03, G['dw'] * sc, ph * 0.54 * sc, shadow=False)
         glow(ctx, x, a['top'] - G['mw'] * sc * 0.5, G['mw'] * sc * 0.9, C.mixc(tone('glow'), alarm, k), 0.3 + 0.1 * math.sin(t * 0.45 + j) + 0.25 * k * (0.6 + 0.4 * math.sin(t * 5 + j)))
         props.monitor(ctx, x, a['top'], G['mw'] * sc, back=True)

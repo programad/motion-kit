@@ -1,7 +1,7 @@
 """Places: how things come and go with the dial, and the checks that watch it."""
-import os, types, unittest
+import colorsys, glob, os, types, unittest
 
-from motionkit import amb, core as C, scenes, steady, style, vfx
+from motionkit import amb, core as C, extras, scenes, steady, style, vehicles, vfx
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -13,6 +13,13 @@ def place(front):
 
 def box(ctx, a=1.0, x=600):
     C.rect(ctx, x, 300, 400, 400, (0.95, 0.8, 0.3, a))
+
+
+def inked(draw):
+    """how much of every pixel a drawing covers or changes (0..255), over a flat ground"""
+    ground = lambda ctx: C.rect(ctx, 0, 0, C.W, C.H, (0.0, 0.0, 0.5, 1))
+    a = steady.picture(lambda ctx, t: (ground(ctx), draw(ctx, t)), 1.0, 1.0).astype(int)
+    return abs(a - steady.picture(lambda ctx, t: ground(ctx), 1.0, 1.0).astype(int)).max(axis=2)
 
 
 class Dial(unittest.TestCase):
@@ -37,6 +44,50 @@ class Dial(unittest.TestCase):
     def test_the_check_finds_a_clock_the_dial_scales(self):
         self.assertTrue(scenes.scaled_clock(place(lambda ctx, t, d: box(ctx, x=600 + 400 * C.math.sin(t * (1 + d))))))
         self.assertFalse(scenes.scaled_clock(place(lambda ctx, t, d: box(ctx, x=600 + 400 * C.mix(C.math.sin(t), C.math.sin(2 * t), d)))))
+
+    def test_the_check_finds_a_row_timed_by_hand(self):
+        self.assertEqual(scenes.by_hand('k = C.clamp(d * 3 - i)\nk = come(d, (i + 0.5) / 4)\nk = C.clamp((d - 0.4) / 0.5)'), [1])
+
+
+class Sky(unittest.TestCase):
+    def test_a_deep_sky_keeps_the_hue_of_the_sky_in_every_look(self):
+        """a teal sky mixed with a coral main colour is grey"""
+        was = style.CURRENT
+        try:
+            for brand in glob.glob(os.path.join(scenes.ROOT, 'styles', '*', 'brand.json')):
+                style.load(brand)
+                h0, l0, s0 = colorsys.rgb_to_hls(*scenes.tone('sky')[:3])
+                h, l1, s1 = colorsys.rgb_to_hls(*scenes.deep_sky(0.3)[:3])
+                self.assertLess(l1, l0 + 1e-6, brand)
+                if s0 > 0.15:
+                    self.assertLess(abs((h - h0 + 0.5) % 1 - 0.5), 0.1, brand)
+                    self.assertGreater(s1, s0 * 0.6, brand)
+        finally:
+            style.CURRENT = was
+
+    def test_a_cloud_stands_on_a_flat_base(self):
+        for seed in range(1, 9):
+            pic = inked(lambda ctx, t: amb.cloud(ctx, 900, 500, 400, (1, 1, 1, 1), seed, t))
+            rows = pic.max(axis=1).nonzero()[0]
+            self.assertLessEqual(rows[-1], 601)
+            self.assertGreater((pic[597] > 60).sum(), 330, seed)     # the base is one line, not the feet of five balls
+
+
+class Standing(unittest.TestCase):
+    def test_the_wheels_are_the_lowest_thing_on_a_plane(self):
+        got = {}
+        pic = inked(lambda ctx, t: got.update(vehicles.plane(ctx, 960, 400, 1500, gear=1.0, t=t, shadow=False)))
+        low = pic.max(axis=1).nonzero()[0][-1]
+        self.assertLess(abs(low - got['ground']), 4)
+        near = (pic[int(low) - 6] > 60).nonzero()[0]                # only tyres down there: a few short runs
+        self.assertLess(len(near), 0.08 * 1500)
+
+    def test_someone_getting_up_keeps_the_feet_on_the_floor(self):
+        for view in ('front', 'back', 'side'):
+            low = [inked(lambda ctx, t: extras.stander(ctx, 900, 900, 700, (0.8, 0.2, 0.2, 1), t, 2, view=view, shadow=False, down=q))
+                   .max(axis=1).nonzero()[0] for q in (0.0, 0.2)]
+            self.assertLess(abs(int(low[0][-1]) - int(low[1][-1])), 4, view)
+            self.assertGreater(low[1][0], low[0][0] + 80, view)       # and the head is lower
 
 
 class Counts(unittest.TestCase):
