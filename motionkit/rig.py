@@ -534,7 +534,10 @@ class Canvas:
             fn()
 
     def rgba(self, c, a=1.0):
-        """a colour name or tuple as (r, g, b, a) with an extra alpha"""
+        """a colour name, a tuple or ('mix', one, other, share of the other) as (r, g, b, a) with an extra alpha"""
+        if isinstance(c, tuple) and c and c[0] == 'mix':
+            p, q, k = self.rgba(c[1]), self.rgba(c[2]), c[3]
+            c = tuple(u + (v - u) * k for u, v in zip(p, q))
         if isinstance(c, str):
             c = self.palette[c]
         c = tuple(c)

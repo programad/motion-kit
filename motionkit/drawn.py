@@ -405,6 +405,17 @@ class Art:
         self.items.append(it)
         return it
 
+    def live(self, fn):
+        """paint here, in the paint order, whatever fn(pose, W) gives for this pose: [(shape in the picture, colour, alpha,
+        [shapes it is kept inside], stroke width or None), ...]. W = every part's matrix. `motionkit.anatomy` paints
+        limbs this way, in an order that is worked out for each pose"""
+        self.items.append(dict(kind='live', part=None, colour=None, fn=fn))
+
+    def where(self, name, fn):
+        """name a region of the picture for `clip=`: fn(pose, W) = its shape in the picture (None: nothing is seen).
+        `motionkit.anatomy` names this way the part of the picture where a wing is nearer than the body"""
+        self.names[name] = dict(kind='where', part=None, fn=fn)
+
     def limb(self, name, part, root, hand_part, l1, l2, widths, colour, bend=1.0, rest=(0.0, 100.0), shade=None,
              skin=None, group='skin', sleeve=None, on=None, ghost=False):
         """a soft two-bone limb from a point of a part to the pivot of the hand part, painted here in the order;
@@ -500,6 +511,9 @@ class Art:
 
     def _seen(self, it, pose, W):
         """a shape in view space for a pose, and how visible the yaw leaves it (0..1)"""
+        if it['kind'] == 'where':
+            s = it['fn'](pose, W)
+            return s, 0.0 if s is None else 1.0
         s = self._live(it, pose, W)
         if s is None:
             return None, 0.0
@@ -575,6 +589,16 @@ class Art:
             if it['part'] in hide:
                 continue
             if it.get('tag') and it['tag'] not in wear:
+                continue
+            if it['kind'] == 'live':
+                for sh, col, al, clips, lw in it['fn'](pose, W):
+                    if al < 0.01 or any(c is None for c in clips):
+                        continue
+                    for c in clips:
+                        cv.clip(c)
+                    cv.stroke(sh, col, lw, al) if lw else cv.fill(sh, col, al)
+                    for c in clips:
+                        cv.unclip()
                 continue
             if it['kind'] == 'skin':
                 from .puppet import circles, merge, to_shape

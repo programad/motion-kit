@@ -14,12 +14,15 @@ import math
 import os
 import sys
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
 from motionkit.drawn import Art, pen, oval, flip, blend, geom  # noqa: E402
 from motionkit.rig import Shape, smooth, Follow, apply  # noqa: E402
-from motionkit.turn import EVERYWHERE, outside, ramp, wrap  # noqa: E402
+from motionkit.turn import View, ramp, wrap  # noqa: E402
+from motionkit.anatomy import Anatomy, Egg, Tube, mix, swing, toes  # noqa: E402
 from motionkit import timeline as tl  # noqa: E402
 import bee  # noqa: E402
 import snail  # noqa: E402
@@ -82,44 +85,77 @@ OWL_FRONT_BELLY = [(-62, -18), (62, -18), (110, -84), (104, -212), (58, -270), (
 
 
 # ------------------------------------------------------------------------------------------------ the owl
-def _hem(p, sg):
-    """what is seen of a wing: all of it on the near side; on the far side only what is outside the body. In between the
-    body's outline slides in from the middle of the wing, so the wing goes in behind it and is never cut off at once.
-    sg = -1 for the wing on the left when the owl faces us"""
-    yaw = p.get('yaw', 0.0)
-    k = ramp(-math.cos(math.radians(sg * 90.0 + yaw)), -0.12, 0.2)
-    if k <= 0.0:
-        return EVERYWHERE
-    sb = math.sin(math.radians(yaw))
-    side = OWL_SIDE_BODY if sb > 0 else _left(OWL_FRONT_BODY, OWL_SIDE_BODY)
-    q = [(a[0] + (b[0] - a[0]) * sb * sb, a[1] + (b[1] - a[1]) * sb * sb) for a, b in zip(OWL_FRONT_BODY, side)]
-    return outside(_moved(_cage(q), -math.sin(math.radians(sg * 90.0 + yaw)) * (4.0 + 95.0 * (1.0 - k))))
+OWL_LIFT = 20.0          # how high its body stands on its legs
 
 
-def _collar(p, sg):
-    """and a far wing that hangs is behind the head too, when the head tilts down over it (a raised wing is not)"""
-    w, a = 'wing_l' if sg < 0 else 'wing_r', math.radians(sg * 90.0 + p.get('yaw', 0.0))
-    k = ramp(-math.cos(a), -0.12, 0.2) * ramp(abs(p.get(w, {}).get('rot', 0.0)), 60.0, 25.0)
-    low = 130.0 * math.sin(a) * math.sin(math.radians(p.get('head', {}).get('rot', 0.0)))
-    y = -310.0 + max(low, 0.0) * 1.3 - 160.0 * (1.0 - k)
-    return Shape([('M', -3000, y), ('L', 3000, y), ('L', 3000, 3000), ('L', -3000, 3000), ('Z',)]) if k > 0.0 else EVERYWHERE
+def owl_heading(p):
+    """which way the owl's face points: its body's yaw and its gaze, as far as its neck goes"""
+    return wrap(p.get('yaw', 0.0)) + min(max(p.get('gaze', 0.0), -OWL_NECK), OWL_NECK)
+
+
+def owl_limbs(a):
+    """what stands out of the owl, in space (f ahead, l to the side, y as drawn): two feathered legs with their toes, three
+    tail feathers, the hooked beak and its mouth. Each has one size and one place on the body; what is seen of it, and in
+    front of what, follows from where it is (motionkit.anatomy)"""
+    F, FS = 'owl_f', 'owl_f_shade'
+    an = Anatomy(a, lambda p: View(p.get('yaw', 0.0)))
+    face_view = lambda p: View(owl_heading(p))                       # noqa: E731
+    an.mass('body', lambda p: [Egg((4, 0, -172), (146, 165, 151)), Egg((4, 0, -112), (134, 142, 91))])     # and a full, heavy bottom
+    an.mass('head', lambda p: [Egg((6, 0, -390), (158, 178, 141))], face_view)
+
+    for nm, sg in (('near_l', -90.0), ('near_r', 90.0)):             # a folded wing lies ON the flank: over it from the front, behind its edge as soon
+        an.over(nm, lambda p, sg=sg: 112.0 + 700.0 * math.cos(math.radians(sg + p.get('yaw', 0.0))))     # as the flank turns away
+
+    def leg(sg, part):
+        def one(p, to):
+            d, v = p.get(part, {}), View(p.get('yaw', 0.0))
+            x, up = d.get('dx', 0.0), d.get('dy', 0.0)
+            hip, foot = to('body', (-26 - sg * 6, sg * 50, -74)), (x * v.s - 12 - sg * 15, sg * 58 + x * v.c, -15 + up)     # one foot a little ahead: two legs from the side too
+            knee = (0.55 * hip[0] + 0.45 * foot[0] - 5, 0.5 * (hip[1] + foot[1]) + sg * 3, 0.45 * hip[2] + 0.55 * foot[2])
+            far = ramp(-v.depth(0.0, sg * 58.0), -10.0, 50.0)        # the far one is a little darker, little by little
+            t = toes(foot, 0.0, (-37, 37, 180, 0), (33, 33, 27, 36), 8.5, 'owl_foot', claw=('owl_claw', 10.0, 5.0), y=-8.0 + up,
+                     under=('owl_beak_dark', 0.35))
+            limb = Tube([hip, knee, foot], (36, 27, 14.5), mix(F, FS, 0.7 * far), under=(FS, 0.4), kids=t)
+            for k in t:                                              # a lifted foot lets its toes hang
+                swing(k, foot, -sg * d.get('rot', 0.0) * 1.6)
+            return limb
+        return one
+    an.grow('leg_l', 'root', leg(-1.0, 'foot_l'))
+    an.grow('leg_r', 'root', leg(1.0, 'foot_r'))
+
+    def feather(side, long, colour):
+        def one(p):
+            d = p.get('tail', {})
+            root = np.array((-104.0, side * 16.0, -96.0))
+            t = Tube([root, (-134, side * 28, -72), (-104 - 0.72 * long, side * 42, -38), (-104 - long, side * 48, -14)], (20, 26, 24, 9), colour, under=('owl_wing', 0.25) if side else None)
+            swing(t, root, -d.get('rot', 0.0) * 0.8)
+            return swing(t, root, 2.2 * p.get('trail', 0.0) * 0.3 + 0.5 * d.get('rot', 0.0), 'y')
+        return one
+    for nm, side, long, col in (('tail_l', -1, 82, 'owl_wing_tip'), ('tail_r', 1, 82, 'owl_wing_tip'), ('tail_m', 0, 98, 'owl_wing')):
+        an.grow(nm, 'body', feather(side, long, col))
+
+    # the beak: a short hook that stands out of the face, the same from every side; its lower half drops to talk
+    opened = lambda p: p.get('keys', {}).get('open', 0.0)            # noqa: E731
+    an.grow('mouth', 'face', lambda p, to: (lambda o: Tube([(128, 0, -350), (156, 0, -342 + 12 * o), (170, 0, -334 + 18 * o)],
+                                                           (17, 14 + 11 * o, 6 + 18 * o), 'mouth', rank=0))(opened(p)), face_view)
+    an.grow('tongue', 'face', lambda p, to: (lambda o: Tube([(140, 0, -334 + 12 * o), (172, 0, -330 + 26 * o)], (8, 5 + 6 * o), 'tongue', rank=1)
+                                             if o > 0.02 else None)(opened(p)), face_view)
+    an.grow('jaw', 'face', lambda p, to: (lambda o: Tube([(130, 0, -340 + 10 * o), (158, 0, -335 + 37 * o), (176, 0, -331 + 36 * o)],
+                                                         (14, 11 + 5 * o, 5 + 8 * o), 'owl_beak_dark', rank=2))(opened(p)), face_view)
+    nostrils = [Tube([(170, sg * 11, -374), (175, sg * 12, -371)], 2.6, 'owl_beak_dark', curve=False) for sg in (-1, 1)]
+    an.grow('beak', 'face', lambda p: Tube([(132, 0, -364), (164, 0, -360), (187, 0, -342 - 4 * opened(p)), (192 + 3 * opened(p), 0, -315 - 12 * opened(p))], (25, 23, 15, 4.5), 'owl_beak',
+                                           under=('owl_beak_dark', 0.42), gloss=('paper', 0.5), kids=nostrils, cast=('owl_rim', 0.2, 5.0), rank=3), face_view)
+    return an
 
 
 def owl():
     """the owl's drawing: one neckless body, a heart-shaped facial disc, iris eyes, a hooked beak, layered wings.
-    Drawn from the front, with a second drawing of what changes from the side (the outline of body and head, the
-    beak, the toes) as keys that `face` turns up"""
+    Drawn from the front, with a second drawing of what changes from the side (the outline of body and head) as keys
+    that `owl_resolve` turns up; legs, tail and beak are limbs in space (`owl_limbs`)"""
     F, FS, FL = 'owl_f', 'owl_f_shade', 'owl_f_light'
     a = Art()
     a.part('root')
     a.part('shadow', 'root')
-    a.part('tail', 'root', pivot=(70, -60))
-    a.part('tail_b', 'root', pivot=(0, -96))
-    a.part('foot_l', 'root', pivot=(-62, -26))
-    a.part('foot_r', 'root', pivot=(64, -26))
-    a.part('toes_l', 'foot_l', pivot=(-62, -36))
-    a.part('toes_r', 'foot_r', pivot=(64, -36))
-    a.part('toes_r2', 'foot_r', pivot=(64, -36))                 # the same toes again, painted over the left foot: `face` shows one
     a.part('body', 'root', pivot=(0, -24))
     a.part('belly', 'body', pivot=(0, -140))
     a.part('back', 'body', pivot=(0, -150))
@@ -139,22 +175,30 @@ def owl():
     a.part('eye_r', 'disc_r', pivot=(72, -392))
     a.part('pupil_l', 'eye_l', pivot=(-72, -392))
     a.part('pupil_r', 'eye_r', pivot=(72, -392))
-    a.part('beak', 'face', pivot=(0, -356))
-    a.part('jaw', 'beak', pivot=(0, -340))
     a.bend('body', (0, -24), (0, -270))
 
     a.add('shadow', oval(0, 2, 150, 14), 'shadow', a=0.16)
 
-    # ---- tail: a fan of three feathers behind the body, seen past its right side
-    for i, r in enumerate((-78, -62, -46)):
-        a.add('tail', _feather(70, -70, 46, 118, r), 'owl_wing_tip' if i != 1 else 'owl_wing')
-    for r in (-78, -62, -46):
-        c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
-        a.add('tail', pen([(70 - 20 * s, -70 + 20 * c, 0), (70 - 104 * s, -70 + 104 * c, 0)], closed=False), FS, stroke=2.5, a=0.7)
+    # ---- wings: layered feathers folded on the flanks; the whole wing lifts at the shoulder, the tip trails. They are
+    # painted twice: whole behind the body (here), and after it where they are nearer to us than the body is
+    def wings(*near):
+        for (sg, w, tp), cl in zip(((-1, 'wing_l', 'tip_l'), (1, 'wing_r', 'tip_r')), near):
+            m = (lambda s: s) if sg < 0 else flip
+            for x, y, wd, h, r in ((-160, -170, 42, 92, 10), (-142, -176, 42, 102, 4), (-124, -180, 40, 94, -4)):
+                a.add(tp, m(_feather(x, y, wd, h, r)), 'owl_wing_tip', clip=cl)
+            a.add(w, m(pen([(-170, -288, 44), (-108, -280, 30), (-100, -150, 30), (-182, -138, 30)])), 'owl_wing', name=w, clip=cl)
+            for x, y, wd, h, r in ((-164, -214, 34, 70, 10), (-140, -220, 34, 74, 2), (-116, -214, 32, 66, -8)):
+                a.add(w, m(_feather(x, y, wd, h, r)), F, clip=cl)
+                a.add(w, m(pen([(x, y + 14, 0), (x, y + h - 14, 0)], closed=False)), 'owl_wing', stroke=2.5, a=0.7, clip=cl)
+            for x, y, wd, h, r in ((-156, -266, 30, 52, 8), (-130, -268, 30, 54, 0)):
+                a.add(w, m(_feather(x, y, wd, h, r)), FL, a=0.9, clip=cl)
+            a.add(w, m(pen([(-170, -288, 44), (-108, -280, 30), (-116, -252, 20), (-166, -256, 20)])), FL, clip=(w,) + cl, a=0.35)
+    wings((), ())
 
-    for nm, cx in (('foot_l', -62), ('foot_r', 64)):                 # legs: behind the body, so a lifted body still stands on them
-        a.add(nm, pen([(cx - 11, -96, 6), (cx + 11, -96, 6), (cx + 9, -16, 6), (cx - 9, -16, 6)]), 'owl_foot', name='leg' + nm[-2:])
-        a.add(nm, pen([(cx - 11, -96, 6), (cx - 2, -96, 3), (cx - 3, -16, 3), (cx - 9, -16, 6)]), 'owl_beak_dark', a=0.45)
+    # ---- legs, tail and beak have a place in space: painted here behind the body, and again further on where they are
+    # nearer to us than it (`owl_limbs`)
+    an = a.anatomy = owl_limbs(a)
+    an.behind(('leg_l', 'leg_r', 'tail_l', 'tail_r', 'tail_m'))
 
     a.skin(F, 20)
     a.skin(F, 20, group='tuft_l')
@@ -193,29 +237,9 @@ def owl():
     for sg in (-1, 1):
         for y in (-96, -62):
             a.add('wing_l' if sg < 0 else 'wing_r', pen([(sg * 140, y - 14, 0), (sg * 128, y, None), (sg * 140, y + 12, 0)], closed=False),
-                  FS, stroke=4, clip=('body', 'hem_l' if sg < 0 else 'hem_r'), a=lambda p: ramp(abs(math.cos(math.radians(p.get('yaw', 0.0)))), 0.9, 0.98))      # seen from the front and the back
+                  FS, stroke=4, clip=('body', 'near_l' if sg < 0 else 'near_r'), a=lambda p: ramp(abs(math.cos(math.radians(p.get('yaw', 0.0)))), 0.9, 0.98))      # seen from the front and the back
 
-    # ---- feet: three toes each with a dark claw, under a ruff of leg feathers. From the front the toes fan toward
-    # us; their side keys lay them along the ground, two pointing where the owl faces and one back
-    def toe(part, cx, tx, right, left):
-        def one(t, flat):
-            if not flat:
-                return (oval(cx + t, -4, 9, 5, 0), pen([(cx + t * 0.3 - 9, -30, 8), (cx + t * 0.3 + 9, -30, 8), (cx + t + 10, -6, 9), (cx + t - 10, -6, 9)]),
-                        pen([(cx + t - 6, -14, 0), (cx + t + 6, -14, 0)], closed=False))
-            t, ty = t
-            s = 1.0 if t > 0 else -1.0
-            lo = [(cx + t + 11, ty - 6 if s > 0 else ty + 3, 7), (cx + t - 11, ty + 3 if s > 0 else ty - 6, 7)]
-            return (oval(cx + t + 9 * s, ty - 1, 10, 5, 0), pen([(cx - 9, -30, 8), (cx + 9, -30, 8)] + lo),
-                    pen([(cx - 1, -30, 0), (cx + 1, -30, 0)], closed=False))        # the knuckle line is tucked under the thigh
-        for sh, r_, l_, col, kw in zip(one(tx, False), one(right, True), one(left, True), ('owl_claw', 'owl_foot', 'owl_beak_dark'),
-                                      ({}, {}, dict(stroke=2.5, a=0.8))):
-            a.add(part, sh, col, keys={'feet_r': r_, 'feet_l': l_}, **kw)
-    for part, cx in (('toes_r', 64), ('toes_l', -62), ('toes_r2', 64)):
-        # seen from the side: the toe that pointed at us lies a little lower (nearer), one runs ahead, one points back
-        for tx, right, left in ((-24, (-30, -5), (-54, -7)), (24, (54, -7), (30, -5)), (0, (36, 0), (-36, 0))):
-            toe(part, cx, tx, right, left)
-    for nm, cx in (('foot_l', -62), ('foot_r', 64)):                 # the feathers of the thigh, over the top of the foot
-        a.add(nm, pen([(cx - 21, -50, 8), (cx + 21, -50, 8), (cx + 15, -31, 9), (cx, -22, 6), (cx - 15, -31, 9)]), F)
+    an.behind(('beak', 'jaw', 'mouth', 'tongue'))                     # a beak pointing away from us is behind the head
 
     # ---- head: painted again over the chest (it is in front of it when it tilts), a lighter crown with speckles, the facial disc (a heart: two round fields that meet in a point)
     a.add('head', _cage(OWL_FRONT_HEAD), F, keys={'hside_r': _cage(OWL_SIDE_HEAD), 'hside_l': _cage(_left(OWL_FRONT_HEAD, OWL_SIDE_HEAD))})
@@ -261,33 +285,10 @@ def owl():
         glad = pen([(x0, cy + R + 16, 0), (x0, cy + R * 0.7, 0), (cx, cy + R * 0.3, None), (x1, cy + R * 0.7, 0), (x1, cy + R + 16, 0)])
         a.add(e, low, 'owl_disc', clip=('iris_' + nm, 'head'), keys={'glad': glad})
 
-    # ---- beak: the dark inside, a lower half that drops to talk, the hooked upper half over it. From the front it
-    # is a short hook between the eyes; its side keys are the beak in profile, standing out of the face
-    up = [(-27, -376, 11), (27, -376, 11), (9, -334, 6), (0, -318, 4), (-9, -334, 6)]
-    up_side = [(-24, -386, 8), (44, -386, None), (60, -342, 14), (46, -306, 2), (-20, -342, 6)]
-    cast = lambda vs: [(x + 5, y + 10, r) for x, y, r in vs]       # noqa: E731  the beak's shadow on the face: it stands off it
-    a.add('beak', pen(cast(up)), 'owl_rim', clip='head', a=0.2, keys=_sides('beak', cast(up), cast(up_side), about=5.0))
-    gape = [(-19, -354, 5), (19, -354, 5), (10, -332, 6), (0, -322, 4), (-10, -332, 6)]
-    a.add('jaw', pen(gape), 'mouth', name='gape',
-          keys=dict(_sides('beak', gape, [(-16, -354, 5), (24, -352, 5), (32, -342, 6), (22, -334, 4), (-16, -346, 6)]),
-                    open=pen([(-24, -354, 5), (24, -354, 5), (16, -310, 8), (0, -286, 6), (-16, -310, 8)])))
-    a.add('jaw', oval(0, -318, 9, 7), 'tongue', clip='gape',
-          keys={'open': oval(0, -304, 9, 9), 'beak_r': oval(16, -326, 9, 5), 'beak_l': oval(-16, -326, 9, 5)})
-    low = [(-13, -338, 4), (0, -334, None), (13, -338, 4), (0, -320, 5)]
-    a.add('jaw', pen(low), 'owl_beak_dark',
-          keys=dict(_sides('beak', low, [(-18, -340, 4), (10, -336, None), (34, -327, 4), (4, -320, 5)]),
-                    open=pen([(-19, -314, 4), (0, -304, None), (19, -314, 4), (0, -282, 6)])))
-    a.add('beak', pen(up), 'owl_beak', name='beak', keys=_sides('beak', up, up_side))
-    dark = [(-32, -350, 0), (0, -340, None), (32, -350, 0), (32, -312, 0), (-32, -312, 0)]
-    a.add('beak', pen(dark), 'owl_beak_dark', clip='beak', a=0.6,
-          keys=_sides('beak', dark, [(-32, -342, 0), (22, -330, None), (80, -322, 0), (80, -296, 0), (-32, -300, 0)]))
-    a.add('beak', oval(-8, -366, 8, 3.6, -14), 'paper', clip='beak', a=0.55,
-          keys={'beak_r': oval(20, -372, 13, 3.6, 12), 'beak_l': oval(-20, -372, 13, 3.6, -12)})
-    a.add('beak', oval(-8, -352, 2.4, 1.8), 'owl_beak_dark', keys={'beak_r': oval(18, -358, 2.8, 2.0), 'beak_l': oval(-30, -358, 0.1, 0.1)})
-    a.add('beak', oval(8, -352, 2.4, 1.8), 'owl_beak_dark', keys={'beak_r': oval(30, -358, 0.1, 0.1), 'beak_l': oval(-18, -358, 2.8, 2.0)})
+    an.front(('beak', 'jaw', 'mouth', 'tongue'))
 
     # ---- what is seen from behind has no size at all until a key grows it; `face` turns the keys up as the owl's back
-    # comes round to us: rows of feathers lapping down the back like tiles, and the tail as a fan over the low back
+    # comes round to us: rows of feathers lapping down the back like tiles
     def grown(shape, key='tail_back', at=(0.0, -100.0)):
         p = shape.pts.copy()
         p[:, 0], p[:, 1] = at
@@ -302,31 +303,9 @@ def owl():
         for x in xs:                                                # and the back of the head, in smaller, paler marks
             none, key = grown(pen([(x - 15, y - 3, 0), (x - 13, y + 5, 6), (x, y + 13, 8), (x + 13, y + 5, 6), (x + 15, y - 3, 0), (x, y + 6, 8)]), 'owl_nape', (0.0, -390.0))
             a.add('nape', none, FS, clip='head', a=0.55, keys=key)
-    for i, r in enumerate((-24, 24, 0)):
-        none, key = grown(_feather(0, -100, 46, 112, r))
-        a.add('tail_b', none, 'owl_wing_tip' if i != 2 else 'owl_wing', keys=key)
-    for r in (-24, 0, 24):
-        c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
-        none, key = grown(pen([(-20 * s - 1.3 * c, -100 + 20 * c - 1.3 * s, 0), (-20 * s + 1.3 * c, -100 + 20 * c + 1.3 * s, 0),
-                               (-98 * s + 1.3 * c, -100 + 98 * c + 1.3 * s, 0), (-98 * s - 1.3 * c, -100 + 98 * c - 1.3 * s, 0)]))
-        a.add('tail_b', none, FS, a=0.7, keys=key)
+    an.front(('leg_l', 'leg_r', 'tail_l', 'tail_r', 'tail_m'))         # the tail hangs over the low back from behind
 
-    # ---- wings: layered feathers folded on the flanks; the whole wing lifts at the shoulder, the tip trails
-    for sg, w, tp in ((-1, 'wing_l', 'tip_l'), (1, 'wing_r', 'tip_r')):
-        m = (lambda s: s) if sg < 0 else flip
-        hem = 'hem' + w[-2:]                                     # a wing on the far side goes in behind the edge of the body: it never shrinks
-        a.add('body', lambda p, sg=sg: _hem(p, sg), F, name=hem, a=0.0)
-        a.add('body', lambda p, sg=sg: _collar(p, sg), F, name='col' + w[-2:], a=0.0)
-        hem = (hem, 'col' + w[-2:])
-        for i, (x, y, wd, h, r) in enumerate(((-160, -170, 42, 92, 10), (-142, -176, 42, 102, 4), (-124, -180, 40, 94, -4))):
-            a.add(tp, m(_feather(x, y, wd, h, r)), 'owl_wing_tip', clip=hem)
-        a.add(w, m(pen([(-170, -288, 44), (-108, -280, 30), (-100, -150, 30), (-182, -138, 30)])), 'owl_wing', name=w, clip=hem)
-        for i, (x, y, wd, h, r) in enumerate(((-164, -214, 34, 70, 10), (-140, -220, 34, 74, 2), (-116, -214, 32, 66, -8))):
-            a.add(w, m(_feather(x, y, wd, h, r)), F, clip=hem)
-            a.add(w, m(pen([(x, y + 14, 0), (x, y + h - 14, 0)], closed=False)), 'owl_wing', stroke=2.5, a=0.7, clip=hem)
-        for i, (x, y, wd, h, r) in enumerate(((-156, -266, 30, 52, 8), (-130, -268, 30, 54, 0))):
-            a.add(w, m(_feather(x, y, wd, h, r)), FL, a=0.9, clip=hem)
-        a.add(w, m(pen([(-170, -288, 44), (-108, -280, 30), (-116, -252, 20), (-166, -256, 20)])), FL, clip=(w,) + hem, a=0.35)
+    wings(('near_l',), ('near_r',))                                    # and here where they are nearer than the body
     return a
 
 
@@ -518,7 +497,6 @@ def sphere(pose, deg, table, R):
     return p
 
 
-OWL_HEAD = {'disc_l': (-29.5, True), 'disc_r': (29.5, True), 'beak': (0.0, False, 1.2, True)}
 OWL_TURN = {'pupil_l': (7, 0.0, 0), 'pupil_r': (7, 0.0, 0)}
 OWL_TUFTS = {'tuft_l': (-102.0, False, 0.804), 'tuft_r': (78.0, False, 0.804)}    # on the sides of the head: nearly in line in profile, changed sides from behind
 OWL_NECK = 100.0                  # an owl's head turns far on its body, both ways (degrees)
@@ -545,33 +523,46 @@ def face(name, pose, yaw, head=0.0):
     return p
 
 
+def owl_eye(h):
+    """the owl's left eye (screen left when it faces us) with its head turned h degrees: (the middle of its disc, how wide it is, how
+    high), 1 = as from the front. Turned toward it (h > 0) it is the near eye: it slides to the middle of the profile, is
+    never wider than from the front, and leaves round the back edge of the face. Turned away it is the far one: it narrows
+    as it goes round the head and is there until the head has turned 70 degrees"""
+    a = math.radians(h)
+    if h > 90.0:
+        w = 0.84 * max(math.cos(math.radians((h - 90.0) * 90.0 / 42.0)), 0.0) if h < 132.0 else 0.0
+        x = 168.0 - 100.0 * w
+    elif h >= 0.0:
+        w, x = 1.0 - 0.16 * smooth(max(h - 20.0, 0.0) / 70.0), 84.0 * math.sin(a) - 74.0 * math.cos(a)
+    else:
+        w = max(math.cos(math.radians(20.0 - h)), 0.0) / math.cos(math.radians(20.0)) if h > -70.0 else 0.0
+        x = 152.0 * math.sin(a) - 74.0 * math.cos(a)
+    return x, w, 0.6 + 0.4 * ramp(w, 0.0, 0.3)
+
+
 def owl_resolve(p):
     """the last step before drawing the owl: `yaw` and `gaze` become the pose its drawing takes.
 
     The owl is round, so its one drawing turns all the way: the belly slides round the body and is gone behind it,
-    each wing rides its side (the near wing lies across the body in profile, the far one is hidden), the tail swings
-    out behind, the feet step round, and the face follows on the head."""
+    each wing rides its side (the near wing lies across the body in profile, the far one is hidden) and the face follows on
+    the head. Its legs, tail and beak turn by themselves: they have a place in space."""
     yaw, trail = p.get('yaw', 0.0), p.get('trail', 0.0)
-    hd = wrap(yaw) + min(max(p.get('gaze', 0.0), -OWL_NECK), OWL_NECK)
+    hd = owl_heading(p)
     sb, cb, sh = math.sin(math.radians(yaw)), math.cos(math.radians(yaw)), math.sin(math.radians(hd))
     p = turned(p, sh, OWL_TURN)
-    for nm, at in OWL_HEAD.items():                              # the near eye stays well inside the head from the side, as it is drawn on any
-        near = 23.0 * sh * abs(sh) if at[0] * sh < 0.0 else 0.0  # bird in profile, and leaves only as the head turns its back to us
-        p = sphere(p, hd - near, {nm: at}, 135.0)
-        if at[1]:                                                # an eye comes and goes at the very edge of the head, never in the middle of a cheek
-            out = math.sin(math.radians(at[0] + hd - near))
-            _add(p, nm, dx=38.0 * math.copysign(ramp(abs(out), 0.72, 1.0), out))
-    _add(p, 'beak', dx=40.0 * sh * ramp(-math.cos(math.radians(hd)), 0.05, 0.4))      # the beak goes behind the edge too
+    for nm, sg in (('disc_l', 1.0), ('disc_r', -1.0)):
+        x, w, h = owl_eye(wrap(sg * hd))
+        d = dict(p.get(nm, {}))
+        d['dx'], d['sx'], d['sy'] = d.get('dx', 0.0) + sg * (x + 74.0), d.get('sx', 1.0) * w, d.get('sy', 1.0) * h
+        p[nm] = d
     p = sphere(p, hd, OWL_TUFTS, 150.0)
     for nm in OWL_TUFTS:                                          # swept back, away from the face: from the side they lie one before the other
         _add(p, nm, rot=-17.0 * sh * abs(sh), sy=0.0)
     k = dict(p.get('keys', {}))
     k['tuft_l_turn'] = k['tuft_r_turn'] = 0.5 - 0.5 * math.cos(math.radians(hd))     # upright in profile, mirrored from behind
-    # the side drawings: the outline of the body and of the head, the beak in profile, the toes along the ground
+    # the side drawings: the outline of the body and of the head
     k['bside_r'], k['bside_l'] = max(sb, 0.0) ** 2, max(-sb, 0.0) ** 2
     k['hside_r'], k['hside_l'] = max(sh, 0.0) ** 2, max(-sh, 0.0) ** 2
-    k['beak_r'], k['beak_l'] = smooth(max(sh, 0.0)), smooth(max(-sh, 0.0))
-    k['feet_r'], k['feet_l'] = smooth(max(sb, 0.0)), smooth(max(-sb, 0.0))
     p['keys'] = k
     _add(p, 'head', rot=6.0 * math.sin(math.radians(hd - yaw)), dx=8.0 * sb)
     # the pale front slides round the chest and narrows: in profile it is the curve of the chest, then it is gone
@@ -589,28 +580,15 @@ def owl_resolve(p):
         d['sx'] = d.get('sx', 1.0) * (1.0 + 0.45 * max(c, 0.0))
         d['rot'] = d.get('rot', 0.0) + WING_SWEEP * sb * max(c, 0.0)  # folded along the side, its tip toward the tail
         p[nm] = d
-    # the feet stand under the body, either side of its middle: from the side one is seen a little ahead of the other
-    for nm, phi in (('foot_l', -72.0), ('foot_r', 72.0)):
-        a0, a1 = math.radians(phi), math.radians(phi + yaw)
-        z = math.cos(a1)
-        _add(p, nm, dx=66.0 * (math.sin(a1) - math.sin(a0)) + 30.0 * z * sb, dy=-5.0 * max(-z, 0.0) * abs(sb))
-    hide = 'toes_r2' if sb >= 0.0 else 'toes_r'                      # the right foot is behind the left one when the owl faces right
-    p[hide] = dict(p.get(hide, {}), sx=0.0, sy=0.0)
-    back = ramp(-cb, 0.2, 0.6)
-    _add(p, 'tail', dx=70.0 * cb - 88.0 * sb - 70.0)                 # its root stays inside the rump
-    t = dict(p.get('tail', {}))                                      # the tail points away from where the owl faces: it thins and
-    wide = min(max(2.0 * math.cos(math.radians(yaw - 300.0)), -1.0), 1.0)      # comes out on the other side; the fan over the low
-    t['sx'], t['sy'] = t.get('sx', 1.0) * wide * (1.0 - back), t.get('sy', 1.0) * (1.0 - 0.6 * back)      # back takes its place as the back turns to us
-    p['tail'] = t
+    _add(p, 'body', dy=-OWL_LIFT)                                    # it stands on its legs
     ch = math.cos(math.radians(hd))
-    p['keys'] = dict(p.get('keys', {}), tail_back=back, owl_back=1.0 if cb < 0.0 else 0.0, owl_nape=1.0 if ch < 0.0 else 0.0)
+    p['keys'] = dict(p.get('keys', {}), owl_back=1.0 if cb < 0.0 else 0.0, owl_nape=1.0 if ch < 0.0 else 0.0)
     p['back'] = dict(p.get('back', {}), dx=-118.0 * sb, sx=max(-cb, 0.0))     # the back's feathers come round the far edge as the belly did
     p['nape'] = dict(p.get('nape', {}), dx=-112.0 * sh, sx=max(-ch, 0.0))
     p['crown'] = dict(p.get('crown', {}), dx=26.0 * sh)
-    _add(p, 'tail_b', dx=-112.0 * sb, rot=52.0 * sb)
     for nm in ('pupil_l', 'pupil_r'):
         _add(p, nm, dx=p.get('eyes', 0.0))
-    for nm, g in (('tuft_l', 0.22), ('tuft_r', 0.22), ('tail', 0.3), ('tip_l', 0.12), ('tip_r', 0.12)):      # what is loose trails behind a turn
+    for nm, g in (('tuft_l', 0.22), ('tuft_r', 0.22), ('tip_l', 0.12), ('tip_r', 0.12)):      # what is loose trails behind a turn
         _add(p, nm, rot=g * trail)
     return p
 
@@ -936,20 +914,30 @@ def drawn_right(name):
                 if g.area / ((x1 - x0) * (y1 - y0)) > ROUND:
                     bad.append(f'owl facing {yaw}: its {nm} fills {g.area / ((x1 - x0) * (y1 - y0)):.2f} of its box (a box, not a round form)')
             x0, _, x1, _ = body.bounds
-            for ft in ('foot_l', 'foot_r'):
-                x, _ = _root(art, p, ft, W)
-                if not x0 + 0.22 * (x1 - x0) <= x <= x1 - 0.22 * (x1 - x0):
-                    bad.append(f'owl facing {yaw}: {ft} is not under the body (at {x:.0f}, body {x0:.0f}..{x1:.0f})')
-                leg = _outline(art, p, 'leg' + ft[-2:], W)
-                if leg.intersection(body).area < 0.3 * leg.area:
-                    bad.append(f'owl facing {yaw}: the leg of {ft} does not reach into the body')
-        for yaw in (90, 270):
+            limbs = art.anatomy.solve(p, W)[1]
+            for lg in ('leg_l', 'leg_r'):
+                hip, sole = limbs[lg].pic[0], limbs[lg].pic[-1]
+                if not x0 + 0.2 * (x1 - x0) <= sole[0] <= x1 - 0.2 * (x1 - x0):
+                    bad.append(f'owl facing {yaw}: the foot of {lg} is not under the body (at {sole[0]:.0f}, body {x0:.0f}..{x1:.0f})')
+                if not body.contains(Point(*hip)):
+                    bad.append(f'owl facing {yaw}: {lg} is not rooted in the body')
+        sizes = []
+        for yaw in range(-90, 91, 15):                               # one beak: as big from the side as from the front, and out of the face there
             p = P(face('owl', rest, float(yaw)))
             W = art.solve(p)
-            beak, head = _outline(art, p, 'beak', W), _outline(art, p, 'head', W)
-            out = beak.bounds[2] - head.bounds[2] if yaw == 90 else head.bounds[0] - beak.bounds[0]
-            if out < 40.0 or beak.difference(head).area < 0.5 * beak.area:
+            b = art.anatomy.solve(p, W)[1]['beak']
+            sizes.append(sum(geom(sh).area for sh, c, *_ in art.anatomy._ops(p, W, True, ('beak',)) if c == 'owl_beak'))
+            head = _outline(art, p, 'head', W).bounds
+            out = b.pic[:, 0].max() - head[2] if yaw > 0 else head[0] - b.pic[:, 0].min()
+            if abs(yaw) == 90 and out < 18.0:
                 bad.append(f'owl facing {yaw}: the beak stands only {out:.0f} out of the head')
+            for e, sg in (('disc_l', 1.0), ('disc_r', -1.0)):
+                if owl_eye(sg * yaw)[1] > 1.0:
+                    bad.append(f'owl facing {yaw}: {e} is wider than from the front')
+                if abs(yaw) <= 60 and owl_eye(sg * yaw)[1] < 0.15:
+                    bad.append(f'owl facing {yaw}: {e} is gone too early')
+        if max(sizes) > 1.35 * min(sizes):
+            bad.append(f'owl: its beak grows or shrinks as it turns ({min(sizes):.0f} to {max(sizes):.0f})')
         for yaw in (60, 75, 90, 270, 285, 300):
             p = P(face('owl', rest, float(yaw)))
             W = art.solve(p)
