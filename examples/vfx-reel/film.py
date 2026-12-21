@@ -221,7 +221,7 @@ def look_here(ctx, t, lt, t0):
 
 
 DUR = len(SHOTS) * BAR
-FADES = (0.5, 0.9)      # the fade to black is short: the last words land late
+FADES = (0.5, 0.7)      # the fade to black is short: the last words land late
 TRACK = Track(**music.grid(DUR, 'bright', 80))
 
 # smoke rolls over the picture into the fire and smoke shot (a film over 20 s has a designed seam)

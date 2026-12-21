@@ -126,10 +126,10 @@ def mountains(ctx, y, t=0.0, seed=2, col='night', rim='primary', amp=220, width=
     """a range of sharp peaks standing on y with a neon rim along the ridge and faint wireframe lines down the slopes"""
     r = C.rnd(seed)
     W = width or C.W + 800
-    x0 = -400 - (t * drift) % 400
+    x0 = -400 - t * drift                    # the range goes on to the right as it drifts: it never jumps back
     pts = [(x0, y)]
     x = x0
-    while x < x0 + W + 400:
+    while x < W:
         x += r.uniform(90, 200)
         pts.append((x, y - r.uniform(0.25, 1.0) * amp))
         x += r.uniform(90, 200)

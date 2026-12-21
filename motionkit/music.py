@@ -154,5 +154,7 @@ def grid(dur, mood='cozy', bpm=None):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) < 3:
+        sys.exit('usage: python -m motionkit.music out/bed.wav <seconds> [' + ' | '.join(MOODS) + ']')
     p, d = sys.argv[1], float(sys.argv[2])
     print(bed(d, p, sys.argv[3] if len(sys.argv) > 3 else 'cozy'))

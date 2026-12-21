@@ -4,7 +4,7 @@ import json, os, subprocess, sys, tempfile, unittest
 import cairo
 import numpy as np
 
-from motionkit import (batch, camera, core as C, data, depth, expect, geo, look, lyrics, storyboard, style, template, timing, transitions,
+from motionkit import (batch, camera, core as C, data, depth, expect, geo, look, lyrics, neon, storyboard, style, template, timing, transitions,
                        widgets)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -144,6 +144,20 @@ class Lock(unittest.TestCase):
             row = pixels()[215, :, 3] > 128                      # just over the body, whose top is at 220
             self.assertTrue(row[160:180].any(), open_)
             self.assertEqual(row[220:240].any(), open_ < 0.4, open_)      # the other leg comes out
+
+
+class Mountains(unittest.TestCase):
+    def test_a_long_shot_has_no_jump(self):
+        style.load(os.path.join(ROOT, 'examples', 'blank', 'brand.json'))
+
+        def ridge(t):
+            ctx, pixels = picture(480, 270)
+            ctx.scale(0.25, 0.25)
+            neon.mountains(ctx, 600, t, seed=2, wire=False)
+            return pixels()[..., 3].astype(int)
+        for t in (10.0, 66.65, 133.3):                           # the range used to jump back every 66.7 s
+            moved = (np.abs(ridge(t + 1 / 30) - ridge(t)) > 100).mean()
+            self.assertLess(moved, 0.01, t)
 
 
 class Map(unittest.TestCase):
