@@ -793,7 +793,7 @@ def clip_critters_sing():
     for i, (nm, x, sc) in enumerate((('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8))):
         rest = critters.CAST[nm][1]
 
-        def pose(t, rest=rest):
+        def pose(t, rest=dict(rest, yaw=dict(owl=0.0, bee=44.0, snail=54.0)[nm])):      # they sing to us
             keys = critters.talk(L.at(t))
             keys['glad'] = 0.3 + 0.5 * L.loud(t)
             return timeline.merge(rest, {'keys': keys})
@@ -807,7 +807,7 @@ def clip_critters_sing():
         for ch in ('look.eyes', 'look.head', 'look.body'):
             lk.key(ch, 0, 0.0)
         for j, tb in enumerate(turns):
-            nv = (0.7 if (j + i) % 2 else -0.7) * (0.5 if nm == 'bee' and (j + i) % 2 == 0 else 1.0)
+            nv = 0.55 if (j + i) % 2 else -0.55
             f = max(int(tb * 60), 1)
             for ch in ('look.eyes', 'look.head', 'look.body'):
                 lk.key(ch, f, v, 'hold').key(ch, f + 40, nv)
@@ -842,9 +842,8 @@ def clip_critters_go():
             if up:                                                   # higher in the air: the body rises, the shadow stays on the ground
                 p = timeline.merge(p, {'body': dict(dy=up / sc)})
             going = timeline.ease('ease', (t - ta + 0.55) / 0.5) * (1 - timeline.ease('ease', (t - tb - 0.1) / 0.6))
-            if nm == 'owl':                                          # it turns its body to where it is going, then back to us
-                return critters.face(nm, p, 62.0 * going, 10.0 * going)
-            return critters.look(nm, p, 0.75 * going)
+            home, way, lead = dict(owl=(0.0, 62.0, 10.0), bee=(36.0, 84.0, 14.0), snail=(44.0, 86.0, 8.0))[nm]
+            return critters.face(nm, p, home + (way - home) * going, lead * going)      # it turns to where it is going, then back to us
         c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=(ta - 0.5, tb + 0.15))
         for layer, clip in critters.LIFE[nm]().items():              # it stands and breathes before it sets off and after it arrives
             c.show.play(layer, None, at=ta - 0.15, fade=0.25).play(layer, clip, at=tb, fade=0.4)
@@ -859,24 +858,23 @@ def clip_critters_go():
 
 
 def clip_critters_turn():
-    """every direction: the owl turns all the way round on the spot, the bee and the snail turn to face the other way"""
+    """every direction: each one turns all the way round on the spot in eight stops, its head first, its body after it, and
+    what hangs from it last"""
     dur = 12.0
     steps = [0.6 + k * 1.3 for k in range(8)]
 
     def step(t, t0, d=0.8, curve='ease'):
         return timeline.ease(curve, (t - t0) / d)
     actors = []
-    for nm, x, sc in (('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8)):
+    for i, (nm, x, sc) in enumerate((('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.72))):
         rest = critters.CAST[nm][1]
+        d, slow = 0.09 * i, (1.0, 1.0, 1.35)[i]                      # one after the other, and a snail takes its time
 
-        def pose(t, nm=nm, rest=rest):
-            if nm == 'owl':                                          # eight stops round the circle: the head goes first, the body follows it
-                yaw = sum(45.0 * step(t, t0 + 0.12, 0.7, critters.ARRIVE) for t0 in steps)
-                lead = sum(24.0 * (step(t, t0, 0.4) - step(t, t0 + 0.3, 0.6)) for t0 in steps)
-                return critters.face(nm, rest, yaw, lead)
-            d = 1.0 - 2.0 * step(t, 1.5, 0.9) + 2.0 * step(t, 6.5, 0.9)       # right, left, right again
-            return critters.around(nm, rest, d, 0.0)
-        c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=steps if nm == 'owl' else (1.45, 6.45))
+        def pose(t, nm=nm, rest=rest, d=d, slow=slow):
+            yaw = sum(45.0 * step(t, t0 + d + 0.12, 0.95 * (1.0 + 0.2 * (slow > 1.0)), critters.ARRIVE) for t0 in steps)
+            lead = sum(20.0 * (step(t, t0 + d, 0.5 * slow) - step(t, t0 + d + 0.35, 0.7 * slow)) for t0 in steps)
+            return critters.face(nm, rest, yaw, lead)
+        c = critters.Critter(nm, pose, looks=False, t1=dur, blink_at=[t0 + d for t0 in steps])
         actors.append((c, x, sc))
 
     def draw(cv, t):
@@ -903,10 +901,10 @@ def clip_critters_talk():
     def who(t):
         return timeline.ease('ease', (t - cuts[0] + 0.2) / 0.4) + timeline.ease('ease', (t - cuts[1] + 0.2) / 0.4)
     # where each one looks while the owl, then the bee, then the snail speaks (the speaker looks at us)
-    looks = dict(owl=(0.0, 0.5, 0.6), bee=(0.45, 0.0, 0.0), snail=(-0.8, -0.8, 0.0))
+    looks = dict(owl=(0.0, 0.5, 0.6), bee=(-0.8, 0.0, 0.9), snail=(-1.0, -0.8, 0.0))
     actors = []
     for i, (nm, x, sc) in enumerate((('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8))):
-        rest = critters.CAST[nm][1]
+        rest = dict(critters.CAST[nm][1], yaw=dict(owl=0.0, bee=50.0, snail=62.0)[nm])
 
         def pose(t, i=i, rest=rest):
             mine = max(1.0 - abs(who(t) - i), 0.0)
@@ -1081,52 +1079,66 @@ def sheet(name, dur, draw, out):
     surf.write_to_png(out)
 
 
-def pops(names, step=1):
-    """the pop check: draw every frame of each clip small and compare neighbours. A frame that changes much more
-    than the frames round it is a pop (a layer that flips, a part that appears): listed with its time."""
+def _popped(nm, first, last, step, sc=0.25):
+    """the pop check over frames first..last of a clip: (what popped, the worst blob, the quickest move)"""
     import cairo
-    bad = []
-    sc = 0.25
-    for nm in names:
-        res = CLIPS[nm]()
-        dur, draw = res[0], res[1]
-        if len(res) > 3 and 'grid' in res[3]:
-            continue
-        def shot(t):
-            surf = cairo.ImageSurface(cairo.FORMAT_RGB24, int(W * sc), int(H * sc))
-            ctx = cairo.Context(surf)
-            ctx.scale(sc, sc)
-            ctx.set_source_rgba(*PAL['bg'])
-            ctx.paint()
-            cv = rig.CairoCanvas(ctx, PAL)
-            cv.show_guides = False
-            draw(cv, t)
-            return np.frombuffer(surf.get_data(), np.uint8).reshape(int(H * sc), -1, 4)[:, :, :3].astype(np.int16)
+    res = CLIPS[nm]()
+    draw, bad = res[1], []
 
-        def blob(a, b):
-            ch = np.abs(a - b).max(axis=2) > 40
-            er = ch.copy()                                   # keep only what changed as a BLOB: a moving edge is a
-            for dy in range(-POP_R, POP_R + 1):              # thin strip and erodes away, a flipped layer does not
-                for dx in range(-POP_R, POP_R + 1):
-                    er &= np.roll(np.roll(ch, dy, 0), dx, 1)
-            return int(er.sum())
-        prev, worst, fast = None, 0, 0
-        for i in range(0, int(dur * FPS), step):
-            a = shot(i / FPS)
-            if prev is not None:
-                n = blob(a, prev)
-                if n > POP_AREA:                             # a jump, or only something quick? Draw the half frame:
-                    mid = shot((i - step / 2) / FPS)         # motion splits into two smaller changes, a pop does not
-                    half = max(blob(mid, prev), blob(a, mid))
-                    if half > 0.7 * n or n > FAST_AREA:
-                        bad.append(f'{nm}: pop at {i / FPS:.2f} s (a blob of {n} quarter-pixels changes in one frame'
-                                   + (', too fast to read)' if half <= 0.7 * n else ')'))
-                    else:
-                        fast = max(fast, n)
-                        n = 0
-                worst = max(worst, n)
-            prev = a
-        print(f'pops {nm}: worst blob {worst} (limit {POP_AREA}), quickest move {fast} (limit {FAST_AREA})')
+    def shot(t):
+        surf = cairo.ImageSurface(cairo.FORMAT_RGB24, int(W * sc), int(H * sc))
+        ctx = cairo.Context(surf)
+        ctx.scale(sc, sc)
+        ctx.set_source_rgba(*PAL['bg'])
+        ctx.paint()
+        cv = rig.CairoCanvas(ctx, PAL)
+        cv.show_guides = False
+        draw(cv, t)
+        return np.frombuffer(surf.get_data(), np.uint8).reshape(int(H * sc), -1, 4)[:, :, :3].astype(np.int16)
+
+    def blob(a, b):
+        ch = np.abs(a - b).max(axis=2) > 40
+        er = ch.copy()                                       # keep only what changed as a BLOB: a moving edge is a
+        for dy in range(-POP_R, POP_R + 1):                  # thin strip and erodes away, a flipped layer does not
+            for dx in range(-POP_R, POP_R + 1):
+                er &= np.roll(np.roll(ch, dy, 0), dx, 1)
+        return int(er.sum())
+    prev, worst, fast = None, 0, 0
+    for i in range(first, last, step):
+        a = shot(i / FPS)
+        if prev is not None:
+            n = blob(a, prev)
+            if n > POP_AREA:                                 # a jump, or only something quick? Draw the half frame:
+                mid = shot((i - step / 2) / FPS)             # motion splits into two smaller changes, a pop does not
+                half = max(blob(mid, prev), blob(a, mid))
+                if half > 0.7 * n or n > FAST_AREA:
+                    bad.append(f'{nm}: pop at {i / FPS:.2f} s (a blob of {n} quarter-pixels changes in one frame'
+                               + (', too fast to read)' if half <= 0.7 * n else ')'))
+                else:
+                    fast = max(fast, n)
+                    n = 0
+            worst = max(worst, n)
+        prev = a
+    return bad, worst, fast
+
+
+def pops(names, step=1, jobs=None):
+    """the pop check: draw every frame of each clip small and compare neighbours. A frame that changes much more
+    than the frames round it is a pop (a layer that flips, a part that appears): listed with its time. The frames are
+    shared out over the computer's cores."""
+    from concurrent.futures import ProcessPoolExecutor
+    bad, jobs = [], jobs or os.cpu_count() or 1
+    with ProcessPoolExecutor(jobs) as pool:
+        for nm in names:
+            res = CLIPS[nm]()
+            if len(res) > 3 and 'grid' in res[3]:
+                continue
+            n = int(res[0] * FPS)
+            cuts = [n * k // jobs // step * step for k in range(jobs)] + [n]
+            parts = [pool.submit(_popped, nm, a, min(b + step, n), step) for a, b in zip(cuts, cuts[1:])]      # each part ends on the next one's first frame
+            parts = [p.result() for p in parts]
+            bad += [x for p in parts for x in p[0]]
+            print(f'pops {nm}: worst blob {max(p[1] for p in parts)} (limit {POP_AREA}), quickest move {max(p[2] for p in parts)} (limit {FAST_AREA})', flush=True)
     print('\n'.join(bad) if bad else 'pops: none')
     return bad
 

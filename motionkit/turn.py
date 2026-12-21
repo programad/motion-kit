@@ -23,6 +23,7 @@ import numpy as np
 
 from .rig import Shape, smooth, smooth_open
 
+EVERYWHERE = Shape([('M', -3000.0, -3000.0), ('L', 3000.0, -3000.0), ('L', 3000.0, 3000.0), ('L', -3000.0, 3000.0), ('Z',)])      # a clip that cuts nothing
 TILT = 0.10            # how far down the picture a point comes for each unit it stands nearer (the lens looks down a little)
 
 
@@ -94,9 +95,10 @@ class View:
         x, y, _ = self.at(f, l, y)
         return (x, y), np.diag([r * r, (ry or r) ** 2])
 
-    def slab(self, f, y, half_f, half_l, half_y):
-        """an egg-shaped slice for `outline`: half_f long, half_l wide, half_y high"""
-        x, y, _ = self.at(f, 0.0, y)
+    def slab(self, f, y, half_f, half_l, half_y, l=0.0):
+        """an egg-shaped slice for `outline`: half_f long, half_l wide, half_y high (half_l = 0: a disc that stands
+        upright along the animal's middle, a slice of a snail's house), l to the side of the middle"""
+        x, y, _ = self.at(f, l, y)
         return (x, y), np.diag([(half_f * self.s) ** 2 + (half_l * self.c) ** 2, half_y ** 2])
 
 
@@ -162,53 +164,72 @@ def outside(shape, m=2000.0):
     own shade is, cut by the same form moved toward the light"""
     x0, y0 = shape.pts.min(axis=0) - m
     x1, y1 = shape.pts.max(axis=0) + m
-    P = shape.pts[[0] + [i for i in range(3, len(shape.pts), 3)]] if 'C' in shape.ops else shape.pts
-    area = float(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]))
     box = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]                    # the other way round than the outline
-    if area < 0:
+    if _area(shape) < 0:
         box = box[::-1]
     return Shape([('M', *box[0])] + [('L', *q) for q in box[1:]] + [('Z',)] + shape.cmds())
 
 
-def nearer(a, b, rows=9, far=3000.0):
+def _area(shape):
+    """twice the signed area inside an outline's own points: its sign is the way it is wound"""
+    P = shape.pts
+    return float(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]))
+
+
+def together(shapes):
+    """several closed outlines (each one run of lines and curves; None is left out) as one clip or fill: inside any of
+    them. All are wound the same way, so where two lie over each other they add up and do not cut a hole"""
+    cm = []
+    for s in shapes:
+        if s is None:
+            continue
+        c = s.cmds()
+        if _area(s) < 0:
+            ends = [k[-2:] for k in c if k[0] != 'Z']
+            back = [('M', *ends[-1])]
+            for k, p in zip(reversed([k for k in c[1:] if k[0] != 'Z']), reversed(ends[:-1])):
+                back.append(('C', k[3], k[4], k[1], k[2], *p) if k[0] == 'C' else ('L', *p))
+            c = back + [('Z',)]
+        cm += c
+    return Shape(cm) if cm else None
+
+
+def nearer(a, b, rows=11, far=3000.0):
     """where ball b is nearer to the lens than ball a (each (x, y, depth, radius)): a clip for a second copy of b's
     drawing, painted after a's. None while b is behind everywhere, everything once it is in front everywhere; between
     the two its edge is where the two surfaces meet, and slides across as the balls turn round each other."""
     ax, ay, ad, ar = a
     bx, by, bd, br = b
-    right = bx >= ax
-    y0, y1 = max(ay - ar, by - br), min(ay + ar, by + br)
-    if y1 - y0 < 1e-6:
-        return None
+    L = math.hypot(bx - ax, by - ay)
+    mx, my = ((bx - ax) / L, (by - ay) / L) if L > 1e-6 else (0.0, 1.0)      # from a to b in the picture: b shows on this side
+    y0, y1 = max(-ar, -br), min(ar, br)                               # rows along it, (u along, w across), a at 0 and b at L
     edge, some, whole = [], False, True
     for k in range(rows):
-        y = y0 + (y1 - y0) * (k + 0.5) / rows
-        ha, hb = math.sqrt(max(ar * ar - (y - ay) ** 2, 0.0)), math.sqrt(max(br * br - (y - by) ** 2, 0.0))
-        lo, hi = max(ax - ha, bx - hb), min(ax + ha, bx + hb)
+        w = y0 + (y1 - y0) * (k + 0.5) / rows
+        ha, hb = math.sqrt(max(ar * ar - w * w, 0.0)), math.sqrt(max(br * br - w * w, 0.0))
+        lo, hi = max(-ha, L - hb), min(ha, L + hb)
         if hi - lo < 1e-6:
             continue
-        xs = np.linspace(lo, hi, 60)
-        front = (bd + np.sqrt(np.maximum(hb * hb - (xs - bx) ** 2, 0.0))) - (ad + np.sqrt(np.maximum(ha * ha - (xs - ax) ** 2, 0.0)))
-        if not right:
-            xs, front = xs[::-1], front[::-1]
-        i = len(xs)
+        us = np.linspace(lo, hi, 60)
+        front = (bd + np.sqrt(np.maximum(hb * hb - (us - L) ** 2, 0.0))) - (ad + np.sqrt(np.maximum(ha * ha - us ** 2, 0.0)))
+        i = len(us)
         while i > 0 and front[i - 1] > 0.0:                           # from the outer side of b inward
             i -= 1
-        if i == len(xs):
-            x = xs[-1]
+        if i == len(us):
+            u = us[-1]
         elif i == 0:
-            x = xs[0]
+            u = us[0]
         else:
-            x = xs[i - 1] + (xs[i] - xs[i - 1]) * (-front[i - 1]) / max(front[i] - front[i - 1], 1e-9)
-        some, whole = some or i < len(xs), whole and i == 0
-        edge.append((x, y))
+            u = us[i - 1] + (us[i] - us[i - 1]) * (-front[i - 1]) / max(front[i] - front[i - 1], 1e-9)
+        some, whole = some or i < len(us), whole and i == 0
+        edge.append((u, w))
     if not some or len(edge) < 2:
         return None
-    out = far if right else -far
     if whole:
-        return Shape([('M', -far, -far), ('L', far, -far), ('L', far, far), ('L', -far, far), ('Z',)])
+        return EVERYWHERE
     line = smooth_open([(edge[0][0], edge[0][1] - 40.0)] + edge + [(edge[-1][0], edge[-1][1] + 40.0)]).cmds()
-    return Shape([('M', out, -far), ('L', edge[0][0], -far), ('L', *line[0][1:])] + line[1:] + [('L', edge[-1][0], far), ('L', out, far), ('Z',)])
+    s = Shape([('M', far, -far), ('L', edge[0][0], -far), ('L', *line[0][1:])] + line[1:] + [('L', edge[-1][0], far), ('L', far, far), ('Z',)])
+    return s.with_pts(s.pts @ np.array([[mx, my], [-my, mx]]) + np.array([ax, ay]))
 
 
 def seen_line(view, P, N, least=0.0, off=(0.0, 0.0)):
@@ -324,6 +345,17 @@ def check():
     vs = [keyed(tab, x) for x in range(0, 91)]
     if max(vs) > 10.0 + 1e-9 or min(vs) < -1e-9 or any(abs(keyed(tab, a) - b) > 1e-9 for a, b in tab):
         bad.append('keyed misses or overshoots its keys')
+    a, b = outline([((0.0, 0.0), np.diag([900.0, 900.0]))]), outline([((30.0, 0.0), np.diag([900.0, 900.0]))])
+    for both in (together([a, b]), together([a, Shape([('M', *b.pts[0])] + [('C', *b.pts[i + 2], *b.pts[i + 1], *b.pts[i])
+                                                       for i in range(len(b.pts) - 4, -1, -3)] + [('Z',)]), None])):
+        import cairo
+        cs = cairo.ImageSurface(cairo.FORMAT_A8, 120, 80)
+        cx = cairo.Context(cs)
+        cx.translate(40, 40)
+        for k in both.cmds():
+            {'M': cx.move_to, 'L': cx.line_to, 'C': cx.curve_to}[k[0]](*k[1:]) if k[0] != 'Z' else cx.close_path()
+        if not cx.in_fill(15.0, 0.0):
+            bad.append('two outlines together cut a hole where they overlap')
     out = geom(outside(outline([((0.0, 0.0), np.diag([2500.0, 900.0]))]), 50.0), 8)
     if out.area <= 0:
         bad.append('outside has no area')

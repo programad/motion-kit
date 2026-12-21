@@ -126,10 +126,11 @@ def phones(word, lang='en-us'):
     return out
 
 
-def _letters(word):
+def _letters(word, lang='en-us'):
+    """mouth shapes from the spelling alone, read the way the language is"""
     from .speech import sounds
     m = {'MBP': 'A', 'EE': 'B', 'EH': 'C', 'AA': 'D', 'OH': 'E', 'OO': 'F', 'FV': 'G', 'L': 'H'}
-    return [(m[v], bool(is_v), 1.0, False) for v, is_v, *_ in sounds(word)]
+    return [(m[v], bool(is_v), 1.0, False) for v, is_v, *_ in sounds(word, lang)]
 
 
 def from_words(words, lang='en-us', mode='phonemes'):
@@ -141,7 +142,7 @@ def from_words(words, lang='en-us', mode='phonemes'):
         text = text.strip()
         ph = phones(text, lang) if mode == 'phonemes' else []
         if not ph:
-            ph = _letters(text)
+            ph = _letters(text, lang)
         if not ph:
             continue
         dur = max(t1 - t0, 0.05)
