@@ -10,9 +10,10 @@ at l < 0 and nearest to us when she faces right), y as drawn (up is negative, th
 """
 import math
 
+from motionkit.anatomy import Anatomy, Egg, Plate, Tube, mix
 from motionkit.drawn import Art, pen, oval
 from motionkit.rig import smooth_open
-from motionkit.turn import EVERYWHERE, View, keyed, nearer, outline, outside, plate, ramp, seen_line, together, wrap
+from motionkit.turn import View, keyed, nearer, outline, outside, ramp, seen_line, together, wrap
 
 F, FS, FL = 'bee_f', 'bee_f_shade', 'bee_f_light'
 THORAX, HEAD = (0.0, -286.0), (125.0, -324.0)                  # (f, y) of their middles
@@ -100,16 +101,16 @@ def _tuft(v, p, n, rx, ry, turn=0.0, slip=(0.0, 0.0), full=0.25):
     return oval(x + slip[0] + away * m[0] / M, y + slip[1] + away * m[1] / M, rx * k, ry * k, turn)
 
 
-# her six legs: (part, side, hip, knee from the hip, foot from the knee); side -1 is l < 0. The far one of a pair
-# hangs a little differently, so that from the side it is not hidden by the near one
-LEGS = [('leg_h', -1, (-48, 26, -226), (-24, 24, 48), (-16, 6, 34)), ('leg_m', -1, (-4, 32, -216), (-6, 24, 50), (12, 4, 34)),
-        ('leg_f', -1, (40, 26, -232), (28, 16, 38), (12, -4, 34)),
-        ('leg_h2', 1, (-52, 26, -226), (-20, 24, 46), (-12, 6, 34)), ('leg_m2', 1, (-14, 32, -216), (-2, 24, 48), (12, 4, 34)),
-        ('leg_f2', 1, (52, 26, -232), (30, 16, 32), (10, -4, 32))]
+# her six legs: (part, side, hip, knee from the hip, foot from the knee); side -1 is l < 0. They grow out of the
+# sides of her thorax, low down; the far one of a pair hangs a little differently, so that the near one does not hide it
+LEGS = [('leg_h', -1, (-46, 54, -226), (-22, 18, 46), (-14, 4, 34)), ('leg_m', -1, (-4, 60, -218), (-6, 18, 48), (12, 2, 34)),
+        ('leg_f', -1, (42, 54, -230), (26, 12, 38), (12, -6, 34)),
+        ('leg_h2', 1, (-50, 54, -226), (-18, 18, 44), (-10, 4, 34)), ('leg_m2', 1, (-14, 60, -218), (-2, 18, 46), (12, 2, 34)),
+        ('leg_f2', 1, (52, 52, -230), (28, 12, 32), (10, -6, 32))]
 
 
 def _leg(pose, nm, side, hip, knee, foot):
-    """a leg's three points in the picture, swung about its hip (a swing forward and up also goes outward)"""
+    """a leg as a limb in space, swung about its hip (a swing forward and up also goes outward)"""
     v = view(pose)
     a = math.radians(v['legs'].get(nm, 0.0))
     df, dl = 0.86, 0.51 * side
@@ -127,7 +128,10 @@ def _leg(pose, nm, side, hip, knee, foot):
     k = lift(swing(knee))
     t = lift(swing((knee[0] + foot[0], knee[1] + foot[1], knee[2] + foot[2])))
     h = (hip[0], hip[1] * side, hip[2])
-    return [v['body'].at(h[0] + q[0], h[1] + q[1], h[2] + q[2])[:2] for q in ((0, 0, 0), k, t)]
+    P = [tuple(a + b for a, b in zip(h, q)) for q in ((0, 0, 0), k, t)]
+    P.insert(1, tuple(0.35 * a + 0.65 * b for a, b in zip(P[0], P[1])))          # straight to its knee, then it bends
+    far = mix('bee_leg', 'bee_leg_far', ramp(-v['body'].depth(0.0, side * 60.0), 0.0, 40.0))
+    return Tube(P, (7.5, 5.5, 5.0, 3.6), far, kids=[Tube([P[-1]], 6.5, far)])
 
 
 # her four wings: (part, side, length, half width, the way it stands (f, l, y))
@@ -135,20 +139,49 @@ WINGS = [('wing_a', -1, 170.0, 52.0, (-58.0, 86.0, -138.0)), ('wing_b', -1, 120.
          ('wing_c', 1, 162.0, 50.0, (-70.0, 86.0, -128.0)), ('wing_d', 1, 112.0, 38.0, (-100.0, 58.0, -36.0))]
 
 
-def _wing(pose, side, L, wd, way, shape):
-    """a drawing of the wing (its root at 0,0, its tip at 0,-L) placed where the wing stands"""
+def _wing(pose, side, L, wd, way, ghost):
+    """a wing: a see-through sheet that stands on her back, drawn with its root at 0,0 and its tip at 0,-L. Its width is
+    kept (a wing seen edge on is a line), its place and what it is in front of are real"""
     v = view(pose)['body']
     ux, uy, _ = v.at(way[0], way[1] * side, way[2])
     n = math.hypot(ux, uy)
-    x, y, _ = v.at(-18.0, 16.0 * side, -346.0)
     q = 0.5 + 0.5 * abs(math.sin(math.radians(v.yaw - 44.0 * side)))     # nearly edge on from one three-quarter side
-    return plate(shape, (x, y), (ux / L, uy / L), (-uy / n * q, ux / n * q))
+    ax, ay = -uy / n * q, ux / n * q
+    w = pen([(-9, 0, 8), (9, 0, 8), (wd, -L * 0.62, wd * 0.9), (0, -L, wd * 0.7), (-wd, -L * 0.62, wd * 0.9)])
+    if ghost:                                                     # where it was a moment ago: a wing this fast leaves a trace
+        shapes = [(w, 'bee_wing', 0.3, None)]
+    else:
+        shapes = [(w, 'bee_wing', 0.78, None)]
+        shapes += [(pen([(0, -8, 0), (wd * k * 0.5, -L * 0.5, None), (wd * k, -L * 0.86, 0)], closed=False), 'bee_wing_vein', 0.9, 2.5) for k in (-0.5, 0.0, 0.5)]
+        shapes += [(oval(-wd * 0.3, -L * 0.6, wd * 0.2, L * 0.22), 'paper', 0.6, None)]
+    return Plate((-18.0, 16.0 * side, -346.0), tuple(c / L for c in (way[0], way[1] * side, way[2])), (ax * v.s, ax * v.c, ay), shapes, thick=14.0)
 
 
-def _wing_front(pose, side):
-    """0 when a wing springs from behind the body, 1 when from in front of it"""
-    v = view(pose)['body']
-    return ramp(v.depth(-20.0, 16.0 * side), -6.0, 10.0)
+def _place(v, x, y, d):
+    """the point (f, l, y) that is seen at (x, y) and stands d toward the lens"""
+    return x * v.s + d * v.c, x * v.c - d * v.s, y - v.tilt * d
+
+
+def bee_limbs(a):
+    """what stands out of her, in space: six legs and four wings (each with the trace of where it was) on a thorax, a head and
+    an abdomen (motionkit.anatomy)"""
+    an = Anatomy(a, lambda p: view(p)['body'], cover='bee_all')
+    an.mass('body', lambda p: [Egg((0, 0, -286), (98, 102, 98))])
+
+    def belly(p):
+        v, t = view(p), view(p)['tail']
+        (sx, sy), out = v['slip'], []
+        for u, f, y, r, _ in v['axis'][::2]:
+            out.append(Egg((f + sx * t.s, sx * t.c, y + sy), 0.98 * r))
+        return out
+    an.mass('body', belly, lambda p: view(p)['tail'])
+    an.mass('head', lambda p: [Egg(_place(view(p)['body'], 0.0, -324.0, view(p)['skull'][2] - 62.0), (80, 80, 80))])
+    for nm, side, L, wd, way in WINGS:
+        for g in ('_g', ''):
+            an.grow(nm + g, nm + g, lambda p, to, s=side, L=L, wd=wd, way=way, g=g: _wing(p, s, L, wd, way, g))
+    for sp in LEGS:
+        an.grow(sp[0], 'body', lambda p, to, sp=sp: _leg(p, *sp))
+    return an
 
 
 def bee():
@@ -171,32 +204,9 @@ def bee():
 
     a.add('shadow', lambda p: oval(0, 2, 62 + 42 * abs(view(p)['body'].s), 10), 'shadow', a=0.13)
 
-    # ---- what is behind her body: the wings (each seen again in front of the body when it springs from the near side)
-    #      and the legs, the far ones paler
-    def wings(front):
-        for nm, side, L, wd, way in WINGS:
-            w = pen([(-9, 0, 8), (9, 0, 8), (wd, -L * 0.62, wd * 0.9), (0, -L, wd * 0.7), (-wd, -L * 0.62, wd * 0.9)])
-            put = lambda s, side=side, L=L, wd=wd, way=way: (lambda p: _wing(p, side, L, wd, way, s))      # noqa: E731
-            on = (lambda k: lambda p, side=side: k * _wing_front(p, side)) if front else (lambda k: k)     # noqa: E731
-            cl = ('bee_all',) if front else ()
-            a.add(nm + '_g', put(w), 'bee_wing', a=on(0.3), clip=cl)            # where it was a moment ago: a wing this fast leaves a trace
-            a.add(nm, put(w), 'bee_wing', a=on(0.78), name=None if front else nm, clip=cl)
-            for k in (-0.5, 0.0, 0.5):
-                a.add(nm, put(pen([(0, -8, 0), (wd * k * 0.5, -L * 0.5, None), (wd * k, -L * 0.86, 0)], closed=False)), 'bee_wing_vein',
-                      stroke=2.5, clip=(nm,) + cl, a=on(0.9))
-            a.add(nm, put(oval(-wd * 0.3, -L * 0.6, wd * 0.2, L * 0.22)), 'paper', clip=(nm,) + cl, a=on(0.6))
-
-    def leg(spec, colour, al, clip=None):
-        a.add('body', lambda p: smooth_leg(_leg(p, *spec)), colour, stroke=7.5, a=al, clip=clip)
-        a.add('body', lambda p: oval(*_leg(p, *spec)[2], 6.5, 6.5), colour, a=al, clip=clip)
-
-    def smooth_leg(q):
-        return pen([(*q[0], 0), (*q[1], 8), (*q[2], 0)], closed=False)
-    lens = lambda p, side: -side * view(p)['body'].s               # noqa: E731  > 0 on the side that faces us
-    wings(False)
-    for sp in LEGS:
-        leg(sp, 'bee_leg_far', 1.0)
-        leg(sp, 'bee_leg', lambda p, side=sp[1]: ramp(lens(p, side), -0.4, -0.05))
+    # ---- wings and legs have a place in space: painted whole here, behind her, and again at the end where they are nearer
+    an = a.anatomy = bee_limbs(a)
+    an.behind()
 
     a.skin(F, 14)
 
@@ -333,17 +343,7 @@ def bee():
     ruff('th_front')
     abdomen(True)
 
-    def legs_show(p):                                              # as her back comes round, the abdomen covers the near legs from its tip to its waist
-        c = view(p)['body'].c
-        return None if c >= 0.0 else outside(_part_of(p, lo=keyed([(0.0, 158.0), (0.42, WAIST_U)], -c)))
-    a.add('body', lambda p: legs_show(p) or EVERYWHERE, F, name='legs_show', a=0.0)
-    for sp in LEGS:                                                # the legs of the near side, in front of the body
-        if sp[0][4] != 'f':
-            leg(sp, 'bee_leg', lambda p, side=sp[1]: ramp(lens(p, side), 0.05, 0.3), 'legs_show')
-    for sp in LEGS:                                                # the front pair are her hands: they pass in front of the face
-        if sp[0][4] == 'f':
-            leg(sp, 'bee_leg', lambda p, side=sp[1]: ramp(view(p)['body'].depth(24.0, 34.0 * side), -4.0, 14.0))
-    wings(True)
+    an.front()
     return a
 
 

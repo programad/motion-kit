@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..')))
 from motionkit.drawn import Art, pen, oval, flip, blend, geom  # noqa: E402
 from motionkit.rig import Shape, smooth, Follow, apply  # noqa: E402
 from motionkit.turn import View, ramp, wrap  # noqa: E402
-from motionkit.anatomy import Anatomy, Egg, Tube, mix, swing, toes  # noqa: E402
+from motionkit.anatomy import Anatomy, Egg, Tube, mix, swing, toes, wrong_layers  # noqa: E402
 from motionkit import timeline as tl  # noqa: E402
 import bee  # noqa: E402
 import snail  # noqa: E402
@@ -340,7 +340,7 @@ BEE_POSES = {
     'rest': BEE_REST,
     'glad': blend(BEE_REST, {'yaw': 40.0, 'body': dict(rot=-8, dy=-16), 'head': dict(rot=8), 'abdomen': dict(rot=10), 'keys': {'glad': 1.0, 'open': 0.5},
                              'ant_l': dict(rot=-14), 'ant_r': dict(rot=14), 'leg_f': dict(rot=-40), 'leg_f2': dict(rot=-50)}, 1.0),
-    'wave': blend(BEE_REST, {'yaw': 24.0, 'gaze': 0.0, 'body': dict(rot=6), 'head': dict(rot=-10), 'leg_f': dict(rot=26, splay=142), 'keys': {'open': 0.6, 'glad': 0.5},
+    'wave': blend(BEE_REST, {'yaw': 24.0, 'gaze': 0.0, 'body': dict(rot=6), 'head': dict(rot=-10), 'leg_f': dict(rot=26, splay=126), 'keys': {'open': 0.6, 'glad': 0.5},
                              'abdomen': dict(rot=-8), 'ant_r': dict(rot=12), 'glint_l': dict(dx=4), 'glint_r': dict(dx=4)}, 1.0),
     'buzz': blend(BEE_REST, {'yaw': 62.0, 'body': dict(rot=-14, dy=-26, sy=1.04), 'head': dict(rot=-6), 'abdomen': dict(rot=18), 'keys': {'open': 1.0, 'blink': 1.0},
                              'ant_l': dict(rot=-20), 'ant_r': dict(rot=20), 'leg_f': dict(rot=-70), 'leg_f2': dict(rot=-80),
@@ -898,8 +898,8 @@ ROUND = 0.84         # how much of its bounding box an outline may fill and stil
 def drawn_right(name):
     """what the owner's eye caught in the drawings, as checks (docs/RULES.md, twentieth remark). The owl: body and
     head are round from every side, not boxes; in profile the beak stands out of the head; from every side each foot
-    is under the body with its leg inside it. The snail: each eye stalk is rooted well inside the head. The bee: the
-    thorax is painted over the abdomen's plates, no leg is see-through, its hand is painted after its head"""
+    is under the body with its leg rooted in it, the beak keeps its size, and no eye is wider than from the front. The snail: each eye stalk is rooted well inside the head. (What is
+    painted over what is checked by `layers`.)"""
     from shapely.geometry import Point
     bad = []
     art, rest, poses = CAST[name][:3]
@@ -965,14 +965,6 @@ def drawn_right(name):
                 deep = head.exterior.distance(pt) if head.contains(pt) else -head.exterior.distance(pt)
                 if deep < 14.0:
                     bad.append(f'snail / {cn}: {st} is rooted {deep:.0f} inside the head (14 or more)')
-    if name == 'bee':
-        kinds = [(it['kind'], it.get('part'), it.get('colour'), it.get('name')) for it in art.items]
-        legs = [i for i, it in enumerate(art.items) if it['kind'] == 'shape' and it['colour'] == 'bee_leg_far']
-        if any(callable(art.items[i]['a']) or art.items[i]['a'] < 1.0 for i in legs) or len(legs) < 12:
-            bad.append('bee: a leg is see-through')
-        hands = [i for i, k in enumerate(kinds) if k[2] == 'bee_leg' and k[1] == 'body'][-8:]
-        if min(hands) < art.items.index(art.names['head']):
-            bad.append('bee: her hands are painted before her head (a wave would pass behind the face)')
     return bad
 
 
@@ -1067,6 +1059,31 @@ def pieces(art, pose, pal):
     return sum(1 for i in range(len(parent)) if find(i) == i and size[i] > 12)
 
 
+def layers(name, pal):
+    """is what is painted really what is nearest? Every limb that has a place in space (legs, toes, tail, beak, wings) is painted in a colour of
+    its own and compared, point by point, with what is nearest there: from every side, in every pose, dancing and on
+    the move. A leg over the belly it is behind is found here, whatever the animal"""
+    art, rest, poses = CAST[name][:3]
+    if not hasattr(art, 'anatomy'):
+        return []
+    over = dict(owl=('wing_l', 'wing_r', 'tip_l', 'tip_r'), bee=('ant_l', 'ant_r'))[name]                       # drawn over the limbs, not limbs themselves
+    wings = [[n for n in art.anatomy.limbs if n.startswith('wing_')]]
+    cases = dict({f'facing {y}': face(name, rest, float(y)) for y in range(0, 360, 20)}, **poses)
+    d = dance_clip(name)
+    for f in (0, 15, 37, 60, 97, 187):
+        cases[f'dance frame {f}'] = tl.merge(rest, d.at(f / 60.0))
+    for i in range(5):
+        cases[f'travel {i}/5 of a cycle'] = face(name, tl.merge(rest, travel(name, (0.4 + i / 5.0) / dict(owl=5, bee=3)[name], 0.0)[1]), 40.0 + 60.0 * i)
+    bad = []
+    for cn, c in cases.items():
+        p = Critter(name, lambda t, c=c: c, life=False).pose(9.0)
+        p['hide'] = over
+        for limb, (on, lost) in wrong_layers(art.anatomy, p, (-300, -640, 300, 40), palette=pal, as_one=[w for w in wings if w]).items():
+            if max(on, lost) > 120.0:                                # a spot 11 units across, on an animal 500 high
+                bad.append(f'{name} / {cn}: {limb} is painted over what is nearer ({on:.0f}) or hidden though it is the nearest ({lost:.0f})')
+    return bad
+
+
 def check_one(name, pal):
     """the check of one critter (see `check`)"""
     bad = []
@@ -1106,10 +1123,11 @@ def check(pal):
     """every critter is one piece in every pose, look, dance frame, hop, flight and crawl frame, while it stands and
     looks around, and half way between two poses; it is animated the way Rive's characters are (`alive_enough`); a
     snail's house is painted before its skin; a bee's mouth stays between its eyes through the turn; and each is
-    drawn right (`drawn_right`) and has a front, a back and all its sides (`every_side`)"""
+    drawn right (`drawn_right`), has a front, a back and all its sides (`every_side`), and paints what is nearest (`layers`)"""
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(min(len(CAST), os.cpu_count() or 1)) as pool:
-        bad = [b for part in pool.map(check_one, CAST, [pal] * len(CAST)) for b in part]
+    with ProcessPoolExecutor(min(2 * len(CAST), os.cpu_count() or 1)) as pool:
+        jobs = [pool.submit(fn, name, pal) for fn in (check_one, layers) for name in CAST]
+        bad = [b for j in jobs for b in j.result()]
     kinds = [(it['kind'], it.get('part')) for it in SNAIL.items]
     if kinds.index(('skin', None)) < kinds.index(('shape', 'shell')):
         bad.append('snail: the house is painted after the animal')

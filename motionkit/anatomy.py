@@ -11,8 +11,8 @@ the eye does it: at every point, what is NEAREST is what is seen.
   (a wing, a leaf, a fin: a flat drawing standing in space). A tube carries what grows out of IT (`kids`: toes on a
   foot, a claw on a toe), and so on.
 - It is painted in two places. Behind the body: all of it, and the body covers what it covers. In front of the body:
-  only what is nearer than the body's surface. Where a leg comes out through the surface, exactly the part of its width that
-  is outside is painted, so nothing appears at once, whatever the turn.
+  only the region where it is nearer than the body's surface. Where a leg comes out through the surface that region grows
+  from nothing, so nothing appears at once, whatever the turn.
 - Limbs among themselves are painted from the farthest to the nearest, compared where they cross in the picture. Two limbs
   can only change places where they are equally near, and there they would touch: so this never pops either.
 
@@ -34,7 +34,7 @@ import numpy as np
 from .rig import Shape, hull, smooth
 from .turn import View, outside, ramp
 
-FINE = 40              # places along a tube where it is compared with the body
+FINE = 40              # places along a long tube where it is compared with the body
 
 
 class Egg:
@@ -56,7 +56,9 @@ class Tube:
     def __init__(self, points, radii, colour, under=None, bands=(), gloss=None, kids=(), cast=None, curve=True, alpha=1.0, rank=None):
         P = np.asarray(points, float).reshape(-1, 3)
         R = np.full(len(P), float(radii)) if np.isscalar(radii) else np.asarray(radii, float)
-        self.P, self.R = _along(P, R, FINE, curve)
+        long = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())
+        n = FINE if bands else int(min(max(3.2 * long / max(R.mean(), 1e-6), 7 if curve and len(P) > 2 else 3), FINE))
+        self.P, self.R = _along(P, R, n, curve)
         self.colour, self.under, self.bands, self.gloss, self.kids = colour, under, bands, gloss, list(kids)
         self.cast, self.alpha, self.rank = cast, alpha, rank
 
@@ -108,7 +110,12 @@ class _Cover:
         self.K = np.linalg.inv(S[:, :2, :2])                         # the ellipse each one shows
         P = np.linalg.inv(S)
         self.c, self.b = P[:, 2, 2], P[:, 2, :2]
-        self.size = np.sqrt(np.sqrt(np.maximum(np.linalg.det(S[:, :2, :2]), 1e-12)))
+        self.thin = np.sqrt(np.linalg.eigvalsh(S[:, :2, :2])[:, 0])     # its least radius in the picture
+
+    def meets(self, q, r):
+        """does any of the picture's discs (middles q, radii r in its own units) come over it at all?"""
+        u = (q @ self.inv[:2, :2].T + self.inv[:2, 2])[:, None, :] - self.C[None, :, :2]
+        return bool((np.sqrt(np.einsum('nki,kij,nkj->nk', u, self.K, u)) < 1.02 + (r[:, None] + 1.0) / self.thin).any())
 
     def near(self, q, r):
         """how near its surface is under each picture point q (n, 2): the depth of what covers a limb of radius r there (-inf: nothing)"""
@@ -145,6 +152,7 @@ class _Seen:
 
     def __init__(self, form, v, W, name):
         self.form, self.W, self.v, self.name = form, W, v, name
+        self.own, self.clear, self.drawn = None, False, {}
         self.k = math.sqrt(abs(np.linalg.det(W[:2, :2])))
         M = _space(v)
         if isinstance(form, Plate):
@@ -162,14 +170,34 @@ class _Seen:
         self.pic = self.c[:, :2] @ W[:2, :2].T + W[:2, 2]
         self.kids = [_Seen(k, v, W, self.name) for k in form.kids]
 
-    def widths(self, covers):
-        """how much of its width is nearer than everything in covers, at each place along it: all of it, none, or the
-        part that is out of a surface it goes through"""
+    def out(self, covers, root=None):
+        """what of it is nearer than everything in covers: (which of its balls may be seen, the region of the picture where it is
+        the nearer one: None = all of it). root = what it grows from: then, whether all of it that is not in front of the root is
+        hidden by the root (so it need not be painted behind it)"""
         r = self.c[:, 3]
         if not covers:
-            return r
+            return np.ones(len(r), bool), None
         g = self.c[:, 2] - np.max([v.near(self.pic, r) for v in covers], axis=0)
-        return np.where(g >= 0.0, r, r * np.sqrt(np.maximum(1.0 - (g / r) ** 2, 0.0)) * (g > -r))
+        on = g > -r
+        if not on.any():
+            return (on, None) if root is None else False
+        if root is not None:
+            on[:] = True
+        P, R, D = self.pic[on], r[on] * self.k, self.c[on, 2]
+        lo, hi = (P - R[:, None]).min(axis=0) - 1.0, (P + R[:, None]).max(axis=0) + 1.0
+        n = [int(min(max(math.ceil((hi[i] - lo[i]) / max(0.22 * R.mean(), 1e-6)), 6), 40)) for i in (0, 1)]
+        x, y = np.linspace(lo[0], hi[0], n[0]), np.linspace(lo[1], hi[1], n[1])
+        q = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
+        few = np.unique(np.linspace(0, len(P) - 1, 16).round().astype(int))
+        far = np.linalg.norm(q[:, None] - P[None, few], axis=2) / self.k
+        top = D[None, few] + np.sqrt(np.maximum((R[few] / self.k) ** 2 - far ** 2, 0.0)) - 2.0 * np.maximum(far - R[few] / self.k, 0.0)
+        g = (top.max(axis=1) - np.max([v.near(q, np.zeros(len(q))) for v in covers], axis=0)).reshape(n[1], n[0])
+        if root is not None:
+            back = (far < R[few] / self.k).any(axis=1) & (g.ravel() <= 0.0)
+            return not back.any() or bool((np.linalg.norm(q[back, None] - root.pic[None], axis=2) < root.c[:, 3] * root.k + 0.6).any(axis=1).all())
+        if (g > 0.0).all():
+            return on, None
+        return (on, _where(x, y, g)) if (g > 0.0).any() else (on & False, None)
 
     def all_balls(self):
         """its balls and those of all that grows out of it, in the picture: (x, y, depth, radius)"""
@@ -206,7 +234,7 @@ def _sorted(seen):
     n = len(seen)
     if n < 2:
         return list(seen)
-    B = [s.all_balls()[::2] for s in seen]
+    B = [b[::2] if len(b) > 40 else b for b in (s.all_balls() for s in seen)]
     rank = [s.form.rank for s in seen]
     mean = [float(b[:, 2].mean()) for b in B]
     over = [set() for _ in range(n)]                                   # over[i]: those that must be painted before i
@@ -236,15 +264,13 @@ def _sorted(seen):
     return out
 
 
-def _runs(c, w):
+def _runs(c, on):
     """the balls of a tube as far as they are seen: [[(x, y, r), ...]] one list a stretch, few balls where nothing changes"""
     runs, cur = [], []
-    full = np.abs(w - c[:, 3]) < 1e-9
     for i in range(len(c)):
-        if w[i] > 0.35:
-            plain = 0 < i < len(c) - 1 and full[i] and full[i - 1] and full[i + 1] and i % 3
-            if not plain:
-                cur.append((c[i, 0], c[i, 1], w[i]))
+        if on[i]:
+            if not (len(c) > 20 and 0 < i < len(c) - 1 and on[i - 1] and on[i + 1] and i % 2):
+                cur.append((c[i, 0], c[i, 1], c[i, 3]))
         elif cur:
             runs.append(cur)
             cur = []
@@ -254,29 +280,30 @@ def _runs(c, w):
 
 
 def _tube_ops(s, covers):
-    f, c, w = s.form, s.c, s.widths(covers)
-    ops = []
-    for run in _runs(c, w):
-        body = hull(run)
+    f, c, (on, region) = s.form, s.c, s.out(covers)
+    ops, inn = [], [region] if region is not None else []
+    for m, run in enumerate(_runs(c, on)):
+        key = (on.tobytes(), m)                                        # the same outline behind the body and in front of it
+        if key not in s.drawn:
+            s.drawn[key] = (hull(run).transformed(s.W),
+                            hull([(x - 0.35 * f.under[1] * r, y - 0.7 * f.under[1] * r, r) for x, y, r in run]).transformed(s.W) if f.under else None)
+        whole, lit = s.drawn[key]
         if f.cast and covers:
             col, al, far = f.cast
-            ops.append((hull([(x, y + 0.5 * far, r + far) for x, y, r in run]).transformed(s.W), col, al, 'body', None))
+            ops.append((hull([(x, y + 0.5 * far, r + far) for x, y, r in run]).transformed(s.W), col, al, inn + ['body'], None))
         if f.under:
-            whole = body.transformed(s.W)
-            ops.append((whole, f.under[0], f.alpha, None, None))
-            k = f.under[1]
-            ops.append((hull([(x - 0.35 * k * r, y - 0.7 * k * r, r) for x, y, r in run]).transformed(s.W), f.colour, f.alpha, whole, None))
+            ops.append((whole, f.under[0], f.alpha, inn, None))
+            ops.append((lit, f.colour, f.alpha, inn + [whole], None))
         else:
-            whole = body.transformed(s.W)
-            ops.append((whole, f.colour, f.alpha, None, None))
+            ops.append((whole, f.colour, f.alpha, inn, None))
         n = len(c) - 1
         for a, b, col in f.bands:
             i, j = int(round(a * n)), int(round(b * n))
-            for r2 in _runs(c[i:j + 1], w[i:j + 1]):
-                ops.append((hull(r2).transformed(s.W), col, f.alpha, whole, None))
+            for r2 in _runs(c[i:j + 1], on[i:j + 1]):
+                ops.append((hull(r2).transformed(s.W), col, f.alpha, inn + [whole], None))
         if f.gloss and len(run) > 1:
             ops.append((hull([(x - 0.3 * r, y - 0.42 * r, max(0.16 * r, 0.6)) for x, y, r in run[len(run) // 6: max(len(run) * 4 // 5, len(run) // 6 + 1)]]).transformed(s.W),
-                        f.gloss[0], f.gloss[1], whole, None))
+                        f.gloss[0], f.gloss[1], inn + [whole], None))
     return ops
 
 
@@ -303,42 +330,56 @@ def _plate_ops(s, covers):
 
 
 def _where(xs, ys, g, far=9.0):
-    """where a value on a grid is above 0, as an outline (cut straight through each cell where it crosses); the grid's
-    outer cells reach `far` past it"""
-    from shapely.geometry import Polygon
-    from shapely.ops import unary_union
-    from .puppet import to_shape
-    cells = []
-    if (g > 0.0).all():
-        return Shape([('M', xs[0] - far, ys[0] - far), ('L', xs[-1] + far, ys[0] - far), ('L', xs[-1] + far, ys[-1] + far), ('L', xs[0] - far, ys[-1] + far), ('Z',)])
-    grow = [xs[0] - far, *xs[1:-1], xs[-1] + far], [ys[0] - far, *ys[1:-1], ys[-1] + far]
-    for j in range(len(ys) - 1):
-        for i in range(len(xs) - 1):
-            P = [(grow[0][i], grow[1][j], g[j, i]), (grow[0][i + 1], grow[1][j], g[j, i + 1]),
-                 (grow[0][i + 1], grow[1][j + 1], g[j + 1, i + 1]), (grow[0][i], grow[1][j + 1], g[j + 1, i])]
-            out = []
-            for (x0, y0, a), (x1, y1, b) in zip(P, P[1:] + P[:1]):
-                if a > 0:
-                    out.append((x0, y0))
-                if (a > 0) != (b > 0):
-                    k = a / (a - b)
-                    out.append((x0 + (x1 - x0) * k, y0 + (y1 - y0) * k))
-            if len(out) > 2:
-                cells.append(Polygon(out).buffer(0.02))
-    return to_shape(unary_union(cells)) if cells else None
+    """where a value on a grid is above 0, as an outline (straight through each cell it crosses); at the grid's rim it
+    reaches `far` past it. None: nowhere"""
+    if not (g > 0.0).any():
+        return None
+    G = np.full((g.shape[0] + 2, g.shape[1] + 2), -1e-6 * (1.0 + np.abs(g).max()))
+    G[1:-1, 1:-1] = np.where(g == 0.0, -1e-9, g)
+    X, Y = np.r_[xs[0] - far, xs, xs[-1] + far], np.r_[ys[0] - far, ys, ys[-1] + far]
+    up = G > 0.0
+    n = up[:-1, :-1].astype(int) + up[:-1, 1:] + up[1:, 1:] + up[1:, :-1]
+    on = {}                                                            # each crossed side of a cell: the side the outline goes on to
+    for j, i in zip(*np.nonzero((n > 0) & (n < 4))):
+        P = ((j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i))
+        out, into = [], []
+        for a, b in zip(P, P[1:] + P[:1]):
+            if up[a] != up[b]:
+                (out if up[a] else into).append((min(a, b), max(a, b)))
+        for a, b in zip(out, into if len(out) == 1 or up[P[0]] else into[1:] + into[:1]):
+            on[a] = b
+    ops = []
+    while on:
+        first, at = next(iter(on)), None
+        at, ring = first, []
+        while at in on:
+            (a, b), nxt = at, on.pop(at)
+            k = G[a] / (G[a] - G[b])
+            ring.append((X[a[1]] + (X[b[1]] - X[a[1]]) * k, Y[a[0]] + (Y[b[0]] - Y[a[0]]) * k))
+            at = nxt
+        if len(ring) > 2:
+            ops += [('M', *ring[0])] + [('L', *q) for q in ring[1:]] + [('Z',)]
+    return Shape(ops) if ops else None
 
 
-def _paint(s, covers, ops):
-    """a limb and all that grows out of it: what is behind it first, then the limb, then what is in front of it"""
+def _paint(s, covers, ops, body=()):
+    """a limb and all that grows out of it: what is behind it first, then the limb, then what is in front of it. body = the
+    covers a copy behind which is painted already: a limb that comes over none of them is all there"""
+    if body:
+        b = s.all_balls()
+        if not any(v.meets(b[:, :2], b[:, 3] / s.k) for v in body):
+            return
     kids = _sorted(s.kids)
-    if kids:
+    if kids and s.own is None:
+        s.own = _balls(s.c, np.linalg.inv(s.W))
         for k in kids:
-            _paint(k, covers, ops)
+            k.clear = not isinstance(k.form, Plate) and not k.kids and k.out([s.own], s)
+    for k in kids:
+        if not k.clear:
+            _paint(k, covers, ops, body)
     ops += _plate_ops(s, covers) if isinstance(s.form, Plate) else _tube_ops(s, covers)
-    if kids:
-        own = covers + [_balls(s.c, np.linalg.inv(s.W))]
-        for k in kids:
-            _paint(k, own, ops)
+    for k in kids:
+        _paint(k, covers + [s.own], ops, body)
 
 
 class Anatomy:
@@ -424,18 +465,17 @@ class Anatomy:
             return []
         ops = []
         for s in _sorted([s for n, s in seen.items() if names is None or n in names]):
-            _paint(s, covers if front else [], ops) if self.flat is None else self._flat(s, covers if front else [], ops)
+            _paint(s, covers if front else [], ops, covers if front else ()) if self.flat is None else self._flat(s, covers if front else [], ops)
         done = []
-        for sh, col, al, clip, stroke in ops:
-            clips = [] if clip is None else clip if isinstance(clip, list) else [clip]
+        for sh, col, al, clips, stroke in ops:
             done.append((sh, col, al, [self._body(pose, W) if isinstance(c, str) else c for c in clips], stroke))
         return done
 
     def _flat(self, s, covers, ops):
         mine = []
-        _paint(s, covers, mine)
+        _paint(s, covers, mine, covers)
         col = self.flat[s.name]
-        ops += [(sh, col, 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al > 0.6 and not (isinstance(clip, str) and clip == 'body')]
+        ops += [(sh, col, 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al > 0.6 or al == s.form.shapes[0][2]] if isinstance(s.form, Plate) else [(sh, col, 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al > 0.6]
 
 
 # ------------------------------------------------------------------------------- limbs by name
@@ -523,7 +563,8 @@ def nearest(an, pose, W, xs, ys):
                     p = q @ np.linalg.inv(T)[:2, :2].T + np.linalg.inv(T)[:2, 2]
                     best = np.where(contains_xy(geom(g.form.shapes[0][0]), p[:, 0], p[:, 1]), np.c_[p, np.ones(len(p))] @ g.M[2], best)
             else:
-                b = g.all_balls()[::3]
+                b = g.all_balls()
+                b = b[:: 1 + len(b) // 60]
                 r = b[:, 3].max()
                 at = np.flatnonzero((q >= b[:, :2].min(axis=0) - r).all(axis=1) & (q <= b[:, :2].max(axis=0) + r).all(axis=1))
                 h2 = (b[None, :, 3] ** 2) - ((q[at, None, :] - b[None, :, :2]) ** 2).sum(axis=2)
@@ -538,11 +579,11 @@ def nearest(an, pose, W, xs, ys):
     return lab.reshape(X.shape), clear.reshape(X.shape)
 
 
-def wrong_layers(an, pose, box, size=200, sure=8.0, body=None, palette=None):
+def wrong_layers(an, pose, box, size=200, sure=8.0, palette=None, as_one=()):
     """paint the animal in a pose with each limb in a flat colour of its own, and compare with what is really nearest: {limb:
     (painted though something is nearer, hidden though it is the nearest)}, areas in the drawing's own units, counted only
-    where one thing is `sure` units nearer than the next. box = (x0, y0, x1, y1); body = a function that paints the body (default: the
-    whole art is drawn with `palette`)"""
+    where one thing is `sure` units nearer than the next. box = (x0, y0, x1, y1); as_one = groups of limbs that are not told apart
+    (see-through wings one over the other); limbs with a rank are never told apart from each other"""
     import cairo
     from .rig import CairoCanvas
     x0, y0, x1, y1 = box
@@ -562,9 +603,15 @@ def wrong_layers(an, pose, box, size=200, sure=8.0, body=None, palette=None):
     W = an.art.solve(pose, -x0 * k, -y0 * k, k)
     lab, clear = nearest(an, pose, W, np.arange(w) + 0.5, np.arange(h) + 0.5)
     out = {}
-    for i, n in enumerate(names):
-        mine = np.abs(px - np.round(np.array(flat[n]) * 255)).max(axis=2) <= 1
-        want = lab == i + 2
+    seen = an.solve(pose, W)[1]
+    groups = [set(g) for g in as_one] + [{n for n in seen if seen[n].form.rank is not None}]
+    order = [n for n in seen]
+    for n in order:
+        with_it = next((g for g in groups if n in g), {n})
+        if n != min(with_it):
+            continue
+        mine = np.any([np.abs(px - np.round(np.array(flat[m]) * 255)).max(axis=2) <= 1 for m in with_it], axis=0)
+        want = np.isin(lab, [order.index(m) + 2 for m in with_it if m in order])
         over = _solid(mine & ~want & (lab > 0) & (clear > sure))
         lost = _solid(want & ~mine & (clear > sure))
         out[n] = (over / k / k, lost / k / k)
