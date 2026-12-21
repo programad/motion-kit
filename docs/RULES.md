@@ -34,6 +34,14 @@ broken; the others are for whoever writes the film (you, or Claude).
   nears (`night-drive.roadside`), never sits still while the grid scrolls (owner: "the road sign starts static instead
   of coming from the horizon").
 - **Nothing pops** in or out in one frame. Ease over at least 0.25 s (`core.MIN_EASE`).
+- **Nothing in the kit pops either** (21 Dec: about sixty small pops were found in its own effects, words, moves, seams,
+  finishes, looks and scenes). `python -m motionkit.steady` plays every one of them frame by frame and says what turns up
+  or goes in one frame, and where; a new effect goes into its module's `cases()`. The usual causes: a count that is
+  `int(n * k)`, a line that starts as a dot as wide as its pen, a letter shown at full size when its turn comes, a list
+  whose later items move the earlier ones, a random choice made again when a number changes, and two things whose
+  halves add up to a hole (fade the new one in over the old one, not both at once). **check**
+- **A thing that comes on keeps its place from the first frame**: work out where everything will be at the end, then
+  fade or grow each one there. A label that arrives last never pushes the others aside (`craftlooks.editorial_chart`).
 - **A thing lands ON its word or beat**, so it starts moving before it (`core.land`).
 - **Sway, never bounce.** People move side to side, slowly. Nobody bobs on the beat. Props never dance.
 - **No looped motion.** A move happens once; the world drifts.
@@ -1473,6 +1481,21 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   out when the dial rests, and eases in only while the dial moves (`road-trip`, `city-street`: thresholds in steps).
   Use `scenes.come`, `scenes.pieces` and `scenes.arrive`; `python -m motionkit.scenes --check` turns every dial and
   finds what pops or rests half there.
+- **A sky is a sky**: it is never mixed with a warm main colour (blue and orange make mud). `scenes.tone('sky')` keeps
+  its own hue in every brand, `scenes.deep_sky(k)` darkens it, and the check fails a grey-brown one. **check**
+- **Evening goes by way of gold**: from day to night in one straight mix, the sky turns grey half way. Use
+  `scenes.hour(h)` (0 day, 1/3 gold, 2/3 dusk, 1 night) or `light.day`. **check**
+- **Night falls on everything**: when the sky goes dark, the walls, the trees, the fence, the road and the cars sink with
+  it, and only what is lit glows (`lit=` on every building and prop that stands outside, `buildings.at_night(col, lit)`
+  for a scene's own shapes). A window seen from the street shows the room behind it, not the sky
+  (`props.window(outside=True)`). **check**
+- **Everything stands on its wheels or feet**: the shadow lies at the ground line, under the wheels, and nothing (an
+  engine, a wing, a bag) hangs below it. **check** for the vehicles
+- **One cloud, one moon, one set of background people** for every place: `amb.cloud`, `amb.crescent`, `extras.stander`
+  and `extras.sitter` (a neck, shoulders, hair that is a shape, a seat that carries them). A scene that draws its own
+  ends up with three balls and a pin. A moon that fades is one shape faded once, never a disc with another over it.
+- **Things that come one by one are timed by the kit, not by hand**: `clamp(dial * 3 - i)` leaves one of them half there
+  wherever a film holds the dial. Use `scenes.pieces`; the check names the line. **check**
 - **A dial never sets a speed**: `t * (1 + dial)` looks right in a sheet and at second 3, and a minute into a film it
   throws clouds, beams and blinking lights about as the dial turns. Mix two motions of fixed speed,
   `C.mix(f(t), f(2 * t), dial)`, and stop a turning thing by fading to a still one (`laundromat`'s drums).

@@ -161,6 +161,12 @@ of performance, story and atmosphere); "one idea per scene" is the first rule of
    - goods and books on a shelf (`props.shelf_unit`, `props.bookshelf`) sink and rise by themselves;
    - a speed: never `t * (1 + d)`. A minute into the film, turning the dial would move that thing by a minute. Mix two
      motions of fixed speed: `C.mix(f(t), f(2 * t), d)`;
+   - a random choice (which seat, which window) is made from a fixed list, never from a number that the dial changes;
    - something that lands on purpose (a stamp): name its dial in `HITS = (0.8,)`.
    `--check` turns every dial and measures all of this.
+   Take what every place shares from the kit, so all places look like one world: `extras.stander` and `extras.sitter`
+   for people in the background, `amb.cloud` and `amb.crescent`, `scenes.tone('sky')` with `scenes.deep_sky(k)`,
+   `scenes.hour(h)` for an evening (day, gold, dusk, night), `lit=` and `buildings.at_night` for what stands outside in
+   it, and `props.window` for a view. `--check` also reads the scene's code for a sky mixed with a warm colour and for
+   things timed by hand (`clamp(d * 3 - i)`).
 4. Look at its sheet in two brands and both shapes, run `--check`, then set `status: ready` and add its row above.
