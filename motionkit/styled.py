@@ -513,11 +513,11 @@ def _soft_borders(lab, rgb, cols):
 
 
 def _gather(centres, mean, plab, n, least, merge):
-    """add the colours counted at least `least` times to the centres, most common first; a colour within `merge` of a
-    centre joins it"""
+    """add the colours counted at least `least` times to the centres, most common first (the first of all whatever its
+    count); a colour within `merge` of a centre joins it"""
     order = np.argsort(-n)
     for i in order.tolist():
-        if n[i] < least:
+        if n[i] < least and centres:         # something tiny still has one colour: its most common one
             break
         for c in centres:
             if np.linalg.norm(plab[i] - c[1]) < merge:

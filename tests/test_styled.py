@@ -72,6 +72,12 @@ class Everyone(unittest.TestCase):
         got = steady.picture(pic, 1.0, 0.5)
         self.assertGreater(int((np.abs(got.astype(int) - empty.astype(int)).max(-1) > 20).sum()), 10000)
 
+    def test_a_thing_of_a_few_pixels_takes_the_manner_too(self):
+        load('linocut')
+        for w, h in ((1, 1), (2, 3), (0.6, 40)):
+            got = steady.picture(lambda c, t: look.character(c, lambda q: C.rect(q, 500, 500, w, h, (1, 0, 0)), at=(500, 500)), 1.0, 1.0)
+            self.assertEqual(got.shape[2], 3)                          # it used to stop the film: no colour was common enough
+
 
 if __name__ == '__main__':
     unittest.main()
