@@ -973,9 +973,10 @@ def _near_shapes(u, done, sc):
     return out
 
 
-def paint(ctx, sc):
+def paint(ctx, sc, manner='auto'):
     """Paint the solved scene: both people part by part in the order depth gives, the 3D hands traced with what
-    they touch, the forearms' contact shadows carried from one body to the other. Returns the order's names."""
+    they touch, the forearms' contact shadows carried from one body to the other. In a look with a drawing manner each
+    person is drawn by the look's own hand (figure.InManner; manner=False keeps them flat). Returns the order's names."""
     cam = WD.Cam(sc.x0, sc.y0, sc.k, sc.view, 0.0)
     units = []
     for P in sc.people():
@@ -987,6 +988,11 @@ def paint(ctx, sc):
         after += [(u.name, n) for n in th.get('after', ())]         # a thing is painted before the hands that hold it
     order, broken = paint_order(sc, units, after)
     sc.units, sc.order, sc.broken = order, [u.name for u in order], broken
+    looks = {}
+    if manner == 'auto' and F.mannered(ctx, sc.k * F.stature(sc.A.st)):
+        for P in sc.people():
+            im = F.InManner(ctx, [u.draw for u in order if u.who is P and u.draw is not None], at=P.rig.screen('ankleR'))
+            looks[P.key] = im, im.line() or (None, None)
     ctx.save()
     ctx.push_group()
     G = ctx.get_group_target()
@@ -998,9 +1004,12 @@ def paint(ctx, sc):
             P = u.who
             col = P.rig.hands[u.nm][3] if u.nm in P.rig.hands else F.hexc(P.st['palette']['skin'])
             occ = _near_shapes(u, done, sc)
-            HD.render(ctx, cam, u.hand, occluders=occ, col=col, ss=SS)
+            im, (ink, ink_w) = looks.get(P.key, (None, (None, None)))
+            HD.render(ctx, cam, u.hand, occluders=occ, col=im.ink(col) if im else col, ss=SS, ink=ink, ink_w=ink_w)
         elif u.who is None:
             u.draw(ctx, cam)
+        elif u.who.key in looks:
+            looks[u.who.key][0].part(ctx, u.draw)
         else:
             u.draw(ctx)
         done.add(u)
@@ -1251,10 +1260,10 @@ def solve(kind, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, k=1.0, x=0.0, y=
     return sc.solve(k, x, y)
 
 
-def play(ctx, kind, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, **kw):
+def play(ctx, kind, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0, manner='auto', **kw):
     """Draw the move `kind` (a name of MOVES) at time t; the named calls (handshake, high_five, ...) are this.
     (x, y) is the ground point midway between the two, `height` the px height of a standing a; b is drawn at the
-    same scale. ctx=None solves without drawing. Returns what a film needs:
+    same scale. ctx=None solves without drawing; manner=False keeps the people flat in a look with a drawing manner. Returns what a film needs:
     'contact' (x, y) where the two touch (or will), 'touching' True while they do and 'gap' the px between the
     touching parts now; 'hits' [(time, name)] the moments of contact (the clasp, each pump, the slap), for a spark or
     a sound; 'boxes' (box of a, box of b) as (x0, y0, x1, y1); 'heads' the two head centres; 'a', 'b' the solved
@@ -1266,7 +1275,7 @@ def play(ctx, kind, x, y, height, t, t0=0.0, a='pop-sam', b='pop-iris', view=0.0
     MOVES[kind](sc, t - t0, **kw)
     sc.solve(height / F.stature(sc.A.st), x, y)
     if ctx is not None:
-        paint(ctx, sc)
+        paint(ctx, sc, manner)
     return result(sc, t0)
 
 
@@ -5081,35 +5090,29 @@ def travel(path, least=.5):
     return dict(way=way, arc=bow / way, ease=float(sp[i0:i0 + 2].max()) / top, step=top)
 
 
-def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
-    """Measure every interaction for every pair of builds at 30 fps (see TOL), the contacts on the screen at each
-    view, and print one line an interaction (only: the labels or move names to run, None for all). Returns (number
-    of interactions, list of failures)."""
+def _check_one(job):
+    """one interaction of checks() for every pair and view, in a process of its own: (its line, its failures)"""
+    (label, kind, kw), pairs, views = job
     fails = []
-    gap = hand_field_gap()
-    if gap > 1e-9:
-        fails.append(('hands', 'field', 'the fast hand field differs from motionkit.hands by %.2g' % gap))
-    todo = [x for x in INTERACTIONS if only is None or x[0] in only or x[1] in only]
-    for label, kind, kw in todo:
-        worst = {}
-        n = 0
-        for a, b in pairs:
-            vs = CHECK_VIEWS.get(label, views) if views is VIEWS else views
-            if label in WIDE_VIEWS and solve(kind, 0.0, 0.0, a, b, vs[0], **kw).wide:
-                vs = tuple(vs) + WIDE_VIEWS[label]
-            for iv, view in enumerate(vs):
-                m = measure(kind, a, b, view, order_every=6, **kw) if iv == 0 else _measure_view(kind, a, b, view, kw)
-                n += 1
-                for kk, val in m.items():
-                    if isinstance(val, (int, float)) and not isinstance(val, bool):
-                        worst[kk] = max(worst.get(kk, 0.0), val)
-                seen = set()
-                for chk, detail in m['failures']:
-                    if chk not in seen:               # one line a check and pair, the first moment
-                        seen.add(chk)
-                        fails.append((label, chk, '%s with %s, view %g: %s' % (a, b, view, detail)))
-        bad = sum(1 for f_ in fails if f_[0] == label)
-        out('  %-13s %d runs: touch %.1f px, depth %.3f, in body %.3f, foot slide %.3f, off ground %.3f, limb %.4f, '
+    worst = {}
+    n = 0
+    for a, b in pairs:
+        vs = CHECK_VIEWS.get(label, views) if views == VIEWS else views
+        if label in WIDE_VIEWS and solve(kind, 0.0, 0.0, a, b, vs[0], **kw).wide:
+            vs = tuple(vs) + WIDE_VIEWS[label]
+        for iv, view in enumerate(vs):
+            m = measure(kind, a, b, view, order_every=6, **kw) if iv == 0 else _measure_view(kind, a, b, view, kw)
+            n += 1
+            for kk, val in m.items():
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    worst[kk] = max(worst.get(kk, 0.0), val)
+            seen = set()
+            for chk, detail in m['failures']:
+                if chk not in seen:               # one line a check and pair, the first moment
+                    seen.add(chk)
+                    fails.append((label, chk, '%s with %s, view %g: %s' % (a, b, view, detail)))
+    bad = len(fails)
+    line = ('  %-13s %d runs: touch %.1f px, depth %.3f, in body %.3f, foot slide %.3f, off ground %.3f, limb %.4f, '
             'hand %.2f/frame (jump %.2f), head %.2f (jump %.3f), wrist %.0f deg, skins %.1f px apart %.3f in, '
             'arm on a face %.0f%%, best face hidden %.0f%%, reach bow short %.3f ease %.2f, look off %.0f deg%s: %s'
             % (label, n, worst.get('touch_px', 0), worst.get('touch_depth', 0), worst.get('inside', 0), worst.get('slide', 0),
@@ -5119,6 +5122,23 @@ def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
                worst.get('ease', 0), worst.get('look', 0),
                ', seams %.3f apart (speed %.2f)' % (worst['seam'], worst.get('seam_v', 0)) if 'seam' in worst else '',
                'ok' if not bad else '%d FAILED' % bad))
+    return line, fails
+
+
+def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
+    """Measure every interaction for every pair of builds at 30 fps (see TOL), the contacts on the screen at each
+    view, and print one line an interaction (only: the labels or move names to run, None for all). Returns (number
+    of interactions, list of failures)."""
+    fails = []
+    gap = hand_field_gap()
+    if gap > 1e-9:
+        fails.append(('hands', 'field', 'the fast hand field differs from motionkit.hands by %.2g' % gap))
+    todo = [x for x in INTERACTIONS if only is None or x[0] in only or x[1] in only]
+    import multiprocessing
+    with multiprocessing.Pool() as pool:             # side by side on every core, told in the list's order
+        for line, bad in pool.imap(_check_one, [(x, pairs, views) for x in todo], chunksize=1):
+            out(line)
+            fails += bad
     for label, chk, detail in fails:
         out('  FAIL %s / %s: %s' % (label, chk, detail))
     return len(todo), fails
@@ -5710,10 +5730,17 @@ if __name__ == '__main__':
             print('  FAIL sheets: the caption "%s" runs into %s' % (cap, other))
         sys.exit(1 if clash else 0)
     base = args[0] if args else 'out/together/together.png'
-    made, clash = sheets(base, print) if only is None else ([], [])
-    print('checks at %d fps, %d px a head unit (a person about %d px tall); self-test first' % (FPS, REF_K, round(REF_K * 5.5)))
-    missed = selftest(print) if only is None else []
-    count, fails = checks(only=only)
+    made, clash, missed = [], [], []
+    print('checks at %d fps, %d px a head unit (a person about %d px tall)' % (FPS, REF_K, round(REF_K * 5.5)))
+    if only is None:                         # the sheets and the self-test beside the checks: they share nothing
+        import concurrent.futures
+        with concurrent.futures.ProcessPoolExecutor(2) as side:
+            drawn, tested = side.submit(sheets, base), side.submit(selftest)
+            count, fails = checks()
+            (made, clash), missed = drawn.result(), tested.result()
+        print('\n'.join(made))
+    else:
+        count, fails = checks(only=only)
     bad = len(fails) + len(missed) + len(clash)
     for line in missed:
         print('  FAIL self-test: ' + line)

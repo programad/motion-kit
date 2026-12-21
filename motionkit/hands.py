@@ -305,7 +305,15 @@ class Hand:
         """do a move of the grip (its name, the thing, the rest of its arguments) in the hand's own frame, once: the same
         hand on the same thing closes the same way wherever the arm carries it, so a film solves a grip on its first
         frame, and the grip can't change from a rounding while the arm moves"""
-        f, th, splay, contact = _solved(self._state(), None if obj is None else obj.key(self), move, args)
+        try:
+            key = None if obj is None else obj.key(self)
+        except AttributeError:                       # a shape of the film's own, with no key: solved where it is
+            if move == '_close_thumb' and args[0] is not None:
+                q = args[0]
+                args = (self.W + (self.d * q[0] + self.t * q[1] + self.n * q[2]) * self.L, *args[1:])
+            getattr(self, move)(obj, *args)
+            return
+        f, th, splay, contact = _solved(self._state(), key, move, args)
         self.f = {n: list(a) for n, a in zip(ORDER, f)}
         self.th, self.splay = list(th), dict(zip(ORDER, splay))
         self.contact.update((n, list(c)) for n, c in contact)
@@ -1013,11 +1021,12 @@ def _rgba(c):
     return tuple(c[:4]) if len(c) >= 4 else (*c[:3], 1.0)
 
 
-def render(ctx, cam, hd, occluders=(), col=(0.8, 0.6, 0.45, 1.0), ss=3, groove=None, ink=None):
+def render(ctx, cam, hd, occluders=(), col=(0.8, 0.6, 0.45, 1.0), ss=3, groove=None, ink=None, ink_w=None):
     """Trace the hand (and the things that can cover it) for every pixel it may cover and paint the hand where it is
     the nearest surface: what it holds, a sleeve or the body passed as occluders hide it where they are in front.
     col: the skin. groove: the hairline between fingers (default a step darker than the skin). ink: an outline
-    colour for outlined brands (default: the brand's ink when it outlines, else none). Returns the hand's box."""
+    colour for outlined brands (default: the brand's ink when it outlines, else none), ink_w: its width in device px.
+    Returns the hand's box."""
     pts = []
     for _, p in hd.parts():
         pts += list(p.pts()[0])
@@ -1032,6 +1041,8 @@ def render(ctx, cam, hd, occluders=(), col=(0.8, 0.6, 0.45, 1.0), ss=3, groove=N
     # a step in depth: found by tracing a ray a line's width to each side and comparing what it meets
     lw = max(0.7, 0.012 * hd.L * cam.k) / cam.k * 0.5        # half the hairline, in head units
     lw_ink = (max(1.4, getattr(s, 'outline', 2) * 0.6) / cam.k * 0.5) if ink is not None else 0.0
+    if ink is not None and ink_w:                            # it lies inside the hand's edge, so all of it is needed
+        lw_ink = ink_w * 0.8 / G.dev / cam.k
     step = 0.03 * hd.L
 
     def colour(hit, Q, z, _ids):

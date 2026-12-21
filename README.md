@@ -514,12 +514,13 @@ folder in the registry the same way.
 
 ## Characters in the film's own look
 
-A person, an animal, a mascot, a robot or a prop is drawn by its own module in its own colours. Wrap the call in
-`look.character` and it is drawn in the brand's manner instead: the linocut's knife-cut key line and combs, the
-marker's hatching, the neon tube, the lead line of a pane, the torn paper's white rim.
+People take the brand's manner by themselves: a `figure.person`, someone at a desk (`workdesk.draw`) or two people who
+meet (`together`) come out with the linocut's knife-cut key line and combs, the marker's hatching, the neon tube, the
+lead line of a pane, the torn paper's white rim (`manner=False` keeps a person flat). An animal, a mascot, a robot or a
+prop is drawn by its own module in its own colours; wrap the call in `look.character` and it takes the manner too:
 
 ```python
-look.character(ctx, lambda c: figure.person(c, x, y, h, 'pop-ana', 'wave', t=t), at=(x, y))
+look.character(ctx, lambda c: animals.animal(c, x, y, 220, 'dog', t=t), at=(x, y))
 ```
 
 It draws the character once on a layer of its own, reads it back as flat areas of colour (skin, hair, top,

@@ -1176,7 +1176,13 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   in front of one shin and behind the other (`animals.rub`); a dog on a lead keeps the lead's length
   (`animals.walk_dog`). An animal drawn through `look.character` keeps a pupil and a glint in each eye. **check**
 - **A character is drawn by the same hand as the room.** In a film whose brand has a manner (or a finish that redraws
-  the frame), draw every character with `look.character(ctx, draw, at=(x, y))`, `at` being the point it stands on. A
+  the frame), people take it by themselves: `figure.person`, `figure.lie`, `workdesk.draw` and every `together` move
+  (from 60 px tall up; `manner=False` keeps one flat). An animal, a mascot, a robot or a prop, or a person with things
+  drawn on them, goes through `look.character(ctx, draw, at=(x, y))`, `at` being the point it stands on; a person inside
+  it is never styled twice. A person painted in parts with things between them (a desk over the lap, another's arm) is
+  one drawing shown part by part (`figure.InManner`), and a hand drawn apart takes the skin and the line of that
+  drawing. `python -m motionkit.figure out/figures.png drawing` draws people in seven looks (`-looks.png`) and fails one
+  who is missing or stayed flat (people on the floor used to vanish in every styled film). A
   colour keeps one ink in every frame (an ink is chosen from the colour, never from what touches a part in one frame);
   a face keeps its eyes readable in every brand's inks (`FEATURE_MIN`) and is only ever given a skin ink; a garment
   never prints in an ink that reads as skin when another is nearly as near, and two parts in one ink that touch keep a
@@ -1314,7 +1320,7 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   before any film uses it. **check**
 - **A grip is solved once, in the hand's own frame.** `Hand.close`, `fit` and `close_thumb` remember what they found
   for that hand on that thing, so a moving arm costs no new solving and the fingers can't change their grip from a
-  rounding on the way. A new shape in `motionkit.hands` needs a `key()` beside its `sdf()`.
+  rounding on the way. A shape of your own with only `sdf()` and `pts()` works too; give it a `key()` to be remembered.
 - **A held thing is cut by the body where the body is in front** (owner, 14 Dec: "some hands in front when should
   be behind, some mugs in front when should be behind, arm"): a held thing and its hand are drawn after the person,
   then every pixel is traced against the sleeve, both arms, the torso and the head (`workdesk.body_shapes`, a little

@@ -904,6 +904,8 @@ def _hold_draw(ctx, rig, kind, nm, col, how, t, pitch):
     hd, obj = g['hand'], g['obj']
     s = look.S()
     skin = rig.hands[nm][3] if nm in getattr(rig, 'hands', {}) else F.hexc(st['palette']['skin'])
+    skin = rig.inked(skin) if getattr(rig, 'inked', None) else skin
+    line, line_px = getattr(rig, 'line', None) or (None, None)
     out = dict(kind=kind, nm=nm, side=g['side'], hand=hd, obj=obj, fd=g['fd'], by_handle=g['by_handle'],
                palm3=g['P'], palm=cam.p2(g['P']))
     occ = [obj]
@@ -928,7 +930,7 @@ def _hold_draw(ctx, rig, kind, nm, col, how, t, pitch):
         if screen_seen_:
             with on_face(ctx, cam, corner(-0.86, 0.9), corner(0.86, 0.9), corner(-0.86, -0.9), 50, 100) as c2:
                 C.rect(c2, 0, 0, 50, 100, C.mixc(_tone('screen'), _tone('glow'), 0.3))
-        HD.render(ctx, cam, hd, occluders=occ, col=skin)
+        HD.render(ctx, cam, hd, occluders=occ, col=skin, ink=line, ink_w=line_px)
         pts2 = [cam.p2(p) for p in front + back]
         xs, ys = [p[0] for p in pts2], [p[1] for p in pts2]
         out.update(box=(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), screen_normal=nrm_t,
@@ -941,12 +943,12 @@ def _hold_draw(ctx, rig, kind, nm, col, how, t, pitch):
         neck = obj.a - ax * obj.r * 3.6
         HD.draw_thing(ctx, cam, HD.Capsule(obj.a - ax * obj.r * 0.6, neck, obj.r * 0.5), C.shade(pcol, -0.4), occluders=[], size=hand)
         HD.draw_thing(ctx, cam, HD.Capsule(neck, obj.b, obj.r), pcol, occluders=[], size=hand)
-        HD.render(ctx, cam, hd, occluders=occ, col=skin)
+        HD.render(ctx, cam, hd, occluders=occ, col=skin, ink=line, ink_w=line_px)
         a_, b_ = cam.p2(obj.a), cam.p2(obj.b)
         out.update(box=(min(a_[0], b_[0]), min(a_[1], b_[1]), abs(a_[0] - b_[0]) + 1, abs(a_[1] - b_[1]) + 1))
         return out
     info = thing(ctx, cam, kind, g['cx'], g['cs'], g['yb'], size_hand(st, kind), col=col, handle_az=g['az'], t=t)
-    HD.render(ctx, cam, hd, occluders=occ, col=skin)
+    HD.render(ctx, cam, hd, occluders=occ, col=skin, ink=line, ink_w=line_px)
     out.update(box=info['box'], axis=(g['cx'], g['cs'], g['yb']), r=g['r'], h=g['h'], mug_axis=(g['cx'], g['cs']),
                handle3=info.get('handle'))
     return out
@@ -977,6 +979,9 @@ def _rig_box(rig, names):
     pts = [rig.proj(rig.J[n])[:2] for n in names if n in rig.J]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     return min(xs), min(ys), max(xs), max(ys)
+
+
+BODY = ('legs', 'thighs', 'hair', 'torso', 'torso-up', 'head', 'upperR', 'upperL', 'foreR', 'foreL')     # draw()'s parts of the person
 
 
 def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=None, device='monitor', items=('mug',),
@@ -1177,8 +1182,16 @@ def draw(ctx, x, y, height, build='pop', view='three-quarter', yaw=None, pitch=N
     fns = {n: f_ for n, f_, v in pieces}
     C.soft_shadow(ctx, x + (L['desk']['near'] + L['desk']['far']) / 2 * cam.ct * k, y + 0.3 * k * cam.sp,
                   D['half'] * k * 1.05, max(4, D['half'] * k * 0.12 + 0.6 * k * cam.sp), 0.18)
+    im = None
+    if F.mannered(ctx, height):                      # the person by the same hand as the desk, in one drawing
+        body = [n for n in order if n in BODY]
+        im = F.InManner(ctx, [fns[n] for n in body], at=(x, y))
+        rig.inked, rig.line = im.ink, im.line()
     for name in order:
-        fns[name](ctx)
+        if im is not None and name in BODY:
+            im.part(ctx, fns[name])
+        else:
+            fns[name](ctx)
         R.order.append(name)
     R.screen = res.get('screen')
     hb = _rig_box(rig, ['headC'])

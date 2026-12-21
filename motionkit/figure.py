@@ -580,8 +580,10 @@ def _draw_on_floor(cr, rig, face, debug, only):
     rig._on_floor = True
     cr.save()
     try:
-        x1, y1, x2, y2 = cr.clip_extents()
-        cr.rectangle(x1, y1, x2 - x1, max(fy - y1, 0.0))
+        # a box round the body, not the clip's own: a recording (look.character, a safe-area check) has no edge, and a
+        # box from one end of the number line to the other clips everything away: the person was not drawn at all
+        R = 2.0 * stature(rig.st) * rig.k
+        cr.rectangle(rig.p['x'] - R, fy - R, 2 * R, R)
         cr.clip()
         return draw(cr, rig, face, debug, only)
     finally:
@@ -5066,7 +5068,7 @@ def C_FOCUS():
 
 
 def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
-           rim=None, light=(-1.0, -1.0), hat=None, collar=None, look_at=None, blinks=True, **joints):
+           rim=None, light=(-1.0, -1.0), hat=None, collar=None, look_at=None, blinks=True, manner='auto', **joints):
     """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
 
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
@@ -5089,6 +5091,9 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
              colour; a colour forces the rim. r.edge says how well the person stands out (contrast, 1..21)
     look_at  a point on the screen (x, y), or (x, y, depth) with depth in px toward the lens: the head turns and
              nods to it as a body on the neck (head3d), as far as GAZE lets it, and the eyes do the rest
+    manner   'auto': in a look with a drawing manner (chalk, clay, lino, a finish of few colours) the person is drawn by
+             the same hand as the room, as look.character does it; a person under MANNER_MIN px stays flat. False
+             keeps the flat drawing. Inside look.character it is always plain (never styled twice)
     Returns the solved Rig (r.screen('handR') gives a joint on the screen, to put a prop in a hand).
     Every joint is held inside human limits; pass log=figure.Log() to see what a pose asked for past them."""
     st = STYLES[build] if isinstance(build, str) else build
@@ -5106,7 +5111,11 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     for kk, v in joints.items():
         p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
     if p.get('_roll'):          # round 3: a body turned on the screen (lying down, lie_back): drawn upright, turned
-        return _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light, blinks)
+        rolled = lambda c: _person_rolled(c, x, y, height, st, p, yaw, expr, log, t, seed, rim, light, blinks)
+        if manner == 'auto' and rim is None and mannered(ctx, height):
+            from . import styled
+            return styled.character(ctx, rolled, at=(x, y))
+        return rolled(ctx)
     life = None
     if t is not None:
         # the same seed on two people is not the same life: everyone in a row blinked together
@@ -5150,11 +5159,33 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
             face = dict(face, lookX=face.get('lookX', 0) + .55 * life['eyes'] * (1 - min(1.0, abs(face.get('lookX', 0)) * 2)))
         if blinks:
             face = blinked(face, life['blink'])
+    paint = draw
+    if manner == 'auto' and mannered(ctx, height):
+        from . import styled
+
+        def paint(c, r_, face_):
+            styled.character(c, lambda c_: draw(c_, r_, face_), at=(x, y))
     if rim is None:
-        draw(ctx, r, face)
+        paint(ctx, r, face)
         return r
-    _draw_lit(ctx, r, face, rim, light, height)
+    _draw_lit(ctx, r, face, rim, light, height, paint)
     return r
+
+
+MANNER_MIN = 60.0      # px at 1080p: a person smaller than this has no room for a texture and is drawn flat
+
+
+def mannered(ctx, height):
+    """does the brand ask for a drawing manner here, for a person `height` units tall? (not while something measures or
+    records the drawing, and not inside look.character, which styles the whole of it)"""
+    from . import styled
+    if styled._measuring(ctx):
+        return False
+    m = ctx.get_matrix()
+    if height * math.sqrt(abs(m.xx * m.yy - m.xy * m.yx)) < MANNER_MIN * styled.C.RS:
+        return False
+    tr = styled.treatment()
+    return tr['manner'] is not None or styled.quantised()
 
 
 RIM_MIN = .65          # the share of a head's outline that must stand out from what is behind it (check)
@@ -5162,10 +5193,96 @@ EDGE_LOST = 1.35       # an outline pixel whose contrast with the picture just o
 RIM_COL = '#FFF1D6'
 
 
-def _draw_lit(ctx, r, face, rim, light, height):
+class InManner:
+    """a person painted part by part with things in between (a desk over the lap, another person's arm) in a look with a
+    drawing manner: the whole person is drawn once by look.character on a layer of its own, and each part then shows its
+    own piece of that one drawing, so skin, cloth and line are the same in every part. parts: the draw(ctx) functions
+    in the order they lie on each other.
+
+        im = F.InManner(ctx, parts, at=(x, y)) if F.mannered(ctx, height) else None
+        ... in the order of the picture: im.part(ctx, parts[0]); the desk; im.part(ctx, parts[1])"""
+
+    EDGE = 5.0         # px at 1080p: a part shows this much of the line round it
+
+    def __init__(self, ctx, parts, at):
+        import numpy as np
+        from . import styled
+        tgt = ctx.get_target()
+        self.size = tgt.get_width(), tgt.get_height()
+        self.edge = max(1.0, self.EDGE * styled.C.RS)
+        m = ctx.get_matrix()
+
+        def whole(c):
+            for fn in parts:
+                fn(c)
+        self.layer, self.flat = (cairo.ImageSurface(cairo.FORMAT_ARGB32, *self.size) for _ in range(2))
+        for surf, fn in ((self.layer, lambda c: styled.character(c, whole, at=at)), (self.flat, whole)):
+            c = cairo.Context(surf)
+            c.set_matrix(m)
+            fn(c)
+            surf.flush()
+        W, H = self.size
+        self._px = [np.ndarray((H, W, 4), np.uint8, s_.get_data(), strides=(s_.get_stride(), 4, 1)) for s_ in (self.flat, self.layer)]
+
+    def part(self, ctx, fn):
+        """paint the part that draw function fn draws, as it looks in the whole person's drawing"""
+        import numpy as np
+        shape = cairo.ImageSurface(cairo.FORMAT_A8, *self.size)
+        c = cairo.Context(shape)
+        c.set_matrix(ctx.get_matrix())
+        fn(c)
+        shape.flush()
+        a = np.ndarray((self.size[1], self.size[0]), np.uint8, shape.get_data(), strides=(shape.get_stride(), 1))
+        ys, xs = np.flatnonzero(a.any(axis=1)), np.flatnonzero(a.any(axis=0))
+        if not len(ys):
+            return
+        # the part's shape, grown by the width of a line (only its own box: a film frame is mostly empty)
+        e = int(math.ceil(self.edge)) + 1
+        h, w = ys[-1] - ys[0] + 1, xs[-1] - xs[0] + 1
+        a = a[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1]
+        mask = cairo.ImageSurface(cairo.FORMAT_A8, int(w + 2 * e), int(h + 2 * e))
+        m = np.ndarray((h + 2 * e, w + 2 * e), np.uint8, mask.get_data(), strides=(mask.get_stride(), 1))
+        for dx, dy in {(round(r * math.cos(q * math.pi / 4)), round(r * math.sin(q * math.pi / 4)))
+                       for q in range(8) for r in (0.0, self.edge / 2, self.edge)}:
+            box = m[e + dy:e + dy + h, e + dx:e + dx + w]
+            np.maximum(box, a, out=box)
+        mask.mark_dirty()
+        ctx.save()
+        ctx.identity_matrix()
+        ctx.set_source_surface(self.layer, 0, 0)
+        ctx.mask_surface(mask, float(xs[0] - e), float(ys[0] - e))
+        ctx.restore()
+
+    def ink(self, col):
+        """what a flat colour of the person became in the manner (the skin, for a hand drawn apart)"""
+        import numpy as np
+        flat, styled_ = self._px
+        want = np.array([round(float(v) * 255) for v in col[2::-1]])
+        on = (np.abs(flat[..., :3].astype(np.int16) - want).max(axis=2) <= 2) & (flat[..., 3] == 255) & (styled_[..., 3] == 255)
+        if on.sum() < 20:
+            return tuple(col)
+        b, g, r = np.median(styled_[on][:, :3], axis=0) / 255
+        return float(r), float(g), float(b), 1.0
+
+    def line(self):
+        """the line the manner draws round the person (chalk, ink): (colour, width in device px), or None in a look
+        without one"""
+        import numpy as np
+        flat, styled_ = self._px
+        out = (flat[..., 3] == 0) & (styled_[..., 3] >= 250)
+        inside = flat[..., 3] == 255
+        edge = inside.sum() - (inside[1:-1, 1:-1] & inside[:-2, 1:-1] & inside[2:, 1:-1] & inside[1:-1, :-2] & inside[1:-1, 2:]).sum()
+        if out.sum() < .6 * edge:
+            return None
+        b, g, r = np.median(styled_[out][:, :3], axis=0) / 255
+        return (float(r), float(g), float(b), 1.0), 2.0 * float(out.sum()) / float(edge)     # half of it lies outside
+
+
+def _draw_lit(ctx, r, face, rim, light, height, paint=None):
     """draw a person on its own layer, measure its edge against the picture under it, and light the edge when it
     sinks in (or always, for a given colour)"""
     import numpy as np
+    paint = paint or draw
     tgt = ctx.get_target()
     if not isinstance(tgt, cairo.ImageSurface):         # measuring (a recording surface): no pixels to read
         r.edge = r.edge_raw = 21.0
@@ -5176,7 +5293,7 @@ def _draw_lit(ctx, r, face, rim, light, height):
     lay = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     lc = cairo.Context(lay)
     lc.set_matrix(ctx.get_matrix())
-    draw(lc, r, face)
+    paint(lc, r, face)
     lay.flush()
     a = np.ndarray((H, W, 4), np.uint8, lay.get_data(), strides=(lay.get_stride(), 4, 1))
     b = np.ndarray((H, W, 4), np.uint8, tgt.get_data(), strides=(tgt.get_stride(), 4, 1))
@@ -9012,12 +9129,13 @@ def _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light
     ctx.save()
     try:
         if q.get('_clip') and not q.get('pitch'):
-            x1, y1, x2, y2 = ctx.clip_extents()
-            ctx.rectangle(x1, y1, x2 - x1, max(y - y1, 0.0))
+            R = 2.0 * height                         # round the body (_draw_on_floor says why not the clip's own box)
+            ctx.rectangle(x - R, y - R, 2 * R, R)
             ctx.clip()
         ctx.translate(x, y)
         ctx.rotate(a)
-        r = person(ctx, ox, oy, height, st, q, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light, blinks=blinks)
+        r = person(ctx, ox, oy, height, st, q, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light, blinks=blinks,
+                   manner=False)
     finally:
         ctx.restore()
     r.roll = (x, y, a)
@@ -10074,6 +10192,68 @@ def _s(n):
     return '' if n == 1 else 's'
 
 
+LOOKS = ('claymation', 'chalkboard', 'linocut', 'paper-cutout', 'watercolour', 'stained-glass', 'pixel-art')
+
+
+def looks_sheet(path, looks=LOOKS):
+    """People in looks with a drawing manner, one look a row: standing, walking, sitting on a chair, cross-legged on the
+    floor, lying down, at a desk with a mug, two shaking hands. Returns what is wrong as strings: a person who is not
+    there (the drawing covers less than 90 % of the flat one), or one who stayed flat."""
+    import os
+    import numpy as np
+    from . import core, look as lk, style, together, workdesk
+    from . import figure as F                # (run as a program, this file is not the module the others draw with)
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'styles')
+    W, H, was, rs = 460, 400, style.CURRENT, core.RS
+    cells = [('stand', lambda c: F.person(c, 230, 372, 340, 'pop-zola', 'arms-crossed', yaw=60, t=1.0)),
+             ('walk', lambda c: F.person(c, 230, 372, 340, 'pop-ana', F.walk(F.STYLES['pop-ana'], 100), yaw=0, t=1.0)),
+             ('chair', lambda c: F.person(c, 230, 330, 380, 'pop-iris', 'sit-chair', yaw=70, t=1.0)),
+             ('floor', lambda c: F.person(c, 230, 360, 460, 'pop-bruno', 'sit-cross', yaw=60, t=1.0)),
+             ('lying', lambda c: F.lie(c, 250, 260, 400, 'pop-sam', on='back', t=1.0)),
+             ('desk', lambda c: workdesk.draw(c, 160, 420, 400, build='pop-sam', holding=('mug', 'handle'))),
+             ('two', lambda c: together.play(c, 'handshake', 230, 372, 330, .2, 0.0, 'pop-sam', 'pop-iris', view=20.0))]
+    out = cairo.ImageSurface(cairo.FORMAT_ARGB32, W * len(cells), H * len(looks))
+    oc = cairo.Context(out)
+    bad = []
+
+    def pixels(fn):
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+        fn(cairo.Context(s))
+        s.flush()
+        return s, np.ndarray((H, W, 4), np.uint8, s.get_data(), strides=(s.get_stride(), 4, 1))
+    try:
+        core.RS = .5
+        for j, slug in enumerate(looks):
+            style.load(os.path.join(root, slug, 'brand.json'))
+            for i, (nm, fn) in enumerate(cells):
+                oc.save()
+                oc.rectangle(i * W, j * H, W, H)
+                oc.clip()
+                oc.translate(i * W, j * H)
+                lk.backdrop(oc, 0.0, 'bg')
+                sa, a = pixels(fn)
+                oc.set_source_surface(sa, 0, 0)
+                oc.paint()
+                oc.restore()
+                keep, F.MANNER_MIN = F.MANNER_MIN, 1e9              # the same, flat
+                try:
+                    _, b = pixels(fn)
+                finally:
+                    F.MANNER_MIN = keep
+                on = b[..., 3] > 200
+                there = float((a[..., 3][on] > 60).mean())
+                if there < .9:
+                    bad.append(f'{slug} {nm}: only {there:.0%} of the person is drawn')
+                same = float((np.abs(a[on][:, :3].astype(int) - b[on][:, :3]).max(axis=1) <= 2).mean())
+                if same > (.9 if nm == 'desk' else .5):             # (the desk is drawn by the look either way)
+                    bad.append(f'{slug} {nm}: {same:.0%} of the drawing stayed flat')
+    finally:
+        core.RS = rs
+        style.use(was)
+    out.write_to_png(path)
+    return bad
+
+
 def _checks(stem):
     """the parts of `python -m motionkit.figure`: (what it counts, the sheets it draws, a function that draws them,
     prints each failure and returns how many). They do not depend on each other, so they run side by side."""
@@ -10120,6 +10300,7 @@ def _checks(stem):
          + tests('HEAD', ('gaze', gaze_selftest), ('head', head_selftest))),
         ('floor', ['floor'], lambda: floor_sheet(stem + '-floor.png') and 0 or told('FLOOR', floor_report(quick=True))
          + tests('FLOOR', ('floor', floor_selftest))),
+        ('drawing style', ['looks'], lambda: told('LOOK', looks_sheet(stem + '-looks.png'))),
     ]
 
 
@@ -10141,6 +10322,7 @@ if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/figures.png'
     stem = out[:-4] if out.endswith('.png') else out
     only = sys.argv[2].split(',') if len(sys.argv) > 2 else None        # 'hip,turn': these parts alone
+    os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
     parts = _checks(stem)
     jobs = [(stem, i) for i, q in enumerate(parts) if not only or any(q[0].startswith(w) for w in only)]
     total = 0
