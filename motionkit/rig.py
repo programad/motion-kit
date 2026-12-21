@@ -786,7 +786,7 @@ _PLAYER = r"""<!DOCTYPE html>
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
 header{padding:14px 18px 6px}h1{font-size:18px;margin:0 0 2px}header p{margin:0;color:var(--mut)}
 main{display:grid;grid-template-columns:260px 1fr;gap:14px;padding:12px 18px 24px}
-@media(max-width:800px){main{grid-template-columns:1fr}}
+@media(max-width:800px){main{grid-template-columns:1fr}section{order:-1}nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}nav button{margin:0}}
 nav button{display:block;width:100%;text-align:left;background:#20222c;color:var(--fg);border:1px solid #2c2f3b;
 border-radius:10px;padding:9px 11px;margin:0 0 7px;cursor:pointer;font:inherit}
 nav button.on{border-color:var(--acc);background:#2a2618}

@@ -506,26 +506,66 @@ Not done: the owl's face in profile is still the near eye on a narrowed disc at 
 snail still turn by mirroring (front and back drawings of each are the same work as the owl's side keys); the owl's
 wings do not yet fold over its back from behind.
 
+## Round 20: every animal has a front, a back and everything between (improvement pass, 21 Dec)
+
+The open list of round 19, worked off: the bee and the snail turned by mirroring, the owl's near eye sat on the edge of
+its head in profile, and the engine had not been searched for faults since it was written.
+
+**A long animal has a place in space** (`motionkit/turn.py`, `examples/mascot-lab/bee.py`, `snail.py`). Sliding and
+squashing a side drawing works on a round owl and breaks on a bee, whose abdomen is BEHIND her when she faces us. Her
+body is now a chain of rings and balls in her own space (so far ahead, so far to the side, so high) and its outline is
+worked out for the direction she faces: `outline(rings)` is the exact rubber band round them, in curves, so it moves
+smoothly. Bands, scallops, fur, marks and faces are still placed by hand, but on those forms, and leave at their edge. The
+snail's house is a slab: a full coil from the side, a narrow ribbed dome from the front.
+
+**What is in front changes little by little.** The paint order is fixed (a sorted order flips in one frame and pops). A
+layer that has to change sides is in the drawing twice, and the second copy is clipped by `nearer(a, b)`: the part of
+the picture where ball b's surface is closer to the lens than ball a's. That clip grows from nothing to everything as
+the animal turns, so the abdomen slides over the thorax.
+
+**Directions are numbers until the last step.** A pose carries `yaw` (which way the body faces) and `gaze` (how far
+the head turns on it); layers, dances and looks only add to them, and `Critter.pose` works out the drawing once, at the
+very end, with the neck's limit applied there. Before, a look and a turn each moved the drawn parts themselves.
+
+**The owl.** The near eye stays at least 24 units inside the head in profile, and an eye comes and goes at the very
+edge of the head, never in the middle of a cheek. The far wing goes behind the body (it used to shrink in place). The
+back of the head has feather marks. The ear tufts sweep back from the face and stay two in profile: each is merged
+with the head in a group of its own, because one merge for both filled the gap between them like a web.
+
+**Seven engine faults** found by reading and probing, each with a self-test where one is possible: the first clip on a
+`timeline.Show` layer jumped in at full strength; a change that interrupted a `rig.States` cross-fade jumped; `rig.Follow`
+moved before its own start; in the player, picking a clip while another loaded broke the page; a word that starts with a
+hyphen hung espeak-ng; silence opened the mouth (`lips.envelope`); a hidden part left what hangs from it in the picture.
+
+**The live page is a third of the size** (`rig.RecordCanvas`, `rig.pack`). A drawn shape mostly moves as a whole, so its
+outline is written once and a frame that only moves it says so with a matrix, shared by the whole part; then the file is
+squeezed. The turn clip went from 33 MB to 8 MB and all six clips fit on one page. The browser draws
+the same picture as the render (two frames of each clip compared), at about 30 ms a frame with no graphics card.
+
+New checks: `critters.every_side` (from every 15 degrees: a body and never a sliver, both eyes from the front, none
+from behind, what is at the back in front from behind), `turn.check`, and the recording's own test in `rig.check`.
+
 ## How good it is (honest)
 
-- Checked as stills (contact strips), with the numeric self-tests, and the page loads and plays in a headless
-  browser. Nobody has watched it at speed with sound yet.
+- Checked as stills and strips, frame by frame for pops, with the numeric self-tests, and the page plays in a headless
+  browser. The one who made it cannot watch it at speed or hear it: rhythm and charm are for a person to judge.
 - espeak-ng reads English by sound ("goat" is g-oh-oo-t, letters said g-o-a-t) and Portuguese by its rules
   (ão, nh, lh, ç, r). It is the biggest single improvement over the letters.
 - Rhubarb is the most faithful on a dry voice (it hears what was actually said) but needs the binary, is English
   first (other languages use its phonetic recogniser) and is poor on a full song mix. For songs, use a vocal stem.
 - Loudness from a full mix is rough (the band opens the jaw on drums). With a vocal stem it is clean.
 - A mouth may snap open over two frames (like hand-drawn lip sync); `lips.MAX_STEP` checks it never pops in one.
-- The mascot is one design. The rig is general, but the face, arms and ears are drawn in the lab's `cast.py`.
+- The owl, the bee and the snail turn all the way round, but each is still placed by hand, shape by shape. The forms in
+  space make the turn cheap, not the design.
 
 ## Next steps (each can be its own thread)
 
 1. **Watch the preview at speed with sound**, then fix what the eye finds (mouth timing, ear springiness).
+   Then a script layer for stories: who enters, faces whom, says what, on one clock.
 2. **A kids-song test**: a short original children's song with a separate vocal stem (Suno stems), one mascot
    singing and dancing, to judge lip sync on singing for real. Needs a destination decided.
-3. **Rig more mascots from one file**: move the face, mouth and limb drawing out of the lab into the kit
-   (`rig.mascot` or `mascots.py` on the rig), so a new mascot is a new outline and colours, not new code; let
-   the existing `mascots.mascot` shapes use skinned bodies.
+3. **More hand-drawn animals**, once the three are approved. A long one (a dog, a fish, a caterpillar) starts from
+   `motionkit.turn`, as the bee does; a round one from a cage and side keys, as the owl does.
 4. **Interactive runtime**: a small JS port of `rig` (bones, skin, springs, states) so a page can react to
    clicks and live audio like a `.riv` file. Today the page plays baked frames.
 5. **Rive import/export** is not worth it: `.riv` is a binary editor format; drawing in code keeps everything in

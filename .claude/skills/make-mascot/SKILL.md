@@ -60,6 +60,10 @@ ch = presets.build(dict(name='Tobi', head='egg', ears='long', muzzle='round', no
    toes along the ground (`_sides` makes the pair for facing right and left; `face` blends them in). Its feet go
    where its legs are, not on the body's surface; a thin part (a stalk, an ear) is rooted well inside what it grows
    from and merged with it alone (`a.skin(colour, join, group=...)`). `critters.drawn_right` checks all of this.
+   That way of turning is for a round animal. A long one (a bee, a snail, a dog) gets a body with a place in
+   space (`motionkit.turn`: `outline` round rings and balls, `nearer` for what comes in front from behind), with its marks and
+   face drawn on it; the worked examples are `examples/mascot-lab/bee.py` and `snail.py`, and `critters.every_side`
+   checks that it has a front, a back and everything between.
 
 ## 3. Make it act
 

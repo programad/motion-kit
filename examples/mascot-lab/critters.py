@@ -1159,14 +1159,14 @@ def main():
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     for name, (art, rest, poses, follow, alive) in CAST.items():
         names = list(poses)
-        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 330 * len(names), 440)
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 420 * len(names), 440)
         c = cairo.Context(s)
         c.set_source_rgb(*pal['bg'][:3])
         c.paint()
         cv = rig.CairoCanvas(c, pal)
         for i, n in enumerate(names):
-            Critter(name, lambda t, n=n: poses[n], life=False).draw(cv, 9.0, 165 + 330 * i, 410, 0.6)
-            cv.text(n, 16 + 330 * i, 30, 20, 'muted', 'l')
+            Critter(name, lambda t, n=n: poses[n], life=False).draw(cv, 9.0, 200 + 420 * i, 410, 0.6)
+            cv.text(n, 16 + 420 * i, 30, 20, 'muted', 'l')
         s.write_to_png(f'{out}-{name}-poses.png')
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 760, 760)
         c = cairo.Context(s)

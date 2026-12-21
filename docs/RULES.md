@@ -533,6 +533,22 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **Layers say what is in front**: a form in front is painted after everything drawn on the form behind it (the
     bee's thorax over the abdomen's plates); a far limb is a paler solid colour, never see-through; a veil of shade
     over dark and light plates is dark, never the light colour; a hand is painted after the head it waves before.
+- Improvement pass on the owl, the bee and the snail (21 Dec 2026). Rules, checked by `critters.every_side`, the pop
+  check and `motionkit.turn`:
+  - **An animal has a real front and a real back.** Never turn a long one by mirroring or squashing its side
+    drawing: give its body a place in space (`motionkit.turn`: rings, balls, slabs) and draw the marks on it. From
+    every 15 degrees it is a body, at least 0.45 as wide as it is high.
+  - **What changes from behind to in front does it little by little**: a second copy of the layer, clipped by
+    `turn.nearer`. Never a sorted order, never a switch in one frame.
+  - **A direction is a number until the last step**: a pose, a look, a dance only add to `yaw` and `gaze`; the drawing for
+    that direction is worked out once, at the end (`Critter.pose`).
+  - **A thing on a form leaves at the form's edge**: an eye goes out of sight at the rim of the head, never in the
+    middle of a cheek; the near eye stays well inside the head in profile (24 units or more).
+  - **A far limb goes behind the body, it does not shrink**; two ears that line up in profile stay two (each has a
+    merge of its own with the head) and sweep back from the face.
+  - **Turn first, then go**: an animal faces where it travels, and turns back to us when it arrives. A stop at
+    each eighth is held long enough to read.
+  - **A landing gives at the speed it arrived with** (`critters.SINK`); a squash that starts from zero reads as a snap.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

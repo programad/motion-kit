@@ -2,6 +2,20 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 19:05 BRT · Claude Code cloud thread, Opus 5.6 · Mascot round 20: a front and a back for every animal, engine faults, a lighter live page
+- Asked: improve the kit with what was learned and fix its bugs; this thread had the mascots. Rules in docs/RULES.md
+  (improvement pass), notes in docs/MASCOT-RIG.md (round 20).
+- Engine: seven faults fixed (464a12c). New `motionkit/turn.py` (forms in space, outlines for any direction, clips that
+  open little by little); `drawn.Art` takes functions of the pose as shapes. `RecordCanvas` writes a moved outline as a
+  matrix and `rig.pack` squeezes the page's data; the player shows the picture first on a phone.
+- Mascots: the bee (`bee.py`) and the snail (`snail.py`) drawn for every direction; owl: near eye inside the head,
+  back of the head, far wing behind the body, tufts swept back. Poses carry `yaw` and `gaze`. New check `every_side`.
+  `lab.py --mp4`; `critters.py --check`; the review scripts take `--help`.
+- Checks: critters, pops none on the six critter clips, mascot test 62 of 62, module self-tests, tests/ 34 of 34. The
+  presets' own clips (zoo, crew, bodies, garden) were not re-recorded.
+- Stands: stills, strips and pop checks only, never watched at speed. Next: the owner's verdict; a script layer for stories; more
+  hand-drawn animals on `turn.py`.
+
 ## 2026-12-21 19:00 BRT · Claude Code cloud thread, Opus 5.6 · Core: bugs in timing, sound, render, checks, widgets
 - Owner asked for a bug-fix pass over the whole kit in four parallel threads; this one owned the shared engine, the
   checks, the tools, the tests and the docs. Decisions are in docs/decisions.md (21 Dec 2026).
