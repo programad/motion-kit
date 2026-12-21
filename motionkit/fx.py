@@ -7,6 +7,13 @@ import cairo
 
 _noise = {}
 
+
+def unit(h, w):
+    """one px of a 1080p film, in pixels of this (h, w) frame: its SHORT side is 1080 px, so a texture has the same
+    size in a landscape film, in a vertical one and in a small preview"""
+    return min(h, w) / 1080
+
+
 def grain(fr, t, amount=0.02, fps=12, size=2):
     """film grain: a little brightness noise. amount 0.01 (barely) to 0.05 (strong).
     Grain is what a video encoder likes least, so it is kept cheap: `size` px wide grains that change `fps` times
@@ -14,7 +21,7 @@ def grain(fr, t, amount=0.02, fps=12, size=2):
     if amount <= 0:
         return fr
     h, w = fr.shape[:2]
-    g = max(1, int(round(size * h / 1080)))
+    g = max(1, int(round(size * unit(h, w))))
     key = (h, w, g)
     if key not in _noise:           # eight noise fields, reused in turn: much faster than new noise for every frame
         rng = np.random.default_rng(11)
@@ -72,7 +79,7 @@ def glitch_slices(fr, k, seed=0, bands=6, px=80, split=0.0):
     if k <= 0 or bands <= 0:
         return fr
     h, w = fr.shape[:2]
-    s = h / 1080
+    s = unit(h, w)
     rng = np.random.default_rng(seed)
     out = fr.copy()
     for _ in range(bands):
@@ -185,8 +192,8 @@ def paper(fr, amount=0.12, seed=3):
             a, b = g[y0][:, x0], g[y0][:, x0 + 1]
             c, d = g[y0 + 1][:, x0], g[y0 + 1][:, x0 + 1]
             return (a + (b - a) * fx_) * (1 - fy) + (c + (d - c) * fx_) * fy
-        s = max(1, h / 1080)
-        blot = field(int(220 * s)) * 0.22 + field(int(40 * s)) * 0.18
+        s = unit(h, w)
+        blot = field(max(8, int(220 * s))) * 0.22 + field(max(3, int(40 * s))) * 0.18
         fib = rng.normal(0, 1, (h, w)).astype(np.float32)
         fib = (fib + np.roll(fib, 1, 1) + np.roll(fib, 2, 1) + np.roll(fib, -1, 1)) / 4      # short horizontal fibres
         tex = blot + fib * 0.6
@@ -222,7 +229,7 @@ def glow(fr, threshold=0.75, strength=0.7, radius=24):
         return fr
     h, w = fr.shape[:2]
     from .depth import blur_array
-    k = h / 1080
+    k = unit(h, w)
     f = max(1, int(radius * k / 4))
     sm = _small(fr, f)
     lum = sm[..., :3].max(axis=2, keepdims=True) / 255
@@ -237,9 +244,9 @@ def glow(fr, threshold=0.75, strength=0.7, radius=24):
 def scanlines(fr, t=0.0, strength=0.12, period=4, roll=0.0):
     """a screen's horizontal lines: every `period` px (at 1080p) a darker line; roll = px a second they drift down.
     A look for retro and screen shots (synthwave, a monitor), not for a whole film of type."""
-    h = fr.shape[0]
-    p = max(2.0, period * h / 1080)
-    y = np.arange(h, dtype=np.float32) + roll * t * h / 1080
+    h, w = fr.shape[:2]
+    p = max(2.0, period * unit(h, w))
+    y = np.arange(h, dtype=np.float32) + roll * t * unit(h, w)
     m = 1 - strength * (0.5 + 0.5 * np.cos(2 * np.pi * y / p))
     out = fr.astype(np.float32)
     out[..., :3] *= m[:, None, None]
@@ -262,7 +269,7 @@ def _screen(cov, h, w, cell, angle, dx=0.0, dy=0.0):
 def halftone(fr, cell=7, angle=0.785, ink=(0.11, 0.11, 0.12), paper=None):
     """the picture as one ink in dots on paper (newsprint, a comic). cell = dot spacing in px at 1080p"""
     h, w = fr.shape[:2]
-    c = cell * h / 1080
+    c = cell * unit(h, w)
     lum = (fr[..., 2] * 0.299 + fr[..., 1] * 0.587 + fr[..., 0] * 0.114).astype(np.float32) / 255
     dots = _screen(1 - lum, h, w, c, angle)
     pap = np.array(paper[:3] if paper else (0.96, 0.94, 0.89), np.float32)[::-1] * 255
@@ -277,7 +284,7 @@ def riso(fr, inks, paper, t=0.0, cell=9, misreg=5.0, kick=0.0, grain_amt=0.04):
     different angles on paper, each a little off register. Each ink prints where the picture holds that ink's share
     of colour. kick (0..1) pushes the registration further apart for a moment: ease it in and out on a hit."""
     h, w = fr.shape[:2]
-    s = h / 1080
+    s = unit(h, w)
     rgb = fr[..., 2::-1].astype(np.float32) / 255               # BGRA -> RGB
     inks = [np.array(i[:3], np.float32) for i in inks]
     P = np.array(paper[:3], np.float32)
@@ -396,7 +403,7 @@ def ripple(fr, t, k, amp=14.0, length=90.0, speed=1.4, vertical=False):
         return fr
     h, w = fr.shape[:2]
     xs, ys = _grid(h, w)
-    s = h / 1080
+    s = unit(h, w)
     if vertical:
         off = amp * s * k * (np.sin(xs / (length * s) + t * speed * 2.1) + 0.5 * np.sin(xs / (length * s * 0.37) - t * speed * 3.3))
         return _sample(fr, xs, ys + off)
@@ -411,7 +418,7 @@ def mosaic(fr, k, cell=64):
     if k <= 0.002:
         return fr
     h, w = fr.shape[:2]
-    top = max(1.0, np.log2(max(2.0, cell * h / 1080)))
+    top = max(1.0, np.log2(max(2.0, cell * unit(h, w))))
     lvl = min(1.0, k) * top
     lo = int(np.floor(lvl)); frac = lvl - lo
 
@@ -440,7 +447,7 @@ def blur(fr, sigma):
         return fr
     from .depth import blur_array
     h, w = fr.shape[:2]
-    sg = sigma * h / 1080
+    sg = sigma * unit(h, w)
     f = max(1, int(sg / 2.5))
     sm = _small(fr, f)
     return np.clip(_upscale(blur_array(sm, sg / f), h, w), 0, 255).astype(np.uint8)
@@ -466,11 +473,11 @@ def streak(fr, threshold=0.7, strength=0.8, length=220, tint=(0.55, 0.75, 1.0)):
         return fr
     from .depth import _box_blur
     h, w = fr.shape[:2]
-    f = max(1, int(h / 270))
+    f = max(1, int(min(h, w) / 270))
     sm = _small(fr, f)
     lum = sm[..., :3].max(axis=2, keepdims=True) / 255
     bright = sm[..., :3] * np.clip((lum - threshold) / max(1e-3, 1 - threshold), 0, 1)
-    r = max(1, int(length * h / 1080 / f / 2))
+    r = max(1, int(length * unit(h, w) / f / 2))
     for _ in range(3):
         bright = _box_blur(bright, r, 1)
     bright = _box_blur(bright, 1, 0)
@@ -573,7 +580,7 @@ def grid_floor(fr, t=0.0, horizon=0.6, color=(1.0, 0.18, 0.6), key=None, tol=0.0
     width in px at the bottom of a 1080p frame. key: a colour (0..1 rgb); the grid is laid only where the frame shows
     that colour (the floor), so whatever stands on the floor hides it. Without key, everything under the horizon."""
     h, w = fr.shape[:2]
-    s = h / 1080
+    s = unit(h, w)
     yh = horizon * h
     y0 = int(np.floor(yh)) + 1
     if y0 >= h:
