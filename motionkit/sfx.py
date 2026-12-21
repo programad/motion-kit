@@ -90,9 +90,12 @@ def render(cues, dur, path):
         snd = KINDS[kind](seed=i)
         if kind == 'riser':             # a riser ENDS on its cue
             t -= len(snd) / SR
-        a = int(max(0, t) * SR)
+        a = int(t * SR)
+        snd = snd[max(0, -a):]          # what would sound before the film starts is cut off: the rest stays on its time
+        a = max(0, a)
         b = min(len(out), a + len(snd))
-        out[a:b] += snd[:b - a] * 10 ** (db / 20)
+        if b > a:
+            out[a:b] += snd[:b - a] * 10 ** (db / 20)
     out = np.tanh(out * 0.9)            # a soft limiter
     pcm = (out[:int(SR * dur)] * 32767 * 0.8).astype(np.int16)
     with wave.open(path, 'wb') as w:

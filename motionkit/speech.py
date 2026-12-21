@@ -4,8 +4,8 @@
     track = speech.lipsync(T.words)                       # or [('hello', 1.0, 1.4), ...]
     figure.person(ctx, x, y, h, 'pop-sam', expr=figure.talk('happy', speech.mouth_at(track, t)), t=t)
 
-Letters are read as sounds with a small rule set that works for English and Portuguese (no dictionary, no
-service). Consonants are short, vowels take the rest of the word, so a sung word holds its vowel. Shapes ease
+Letters are read as sounds with a small rule set for English and one for Portuguese (no dictionary, no service):
+speech.lipsync(T.words, lang='pt') for a film that speaks or sings in Portuguese. Consonants are short, vowels take the rest of the word, so a sung word holds its vowel. Shapes ease
 into each other (a mouth never pops), m, b and p always close the lips, and a pause longer than REST_GAP rests.
 """
 import re
@@ -34,13 +34,36 @@ _VOWEL_LETTERS = set('aáàâãeéêiíyoóôõuúü')
 _VOWEL_DIGRAPHS = {'oo', 'ou', 'ow', 'ee', 'ea', 'ai', 'ay', 'ão', 'õe'}
 
 
-def sounds(word):
-    """the mouth shapes of one word, in order: [('MBP', False), ('AA', True), ...] (True for a vowel)"""
-    w = re.sub(r"[^\w']", '', word.lower()).replace("'", '')
+# Portuguese: "ai" and "ão" are two sounds each (vai, não), "ou" is one (sou), and "th", "ee", "ea", "oo" are none
+_DIGRAPHS_PT = [('ch', 'EE'), ('nh', 'EE'), ('lh', 'L'), ('ou', 'OH')]
+
+
+_V = '[aeiouáàéíóúâêôãõ]'
+
+
+def _portuguese(w):
+    """a Portuguese word spelled the way the mouth says it: the u of "que" and "gui" is silent, a final m or n only
+    colours its vowel (the lips stay open in "bom"), and a weak final e or o is said "i" or "u" (noite, gato)"""
+    w = re.sub(r'([qg])u(?=[eéêií])', r'\1', w)
+    w = re.sub(rf'(?<={_V})(m|n|ns)$', '', w)
+    if len(re.findall(_V, w)) > 1:                       # a word of one syllable says its vowel in full (me, dó)
+        w = re.sub(rf'(?<!{_V})e(?=s?$)', 'i', w)
+        w = re.sub(r'o(?=s?$)', 'u', w)
+    return w
+
+
+def sounds(word, lang='en'):
+    """the mouth shapes of one word, in order: [('MBP', False), ('AA', True), ...] (True for a vowel). lang 'pt' (or
+    'pt-br') reads the letters the Portuguese way"""
+    w = re.sub(r"[^\w']", '', unicodedata.normalize('NFC', word).lower()).replace("'", '')
+    pt = lang.lower().startswith('pt')
+    digraphs = _DIGRAPHS_PT if pt else _DIGRAPHS
+    if pt:
+        w = _portuguese(w)
     out, i = [], 0
     while i < len(w):
         two = w[i:i + 2]
-        hit = next((v for d, v in _DIGRAPHS if two == d), None)
+        hit = next((v for d, v in digraphs if two == d), None)
         if hit:
             out.append((hit, two in _VOWEL_DIGRAPHS, two)); i += 2; continue
         ch = w[i]
@@ -48,7 +71,7 @@ def sounds(word):
         if v:
             out.append((v, ch in _VOWEL_LETTERS, ch))
         i += 1
-    if len(out) > 2 and out[-1][2] == 'e' and not out[-2][1] and any(o[1] for o in out[:-1]):
+    if not pt and len(out) > 2 and out[-1][2] == 'e' and not out[-2][1] and any(o[1] for o in out[:-1]):
         out.pop()                                    # a silent final e (make, time, phone)
     merged = []
     for v, is_v, _ in out:
@@ -59,12 +82,13 @@ def sounds(word):
     return merged
 
 
-def lipsync(words):
-    """[(t0, t1, viseme)] for a list of words: Track words (.text, .t0, .t1) or (text, t0, t1) tuples"""
+def lipsync(words, lang='en'):
+    """[(t0, t1, viseme)] for a list of words: Track words (.text, .t0, .t1) or (text, t0, t1) tuples; lang as in
+    sounds()"""
     segs = []
     for w in words:
         text, t0, t1 = (w.text, w.t0, w.t1) if hasattr(w, 'text') else w
-        ss = sounds(text) or [('EH', True)]
+        ss = sounds(text, lang) or [('EH', True)]
         dur = max(t1 - t0, .05)
         nv = sum(1 for _, v in ss if v) or 1
         nc = len(ss) - sum(1 for _, v in ss if v)
@@ -103,15 +127,20 @@ def mouth_at(track, t, ease=EASE, settle=0.2):
     if t < t0:                                       # the lead-in to the first sound
         shape, _ = _target(v)
         return dict(shape, k=smooth((t - (t0 - ease)) / ease))
-    if t >= t1:                                      # after the last sound: back to the expression
-        shape, _ = _target(v)
-        return dict(shape or VISEMES['rest'], k=1 - smooth((t - t1) / settle))
-    a_shape, a_k = _target(track[i - 1][2]) if i else _target(v)
+    if t >= t1:
+        if i + 1 < len(track):                       # a gap too short to rest in: the mouth keeps its shape
+            return dict(VISEMES[v], k=1.0)
+        return dict(VISEMES[v], k=1 - smooth((t - t1) / settle))      # after the last sound: back to the expression
+    if v == 'rest':                                  # it falls back to the expression, and leaves again just before the
+        fall = 1 - smooth((t - t0) / max(min(settle, (t1 - t0) * .8), 1e-3))        # next sound, so the sound finds it open
+        rise = smooth((t - (t1 - ease)) / ease)
+        a, b = VISEMES[track[i - 1][2]], VISEMES[track[i + 1][2]] if i + 1 < len(track) else VISEMES['rest']
+        u = rise / (fall + rise) if fall + rise > 0 else 0.0
+        return dict({kk: lerp(a[kk], b[kk], u) for kk in a}, k=max(fall, rise))
+    a_shape, a_k = _target(track[i - 1][2]) if i and track[i - 1][2] != 'rest' else _target(v)
     b_shape, b_k = _target(v)
-    dur = ease if v != 'rest' and (i == 0 or track[i - 1][2] != 'rest') else settle
+    dur = ease
     u = smooth((t - t0) / max(min(dur, (t1 - t0) * .8), 1e-3))
-    a_shape = a_shape or b_shape or VISEMES['rest']
-    b_shape = b_shape or a_shape
     m = {kk: lerp(a_shape[kk], b_shape[kk], u) for kk in b_shape}
     m['k'] = lerp(a_k, b_k, u)
     return m

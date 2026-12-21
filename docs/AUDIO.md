@@ -110,20 +110,26 @@ How it finds them, with numpy and ffmpeg only:
    peaks at the beat spacing. It searches 70 to 190 bpm, preferring tempos near 120 when a half or a double also
    fits, or within 4 % of `--bpm`.
 3. **Beats.** Dynamic programming picks the chain of onsets that is strongest overall while staying close to that
-   spacing (after D. Ellis, 2007). Each beat sits on a real hit, so the map follows a tempo that breathes.
+   spacing (after D. Ellis, 2007). Each beat sits on a real hit, so the map follows a tempo that breathes. The chain is
+   then walked back over the hits before it, to the first one played, and every time is moved 28 ms later: that is how
+   long before it sounds a hit already shows in the curve of step 1 (measured on drum hits placed by hand).
 4. **Bars.** Every fourth beat. Of the four ways to start counting, it takes the one whose beats carry the most
    bass (the kick on the one). `--downbeat` overrides it.
 5. **Fit.** It prints how much stronger the onsets are at its beats than on average (1 is chance), and the same
    for the beats moved half a beat later. The first must be higher; if not, the map is on the off-beats and it
-   says so.
+   says so. It also says so when the hits come 20 ms or more after the beats, or before them, all through the song: a
+   map made before 21 Dec 2026 is 24 to 28 ms early (less than one frame), so make it again when you change its film.
+
+A fast song can be read at half its tempo (150 bpm as 75): every beat it gives is a real one, but every second one is
+missing. Give the tempo with `--bpm`.
 
 What the examples measure:
 
 | Song | Tempo | Fit of the map | Same beats half a beat later | Plain tempo grid from the first beat |
 |---|---|---|---|---|
-| Goat on My Car | 128 bpm | 3.07 | 1.69 | 0.57, and 0.28 s off at the end |
-| One User | 179 bpm | 2.81 | 1.38 | 1.03, and 0.98 s off at the end |
-| Kerfuffle music bed | 111 bpm | 3.67 | 2.69 | 1.62, and 0.18 s off at the end |
+| Goat on My Car | 128 bpm | 3.45 | 1.63 | 0.57, and 0.28 s off at the end |
+| One User | 179 bpm | 2.82 | 1.10 | 1.03, and 0.98 s off at the end |
+| Kerfuffle music bed | 111 bpm | 3.67 | 2.55 | 1.62, and 0.18 s off at the end |
 
 That last column is why the BPM alone is not used: a tempo rounded to a whole number, laid from the first beat,
 drifts further from the music with every bar, and a cut must sit within 0.05 s of a beat. For a passage with no
@@ -139,7 +145,7 @@ AUDIO = [dict(file='audio/narration.mp3', gain=0),
 CUES = [(T.at('badge'), 'ding'), (T.at('Gary'), 'thud')]     # small synthesized sound effects
 ```
 
-The renderer mixes everything and normalises to -14 LUFS. Look a word up with the shot's start when the word
+The renderer mixes everything and brings it to -14 LUFS with one gain for the whole film (a quiet verse stays quieter than the chorus after it) and a limiter for the peaks. An `AUDIO` file that is not there is a finding of `--check`. Look a word up with the shot's start when the word
 is said more than once: `T.at('one user', after=cut[17])`. A voice-over film cuts on the beats of its music bed:
 `Track.load('timing/promo', beats_from='timing/bed', beats_offset=-5.6)` when the bed starts 5.6 s into its file.
 

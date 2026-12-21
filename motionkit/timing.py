@@ -16,11 +16,18 @@ Convert what your voice or music tool gives you:
     python -m motionkit.timing suno alignment.json timing/song/words.json   # Suno's lyric alignment
     python -m motionkit.timing whisper transcript.json timing/x/words.json  # any transcript with word timestamps
 """
-import json, math, os, re, sys, bisect
+import json, math, os, re, sys, bisect, unicodedata
 
 
 def _norm(s):
-    return re.sub(r"[^a-z0-9']+", '', s.lower().replace('’', "'"))
+    """a word as it is compared: lower case, letters of any language and digits only ("Ação," -> "ação")"""
+    s = unicodedata.normalize('NFC', s).lower().replace('’', "'")
+    return re.sub(r"[^\w']+|_", '', s)
+
+
+def _plain(key):
+    """a compared word without its accents ("ação" -> "acao")"""
+    return ''.join(c for c in unicodedata.normalize('NFD', key) if not unicodedata.combining(c))
 
 
 class Word:
@@ -65,10 +72,13 @@ class Track:
         lines = beats = bars = bpm = None
         p = os.path.join(folder, 'words.json')
         if os.path.exists(p):
-            lines = json.load(open(p))['lines']
+            with open(p, encoding='utf-8') as f:
+                lines = json.load(f)['lines']
         p = os.path.join(beats_from or folder, 'beats.json')
         if os.path.exists(p):
-            d = json.load(open(p)); beats, bars, bpm = d['beats'], d.get('bars', []), d.get('bpm')
+            with open(p, encoding='utf-8') as f:
+                d = json.load(f)
+            beats, bars, bpm = d['beats'], d.get('bars', []), d.get('bpm')
         tr = cls(lines, None, None, bpm, offset)
         tr.beats = [b + offset + beats_offset for b in (beats or []) if b + offset + beats_offset >= 0]
         tr.bars = [b + offset + beats_offset for b in (bars or []) if b + offset + beats_offset >= 0]
@@ -76,16 +86,25 @@ class Track:
 
     # ----- words -----
     def find(self, phrase, nth=1, after=0.0):
-        """the Word objects of the nth time the phrase is said at or after `after`"""
-        keys = [_norm(w) for w in phrase.split()]
-        keys = [k for k in keys if k]
-        n = 0
-        for i in range(len(self.words) - len(keys) + 1):
-            if self.words[i].t0 >= after and all(self.words[i + j].key == k for j, k in enumerate(keys)):
-                n += 1
-                if n == nth:
-                    return self.words[i:i + len(keys)]
-        raise KeyError(f'"{phrase}" (occurrence {nth}, after {after}s) is not in the words')
+        """the Word objects of the nth time the phrase is said at or after `after`. Accents count ("e" is not "é"), but
+        a phrase typed without them is found too when nothing is said exactly that way ("acao" finds "ação")"""
+        words = [w for w in self.words if w.key]                 # a dash or a lone comma in the transcript is not a word
+        keys = [k for k in (_norm(w) for w in phrase.split()) if k]
+        if not keys:
+            raise KeyError(f'"{phrase}" has no word in it')
+        for same in (str, _plain):
+            want, said = [same(k) for k in keys], [same(w.key) for w in words]
+            hits = [i for i in range(len(words) - len(keys) + 1) if said[i:i + len(keys)] == want]
+            if hits:
+                hits = [i for i in hits if words[i].t0 >= after]
+                if len(hits) >= nth:
+                    return words[hits[nth - 1]:hits[nth - 1] + len(keys)]
+                break
+        import difflib
+        near = difflib.get_close_matches(keys[0], {w.key for w in words}, n=3, cutoff=0.6)
+        times = [f'{words[i].t0:.2f}s' for i in range(len(words)) if words[i].key == keys[0]][:6]
+        hint = f'; "{keys[0]}" is said at {", ".join(times)}' if times else f'; close words: {", ".join(near)}' if near else ''
+        raise KeyError(f'"{phrase}" (occurrence {nth}, after {after}s) is not in the words{hint}')
 
     def at(self, phrase, nth=1, after=0.0):
         """the second the phrase starts"""
@@ -146,7 +165,6 @@ class Track:
         i = bisect.bisect_right(self.beats, t) - 1
         if i < 0:
             return 0.0
-        import math
         return math.exp(-decay * (t - self.beats[i]))
 
     def contact(self, t, hit, wind=0.25, rebound=0.35):
@@ -190,6 +208,24 @@ class Track:
 
 
 # ---------- converters ----------
+def _untag(words):
+    """[(text, t0, t1)] without the audio tags: [warmly], and tags of several words ([laughs softly]) that arrive in
+    pieces"""
+    out, tag = [], False
+    for txt, s, e in words:
+        keep = ''
+        for part in re.split(r'([\[\]])', txt):
+            if part == '[':
+                tag = True
+            elif part == ']':
+                tag = False
+            elif not tag:
+                keep += part
+        if keep.strip():
+            out.append((keep.strip(), s, e))
+    return out
+
+
 def from_elevenlabs(d):
     """ElevenLabs: either a list of {"text", "start", "end"} words (what the Claude connector returns with a speech
     generation), or the API's with-timestamps answer {"alignment": {"characters", "character_start_times_seconds", ...}}.
@@ -211,7 +247,7 @@ def from_elevenlabs(d):
     else:
         items = d.get('words', d) if isinstance(d, dict) else d
         words = [(w['text'].strip(), w['start'], w['end']) for w in items if w.get('type', 'word') == 'word' and w['text'].strip()]
-    words = [w for w in words if not re.fullmatch(r'\[.*\]', w[0])]
+    words = _untag(words)
     lines, cur = [], []
     for txt, s, e in words:
         cur.append([txt, round(s, 3), round(e, 3)])
@@ -225,8 +261,11 @@ def from_elevenlabs(d):
 def from_suno(d):
     """Suno's lyric alignment: {"words": [{"word": " quit", "start_s": 1.036, "end_s": 1.246}, ...]}.
     Its "words" are fragments: a fragment that starts with a space or a line break starts a new word, the others
-    continue the word before. Text in (brackets) is a backing vocal that has no time of its own and is dropped."""
+    continue the word before. Text in (brackets) is a backing vocal that has no time of its own and is dropped, and so
+    is a [Section] tag, also when either runs over several fragments."""
     lines, cur, word = [], [], None
+    shut = {'(': ')', '[': ']'}
+    inside = None                                # the bracket that would end what is being dropped
 
     def close_word():
         nonlocal word
@@ -241,7 +280,16 @@ def from_suno(d):
             lines.append({'words': cur, 'end': cur[-1][2]}); cur = []
 
     for frag in d['words']:
-        txt = re.sub(r'\([^)]*\)', '', frag['word'])
+        txt = ''
+        for ch in frag['word']:
+            if inside is None and ch in shut:
+                inside = shut[ch]
+            elif inside is None:
+                txt += ch
+            elif ch == inside:
+                inside = None
+            elif ch == '\n':                      # a bracket that is never closed ends with its line
+                inside, txt = None, txt + ch
         s, e = frag['start_s'], frag['end_s']
         parts = re.split(r'(\s+)', txt)
         n = max(1, sum(1 for p in parts if p.strip()))
@@ -279,9 +327,12 @@ if __name__ == '__main__':
     kinds = {'elevenlabs': from_elevenlabs, 'suno': from_suno, 'whisper': from_whisper}
     if len(sys.argv) != 4 or sys.argv[1] not in kinds:
         sys.exit('usage: python -m motionkit.timing {elevenlabs|suno|whisper} in.json out/words.json')
-    out = kinds[sys.argv[1]](json.load(open(sys.argv[2])))
+    with open(sys.argv[2], encoding='utf-8') as f:
+        out = kinds[sys.argv[1]](json.load(f))
     os.makedirs(os.path.dirname(os.path.abspath(sys.argv[3])), exist_ok=True)
-    with open(sys.argv[3], 'w') as f:
-        f.write('{"lines": [\n' + ',\n'.join(json.dumps(l) for l in out['lines']) + '\n]}\n')
+    with open(sys.argv[3], 'w', encoding='utf-8') as f:
+        f.write('{"lines": [\n' + ',\n'.join(json.dumps(l, ensure_ascii=False) for l in out['lines']) + '\n]}\n')
+    if not out['lines']:
+        sys.exit(f'{sys.argv[2]}: no words found in it')
     n = sum(len(l['words']) for l in out['lines'])
     print(f"{len(out['lines'])} lines, {n} words, {out['lines'][0]['words'][0][1]:.2f}s to {out['lines'][-1]['end']:.2f}s -> {sys.argv[3]}")

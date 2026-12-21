@@ -26,6 +26,9 @@ import argparse, json, os, subprocess, tempfile, wave
 import numpy as np
 
 SR, HOP, NFFT = 22050, 256, 1024
+LEAD = 0.028         # s: a hit shows in the envelope this long before it sounds, because each 46 ms window already holds the
+                     # sound that starts at its end. Measured on drum hits placed by hand (check()) and on real songs
+                     # against a map from the music tool itself; every beat time below is corrected by it
 
 
 def load_audio(path):
@@ -88,15 +91,30 @@ def track(env, bpm, tight=400.0):
     beats = []
     while i >= 0:
         beats.append(i); i = back[i]
-    return np.array(beats[::-1]) * HOP / SR
+    # the chain starts up to two beats into the song: walk it back over the hits before it
+    beats, strong = beats[::-1], np.median(env[beats])
+    while len(beats) > 2:
+        want = beats[0] - (beats[min(8, len(beats) - 1)] - beats[0]) / min(8, len(beats) - 1)
+        lo, hi = int(round(want - 0.08 * period)), int(round(want + 0.08 * period)) + 1
+        if lo < 0:
+            break
+        j = lo + int(np.argmax(env[lo:hi]))
+        if env[j] < 0.3 * strong:
+            break                                        # nothing is played there: the song has not started
+        beats.insert(0, j)
+    return np.array(beats) * HOP / SR + LEAD
+
+
+def _frame(times, n):
+    """the envelope frames where these times show"""
+    return np.clip(np.round((np.asarray(times, dtype=float) - LEAD) * SR / HOP).astype(int), 0, n - 1)
 
 
 def bars(beats, mag, phase=None):
     """every fourth beat. The phase is the one whose beats carry the most bass (the kick on the one)."""
-    fps = SR / HOP
     low = mag[:, 1:8].sum(axis=1)                    # up to about 170 Hz
     low = np.maximum(0, np.diff(np.concatenate([[0], low])))
-    idx = np.clip((beats * fps).astype(int), 0, len(low) - 1)
+    idx = _frame(beats, len(low))
     strength = np.array([low[max(0, i - 2):i + 4].max() for i in idx])
     if phase is None:
         phase = int(np.argmax([strength[p::4].mean() for p in range(4)]))
@@ -105,17 +123,28 @@ def bars(beats, mag, phase=None):
 
 def fit(env, beats):
     """how much stronger the onsets are at these beats than at an average moment: 1 = no better than chance"""
-    fps = SR / HOP
     near = np.lib.stride_tricks.sliding_window_view(np.pad(env, 2), 5).max(axis=1)   # the strongest onset within 25 ms
-    idx = np.clip(np.round(np.asarray(beats) * fps).astype(int), 0, len(env) - 1)
+    idx = _frame(beats, len(env))
     return float(near[idx].mean() / (near.mean() + 1e-9))
 
 
+def shift(env, beats):
+    """seconds from these beats to the hits, over the whole song: near 0 for a good map, 0.03 for one that is a frame early"""
+    idx = _frame(beats, len(env))
+    steps = range(-6, 7)
+    k = [float(env[np.clip(idx + s, 0, len(env) - 1)].mean()) for s in steps]
+    return steps[int(np.argmax(k))] * HOP / SR
+
+
 def fit_report(env, beats):
-    """the fit of a beat map, the fit of the same beats half a beat later, and a warning when the second is higher"""
+    """the fit of a beat map, the fit of the same beats half a beat later, and a warning when the second is higher or
+    when the whole map runs early or late"""
     b = np.asarray(beats, dtype=float)
     on, off = fit(env, b), fit(env, b + np.median(np.diff(b)) / 2)
     warn = '' if on > off else '\n  WARNING: it fits better half a beat later, so it is on the off-beats. Try --bpm or another map.'
+    late = shift(env, b)
+    if not warn and abs(late) > 0.018:
+        warn = f'\n  WARNING: the hits come {abs(late) * 1000:.0f} ms {"after" if late > 0 else "before"} these beats, all through the song. Make the map again.'
     return f'fit {on:.2f} (the same beats half a beat later: {off:.2f}; 1 = chance){warn}'
 
 
@@ -209,6 +238,11 @@ def check():
             bad.append('the report does not print the fit line of both maps')
         if abs(d['bpm'] - 120) > 1.5:
             bad.append(f"tempo {d['bpm']} is not 120")
+        late = np.median([np.asarray(d['beats'])[np.abs(np.asarray(d['beats']) - v).argmin()] - v for v in true_beats])
+        if abs(late) > 0.012:                            # one hop: early or late as a whole, every cut would be too
+            bad.append(f'the beats sit {late * 1000:+.0f} ms from the drum hits as a whole')
+        if abs(d['beats'][0] - true_beats[0]) > 0.05:
+            bad.append(f"the first beat is at {d['beats'][0]}s, the first drum hit at {true_beats[0]:.3f}s")
         e = off(d['beats'], true_beats[1:-1])
         if np.percentile(e, 90) > 0.05:                  # a cut sits within 0.05 s of a beat (docs/RULES.md)
             bad.append(f'stem beats off the drum hits: 90 % within {np.percentile(e, 90):.3f}s (want 0.05)')
@@ -254,7 +288,8 @@ if __name__ == '__main__':
     if not a.audio:
         ap.error('give the song file')
     if a.score:
-        b = json.load(open(a.score))['beats']
+        with open(a.score, encoding='utf-8') as f:
+            b = json.load(f)['beats']
         for name, path in [('mix', a.audio)] + ([('stem', a.stem)] if a.stem else []):
             env = onset_envelope(spectrogram(load_audio(path)))
             print(f"{len(b)} beats in {a.score}{', against the ' + name if a.stem else ''}: {fit_report(env, b)}")
