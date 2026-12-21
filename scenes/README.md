@@ -37,6 +37,8 @@ def late(ctx, t):
     DESK.front(ctx, t, dial)                        # what stands in front of the cast (the desk top)
 ```
 
+At this desk one call does all three, with the person seated and typing: `DESK.typist(ctx, t, dial, 'pop-iris')`.
+
 - **Layers**: `back()` behind the cast, `front()` in front of it. Wrap either in `depth.layer` for parallax.
 - **Anchors**: `layout()` gives named points and boxes for the current screen shape: where people stand or sit,
   where a screen's content goes, `person_h` (the height of a person standing there). Place things by name, never

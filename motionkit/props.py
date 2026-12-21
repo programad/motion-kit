@@ -645,11 +645,13 @@ def mailbox(ctx, x, y, h, col='primary', flag=0.0, shadow=True):
     return {'slot': slot}
 
 
-def bed(ctx, x, y, w, col='primary', sheet_col='paper', sleeper=0.0, head=-1, shadow=True):
+def bed(ctx, x, y, w, col='primary', sheet_col='paper', sleeper=0.0, head=-1, shadow=True, lying=None):
     """A bed from the side on the floor at (x, y), w long: a headboard at the `head` end (-1 left, 1 right), a
-    mattress, a pillow and a duvet. sleeper 0..1 raises the duvet over someone lying under it (the film draws the
-    head on `pillow`). Returns anchors: pillow (where a head rests), top (y of the duvet), edge (where someone sits
-    up: x, y), foot (x of the foot end)."""
+    mattress, a pillow and a duvet. sleeper 0..1 raises the duvet over someone lying under it: lying(pillow, my)
+    draws them (figure.lie) on the mattress's top my, their head on the pillow point, before the duvet goes over them;
+    it may return how high they reach under it (a y on the screen), and the duvet lies over that.
+    Returns anchors: pillow (where a head rests), top (y of the duvet), edge (where someone sits up: x, y), foot (x of
+    the foot end)."""
     s = look.S()
     f = 1 if head >= 0 else -1
     wood = _tone('wood')
@@ -668,7 +670,13 @@ def bed(ctx, x, y, w, col='primary', sheet_col='paper', sleeper=0.0, head=-1, sh
     k = C.smooth(C.clamp(sleeper))
     d0, d1 = x + f * w * 0.26, x - f * w * 0.465
     top = my - w * (0.02 + 0.075 * k)
-    duvet = [(d0, my + w * 0.02), (d0, top + w * 0.03 * k), (d0 - f * w * 0.1, top), (d1 + f * w * 0.1, top + w * 0.02 * k), (d1, my), (d1, my + w * 0.1), (d0, my + w * 0.1)]
+    foot = top + w * 0.02 * k
+    high = lying((px, my - w * 0.055), my) if lying else None
+    rise = 0.0 if high is None else max(0.0, top - high + w * 0.012)       # over a round belly, and down again to the feet
+    slope = (foot - top) * 0.14 / (abs(d1 - d0) / w - 0.2)
+    top -= rise
+    duvet = [(d0, my + w * 0.02), (d0, top + w * 0.03 * k), (d0 - f * w * 0.1, top), (d0 - f * w * 0.24, top + slope),
+             (d1 + f * w * 0.1, foot), (d1, my), (d1, my + w * 0.1), (d0, my + w * 0.1)]
     look.block(ctx, lambda: _rpoly(ctx, duvet, w * 0.025), s.col(col), shadow=False)
     _shade(ctx, lambda: _rpoly(ctx, duvet, w * 0.025), 0, top, 0, my + w * 0.1, 0.2)
     C.line(ctx, [(d0 - f * w * 0.01, my + w * 0.03), (d0 - f * w * 0.01, my + w * 0.09)], C.alpha(s.paper, 0.35), w * 0.012)

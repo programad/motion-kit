@@ -553,7 +553,8 @@ def sheet(m, path, cols=5, tw=480, at=0.6, times=None):
         x, y = pad + (i % cols) * (tw + pad), pad + (i // cols) * (th + lab + pad)
         ctx.set_source_surface(img, x, y); ctx.paint()
         C.RS = 1.0
-        C.text(ctx, name[:46], x + 2, y + th + 24, 15, (0.9, 0.9, 0.9, 1), 'mono', 'l')
+        size = min(15, 15 * (tw - 4) / max(1, C.text_w(name[:46], 15, 'mono')))      # a long name stays under its picture
+        C.text(ctx, name[:46], x + 2, y + th + 24, size, (0.9, 0.9, 0.9, 1), 'mono', 'l')
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     s.write_to_png(path)
     return path
@@ -803,6 +804,8 @@ def main():
         for t in times:
             p = f'{a.png}_{t:07.2f}.png'
             save_png(frame(t, a.scale), p); print(p)
+    if a.check and (a.t0 or a.t1 is not None):
+        ap.error('--check looks at the whole film: --from and --to are for a render')
     if a.check:
         sys.exit(1 if run_checks(path, m, a.every, a.jobs) else 0)
     if a.out:

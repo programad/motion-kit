@@ -171,6 +171,10 @@ def _night(dial):
     return C.smooth(C.clamp(dial * 1.4))
 
 
+def _floor(n):
+    return C.mixc(C.shade(tone('wood'), 0.2), tone('night'), 0.5 * n)
+
+
 def back(ctx, t, dial=0.0, **o):
     """the room behind the person: wall, window with the sky of the hour, shelf, clock, the monitor"""
     A = layout()
@@ -180,7 +184,7 @@ def back(ctx, t, dial=0.0, **o):
     with C.bleed():
         C.rect(ctx, -300, -300, W + 600, H + 600, dark)
         fl = A['_']['floor']                                  # the floor, with a skirting board along the wall
-        C.rect(ctx, -300, fl, W + 600, H - fl + 300, C.mixc(C.shade(tone('wood'), 0.2), tone('night'), 0.5 * n))
+        C.rect(ctx, -300, fl, W + 600, H - fl + 300, _floor(n))
         C.rect(ctx, -300, fl - 18, W + 600, 18, C.shade(dark, 0.15))
     # window: sky from day to night, stars that come out, city lights that go off one by one
     x, y, w, h = A['window']
@@ -299,11 +303,14 @@ def front(ctx, t, dial=0.0, **o):
     fy0 = dy + top + edge                                # the front panel's top
     side = top * 0.5                                     # the right end shows its side, going back
     body = C.shade(wood, 0.12)
+    # the panel reaches the floor: the floor in front of it covers whoever is behind the desk (their legs and shoes
+    # used to stick out under the plinth)
+    C.rect(ctx, x0, fl - 14, x1 - x0, H + 300 - fl + 14, _floor(n))
     # the right end of the desk: its side panel, going back from the front corner
     look.block(ctx, lambda: C.poly(ctx, [(x1, dy + top), (x1 + side * 0.35, dy), (x1 + side * 0.35, fl - top - 8), (x1, fl - 8)]),
                C.shade(wood, 0.3), shadow=False)
     # the front: a closed panel (it hides the person's legs), a pedestal of drawers on the right, a plinth
-    look.block(ctx, lambda: ctx.rectangle(x0, fy0, x1 - x0, fl - 8 - fy0), body, shadow=False)
+    look.block(ctx, lambda: ctx.rectangle(x0, fy0 - 2, x1 - x0, fl - 6 - fy0), body, shadow=False)
     pw = (x1 - x0) * 0.3
     for j in range(3):
         dh = (fl - 8 - fy0 - 24) / 3
@@ -328,11 +335,11 @@ def front(ctx, t, dial=0.0, **o):
     look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2 + th, bw, bd, bd * 0.5), C.shade(metal, 0.3), shadow=False)
     look.block(ctx, lambda: C.rrect(ctx, cx - bw / 2, fy - bd / 2, bw, bd, bd * 0.5), C.shade(metal, 0.06))
     # the keyboard in front of the person, turned like the monitor, between them and the screen (keyboard=False
-    # leaves its place free for a film's own thing on the desk)
+    # leaves its place free for a film's own thing on the desk; keys= is its left edge, in person heights from the seat)
     px, _ = A['seat']
     if o.get('keyboard', True):
         kw, kh = A['person_h'] * 0.55, top * 0.3
-        kx, ky = px + A['person_h'] * 0.3, dy + top * 0.38
+        kx, ky = px + A['person_h'] * o.get('keys', 0.3), dy + top * 0.38
         a_, b_ = TURN
         quad = [(kx, ky), (kx + kw, ky), (kx + kw - 10, ky + kh), (kx - 10, ky + kh)]
         look.block(ctx, lambda: (C.poly(ctx, [(p[0], p[1] + 7) for p in quad])), C.shade(metal, 0.3), shadow=False)
@@ -343,17 +350,16 @@ def front(ctx, t, dial=0.0, **o):
                 qx = kx + u * kw - v * 10
                 qy = ky + v * kh
                 C.rect(ctx, qx - kw * 0.035, qy - kh * 0.13, kw * 0.07, kh * 0.26, C.shade(metal, -0.15), 2)
-    mxm, mym = A['mug']
+    mxm, gap, size = o.get('mugs') or (A['mug'][0],) + ((80, 60) if _land() else (62, 46))
     # one row on the desk top, a mug's width and a gap apart, every foot on the same line: mugs never overlap or
     # stand on one another (the fresh mug first, the cold ones to its left, kept off the right edge)
-    gap = 80 if _land() else 62
     spots = [(0, top * 0.62), (-gap, top * 0.52), (-2 * gap, top * 0.45), (-3 * gap, top * 0.4)]   # all to the left: the right edge stays clear in every framing
     for i in reversed(range(len(spots))):
         k = come(C.clamp(dial), (i - 0.5) / 3, 0.12) if i else 1.0     # each mug fades in over a stretch of the dial
         if k <= 0.004:
             continue
         x, y = mxm + spots[i][0], dy + spots[i][1]
-        C.group(ctx, lambda i=i, x=x, y=y: Wd.mug(ctx, x, y, 60 if _land() else 46, ('paper', 'primary', 'accent', 'soft')[i], t,
+        C.group(ctx, lambda i=i, x=x, y=y: Wd.mug(ctx, x, y, size, ('paper', 'primary', 'accent', 'soft')[i], t,
                                                     steam=1.0 if i == 0 else 0.0, flip=spots[i][0] < 0, tag='mug'), C.smooth(k))
     # a desk lamp, its light warm by day, the only warm light at night
     if not _land():                                     # no room for it beside the person on a phone screen
@@ -362,3 +368,41 @@ def front(ctx, t, dial=0.0, **o):
     look.block(ctx, lambda: C.oval(ctx, lx + 40, dy + 4, 46, 12), look.S().ink)
     C.line(ctx, [(lx + 40, dy), (lx + 60, dy - 110), (lx + 120, dy - 150)], look.S().ink, 10)
     look.block(ctx, lambda: C.poly(ctx, [(lx + 100, dy - 175), (lx + 150, dy - 160), (lx + 160, dy - 110), (lx + 92, dy - 130)]), 'accent')
+
+
+KEYS = 0.14              # the keyboard's left edge for typist(), nearer than front()'s own: seated hands reach it
+
+
+def typist(ctx, t, dial=0.0, build='pop-iris', expr='neutral', yaw=48.0, **o):
+    """The whole shot with one person working in it: the room, the person seated at the desk with both hands on the
+    keyboard, the desk in front of them, their forearms over the desk top. Use it in place of back(), a person and
+    front(); a person who only stands behind the desk has arms that go through it. Options go to back() and front().
+    Returns the solved rig (figure.person)."""
+    from motionkit import figure as F, styled
+    A = layout()
+    o.setdefault('keys', KEYS)
+    if not _land():
+        o.setdefault('mugs', (C.W * 0.948, 49, 40))              # at the desk's free end: the arms lie where they stood
+    back(ctx, t, dial, **o)
+    st = F.STYLES[build] if isinstance(build, str) else build
+    h = A['person_h'] * 2.1 * F.height_of(build) / F.height_of('pop-iris')
+    x, dy = A['seat'][0] - A['person_h'] * 0.1, A['desk_y']
+    gy = dy + h * 0.24 - F.seat_y(build, 0.0, h, 'sit-type')      # the chair's seat this far under the desk top
+    p = F.named('sit-type', st, yaw=yaw)
+    p['handR'] = p['handL'] = 'type'
+    # both hands over the keys: the point of the body's own space that lies there on the screen, a hand on each side
+    r = F.Rig(st, dict(p, x=x, y=gy, yaw=yaw), h / F.stature(st))
+    (ox, oy), (fx, _), (_, uy) = [r.proj(q)[:2] for q in ((0, 0, 0), (1, 0, 0), (0, 0, 1))]
+    kx, ky = A['seat'][0] + A['person_h'] * (KEYS + 0.275), dy + A['top'] * 0.36
+    for nm, side in (('R', 0.5), ('L', -0.5)):
+        F.arm_to(st, p, nm, ((kx - ox) / (fx - ox), side, (ky - oy) / (uy - oy)), pole=(-0.2, 0.6, 1.0))
+    r = F.person(ctx, x, gy, h, build, p, yaw=yaw, expr=expr, t=t)
+    front(ctx, t, dial, **o)
+
+    # the arms alone once more over the desk top, whole from the shoulder down: a forearm cut at the elbow floats
+    def arms(c):
+        F.draw(c, r, None, only={4, 5})
+
+    with C.clip(ctx, lambda: ctx.rectangle(-300, dy - 6, C.W + 600, C.H)):
+        styled.character(ctx, arms, at=(x, gy)) if F.mannered(ctx, h) else arms(ctx)
+    return r

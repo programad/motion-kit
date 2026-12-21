@@ -2103,6 +2103,8 @@ def main(argv=None):
     ap.add_argument('--only', default=None, help='a comma list of style slugs (default: every built style)')
     ap.add_argument('--check-only', action='store_true', help='the self-test and the check, no sheets')
     a = ap.parse_args(argv)
+    if a.docs and a.only:
+        ap.error('--docs draws every built style: leave --only out')
     missed = selftest()
     print('self-test: ' + ('every fault caught' if not missed else 'MISSED: ' + '; '.join(missed)), flush=True)
     slugs = a.only.split(',') if a.only else built()

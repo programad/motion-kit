@@ -1,12 +1,14 @@
 """On-call bedroom: a dark bedroom from the side, a bed with a sleeper's bump, a nightstand with the phone, a window.
 
-The film draws the sleeper's head on `pillow` and sits them up on `edge`. dial 0: asleep in the dark. dial 1: the
+Someone of the cast sleeps in it (who='pop-sam'); the film sits them up on `edge`. dial 0: asleep in the dark. dial 1: the
 phone on the nightstand is lit and buzzing, and its glow reaches the whole room. Anchors: pillow (where the head
 rests), phone (x, y: the phone's middle), edge (where someone sits up), window (box), clock, floor, person_h.
-Options: sleeper (0..1, default 1), head (False: the film draws the sleeper's head itself), buzz (0..1, default follows the dial), hours (the clock, default 3.05).
+Options: sleeper (0..1, default 1), who (the build asleep), head (False: nobody is drawn, the film draws its own
+sleeper), buzz (0..1, default follows the dial), hours (the clock, default 3.05).
 """
 import math
-from motionkit import core as C, look, props
+import cairo
+from motionkit import core as C, figure, look, props
 from motionkit.scenes import tone, fit, landscape, glow
 
 STANDINS = {}
@@ -68,10 +70,25 @@ def back(ctx, t, dial=0.0, **o):
     props.phone(ctx, nx - nh * 0.1, fl - nh, nh * 0.34, on=d, lying=True, buzz=o.get('buzz', d), t=t)
     breath = 0.5 + 0.5 * math.sin(t * 2 * math.pi / 3.6)          # the duvet rises and falls: someone is asleep under it
     sl = o.get('sleeper', 1.0)
-    props.bed(ctx, bx, fl, bw, sleeper=sl * (0.8 + 0.2 * breath))
-    if o.get('head', True) and sl > 0.5:
-        px, py = A['pillow']
-        C.circle(ctx, px, py - bw * 0.05, bw * 0.05, C.mixc(s.muted, s.paper, 0.45))
+    there = C.smooth(C.lin(sl, 0.4, 0.6)) if o.get('head', True) else 0.0
+
+    def asleep(pillow, my):
+        # a person of the cast on their back, sunk into the mattress, the head on the pillow, the arms under the
+        # duvet, which comes up to the chest
+        who, arm = o.get('who', 'pop-sam'), dict(flex=0, abd=4, elbow=4)
+        h = bw * 0.72 * figure.height_of(who) / figure.height_of('pop-sam')
+
+        def person(c):
+            figure.lie(c, pillow[0] + h * 0.35, my + bw * 0.04, h, who, on='back', head='left', pillow=bw * 0.045,
+                       expr='sleepy', t=t, armR=arm, armL=arm)
+        C.group(ctx, lambda: person(ctx), there)
+        under = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)      # how high they reach under the duvet
+        c = cairo.Context(under)
+        c.rectangle(pillow[0] + bw * 0.1, 0, bw, my + bw); c.clip()
+        person(c)
+        return my + (under.ink_extents()[1] - my) * there
+
+    props.bed(ctx, bx, fl, bw, sleeper=sl * (0.8 + 0.2 * breath), lying=asleep if there > 0.004 else None)
     with C.bleed():                                           # the room stays dark; the phone's light opens it
         C.rect(ctx, -300, -300, W + 600, H + 600, C.alpha(C.shade(tone('night'), -0.5), 0.42 - 0.2 * d))
     if d > 0.01:

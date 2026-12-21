@@ -116,7 +116,7 @@ CAM.follow(lambda t: (C.clamp(plane_at(t - chase.t0)[0], 300, 1620), C.clamp(pla
 @shot('CAM.crash')
 def crash(ctx, t, lt):
     """a crash zoom that lands on the beat, with a punch of shake after it"""
-    world(ctx, t, expr='surprised' if lt > 2.1 else 'neutral')
+    world(ctx, t, expr=F.expr_at([(0, 'neutral'), (2.1, 'surprised')], lt))
     vfx.focus_lines(ctx, t, 960, 560, 40, 'paper', inner=C.mix(1400, 330, E.out_cubic(C.lin(lt, 2.0, 2.4))), a=0.5 * C.smooth(C.lin(lt, 2.0, 2.3)) * (1 - C.smooth(C.lin(lt, 3.6, 4.4))))
 
 CAM.cut(crash.t0, zoom=1.0)

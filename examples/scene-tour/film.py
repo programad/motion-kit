@@ -48,7 +48,7 @@ def standup(ctx, t):
     for i in (1, 3, 2, 0, 4):                                  # far ones first
         x, y = A[f'spot{i + 1}']
         standing(ctx, t, CAST[i], x, y, A['person_h'] * A['depth'][i], i,
-                 pose='shrug' if i == 2 and lt > 2.2 else 'stand', expr='worried' if dial > 0.6 else 'neutral')
+                 pose=F.act_at(CAST[i], [(0, 'stand'), (2.0, 'shrug')], lt) if i == 2 else 'stand', expr=F.expr_at([(0, 'neutral'), (0.45, 'worried')], dial))
     STAND.front(ctx, t, dial)
 
 z, x, y = STAND.framings()['medium']
@@ -63,7 +63,7 @@ def outage(ctx, t):
     dial = C.smooth(C.lin(lt, 0.5, 2.5))
     SERVERS.back(ctx, t, dial)
     x, y = A['aisle']
-    standing(ctx, t, 'pop-sam', x, y, A['person_h'], 7, expr='surprised' if dial > 0.5 else 'neutral')
+    standing(ctx, t, 'pop-sam', x, y, A['person_h'], 7, expr=F.expr_at([(0, 'neutral'), (0.35, 'surprised')], dial))
     SERVERS.front(ctx, t, dial)
 
 scenes.frame(CAM, outage.t0, SERVERS, 'wide')
@@ -74,13 +74,8 @@ CAM.key(outage.t0 + 3.9, *SERVERS.framings()['medium'])
 def night(ctx, t):
     """the late-night desk: the hours pass behind one developer, then the screen in close-up"""
     lt = t - night.t0
-    A = DESK.layout()
     dial = C.smooth(C.lin(lt, 0.0, 2.6))
-    DESK.back(ctx, t, dial)
-    sx, sy = A['seat']
-    h = A['person_h'] * 2.1                                    # a whole person; the desk hides the legs
-    standing(ctx, t, 'pop-iris', sx, sy + h * 0.47, h, 3, yaw=60, expr='deadpan' if dial > 0.7 else 'neutral')
-    DESK.front(ctx, t, dial)
+    DESK.typist(ctx, t, dial, 'pop-iris', expr=F.expr_at([(0, 'neutral'), (0.55, 'deadpan')], dial))
 
 scenes.frame(CAM, night.t0, DESK, 'wide')
 scenes.frame(CAM, night.t0 + 2.8, DESK, 'insert')

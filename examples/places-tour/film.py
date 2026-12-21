@@ -75,7 +75,7 @@ def city(ctx, t):
     o = dict(bus=C.out_cubic(C.lin(lt, 0.3, 3.5)), riders=True)
     CITY.back(ctx, t, dial, **o)
     standing(ctx, t, 'pop-iris', *A['walker'], A['person_h'], 2, yaw=70)
-    standing(ctx, t, 'pop-bruno', *A['wait'], A['person_h'], 5, yaw=110, expr='happy' if lt > 3.0 else 'neutral')
+    standing(ctx, t, 'pop-bruno', *A['wait'], A['person_h'], 5, yaw=110, expr=F.expr_at([(0, 'neutral'), (3.0, 'happy')], lt))
     CITY.front(ctx, t, dial, **o)
 
 scenes.frame(CAM, city.t0, CITY, 'wide')
@@ -91,7 +91,7 @@ def cafe(ctx, t):
     CAFE.back(ctx, t, dial)
     x, top = A['seat']
     h = (A['floor'] - (top - A['person_h'])) / 0.86          # sitting, the hands come to the table top
-    standing(ctx, t, 'pop-nana', x, A['floor'], h, 3, pose='sit', expr='deadpan' if dial > 0.7 else 'neutral')
+    standing(ctx, t, 'pop-nana', x, A['floor'], h, 3, pose='sit', expr=F.expr_at([(0, 'neutral'), (0.55, 'deadpan')], dial))
     CAFE.front(ctx, t, dial)
 
 scenes.frame(CAM, cafe.t0, CAFE, 'wide')
@@ -105,9 +105,9 @@ def meeting(ctx, t):
     A = MEET.layout()
     dial = C.smooth(C.lin(lt, 0.2, 3.6))
     MEET.back(ctx, t, dial)
-    standing(ctx, t, 'pop-sam', *A['presenter'], A['person_h'], 9, pose='shrug' if lt > 2.8 else 'stand', yaw=70)
-    seated(ctx, t, 'pop-iris', *A['seat_2'], A['person_h'], 4, expr='worried' if dial > 0.6 else 'neutral')
-    seated(ctx, t, 'pop-bruno', *A['seat_3'], A['person_h'], 6, expr='deadpan' if dial > 0.5 else 'neutral')
+    standing(ctx, t, 'pop-sam', *A['presenter'], A['person_h'], 9, pose=F.act_at('pop-sam', [(0, 'stand'), (2.6, 'shrug')], lt, yaw=70), yaw=70)
+    seated(ctx, t, 'pop-iris', *A['seat_2'], A['person_h'], 4, expr=F.expr_at([(0, 'neutral'), (0.45, 'worried')], dial))
+    seated(ctx, t, 'pop-bruno', *A['seat_3'], A['person_h'], 6, expr=F.expr_at([(0, 'neutral'), (0.35, 'deadpan')], dial))
     MEET.front(ctx, t, dial)
 
 scenes.frame(CAM, meeting.t0, MEET, 'wide')
@@ -133,7 +133,7 @@ def keynote(ctx, t):
     A = STAGE.layout()
     dial = C.smooth(C.lin(lt, 0.6, 2.6))
     STAGE.back(ctx, t, dial)
-    standing(ctx, t, 'pop-nana', *A['presenter'], A['person_h'], 8, pose='cheer' if lt > 2.6 else 'stand')
+    standing(ctx, t, 'pop-nana', *A['presenter'], A['person_h'], 8, pose=F.act_at('pop-nana', [(0, 'stand'), (2.4, 'cheer')], lt))
     STAGE.front(ctx, t, dial)
 
 scenes.frame(CAM, keynote.t0, STAGE, 'wide')

@@ -179,7 +179,7 @@ def kitchen(ctx, t, lt):
     dog_asleep(ctx, t, CLICK)
     p, h = her_kitchen(t)
     kx, top, kh = KETTLE
-    who(ctx, lambda cc: F.person(cc, K_HX, K_FL, h, HER, p, yaw=30.0, expr='happy' if t > CLICK else 'neutral',
+    who(ctx, lambda cc: F.person(cc, K_HX, K_FL, h, HER, p, yaw=30.0, expr=F.expr_at([(0, 'neutral'), (CLICK, 'happy')], t),
                                  look_at=(kx, top - kh * 0.5)), (K_HX, K_FL))
     KIT.front(ctx, t, d)
 
@@ -690,7 +690,7 @@ def home(ctx, t, lt):
     hook = (HA['hook_r'][0], HA['hook_r'][1] + H_PH * 0.15)
 
     def draw(cc):
-        r = F.person(cc, x, y, h, HER, p, yaw=yaw, expr='laugh' if t > SEE + 0.15 else 'happy',
+        r = F.person(cc, x, y, h, HER, p, yaw=yaw, expr=F.expr_at([(0, 'happy'), (SEE + 0.15, 'laugh')], t),
                      look_at=hook if t > SEE - 0.3 else None)
         CA.neck_scarf(cc, r, tail=0.5)
         return r
@@ -736,7 +736,7 @@ def sofa(ctx, t, lt):
     def her(cc):
         r = CA.layer(cc, (SOFA_X - LH * 0.8, SOFA_Y - LH * 0.6, SOFA_X + LH * 0.8, SOFA_Y + LH * 0.2),
                      lambda c: F.lie(c, SOFA_X, SOFA_Y, LH, HER, on='back', head='left', pillow=LH * 0.09, knee=True,
-                                     expr='laugh' if t > DROP + 0.15 else 'sleepy',
+                                     expr=F.expr_at([(0, 'sleepy'), (DROP + 0.15, 'laugh')], t),
                                      turn=55.0 * ramp(t, DROP + 0.1, DROP + 0.55)))    # she turns her face to us, laughing
         CA.neck_scarf(cc, r, tail=0.35, lie=True, at=0.35 - 0.3 * ramp(t, DROP + 0.1, DROP + 0.55))
         hx, hy = r.screen('hipR')

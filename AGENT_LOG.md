@@ -2,6 +2,27 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 20:02 BRT · Claude Code cloud thread, Opus 5.6 · Styles, scenes and effects: about sixty pops, skies, nights, people in the background
+- Owner asked for a bug-fix and technique pass over the whole kit in four parallel threads; this one owned the styles,
+  manners, finishes, scenes, props, buildings, vehicles, effects, lettering, moves and transitions. Rules in docs/RULES.md.
+- Pops: new `motionkit/steady.py` plays every effect, word, move, seam, line, neon and comic piece and manner frame by
+  frame and names what turns up or goes in one frame. About sixty were found and fixed. `kinetic.stack` cut the tilde and
+  the accents off its words; `highlight` greyed the words it had not reached.
+- Scenes: nothing pops or rests half there when a dial is held (`scenes.come`, `pieces`, `arrive`); skies keep their
+  hue (`deep_sky`), evenings go by way of gold (`hour`), night falls on walls, trees and cars (`buildings.at_night`,
+  `lit=`), a window from the street shows its room. One set of background people (`motionkit/extras.py`), one cloud, one
+  moon. The plane stands on its wheels; the map, the video call, the standup and the queue were redrawn.
+- Styled people: long hair, a bun and curls are one ink from every side, a pair of shoes one colour, legs too; a thing of
+  a few pixels no longer stops the film.
+- Late-night desk: `DESK.typist` seats the person with both hands on the keys (they stood behind the desk, legs showing
+  under it) in four reels; faces and poses that switched in one frame in seven example films now ease.
+- Bedroom: a real person asleep (`who=`), the duvet lies over them (`props.bed(lying=)`); it was a ball on the pillow.
+- Checked: `steady`, `scenes --check` (50, both shapes), `props`, `vehicles`, `light`, `styled --check-only` (76 styles),
+  `tests/`, `catalog --missing`, `render --check` on 27 example films: 0 problems. Every style's sample sheet was drawn again.
+- Stands: stills and frame-by-frame checks only, never watched at speed; waiting for the owner's verdict on the before
+  and after pictures. No style was marked ready. Next: icons on the `browser-devtools` toolbar; the library's reader, the
+  supermarket's staff and the park's walkers still draw their own people instead of `extras`.
+
 ## 2026-12-21 20:00 BRT · Claude Code cloud thread, Opus 5.6 · The one-frame flickers of four approved films
 - Asked: the owner chose "fix them, preview first" for issue #40 (Kerfuffle, One User, There's a Goat on My Car, Thank you).
 - Fixed in the films, same timing and the same pictures at rest: eased faces, cards and bubbles, rolling counters,

@@ -1245,6 +1245,13 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   the body part that uses them (`BY_HAND`, `REAL_CM`), the layer order comes from the geometry. Never a flat prop
   set beside a person by pixel numbers (the desk film's seven rounds: docs/postmortems/2026-12-11-desk-monitor-grip.md).
   `python -m motionkit.workdesk --check` runs every build x view x device x grip, on every core. **check**
+- **Nobody stands behind a desk to work at it.** Found on the kit's own reels (21 Dec): the late-night desk's developer
+  stood there, arms through the desk top, legs showing under the closed front. `DESK.typist(ctx, t, dial, build)` of
+  `scenes/late-night-desk` seats them with both hands on the keys and lays the arms over the desk top; a closed front
+  reaches the floor and hides whoever is behind it. **check** (`tests/test_scenes.py`)
+- **A face or a pose in a film eases too**: `expr=figure.expr_at([(0, 'neutral'), (0.55, 'deadpan')], dial)` and
+  `pose=figure.act_at(build, [(0, 'stand'), (2.0, 'shrug')], lt)`, never `'a' if t > 2 else 'b'`, which swaps it in one
+  frame. The clock can be the scene's dial. **check** (`tests/test_scenes.py`, on every example film)
 - **A screen faces the eyes of the one who uses it.** No single camera sees a face and a screen that face each other
   square on: show the face in a three-quarter view and the screen over the shoulder, or use the `face-and-screen`
   view, where the screen is turned at most `CHEAT_MAX` (35 degrees) off the eye line, the most a person still reads

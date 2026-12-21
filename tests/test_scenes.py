@@ -1,7 +1,7 @@
 """Places: how things come and go with the dial, and the checks that watch it."""
-import colorsys, glob, os, types, unittest
+import colorsys, glob, os, re, types, unittest
 
-from motionkit import amb, buildings, core as C, extras, scenes, steady, style, vehicles, vfx
+from motionkit import amb, buildings, core as C, extras, props, scenes, steady, style, vehicles, vfx
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -125,6 +125,66 @@ class Counts(unittest.TestCase):
             a, b, c = (sum(float(steady.picture(lambda ctx, t: fn(ctx, t, n=n), 2.0 + i, 0.25).sum()) for i in range(6)) for n in (6, 6.5, 7))
             self.assertGreater(c, a, fn.__name__)
             self.assertLess(abs(b - (a + c) / 2), 0.2 * (c - a), fn.__name__)
+
+
+class Desk(unittest.TestCase):
+    def test_the_late_night_desk_hides_the_legs_of_whoever_is_behind_it(self):
+        sc = scenes.load('late-night-desk')
+        A = sc.layout()
+        x0, x1 = A['_']['desk_x']
+        low = int(A['desk_y'] + A['top'])
+        leg = lambda ctx: C.rect(ctx, (x0 + x1) / 2 - 200, 300, 400, C.H - 300, (1, 0, 0, 1))
+        bare = steady.picture(lambda ctx, t: scenes.draw(ctx, t, sc, 0.5), 1.0, 1.0).astype(int)
+        with_ = steady.picture(lambda ctx, t: scenes.draw(ctx, t, sc, 0.5, leg), 1.0, 1.0).astype(int)
+        k = bare.shape[0] / C.H
+        diff = abs(with_ - bare).max(axis=2)
+        self.assertGreater(diff[:int(A['desk_y'] * k) - 4].max(), 60)          # there is somebody behind it
+        self.assertLess(diff[int(low * k) + 4:].max(), 12)                     # and nothing of them under it
+
+    def test_the_typist_has_both_hands_on_the_keyboard(self):
+        sc = scenes.load('late-night-desk')
+        A = sc.layout()
+        left = A['seat'][0] + A['person_h'] * sc.KEYS
+        got = []
+        for who in ('pop-iris', 'pop-sam', 'pop-max', 'pop-bruno', 'pop-nana'):
+            steady.picture(lambda ctx, t: got.append((who, sc.typist(ctx, t, 0.5, who))), 1.0, 1.0)
+        for who, rig in got:
+            for nm in 'RL':
+                x, y = rig.screen('hand' + nm)
+                self.assertTrue(left - 30 < x < left + A['person_h'] * 0.55 + 30, (who, nm, x))
+                self.assertTrue(A['desk_y'] < y < A['desk_y'] + A['top'], (who, nm, y))
+
+
+class Bed(unittest.TestCase):
+    def test_the_duvet_lies_over_whoever_sleeps_under_it(self):
+        x, y, w = 960, 860, 960
+        d0 = x - w * 0.26                                             # the duvet's near end, the head on the left
+        for high in (y - w * 0.27, y - w * 0.34):
+            def belly(ctx):
+                def lying(pillow, my):
+                    C.rect(ctx, d0 + w * 0.05, high, w * 0.2, my - high, (0, 1, 0, 1))
+                    return high
+                props.bed(ctx, x, y, w, sleeper=1.0, lying=lying)
+            seen = steady.picture(lambda ctx, t: belly(ctx), 1.0, 1.0).astype(int)
+            green = (seen[..., 1] > 200) & (seen[..., 0] < 60) & (seen[..., 2] < 60)
+            self.assertLess(green.sum(), w * 0.2 * 2, high)
+
+    def test_someone_of_the_cast_sleeps_in_the_bedroom(self):
+        sc = scenes.load('on-call-bedroom')
+        a, b = (steady.picture(lambda ctx, t: sc.back(ctx, t, 1.0, **o), 1.0, 1.0).astype(int) for o in ({}, {'head': False}))
+        px, py = sc.layout()['pillow']
+        face = a[int(py) - 90:int(py) + 10, int(px) - 60:int(px) + 60]
+        self.assertGreater(abs(a - b).max(), 60)
+        self.assertGreater(len({tuple(c // 24) for c in face.reshape(-1, face.shape[2])}), 6)      # hair, skin, eye, shirt: no plain ball
+
+
+class Films(unittest.TestCase):
+    def test_a_face_or_a_pose_in_the_example_reels_never_changes_in_one_frame(self):
+        flip = re.compile(r"(expr|pose)='[\w-]+' if [^,]*\b(dial|lt|t) [<>]")
+        for f in sorted(glob.glob(os.path.join(scenes.ROOT, 'examples', '*', 'film.py'))):
+            with open(f, encoding='utf-8') as fh:
+                for i, line in enumerate(fh):
+                    self.assertIsNone(flip.search(line), f'{f}:{i + 1}: ease it with figure.expr_at or figure.act_at')
 
 
 if __name__ == '__main__':

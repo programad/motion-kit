@@ -62,7 +62,7 @@ def standup(ctx, t):
     STAND.back(ctx, t, dial)
     for i in (1, 3, 2, 0, 4):
         x, y = A[f'spot{i + 1}']
-        standing(ctx, t, CAST[i], x, y, A['person_h'] * A['depth'][i], i, expr='neutral' if lt < 1.5 else 'worried')
+        standing(ctx, t, CAST[i], x, y, A['person_h'] * A['depth'][i], i, expr=F.expr_at([(0, 'neutral'), (1.5, 'worried')], lt))
     STAND.front(ctx, t, dial)
 
 
@@ -74,7 +74,7 @@ def outage(ctx, t):
     dial = C.smooth(C.lin(lt, 0.2, 2.4))
     SERVERS.back(ctx, t, dial)
     x, y = A['aisle']
-    standing(ctx, t, 'pop-sam', x, y, A['person_h'], 7, expr='surprised' if dial > 0.5 else 'neutral')
+    standing(ctx, t, 'pop-sam', x, y, A['person_h'], 7, expr=F.expr_at([(0, 'neutral'), (0.35, 'surprised')], dial))
     SERVERS.front(ctx, t, dial)
 
 
@@ -82,13 +82,8 @@ def outage(ctx, t):
 def night(ctx, t):
     """the late-night desk, the hours passing"""
     lt = t - night.t0
-    A = DESK.layout()
     dial = C.smooth(C.lin(lt, 0.0, 3.0))
-    DESK.back(ctx, t, dial)
-    sx, sy = A['seat']
-    h = A['person_h'] * 2.1
-    standing(ctx, t, 'pop-iris', sx, sy + h * 0.47, h, 3, yaw=60, expr='deadpan' if dial > 0.7 else 'neutral')
-    DESK.front(ctx, t, dial)
+    DESK.typist(ctx, t, dial, 'pop-iris', expr=F.expr_at([(0, 'neutral'), (0.55, 'deadpan')], dial))
 
 
 @shot(TERM, 'wide', 'close')
@@ -131,7 +126,7 @@ def demo(ctx, t):
     dial = C.smooth(C.lin(lt, 0.0, 2.8))
     STAGE.back(ctx, t, dial)
     x, y = A['speaker']
-    standing(ctx, t, 'pop-kenji', x, y, A['person_h'], 12, expr='happy' if dial < 0.6 else 'nervous')
+    standing(ctx, t, 'pop-kenji', x, y, A['person_h'], 12, expr=F.expr_at([(0, 'happy'), (0.45, 'nervous')], dial))
     STAGE.front(ctx, t, dial)
 
 
@@ -152,12 +147,7 @@ def versus(ctx, t):
 @shot(DESK, 'wide')
 def clock_a(ctx, t):
     """the desk again, at three in the morning: its clock will match the clock on the next wall"""
-    A = DESK.layout()
-    DESK.back(ctx, t, 1.0)
-    sx, sy = A['seat']
-    h = A['person_h'] * 2.1
-    standing(ctx, t, 'pop-iris', sx, sy + h * 0.47, h, 3, yaw=60, expr='sleepy')
-    DESK.front(ctx, t, 1.0)
+    DESK.typist(ctx, t, 1.0, 'pop-iris', expr='sleepy')
 
 
 @shot(STAND, 'wide', 'medium')
