@@ -5,6 +5,7 @@ grid, a sung line, a spoken Portuguese line and three lip-sync methods side by s
     python examples/mascot-lab/lab.py --sheet out/lab           # a contact strip per clip (PNG) to review
     python examples/mascot-lab/lab.py --page out/lab-page       # index.html + audio: every clip plays live,
                                                                 # vector paths drawn in the browser, sound as clock
+    python examples/mascot-lab/lab.py --mp4 out/lab-mp4         # a small video per clip, for a phone
     python examples/mascot-lab/lab.py --only walk,cycles ...    # some clips
 Options: --pt-audio <mp3> --pt-words <words.json> --pt-from S --pt-to S   a Portuguese spoken line (not in git)
 """
@@ -991,11 +992,12 @@ NOTES = dict(
              'touch past the pose and settles, and the loose parts arrive last.',
     critters_sing='Each dance is a keyed clip locked to the beats: down and squashed on the beat, up between beats, the sway '
                   'over a bar, the beat running out through wings, tufts, legs and stalks. The mouths take open, round and wide shapes.',
-    critters_go='A hop with a crouch, a push, open wings, a landing that squashes and a settle; a flight that banks with '
-                'trailing legs; a crawl where the neck reaches, the foot stretches and the house is pulled up last.',
-    critters_turn='The owl has a second drawing of what a turn changes: its body and head from the side, its beak as a hook and '
-                  'its toes along the ground, blended in as it turns; feathers lap down its back. The bee and the snail are '
-                  'drawn from the side: they turn to face the other way.',
+    critters_go='They turn to where they are going, travel, and turn back to us. A hop with a crouch, a push, open wings and a landing '
+                'that gives; a flight that banks with trailing legs; a crawl where the neck reaches, the foot stretches and the '
+                'house is pulled up last.',
+    critters_turn='All the way round, a stop at each eighth. The bee and the snail are built in space: a long animal has a front, a '
+                  'back and everything between, and what is far goes behind what is near. The owl shows the back of its head, '
+                  'and its far wing goes behind its body.',
     critters_talk='The speaker nods on the loud syllables; the other two turn to listen, eyes first.',
     bodies='A body plan is a preset like any other part: a long body behind a raised chest (slug, snail, snake, caterpillar), an '
            'abdomen behind a thorax in the air (bee, dragonfly), a barrel and hind legs behind the chest (four legs), wings for arms and '
@@ -1046,7 +1048,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='NEW: they travel', critters_turn='NEW: every direction', critters_talk='They talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 
@@ -1148,11 +1150,59 @@ FAST_AREA = 260            # a move that changes more than this in one frame is 
 POP_AREA = 12              # more solid changed pixels than this in one frame is a pop
 
 
+def _page(nm, out):
+    """record a clip for the live page into a folder (its data and its sound); returns what player_page needs"""
+    dur, draw, audio, extra = (*CLIPS[nm](), {})[:4]
+    rc = rig.RecordCanvas(PAL)
+    for i in frames(dur):
+        draw(rc, i / FPS)
+        rc.end_frame()
+    src = ''
+    if audio:
+        src = f'{nm}.mp3'
+        path, s0, s1 = audio
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(s0), '-to', str(s1), '-i', path,
+                        '-af', 'afade=t=in:d=0.15', '-ac', '1', '-b:a', '96k', os.path.join(out, src)], check=True)
+    fn = os.path.join(out, f'{nm}.json')
+    with open(fn, 'w') as f:
+        f.write(rig.pack(rc.data(W, H, FPS, 'rgb(255,246,230)')))
+    print('page', nm, len(rc.frames), 'frames', os.path.getsize(fn) // 1024, 'KB', flush=True)
+    return dict(extra, name=TITLES.get(nm, nm), sub='pointer' if 'grid' in extra else f'{dur:.1f} s' + (' · sound' if audio else ''),
+                data=f'{nm}.json', audio=src, note=NOTES.get(nm, ''))
+
+
+def _mp4(nm, out):
+    """a clip as a small video with its sound, for a phone (a preview, never a master)"""
+    import cairo
+    from motionkit.render import TO_709, AS_709
+    dur, draw, audio = CLIPS[nm]()[:3]
+    snd = ['-ss', str(audio[1]), '-to', str(audio[2]), '-i', audio[0], '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '128k',
+           '-shortest'] if audio else []
+    enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', *snd,
+                            '-vf', TO_709, '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', *AS_709, '-movflags', '+faststart',
+                            os.path.join(out, f'{nm}.mp4')], stdin=subprocess.PIPE)
+    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
+    ctx = cairo.Context(surf)
+    for i in frames(dur):
+        ctx.set_source_rgba(*PAL['bg'])
+        ctx.paint()
+        cv = rig.CairoCanvas(ctx, PAL)
+        cv.show_guides = False
+        draw(cv, i / FPS)
+        surf.flush()
+        enc.stdin.write(surf.get_data())
+    enc.stdin.close()
+    if enc.wait():
+        raise RuntimeError(f'{nm}: ffmpeg failed')
+    print('mp4', nm, flush=True)
+
+
 def main():
-    """the command line: --sheet and/or --page for some or all clips"""
+    """the command line: --sheet, --page and/or --mp4 for some or all clips"""
     ap = argparse.ArgumentParser()
     ap.add_argument('--sheet')
     ap.add_argument('--page')
+    ap.add_argument('--mp4', help='a folder for small videos of the clips')
     ap.add_argument('--only')
     ap.add_argument('--pops', action='store_true', help='check every clip for frames that pop')
     ap.add_argument('--pt-audio')
@@ -1163,38 +1213,19 @@ def main():
     names = a.only.split(',') if a.only else list(CLIPS) + (['pt'] if a.pt_audio else [])
     if a.pops:
         sys.exit(1 if pops([n for n in names if n != 'pt']) else 0)
-    page = []
-    for nm in names:
-        if nm == 'pt':
-            res = clip_pt(a.pt_audio, a.pt_words, a.pt_from, a.pt_to)
-        else:
-            res = CLIPS[nm]()
-        dur, draw, audio = res[:3]
-        extra = res[3] if len(res) > 3 else {}
-        if a.sheet:
-            os.makedirs(a.sheet, exist_ok=True)
-            sheet(nm, dur, draw, os.path.join(a.sheet, f'{nm}.png'))
+    if a.pt_audio:
+        CLIPS['pt'] = lambda: clip_pt(a.pt_audio, a.pt_words, a.pt_from, a.pt_to)
+    for d in (a.sheet, a.page, a.mp4):
+        os.makedirs(d or HERE, exist_ok=True)
+    if a.sheet:
+        for nm in names:
+            sheet(nm, *CLIPS[nm]()[:2], os.path.join(a.sheet, f'{nm}.png'))
             print('sheet', nm)
-        if a.page:
-            os.makedirs(a.page, exist_ok=True)
-            rc = rig.RecordCanvas(PAL)
-            for i in frames(dur):
-                draw(rc, i / FPS)
-                rc.end_frame()
-            src = ''
-            if audio:
-                src = f'{nm}.mp3'
-                path, s0, s1 = audio
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(s0), '-to', str(s1), '-i', path,
-                                '-af', 'afade=t=in:d=0.15', '-ac', '1', '-b:a', '96k',
-                                os.path.join(a.page, src)], check=True)
-            data = rc.data(W, H, FPS, 'rgb(255,246,230)')
-            fn = f'{nm}.json'
-            json.dump(data, open(os.path.join(a.page, fn), 'w'), separators=(',', ':'))
-            page.append(dict(extra, name=TITLES.get(nm, nm),
-                             sub='pointer' if 'grid' in extra else f'{dur:.1f} s' + (' · sound' if audio else ''),
-                             data=fn, audio=src, note=NOTES.get(nm, '')))
-            print('page', nm, len(rc.frames), 'frames', os.path.getsize(os.path.join(a.page, fn)) // 1024, 'KB')
+    from multiprocessing import get_context
+    with get_context('fork').Pool() as pool:                 # a clip to a core
+        page = pool.starmap_async(_page, [(nm, a.page) for nm in names if a.page], 1)
+        pool.starmap(_mp4, [(nm, a.mp4) for nm in names if a.mp4], 1)
+        page = page.get()
     if a.page:
         open(os.path.join(a.page, 'index.html'), 'w').write(rig.player_page(page, 'Mascot lab: Rive-style rig in Motion Kit'))
 

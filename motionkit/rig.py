@@ -22,8 +22,11 @@ What each piece is (and which tool it learns from):
   Canvas            fill / stroke / clip of plain path lists; CairoCanvas draws, RecordCanvas keeps compact SVG
                     path strings for `rig.player_page()` (a live vector page with sound, like a Rive runtime)
 """
+import base64
+import gzip
 import json
 import math
+import re
 
 import numpy as np
 
@@ -628,12 +631,22 @@ def _svg(s, nd=1):
 
 
 class RecordCanvas(Canvas):
-    """keeps each frame as a list of ops with SVG path strings, for player_page(): a live vector page"""
+    """keeps each frame as a list of ops with SVG path strings, for player_page(): a live vector page.
+
+    A drawn shape mostly moves as a whole: it turns, slides and stretches with its part. So an outline is written once,
+    and a frame that only moves it says so with a matrix, shared by every shape that moves the same way (one part, one
+    matrix). A path is written again only when its form really changes. That is about a fifth of the size, and the
+    page keeps the paths it has built instead of building every one of them in every frame."""
+
+    NEAR = 0.12                                              # how far a point of a moved outline may be from where it was drawn, in pixels
 
     def __init__(self, palette=None):
         super().__init__(palette)
         self.frames, self.ops, self.styles, self._sid = [], [], [], {}
         self.paths, self._pid = [], {}                       # every path string once; ops hold its index
+        self.mats, self._M = [], []                          # this frame's matrices, as written and as numbers
+        self._like, self._last, self._uses = {}, {}, {}      # outlines by their letters; the one last used at this place of the frame
+        self._flat, self._held, self._same = {}, [], {}      # drawings already written, by identity; this frame's matrices, by value
 
     def _style(self, kind, rgba, width=0):
         key = (kind, tuple(round(v, 3) for v in rgba), round(width, 1))
@@ -643,21 +656,71 @@ class RecordCanvas(Canvas):
             self.styles.append([kind, f'rgba({int(r * 255)},{int(g * 255)},{int(b * 255)},{a:.3f})', round(width, 1)])
         return self._sid[key]
 
-    def _path(self, s):
+    def _store(self, s):
         p = _svg(s)
         if p not in self._pid:
             self._pid[p] = len(self.paths)
             self.paths.append(p)
         return self._pid[p]
 
+    def _path(self, s):
+        """an outline's place in the list of paths, and [] or [the frame's matrix that brings it here]"""
+        if not isinstance(s, Shape) or isinstance(s, Hull) or not len(s.pts):
+            return self._store(s), []
+        if getattr(s, 'of', None):                           # the drawing knows what it moved, and how
+            flat, W = s.of
+            pid = self._flat.get(id(flat))
+            if pid is None:
+                pid = self._store(flat)
+                self._flat[id(flat)] = pid
+                self._held.append(flat)                      # held, so that no other shape takes its id
+            A = np.vstack([np.round(W[:2, :2].T, 5), np.round(W[:2, 2], 2)])
+            key = A.tobytes()
+            if key not in self._same:
+                self._same[key] = len(self._M)
+                self._M.append(A)
+                self.mats.append([float(v) for v in A.ravel()])
+            self._uses[pid] = self._uses.get(pid, 0) + 1
+            return pid, [self._same[key]]
+        P, letters = s.pts, ''.join(s.ops)
+        kin = self._like.setdefault(letters, [])
+        slot = (len(self.ops), letters)
+        first = self._last.get(slot)
+        for b in ([first] if first else []) + [k for k in kin if k is not first]:
+            pid, Q, inv = b
+            if np.abs(P - Q[:, :2]).max() < 0.02:
+                m = []
+            else:
+                m = next(([i] for i in range(len(self._M) - 1, -1, -1) if np.abs(Q @ self._M[i] - P).max() < self.NEAR), None)
+                if m is None:
+                    A = inv @ P
+                    A = np.vstack([np.round(A[:2], 5), np.round(A[2:], 2)])
+                    if np.abs(A[:2]).max() > 2.5 or np.abs(Q @ A - P).max() > self.NEAR:      # not the same form (or written too small to be blown up)
+                        continue
+                    m = [len(self._M)]
+                    self._M.append(A)
+                    self.mats.append([float(v) for v in A.ravel()])
+            self._last[slot] = b
+            self._uses[pid] = self._uses.get(pid, 0) + 1
+            return pid, m
+        Q = np.c_[P, np.ones(len(P))]
+        b = (self._store(s), Q, np.linalg.pinv(Q))
+        kin.insert(0, b)
+        del kin[6:]                                          # the newest ones are the likely ones
+        self._last[slot] = b
+        self._uses[b[0]] = self._uses.get(b[0], 0) + 1
+        return b[0], []
+
     def fill(self, s, color, a=1.0, offset=None):
         """fill a shape in one colour, moved by offset (dx, dy) when given (the path is stored once)"""
-        op = [self._style('f', self.rgba(color, a)), self._path(s)]
-        self.ops.append(op + [round(offset[0], 1), round(offset[1], 1)] if offset else op)
+        pid, m = self._path(s)
+        op = [self._style('f', self.rgba(color, a)), pid]
+        self.ops.append((op + [round(offset[0], 1), round(offset[1], 1)] if offset else op) + m)
 
     def stroke(self, s, color, width, a=1.0):
         """stroke a shape with round caps and joins"""
-        self.ops.append([self._style('s', self.rgba(color, a), width), self._path(s)])
+        pid, m = self._path(s)
+        self.ops.append([self._style('s', self.rgba(color, a), width), pid] + m)
 
     def gradient(self, s, kind, geom, stops):
         """a gradient fill, kept inline (its geometry changes every frame)"""
@@ -665,11 +728,13 @@ class RecordCanvas(Canvas):
         for off, c, a in stops:
             r, g, b, al = self.rgba(c, a)
             st.append([round(off, 3), f'rgba({int(r * 255)},{int(g * 255)},{int(b * 255)},{al:.3f})'])
-        self.ops.append(['g', self._path(s), kind[0], [round(v, 1) for v in geom], st])
+        pid, m = self._path(s)
+        self.ops.append(['g', pid, kind[0], [round(v, 1) for v in geom], st] + m)
 
     def clip(self, s):
         """clip what follows to a shape until unclip()"""
-        self.ops.append(['c', self._path(s)])
+        pid, m = self._path(s)
+        self.ops.append(['c', pid] + m)
 
     def unclip(self):
         """end the last clip()"""
@@ -687,17 +752,26 @@ class RecordCanvas(Canvas):
 
     def end_frame(self):
         """close the frame being recorded and start the next"""
-        self.frames.append(self.ops)
-        self.ops = []
+        self.frames.append(([['M', self.mats]] if self.mats else []) + self.ops)
+        self.ops, self.mats, self._M, self._same = [], [], [], {}
 
     def data(self, w, h, fps, bg):
-        """the recording as a dict for player_page (styles shared, frames as op lists)"""
-        return dict(w=w, h=h, fps=fps, bg=bg, styles=self.styles, paths=self.paths, frames=self.frames)
+        """the recording as a dict for player_page (styles shared, frames as op lists, `keep` = the paths used often
+        enough to be kept built)"""
+        return dict(w=w, h=h, fps=fps, bg=bg, styles=self.styles, paths=self.paths, frames=self.frames,
+                    keep=sorted(k for k, n in self._uses.items() if n > 2))
+
+
+def pack(data):
+    """a recording (RecordCanvas.data) as the text of a JSON file about a quarter of the size: squeezed with gzip, written
+    as letters so that any host serves it, and unpacked by player_page's page as it loads"""
+    raw = json.dumps(data, separators=(',', ':')).encode()
+    return json.dumps(dict(gz=base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode()))
 
 
 def player_page(clips, title='Rig player'):
     """one HTML page that plays recorded clips live (canvas + Path2D, the sound as the clock). clips: list of
-    dict(name, sub, note, data=<RecordCanvas.data()> or the URL of its JSON, audio='<url or ''>', loop=True to
+    dict(name, sub, note, data=<RecordCanvas.data()> or the URL of its JSON (plain, or packed by pack()), audio='<url or ''>', loop=True to
     repeat a silent clip, grid=[nx, ny] for a clip whose nx * ny frames are picked by the pointer's place over the
     picture: a Rive pointer-follow input)."""
     return _PLAYER.replace('__TITLE__', title).replace('__CLIPS__', json.dumps(clips, separators=(',', ':')))
@@ -732,6 +806,11 @@ const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 const list=document.getElementById('list'),seek=document.getElementById('seek'),tm=document.getElementById('time');
 const playB=document.getElementById('play'),note=document.getElementById('note'),guides=document.getElementById('guides');
 guides.onchange=()=>{if(cur&&!playing){if(cur.grid)paint(lastN);else draw(now());}};
+async function unpack(d){                      // rig.pack(): gzip, written as letters
+  if(!d.gz)return d;
+  const b=Uint8Array.from(atob(d.gz),c=>c.charCodeAt(0));
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+}
 let cur=null,audio=null,playing=false,t0=0,start=0,dur=1,SC=1,asked=-1;
 async function pick(i){
   if(audio){audio.pause();}
@@ -739,7 +818,7 @@ async function pick(i){
   const c=CLIPS[i];
   if(typeof c.data==='string'){
     note.textContent='loading...';
-    try{const r=await fetch(c.data);if(!r.ok)throw new Error(r.status);c.data=await r.json();}
+    try{const r=await fetch(c.data);if(!r.ok)throw new Error(r.status);c.data=await unpack(await r.json());}
     catch(e){if(asked===i)note.textContent='This clip did not load ('+e.message+'). Pick it again to retry.';return;}
     if(asked!==i)return;                       // another clip was picked while this one loaded
   }
@@ -773,20 +852,24 @@ function mk(s){
 function paint(n){
   const d=cur.data;lastN=n;
   cx.setTransform(SC,0,0,SC,0,0);cx.fillStyle=d.bg;cx.fillRect(0,0,d.w,d.h);
-  let skip=false;
+  if(!d.kept){d.kept=new Map((d.keep||[]).map(k=>[k,null]));}
+  let skip=false,M=[];
+  const path=(i,m)=>{let P=d.kept.get(i);if(!P){P=mk(d.paths[i]);if(d.kept.has(i))d.kept.set(i,P);}
+    if(m===undefined)return P;const Q=new Path2D(),a=M[m];Q.addPath(P,new DOMMatrix([a[0],a[1],a[2],a[3],a[4],a[5]]));return Q;};
   for(const op of d.frames[n]){
+    if(op[0]==='M'){M=op[1];continue;}
     if(op[0]==='G'){skip=!guides.checked;continue;}
     if(op[0]==='E'){skip=false;continue;}
     if(skip)continue;
     if(op[0]==='u'){cx.restore();continue;}
     if(op[0]==='t'){const st=d.styles[op[5]];cx.fillStyle=st[1];cx.font='700 '+op[4]+'px system-ui,sans-serif';
       cx.textAlign={c:'center',l:'left',r:'right'}[op[6]];cx.fillText(op[1],op[2],op[3]);continue;}
-    const P=mk(d.paths[op[1]]);
+    const P=path(op[1],op[0]==='g'?op[5]:op[0]==='c'?op[2]:op.length===3?op[2]:op[4]);
     if(op[0]==='c'){cx.save();cx.clip(P);continue;}
     if(op[0]==='g'){const g=op[3];const gr=op[2]==='r'?cx.createRadialGradient(g[0],g[1],g[2],g[3],g[4],g[5]):cx.createLinearGradient(g[0],g[1],g[2],g[3]);
       for(const s of op[4])gr.addColorStop(s[0],s[1]);cx.fillStyle=gr;cx.fill(P);continue;}
     const st=d.styles[op[0]];
-    if(st[0]==='f'){cx.fillStyle=st[1];if(op.length>2){cx.save();cx.translate(op[2],op[3]);cx.fill(P);cx.restore();}else cx.fill(P);}
+    if(st[0]==='f'){cx.fillStyle=st[1];if(op.length>3){cx.save();cx.translate(op[2],op[3]);cx.fill(P);cx.restore();}else cx.fill(P);}
     else{cx.strokeStyle=st[1];cx.lineWidth=st[2];cx.lineCap='round';cx.lineJoin='round';cx.stroke(P);}
   }
 }
@@ -849,6 +932,29 @@ def check():
     f = Follow(lambda t: 10.0 * t, freq=3, t0=1.0)
     if f.at(-2.0) != f.at(1.0):
         probs.append('follow: it moves before it starts')
+    rc = RecordCanvas(dict(x=(0, 0, 0, 1)))
+    egg, bent, told = ellipse(40, 20, 60, 30), smooth_closed([(0, 0), (50, -20), (90, 40), (10, 70)]), []
+    for k in range(12):                                      # a recording gives back every outline where it was, and writes a moved one once
+        M = mat(300 + 9.7 * k, 200 - 3.3 * k, 0.13 * k, 1.0 + 0.02 * k, 1.0 - 0.03 * k)
+        told.append([egg.transformed(M), bent.transformed(M), bent.with_pts(bent.pts + np.outer(np.arange(len(bent.pts)) == 3, (2.0 * k, 0.0)))])
+        rc.fill(told[-1][0], 'x')
+        rc.stroke(told[-1][1], 'x', 4)
+        rc.clip(told[-1][2])
+        rc.unclip()
+        rc.end_frame()
+    d = rc.data(1280, 720, 30, 'x')
+    if json.loads(gzip.decompress(base64.b64decode(json.loads(pack(d))['gz']))) != json.loads(json.dumps(d)):
+        probs.append('record: what pack() writes does not unpack to the same recording')
+    if len(d['paths']) != 1 + 12:
+        probs.append(f'record: {len(d["paths"])} paths written for 13 forms')
+    for fr, want in zip(d['frames'], told):
+        Ms = fr[0][1] if fr[0][0] == 'M' else []
+        for op, w in zip([o for o in fr if o[0] not in ('M', 'u')], want):
+            at = np.array([float(v) for v in re.findall(r'-?[0-9.]+', d['paths'][op[1]])]).reshape(-1, 2)
+            if len(op) > 2:
+                at = np.c_[at, np.ones(len(at))] @ np.array(Ms[op[2]]).reshape(3, 2)
+            if np.abs(at - w.pts).max() > 0.25:
+                probs.append(f'record: an outline comes back {np.abs(at - w.pts).max():.2f} px off')
     return probs
 
 

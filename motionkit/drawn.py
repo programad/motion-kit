@@ -525,7 +525,8 @@ class Art:
             s = s.with_pts(q)
         if it['part'] in self.bends:
             s = s.with_pts(self._bent(it['part'], pose, s.pts))
-        s = s.transformed(W[it['part']])
+        flat, s = s, s.transformed(W[it['part']])
+        s.of = (flat, W[it['part']])                                # what was drawn and how it was moved, for a canvas that writes it down
         if box:
             q, alpha = self._face(on, pose, W, s.pts)
             s = s.with_pts(q)

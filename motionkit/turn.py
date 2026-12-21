@@ -133,14 +133,16 @@ def outline(rounds, n=12, grow=0.0):
         ta, tb = A[i] @ np.array([-wa[1], wa[0]]), A[i] @ np.array([-wb[1], wb[0]])
         g = grow * 4.0 / 3.0 * math.tan((b - a) / 4.0)
         return ('C', *(p + ta * k + g * np.array([-math.sin(a), math.cos(a)])), *(q - tb * k - g * np.array([-math.sin(b), math.cos(b)])), *q)
-    out = []
+    out, runs = [], []                                               # runs: [who, from, to] along one ellipse, or [None, from, to, who to who]
 
     def run(a, i, b, j):
         if i == j:
-            out.append(arc(i, a, b))
+            if runs and runs[-1][0] == i and b - runs[-1][1] < math.tau / 7.9:      # one long arc, not the pieces the search left
+                runs[-1][2] = b
+            else:
+                runs.append([i, a, b])
         elif b - a < 1e-3:
-            p, q = point(i, a)[0], point(j, b)[0]
-            out.append(('C', *(p + (q - p) / 3.0), *(q - (q - p) / 3.0), *q))
+            runs.append([None, a, b, i, j])
         else:
             m = (a + b) / 2.0
             k = best(m)
@@ -152,6 +154,12 @@ def outline(rounds, n=12, grow=0.0):
     out.append(('M', *point(who[0], 0.0)[0]))
     for a, b, i, j in zip(phis, phis[1:], who, who[1:]):
         run(a, i, b, j)
+    for r in runs:
+        if r[0] is None:                                              # the straight run from one ellipse to the next
+            p, q = point(r[3], r[1])[0], point(r[4], r[2])[0]
+            out.append(('C', *(p + (q - p) / 3.0), *(q - (q - p) / 3.0), *q))
+        else:
+            out.append(arc(*r))
     keep = [out[0]]                                                   # runs of no length say nothing
     for c in out[1:]:
         if math.hypot(c[5] - keep[-1][-2], c[6] - keep[-1][-1]) > 0.02:
@@ -313,8 +321,8 @@ def check():
     last, step = None, 0.0
     for i in range(0, 1800):
         w = View(i / 10.0)
-        gi = outline([w.ring((-40.0 * k, -100.0), (-1.0, 0.2), r) for k, r in enumerate((60.0, 80.0, 70.0, 30.0))]).pts
-        box = np.r_[gi.min(axis=0), gi.max(axis=0)]
+        gi = outline([w.ring((-40.0 * k, -100.0), (-1.0, 0.2), r) for k, r in enumerate((60.0, 80.0, 70.0, 30.0))])
+        box = np.array(geom(gi, 12).bounds)                           # the drawn edge: handles come and go as arcs join
         if last is not None:
             step = max(step, float(np.abs(box - last).max()))
         last = box
