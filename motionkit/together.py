@@ -5091,26 +5091,24 @@ def travel(path, least=.5):
 
 
 def _check_one(job):
-    """one interaction of checks() for every pair and view, in a process of its own: (its line, its failures)"""
-    (label, kind, kw), pairs, views = job
-    fails = []
-    worst = {}
-    n = 0
-    for a, b in pairs:
-        vs = CHECK_VIEWS.get(label, views) if views == VIEWS else views
-        if label in WIDE_VIEWS and solve(kind, 0.0, 0.0, a, b, vs[0], **kw).wide:
-            vs = tuple(vs) + WIDE_VIEWS[label]
-        for iv, view in enumerate(vs):
-            m = measure(kind, a, b, view, order_every=6, **kw) if iv == 0 else _measure_view(kind, a, b, view, kw)
-            n += 1
-            for kk, val in m.items():
-                if isinstance(val, (int, float)) and not isinstance(val, bool):
-                    worst[kk] = max(worst.get(kk, 0.0), val)
-            seen = set()
-            for chk, detail in m['failures']:
-                if chk not in seen:               # one line a check and pair, the first moment
-                    seen.add(chk)
-                    fails.append((label, chk, '%s with %s, view %g: %s' % (a, b, view, detail)))
+    """one interaction of checks() for one pair at one view, in a process of its own: what measure() found. The first
+    view measures the whole move, the others what depends on the view"""
+    (label, kind, kw), a, b, view, first = job
+    return measure(kind, a, b, view, order_every=6, **kw) if first else _measure_view(kind, a, b, view, kw)
+
+
+def _check_line(label, runs):
+    """the line of one interaction from its runs [(a, b, view, what measure() found)]: (the line, its failures)"""
+    fails, worst, n = [], {}, len(runs)
+    for a, b, view, m in runs:
+        for kk, val in m.items():
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                worst[kk] = max(worst.get(kk, 0.0), val)
+        seen = set()
+        for chk, detail in m['failures']:
+            if chk not in seen:               # one line a check and pair, the first moment
+                seen.add(chk)
+                fails.append((label, chk, '%s with %s, view %g: %s' % (a, b, view, detail)))
     bad = len(fails)
     line = ('  %-13s %d runs: touch %.1f px, depth %.3f, in body %.3f, foot slide %.3f, off ground %.3f, limb %.4f, '
             'hand %.2f/frame (jump %.2f), head %.2f (jump %.3f), wrist %.0f deg, skins %.1f px apart %.3f in, '
@@ -5135,8 +5133,18 @@ def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
         fails.append(('hands', 'field', 'the fast hand field differs from motionkit.hands by %.2g' % gap))
     todo = [x for x in INTERACTIONS if only is None or x[0] in only or x[1] in only]
     import multiprocessing
+    jobs = []
+    for x in todo:
+        label, kind, kw = x
+        for a, b in pairs:
+            vs = CHECK_VIEWS.get(label, views) if views is VIEWS else views
+            if label in WIDE_VIEWS and solve(kind, 0.0, 0.0, a, b, vs[0], **kw).wide:
+                vs = tuple(vs) + WIDE_VIEWS[label]
+            jobs += [(x, a, b, view, iv == 0) for iv, view in enumerate(vs)]
     with multiprocessing.Pool() as pool:             # side by side on every core, told in the list's order
-        for line, bad in pool.imap(_check_one, [(x, pairs, views) for x in todo], chunksize=1):
+        got = pool.imap(_check_one, jobs, chunksize=1)
+        for x in todo:
+            line, bad = _check_line(x[0], [(j[1], j[2], j[3], next(got)) for j in jobs if j[0] is x])
             out(line)
             fails += bad
     for label, chk, detail in fails:
