@@ -611,8 +611,8 @@ def _paint(s, covers, ops, body=(), root=None, flat=None):
         solid = s.form.shapes[0][2] if isinstance(s.form, Plate) else s.form.alpha
         mine = [(sh, flat[s.name], 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al == solid]
     ops += mine
-    if s.kids:
-        _paint_all(s.kids, covers + s.cover(), ops, body, s.whole, flat)
+    if s.kids:                                                         # what is in front of a limb that is painted again is painted again with it
+        _paint_all(s.kids, covers + s.cover(), ops, () if mine else body, s.whole, flat)
 
 
 class Anatomy:
@@ -907,6 +907,19 @@ def check():
             for n, (over, lost) in wrong_layers(an, dict(yaw=float(yaw), body=dict(rot=6.0)), (-330, -360, 330, 60), palette=pal).items():
                 if max(over, lost) > 150.0:                         # a spot 12 units across, on an animal 500 long
                     bad.append(f'{legs} legs, {wings} wings, facing {yaw}: {n} is painted {over:.0f} over what is nearer, {lost:.0f} of it is hidden')
+    from .drawn import Art
+    from .rig import ellipse
+    a = Art()                                                          # a short leg just under a belly: painted again with the belly, its toe stays over it
+    a.part('body')
+    an = Anatomy(a, lambda p: View(0.0))
+    an.mass('body', lambda p: [Egg((0, 0, -120), 90.0)])
+    an.grow('leg', 'body', lambda p: Tube([(-10, 0, -50), (0, 0, -14)], (34, 16), 'x', kids=[Tube([(4, 0, -12), (34, 0, -8)], 12.0, 'x')]))
+    an.behind()
+    a.add('body', ellipse(0, -120, 90, 90), 'body')
+    an.front()
+    for n, (over, lost) in wrong_layers(an, {}, (-120, -220, 120, 20), palette=pal).items():
+        if max(over, lost) > 20.0:
+            bad.append(f'a toe is under the leg it grows from: {n} {over:.0f} {lost:.0f}')
     return bad
 
 

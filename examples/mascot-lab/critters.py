@@ -143,7 +143,7 @@ def owl_limbs(a):
     an.grow('jaw', 'face', lambda p, to: (lambda o: Tube([(130, 0, -340 + 10 * o), (158, 0, -335 + 37 * o), (176, 0, -331 + 36 * o)],
                                                          (14, 11 + 5 * o, 5 + 8 * o), 'owl_beak_dark', rank=2))(opened(p)), face_view)
     nostrils = [Tube([(170, sg * 11, -374), (175, sg * 12, -371)], 2.6, 'owl_beak_dark', curve=False) for sg in (-1, 1)]
-    an.grow('beak', 'face', lambda p: Tube([(132, 0, -364), (164, 0, -360), (187, 0, -342 - 4 * opened(p)), (192 + 3 * opened(p), 0, -315 - 12 * opened(p))], (25, 23, 15, 4.5), 'owl_beak',
+    an.grow('beak', 'face', lambda p: Tube([(136, 0, -364), (162, 0, -361), (182, 0, -341 - 4 * opened(p)), (187 + 3 * opened(p), 0, -307 - 12 * opened(p))], (26, 22.5, 14.5, 4.5), 'owl_beak',
                                            under=('owl_beak_dark', 0.42), gloss=('paper', 0.5), kids=nostrils, cast=('owl_rim', 0.2, 5.0), rank=3), face_view)
     return an
 
