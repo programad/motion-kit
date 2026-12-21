@@ -67,6 +67,14 @@ def _n(v):
     return v / l if l > 1e-12 else v
 
 
+def _cross(a, b):
+    """the cross product of two vectors of three (numpy's own takes twenty times as long for one pair, and a plan asks
+    for hundreds of thousands)"""
+    a0, a1, a2 = map(float, a)
+    b0, b1, b2 = map(float, b)
+    return np.array((a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0))
+
+
 def _ortho(v, a):
     """v with its part along unit a removed, unit length"""
     v = np.asarray(v, float)
@@ -77,7 +85,7 @@ def _rot(v, axis, deg):
     """v turned about a unit axis by deg degrees (right hand rule)"""
     a = _n(axis)
     th = math.radians(deg)
-    return v * math.cos(th) + np.cross(a, v) * math.sin(th) + a * np.dot(a, v) * (1 - math.cos(th))
+    return v * math.cos(th) + _cross(a, v) * math.sin(th) + a * np.dot(a, v) * (1 - math.cos(th))
 
 
 # -------------------------------------------------------------------------------------------------- shapes (SDFs)
@@ -323,7 +331,7 @@ class Hand:
         self.W = np.asarray(W, float)
         self.d = _n(d)
         self.t = _ortho(t, self.d)
-        self.n = -self.side * np.cross(self.d, self.t)
+        self.n = -self.side * _cross(self.d, self.t)
 
     def at(self, a, b, c=0.0):
         """a point on the hand: a along d, b toward the thumb, c out of the palm (hand lengths)"""
@@ -342,7 +350,7 @@ class Hand:
 
     def _fan(self):
         # fanning turns a finger toward the thumb (+) or away from it: about n, toward t is the sign of t . (n x d)
-        return 1.0 if np.dot(np.cross(self.n, self.d), self.t) > 0 else -1.0
+        return 1.0 if np.dot(_cross(self.n, self.d), self.t) > 0 else -1.0
 
     def finger(self, name, ang=None):
         """the finger's joints from the knuckle to the tip (4 points) and each phalanx's radius"""
@@ -744,11 +752,11 @@ def phone_grip(W, fd, side, L, w, size, to_eyes):
     nrm = _n(to_eyes)
     d = _ortho(fd, nrm)
     d = _n(d * 0.55 + _ortho(_level(fd), nrm) * 0.45)
-    t = side * np.cross(d, nrm)
+    t = side * _cross(d, nrm)
     hd = Hand(W, d, t, side, L, w)
     ph_h, ph_w, T = size
     vy = _ortho(UP, nrm)                       # along the phone, up
-    ax = np.cross(vy, nrm)                     # across it
+    ax = _cross(vy, nrm)                     # across it
     c = hd.at(0.34, 0.02, PALM_BOX['half_n'] + 0.012) + hd.n * (T / 2)
     c = c + vy * ph_h * 0.16
     box = Box(c, (ax, vy, nrm), (ph_w / 2, ph_h / 2, T / 2), T * 0.45)
@@ -826,7 +834,7 @@ def pen_grip(W, fd, side, L, w, length, radius):
     would be. Returns (hand, Capsule from the tip to the back end)."""
     d = _n(fd)
     up = _ortho(UP, d) if abs(float(np.dot(d, UP))) < 0.95 else _ortho(np.array((1.0, 0, 0)), d)
-    n0 = -side * np.cross(d, up)
+    n0 = -side * _cross(d, up)
     hd = Hand(W, d, up * math.cos(math.radians(PEN_PRON)) + n0 * math.sin(math.radians(PEN_PRON)), side, L, w)
     hd.splay.update(index=3.0, middle=1.0, ring=-3.0, little=-8.0)
     f, th, back, tip = _pen_shape(hd.side, round(float(w), 3), round(length / L, 4), round(radius / L, 4))
@@ -860,7 +868,7 @@ def problems(hd, obj, kind='', forearm=None, palm=True, touch=3, thumb=True, lev
             if a < lo - 0.5 or a > hi + 0.5:
                 bad.append(f'{kind}: the {nm} finger bends {a:.0f} degrees at joint {i + 1} (a hand can {lo}..{hi})')
         # the finger stays in its own plane through the palm's normal: it can only curl toward the palm
-        plane = np.cross(hd.finger_dir(nm), _ortho(hd.n, hd.finger_dir(nm)))
+        plane = _cross(hd.finger_dir(nm), _ortho(hd.n, hd.finger_dir(nm)))
         if max(abs(float(np.dot(q - p[0], plane))) for q in p) > 0.01 * L:
             bad.append(f'{kind}: the {nm} finger leaves the plane it bends in')
     lo_, hi_ = THUMB_LIMITS['abd']

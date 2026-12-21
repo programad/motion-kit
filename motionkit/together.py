@@ -344,7 +344,7 @@ def _arm_ik(B, S, target, side, lean, swivel):
         r0 = np.array((-1.0, 0.0, 0.0))
         e0 = r0 - np.dot(r0, c) * c
     e0 = _unit(e0)
-    e1 = -side * np.cross(c, e0)
+    e1 = -side * HD._cross(c, e0)
     ph = math.radians(swivel)
     E = S + c * a + rho * (math.cos(ph) * e0 + math.sin(ph) * e1)
     u = (E - S) / l1
@@ -359,7 +359,7 @@ def _arm_ik(B, S, target, side, lean, swivel):
         n = (fd - u * math.cos(math.radians(e))) / se
         fa = math.radians(flex)
         n0 = np.array((math.cos(fa), 0.0, -math.sin(fa)))
-        cc = np.cross(u, n0)
+        cc = HD._cross(u, n0)
         twist = math.degrees(math.atan2(-side * float(np.dot(n, cc)), float(np.dot(n, n0))))
         twist *= F.smooth(e / 6.0)
     return dict(flex=flex - lean, abd=abd, elbow=e, twist=twist), d0 - d, E
@@ -398,11 +398,12 @@ def _ik_ok(P, probe, nm, ang, E, target, avoid=(), margin=0.0, clear=0.0, hand=N
     return True
 
 
-def _solve_arm(P, probe, nm, target_w, prefer=18.0, avoid=(), swivel=None, also=(), clear=0.0, hand=None):
+def _solve_arm(P, probe, nm, target_w, prefer=18.0, avoid=(), swivel=None, also=(), clear=0.0, hand=None, quick=False):
     """Solve arm nm of person P to the world point target_w. With swivel given, that swivel is used as it is (a
     contact that is tracked frame after frame keeps one swivel, so the elbow cannot jump); else the swivel nearest
     `prefer` that is feasible with room to spare, here and at every point of `also` (where the contact will move
-    to), is found. Returns (angles, gap, swivel, ok)."""
+    to), is found. quick: a point out of reach is given up at once (for a caller that only wants to know). Returns
+    (angles, gap, swivel, ok)."""
     side = 1 if nm == 'R' else -1
     S = np.array(probe.J['sh' + nm])
     tl = P.local(target_w)
@@ -418,6 +419,8 @@ def _solve_arm(P, probe, nm, target_w, prefer=18.0, avoid=(), swivel=None, also=
             ang, gap, E = _arm_ik(P.B, S, tl, side, probe.lean, ph)
             if first is None:
                 first = (ang, gap, ph)
+                if quick and gap > 1e-4:                     # out of reach at one swivel is out of reach at all of them
+                    return ang, gap, ph, False
             room = None
             for margin in (0.0, 1.5, 4.0):                   # how much room to spare this swivel leaves
                 if not _ik_ok(P, probe, nm, ang, E, tl, avoid, margin, clear, hl):
@@ -607,13 +610,13 @@ def _wrist_for(pt, d, t, side, L, at=(PALM_AT, 0.0, PALM_N), w=1.0):
     side t"""
     d = _unit(d)
     t = _unit(np.asarray(t, float) - np.dot(t, d) * d)
-    n = -side * np.cross(d, t)
+    n = -side * HD._cross(d, t)
     return np.asarray(pt, float) - d * at[0] * L - t * at[1] * L * w - n * at[2] * L
 
 
 def _thumb_side(d, n, side):
     """the thumb side of a hand that points along d with its palm facing n"""
-    return side * np.cross(_unit(d), _unit(n))
+    return side * HD._cross(_unit(d), _unit(n))
 
 
 # ---------------------------------------------------------------------------------------------- hands that touch
@@ -1057,7 +1060,7 @@ def _move(name):
     return deco
 
 
-def _ik_key(P, pose, nm, target_w, prefer=18.0, avoid=(), also=(), swivel=None, clear=0.0, hand=None):
+def _ik_key(P, pose, nm, target_w, prefer=18.0, avoid=(), also=(), swivel=None, clear=0.0, hand=None, quick=False):
     """the arm angles of a key pose: arm nm of P, the trunk as in `pose`, the wrist on the world point target_w
     (and able to follow it to the points of `also`); hand: the direction (world) the hand must point there, so the
     wrist is not asked to bend further than it can. Returns (angles, swivel, gap, ok): ok is False when the arm
@@ -1065,7 +1068,7 @@ def _ik_key(P, pose, nm, target_w, prefer=18.0, avoid=(), also=(), swivel=None, 
     base = dict(pose)
     base['armR'], base['armL'] = dict(REST_ARM), dict(REST_ARM)
     probe = F.Rig(P.st, base, 1.0)
-    ang, gap, sw, ok = _solve_arm(P, probe, nm, target_w, prefer, avoid, swivel, also, clear, hand)
+    ang, gap, sw, ok = _solve_arm(P, probe, nm, target_w, prefer, avoid, swivel, also, clear, hand, quick)
     return ang, sw, gap, bool(ok and gap <= 1e-4)
 
 
@@ -1128,9 +1131,15 @@ def _memo(sc, tag, fn):
     return _CACHE[key]
 
 
-def _search(cands, attempt):
+def _search(cands, attempt, quick=None):
     """the plan of the first candidate both people can do: attempt(c) -> (plan, bad), bad 0 when feasible; when
-    none is, the least bad one (the checks then report the pair)"""
+    none is, the least bad one (the checks then report the pair). quick: attempt, but it may give a candidate up at the
+    first thing that is wrong with it (bad > 0, no plan); it goes over the list first when there is one"""
+    if quick is not None:
+        for c in cands:
+            plan, bad = quick(c)
+            if bad <= 0:
+                return plan
     best = None
     for c in cands:
         plan, bad = attempt(c)
@@ -1150,11 +1159,35 @@ def _cands_z(mid):
 def _vols_of(P, pose, parts=('torso', 'head')):
     """person P standing in `pose`, arms at rest, as volumes in the world (what the other's arm must go round), and
     the rig they come from"""
+    own, rig = _own_vols(P, pose, parts)
+    return _in_world(P, own), rig
+
+
+def _own_vols(P, pose, parts=('torso', 'head')):
+    """_vols_of in the person's own frame: they stay the same wherever P stands and faces"""
     base = dict(pose)
     base['armR'], base['armL'] = dict(REST_ARM), dict(REST_ARM)
     rig = F.Rig(P.st, base, 1.0)
     v = WD.body_vols(rig)
-    return [(_WSlab(P, q) if isinstance(q, O.Slab) else _wcap(P, q)) for part in parts for q in v[part]], rig
+    return [q for part in parts for q in v[part]], rig
+
+
+def _in_world(P, own):
+    """volumes of P's own frame (_own_vols) as they are in the world, P standing where P stands now"""
+    return [_WSlab(P, q) if isinstance(q, O.Slab) else _wcap(P, q) for q in own]
+
+
+def _inside_all(v, Q):
+    """v.inside(q) for every world point q of Q (n x 3), measured at once"""
+    if isinstance(v, _WSlab):
+        s, (c, sn) = v.s, v.P._cs()
+        dx, dz = Q[:, 0] - v.P.x, Q[:, 1] - v.P.z
+        q = np.hypot((dx * c + dz * sn - s.cf) / s.a, (-dx * sn + dz * c - s.cs) / s.b)
+        return np.minimum((1 - q) * min(s.a, s.b), np.minimum(Q[:, 2] - s.y0, s.y1 - Q[:, 2]))
+    a, ab = np.array(v.a), np.array(v.b) - np.array(v.a)
+    L = float(ab @ ab)
+    t = np.clip((Q - a) @ ab / L, 0.0, 1.0) if L >= 1e-12 else np.zeros(len(Q))
+    return v.r - np.linalg.norm(Q - a - t[:, None] * ab, axis=1)
 
 
 def _phase(sc, tau, marks):
@@ -1746,19 +1779,19 @@ def _facing(v, V):
     if isinstance(v, _WSlab):
         return v.points(V, 7)
     c, vv = np.array(v.a), np.array(V)
-    sd = np.cross(vv, DOWN)
+    sd = HD._cross(vv, DOWN)
     return [tuple(c + _unit(vv + sd * i + DOWN * j) * v.r) for i in (-1.2, -.5, 0.0, .5, 1.2) for j in (-1.2, -.5, 0.0, .5, 1.2)]
 
 
-def _pressed(A, B, poses):
-    """how deep the trunks and heads of the two are in each other as they stand (less than 0: clear)"""
+def _pressed(A, B, poses, own=None):
+    """how deep the trunks and heads of the two are in each other as they stand (less than 0: clear). own: their
+    volumes in their own frames {key: _own_vols(..)[0]}, for a caller that only moves them about"""
     worst = -9.0
+    vols = {P.key: _in_world(P, own[P.key] if own else _own_vols(P, poses[P.key])[0]) for P in (A, B)}
     for P, Q in ((A, B), (B, A)):
-        vp, vq = _vols_of(P, poses[P.key])[0], _vols_of(Q, poses[Q.key])[0]
         V = tuple(_unit(np.array((Q.x - P.x, Q.z - P.z, 0.0))))
-        for v in vp:
-            for q in _facing(v, V):
-                worst = max(worst, max(w.inside(tuple(q)) for w in vq))
+        pts = np.array([q for v in vols[P.key] for q in _facing(v, V)])
+        worst = max(worst, max(float(_inside_all(w, pts).max()) for w in vols[Q.key]))
     return worst
 
 
@@ -2876,7 +2909,7 @@ def _glass_frame(P, nm, centre, axis, fd):
     r, h = GLASS[0] * L, GLASS[1] * L
     axis = _unit(axis)
     d = _unit(np.asarray(fd, float) - np.dot(fd, axis) * axis)
-    n = -side * np.cross(d, axis)
+    n = -side * HD._cross(d, axis)
     c = np.asarray(centre, float) - n * r
     W = c - d * PALM_AT * L - n * (HD.PALM_BOX['half_n'] * L + .006)
     return W, d, axis, np.asarray(centre, float) - axis * h * GLASS_HOLD
@@ -2916,8 +2949,8 @@ def draw_glass(ctx, cam, base, axis, r, h, fill=.62, col='accent'):
     the drink's top stays level however the glass tips (`fill` of the height when upright), a clear wall, the rim"""
     S = look.S()
     base, axis = np.asarray(base, float), _unit(axis)
-    e1 = _unit(np.cross(axis, (1.0, 0.0, 0.0)) if abs(axis[0]) < .9 else np.cross(axis, (0.0, 1.0, 0.0)))
-    e2 = np.cross(axis, e1)
+    e1 = _unit(HD._cross(axis, (1.0, 0.0, 0.0)) if abs(axis[0]) < .9 else HD._cross(axis, (0.0, 1.0, 0.0)))
+    e2 = HD._cross(axis, e1)
     ring = [e1 * math.cos(a) + e2 * math.sin(a) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
     p2 = lambda q: cam.p2(tuple(q))
     wall = [p2(base + v * r) for v in ring] + [p2(base + axis * h + v * r * 1.06) for v in ring]
@@ -2982,7 +3015,7 @@ def _path_bow(a, b, u, bow, ease=F.smooth):
         c = c / n
         w = UP - np.dot(UP, c) * c
         if float(np.linalg.norm(w)) < .3:
-            w = np.cross(c, UP)
+            w = HD._cross(c, UP)
         w = _unit(w)
     return a + (b - a) * k + w * bow * math.sin(math.pi * k)
 
@@ -4244,14 +4277,17 @@ def _toe_of(P, p, nm='L'):
     return np.array(F.Rig(P.st, base, 1.0).J['toe' + nm], float)
 
 
-def _turn_hold(sc, plan, hb, t0, t1, held, fps=FPS):
+def _turn_hold(sc, plan, hb, t0, t1, held, fps=FPS, quick=False):
     """(the widest gap between the joined palms while they are `held` (from, to), the deepest a hand goes into the
     other's trunk or head) of the dance turn planned as `plan` (b's hand hb), head units, the move solved at every
-    frame from t0 to t1"""
+    frame from t0 to t1 (quick: only until one of them is over TURN_HOLD or TURN_DEEP, frames far apart first)"""
     who = lambda P: P.uid if isinstance(P.uid, str) else P.st
     ha = 'L' if hb == 'R' else 'R'
     gap, deep = 0.0, -9.0
-    for i in range(int(math.ceil(t0 * fps)), int(math.floor(t1 * fps)) + 1):
+    frames = range(int(math.ceil(t0 * fps)), int(math.floor(t1 * fps)) + 1)
+    for i in [i for k in (0, 4, 2, 6, 1, 3, 5, 7) for i in frames[k::8]]:
+        if quick and (gap > TURN_HOLD or deep > TURN_DEEP):
+            break
         s2 = Scene(who(sc.A), who(sc.B), 0.0)
         s2.kind = 'dance_turn'
         MOVES['dance_turn'](s2, i / fps, hand=hb, _plan=plan)
@@ -4261,9 +4297,8 @@ def _turn_hold(sc, plan, hb, t0, t1, held, fps=FPS):
         for P in s2.people():
             Q = s2.other(P)
             vols = WD.body_vols(Q.rig)
-            for nm in 'RL':
-                deep = max(deep, max(v.inside(tuple(Q.local(q))) for part in ('torso', 'head') for v in vols[part]
-                                     for q in _hand_points(P, nm)))
+            pts = [tuple(Q.local(q)) for nm in 'RL' for q in _hand_points(P, nm)]
+            deep = max(deep, max(v.inside(q) for part in ('torso', 'head') for v in vols[part] for q in pts))
     return gap, deep
 
 
@@ -4354,7 +4389,7 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
         return p
 
     def make_plan():
-        def attempt(c, full=False):
+        def attempt(c, full=False, quick=False):
             d, za, over, st, up = c
             pa1 = lead(up)
             p1 = risen(st=st)
@@ -4370,7 +4405,8 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
             for psi in (60.0, 45.0, 75.0, 30.0, 90.0, 105.0):
                 dl = np.array((math.cos(math.radians(psi)), -sb * math.sin(math.radians(psi)), 0.0))
                 db = B.wdir(dl)
-                Kb, swb, gap, ok = _ik_key(B, p1, hb, _wrist_for(G, db, _thumb_side(db, DOWN, sb), sb, Lb), prefer=70.0, hand=db)
+                Kb, swb, gap, ok = _ik_key(B, p1, hb, _wrist_for(G, db, _thumb_side(db, DOWN, sb), sb, Lb), prefer=70.0, hand=db,
+                                            quick=quick)
                 if found is None or (ok and not found[-1]):
                     found = (psi, dl, Kb, swb, 1 + gap, ok)
                 if ok:
@@ -4393,12 +4429,16 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
                     break
             bad += (0 if ok else 1) + gap
             why += [] if ok else ['her hand up there once she is down']
+            if quick and bad > 0:
+                return None, bad
             Ka, swa, gap, ok = _ik_key(A, pa1, ha, _wrist_for(G, da, _thumb_side(da, UP, sa), sa, La), prefer=30.0, hand=da,
                                        avoid=_vols_of(B, p1)[0], clear=.05)
             bad += (0 if ok else 1) + gap
             why += [] if ok else ['his hand up there (%.2f short)' % gap]
             if not (ok or full):
                 return dict(cand=c), 50.0 + gap
+            if quick and bad > 0:
+                return None, bad
             # where their hands meet before (b where she stands) and after (b on the spot she turned on)
             keys = {}
             for tag, bx, bz in (('M', x0, z0), ('N', B.x, B.z)):
@@ -4420,6 +4460,8 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
                 keys[tag] = dict(M=M, a=(Ka2, swa2), b=(Kb2, swb2), ua=ua, ub=np.array((math.cos(ro), sb * math.sin(ro), 0.0)))
                 bad += (0 if oka else 1) + ga + (0 if okb2 else 1) + gb2 + max(tips + TURN_ROOM, 0.0)
                 why += [] if oka and okb2 and tips < -TURN_ROOM else ['the hands meeting (%s)' % tag]
+                if quick and bad > 0:
+                    return None, bad
             # on the way up and on the way down her hand goes out in front of her, raised (clear of her own face)
             B.x, B.z, B.heading = x0, z0, 180.0
             Sbl = _vols_of(B, stand_b)[1].J['sh' + hb]
@@ -4431,6 +4473,8 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
                 Qo = B.world((Sbl[0] + math.cos(ro) * rch * B.reach(), Sbl[1], Sbl[2] - math.sin(ro) * rch * B.reach()))
                 Ko, swo, gap, ok = _ik_key(B, stand_b, hb, _wrist_for(Qo, do, _thumb_side(do, DOWN, sb), sb, Lb), prefer=30.0, hand=do)
                 kos.append((Ko, (0 if ok else 1) + gap))
+            if quick and min(k[1] for k in kos) > 0:
+                return None, 1.0
             # she must turn clear of him: her trunk and head round the ball, past his trunk and head and his raised arm
             pa = dict(pa1)
             pa['arm' + ha], pa['arm' + hb] = dict(Ka), dict(TURN_FREE)
@@ -4440,16 +4484,19 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
             pt = dict(p1)
             pt['arm' + hb], pt['arm' + ha] = dict(Kb), dict(TURN_TUCK)
             rt = F.Rig(B.st, pt, 1.0)
-            va = _vols_of(A, stand_a)[0]
+            own = {A.key: _own_vols(A, stand_a)[0], B.key: _own_vols(B, p1)[0]}
+            va = _in_world(A, own[A.key])
             for k in range(0, 360, 15):
                 _spin_place(B, T, tb1, 180.0 + spin_dir * k)
-                worst = max(worst, _pressed(A, B, {'a': stand_a, 'b': p1}) + TURN_BODY_ROOM)
+                worst = max(worst, _pressed(A, B, None, own) + TURN_BODY_ROOM)
                 for j in ('wrist' + ha, 'hand' + ha):
                     worst = max(worst, max(v.inside(tuple(B.world(rt.J[j]))) for v in va) + TURN_ROOM)
                 hc = B.world(r1.J['headC'])
                 for j in range(6):
                     q = E + (W - E) * j / 5.0
                     over_head = max(over_head, Bb['headRx'] + TURN_HEAD_ROOM - float(np.linalg.norm(q - hc)))
+                if quick and max(worst, over_head) > 0:
+                    return None, max(worst, over_head)
             bad += max(worst, 0.0) + max(over_head, 0.0)
             why += [] if worst <= 0 else ['she turns into him (%.2f)' % worst]
             why += [] if over_head <= 0 else ['his arm over her head (%.2f)' % over_head]
@@ -4468,7 +4515,11 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
             best_o, good_o = None, []
             for Ko, kbad in kos:
                 miss = 0.0
+                if quick and kbad > 0:
+                    continue
                 for i, tt, pp, (B.x, B.z, B.heading) in ways:
+                    if quick and miss > 0:
+                        break
                     if i < 4:
                         K = _ang_curve([(t_join, keys['M']['b'][0]), (t_mu, Ko), (t_s0, Kb)], tt)
                         dw = B.wdir(_unit(_mix(keys['M']['ub'], dl, _ramp(tt, t_join, t_s0))))
@@ -4497,10 +4548,12 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
             if bad <= 0:                                    # the hands stay together all the way (the move as it runs)
                 for Ko in good_o:                           # (and no hand goes into the other)
                     plan['Ko'] = Ko
-                    gap, deep = _turn_hold(sc, plan, hb, t_join, t_home, (t_join, t_low1))
+                    gap, deep = _turn_hold(sc, plan, hb, t_join, t_home, (t_join, t_low1), quick=quick)
                     if gap <= TURN_HOLD and deep <= TURN_DEEP:
                         break
                 bad += max(gap - TURN_HOLD, 0.0) + max(deep - TURN_DEEP, 0.0)
+                if quick and bad > 0:
+                    return None, bad
                 why += [] if gap <= TURN_HOLD else ['the hands part (%.2f)' % gap]
                 why += [] if deep <= TURN_DEEP else ['a hand into the other (%.2f)' % deep]
                 plan.update(ok=bad <= 0, why=why)
@@ -4519,7 +4572,7 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
             return plan, bad
         cands = [(d, za, over, st, up) for st in TURN_STRAIGHT for d in (3.0, 2.9, 2.8, 2.7, 2.6, 2.45, 2.3, 2.15, 2.0, 1.85)
                  for over in TURN_OVER for za in (0.0, .2 * sb, .3 * sb, .45 * sb, .9 * sb) for up in (0.0, 1.0)]
-        best = _search(cands, attempt)
+        best = _search(cands, attempt, lambda c: attempt(c, quick=True))
         return best if 'keys' in best else attempt(best['cand'], True)[0]
     plan = _plan or _memo(sc, ('turn', hb), make_plan)
     sc.planned = plan['ok']
@@ -4594,7 +4647,7 @@ def _dance_turn(sc, tau, hand='R', _plan=None):
     elif tau <= t_low1:
         _solve_person(sc, B)
         hd = B.hands[hb]
-        na = _unit(sb * np.cross(hd.d, hd.t))           # his palm faces hers
+        na = _unit(sb * HD._cross(hd.d, hd.t))           # his palm faces hers
         Sa = _joint_at(A, A.pose, 'sh' + ha)
         da = _mix(keys['M']['ua'] if tau <= t_s0 else keys['N']['ua'], _unit(_palm(hd) - Sa), k_up)
         da = _unit(da - np.dot(da, na) * na)
@@ -5091,10 +5144,12 @@ def travel(path, least=.5):
 
 
 def _check_one(job):
-    """one interaction of checks() for one pair at one view, in a process of its own: what measure() found. The first
-    view measures the whole move, the others what depends on the view"""
-    (label, kind, kw), a, b, view, first = job
-    return measure(kind, a, b, view, order_every=6, **kw) if first else _measure_view(kind, a, b, view, kw)
+    """one interaction of checks() for one pair, in a process of its own: [(a, b, view, what measure() found)]. The
+    first view measures the whole move, the others what depends on the view; they share the pair's plan, which can
+    take longer than all of them"""
+    (label, kind, kw), a, b, views = job
+    return [(a, b, view, measure(kind, a, b, view, order_every=6, **kw) if iv == 0 else _measure_view(kind, a, b, view, kw))
+            for iv, view in enumerate(views)]
 
 
 def _check_line(label, runs):
@@ -5140,11 +5195,11 @@ def checks(pairs=PAIRS, views=VIEWS, out=print, only=None):
             vs = CHECK_VIEWS.get(label, views) if views is VIEWS else views
             if label in WIDE_VIEWS and solve(kind, 0.0, 0.0, a, b, vs[0], **kw).wide:
                 vs = tuple(vs) + WIDE_VIEWS[label]
-            jobs += [(x, a, b, view, iv == 0) for iv, view in enumerate(vs)]
+            jobs.append((x, a, b, vs))
     with multiprocessing.Pool() as pool:             # side by side on every core, told in the list's order
         got = pool.imap(_check_one, jobs, chunksize=1)
         for x in todo:
-            line, bad = _check_line(x[0], [(j[1], j[2], j[3], next(got)) for j in jobs if j[0] is x])
+            line, bad = _check_line(x[0], [run for j in jobs if j[0] is x for run in next(got)])
             out(line)
             fails += bad
     for label, chk, detail in fails:
