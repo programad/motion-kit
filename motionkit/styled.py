@@ -372,7 +372,7 @@ def materials(lay, merge=0.045, tone=0.05):
         m2 = np.stack([np.bincount(k2, weights=mean[far][:, i] * n[far], minlength=512)[pr] for i in range(3)], 1) / n2[pr][:, None]
         centres = _gather(centres, m2, oklab(m2), n2[pr], max(30, 0.002 * N), merge)
     cl = np.array([c[1] for c in centres], np.float32)
-    binlab = ((plab[:, None, :] - cl[None]) ** 2).sum(-1).argmin(1).astype(np.int32)
+    binlab = _hair_bins(((plab[:, None, :] - cl[None]) ** 2).sum(-1).argmin(1).astype(np.int32), mean, centres)
     lut = np.zeros(_Q ** 3, np.int32)
     lut[present] = binlab
     lab[ys, xs] = lut[key]
@@ -388,7 +388,7 @@ def materials(lay, merge=0.045, tone=0.05):
         keep = [j for j in range(k) if j not in drop]
         centres = [centres[j] for j in keep]
         cl = cl[keep]
-        binlab = ((plab[:, None, :] - cl[None]) ** 2).sum(-1).argmin(1).astype(np.int32)
+        binlab = _hair_bins(((plab[:, None, :] - cl[None]) ** 2).sum(-1).argmin(1).astype(np.int32), mean, centres)
         lut[present] = binlab
         lab[ys, xs] = lut[key]
     k = len(centres)
@@ -433,7 +433,62 @@ def materials(lay, merge=0.045, tone=0.05):
     cols = np.array([centres[r][0] for r in roots], np.float32)     # a material's colour is its biggest tone's
     _exact(lab, rgb, a, cols)
     family = [min(m2 for m2, r2 in enumerate(roots) if root(fam, r2) == root(fam, r)) for r in roots]
+    family = _hair_family(cols, family)
     return lab, cols, np.bincount(lab[lab >= 0], minlength=len(roots)), family
+
+
+def _hair_family(cols, family):
+    """the families again, with a person's hair one of its own: the hair on the head and the hair that hangs behind the
+    neck, which figure.py paints toward the build's shade, are one colour in two tones, and neither is a tone of the
+    trousers (an auburn is close to a red in shade: a red cap over brown lengths, and brown again from the side).
+    Found by colour alone (hair_shades), so it holds from every side and in every frame"""
+    from .figure import shadow_of
+    k = len(cols)
+    skins = [C.mixc(c, shadow_of(c), q)[:3] for m in range(k) if is_skin(cols[m]) for c in [tuple(map(float, cols[m])) + (1.0,)]
+             for q in np.linspace(0.05, SHADED, 11)]
+    arm = [bool(skins) and float(np.abs(np.array(skins) - cols[i]).max(1).min()) < 0.012 for i in range(k)]     # a far arm
+    hair = {}
+    for n, (tones_, worn) in enumerate(hair_shades()):
+        near = np.abs(cols[:, None, :] - tones_[None]).max(-1) < 0.006           # a flat fill: a level or so
+        got = [i for i in range(k) if near[i].any() and not arm[i] and i not in hair]
+        if worn and not (near[:, 0].any() and near[:, 1:].any()):   # a colour some build wears as a shirt: only with a tone
+            continue
+        hair.update((i, n) for i in got)
+    if not hair:
+        return family
+    key = [('hair', hair[i]) if i in hair else family[i] for i in range(k)]
+    return [key.index(q) for q in key]
+
+
+def _hair_bins(binlab, mean, centres):
+    """each counted colour's label again, with a person's hair kept to itself: a bun that shows behind the crown, the
+    curls and the shine are too small to be colours of their own, and went to the nearest garment (a lilac bun over a
+    lilac shirt, a patch of skin in black hair)"""
+    c0 = np.array([c[0] for c in centres])
+    for tones_, _ in hair_shades():
+        off = np.abs(c0 - tones_[0]).max(1)
+        j = int(off.argmin())
+        if off[j] < 0.012:
+            own = np.abs(mean[:, None, :] - tones_[None, 1:]).max(-1).min(1) < 0.012
+            far = np.abs(c0[binlab][:, None, :] - tones_[None]).max(-1).min(1) > 0.03       # (its lengths may have their own)
+            binlab[own & far] = j
+    return binlab
+
+
+def hair_shades():
+    """every hair colour of the cast in the tones figure.py paints it in: [(tones (n, 3) rgb, does some build wear that
+    colour as a garment?)], the hair itself first"""
+    if 'hair-shades' not in CACHE:
+        from . import figure
+        hx, worn = hair_names()
+        sh = np.array(C.hexc('#1D2033')[:3], np.float32)
+        out = []
+        for h in sorted(hx - {'#1D2033'}):                  # (the shade itself has no tones)
+            c = np.array(C.hexc(h)[:3], np.float32)
+            lit = [c + (1 - c) * q for q in (.13, .16)] if figure.luma(C.hexc(h)) < .15 else []      # the curls of black hair
+            out.append((np.array([c] + lit + [c * (1 - q) + sh * q for q in (.1, .22, .24, .25, .28, .3)]), h in worn))
+        CACHE['hair-shades'] = out
+    return CACHE['hair-shades']
 
 
 def _exact(lab, rgb, a, cols, share=0.2):
@@ -833,13 +888,12 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         edge = rim is not None and max(rim[m] for m in fams[f]) > RIM and not keyed and f not in hairf
         if choice[i] is None:
             choice[i] = pick(i, f, edge)
-        # mixed toward: the tones of a big part go toward one ink (the far leg is the same trousers); a small part's go
-        # each toward its own, so a shade seen without its colour (the far sole) is the same as with it. A deep tone of
-        # a face's colour that is no face (a brown shoe under a tan face) has an ink of its own
-        one = mode == 'brand' or f in big
+        # the tones of a part go toward one ink: the far leg is the same trousers, the far shoe the same pair (a yellow
+        # shoe beside an orange one). A deep tone of a face's colour that is no face (a brown shoe under a tan face) has
+        # an ink of its own
         for m in fams[f]:
             if choice[m] is None:
-                choice[m] = choice[i] if one and face[m] == face[i] else pick(m, f, edge)
+                choice[m] = choice[i] if face[m] == face[i] else pick(m, f, edge)
     looks = [skin[i] or (is_skin(cols[head[family[i]]]) and face[i]) for i in range(k)]   # drawn as skin (an exact 'skin' too)
     if mode == 'brand':
         return [(n, c, looks[i]) for i, (n, c) in enumerate(choice)]
@@ -987,19 +1041,24 @@ def value_class(L):
     return int(L >= VALUE[0]) + int(L >= VALUE[1])
 
 
+def hair_names():
+    """(every hair colour of the cast, every colour a build wears), as sets of hex strings: figure.HAIR and the builds"""
+    from . import figure
+    hx, worn = set(figure.HAIR.values()), set()
+    for b in figure.STYLES.values():
+        p = b.get('palette') or {}
+        if p.get('hair'):
+            hx.add(p['hair'])
+        worn |= {p[key] for key in ('shirt', 'trousers', 'shoe', 'belt', 'sole') if p.get(key)}
+    return hx, worn
+
+
 def hair_colours():
     """the dark colours people's hair is drawn in (figure.HAIR's and each cast build's darker than VALUE[0]), less any
     a build also wears (a navy that is one build's hair and another's trousers is a garment), as rgb rows. Only dark
     hair: grey hair printed white still reads as grey hair, black hair printed grey does not"""
     if 'hair-colours' not in CACHE:
-        from . import figure
-        hx = set(figure.HAIR.values())
-        worn = set()
-        for b in figure.STYLES.values():
-            p = b.get('palette') or {}
-            if p.get('hair'):
-                hx.add(p['hair'])
-            worn |= {p[key] for key in ('shirt', 'trousers', 'shoe', 'belt', 'sole') if p.get(key)}
+        hx, worn = hair_names()
         rgb = [C.hexc(h)[:3] for h in sorted(hx - worn)]
         rgb = [c for c in rgb if oklab(np.array([c], np.float32))[0, 0] < VALUE[0]]
         CACHE['hair-colours'] = np.array(rgb, np.float32).reshape(-1, 3)

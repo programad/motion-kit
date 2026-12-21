@@ -1206,6 +1206,9 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Dark hair keeps its value class in every look**: a part in a dark hair colour keeps a dark ink on a dark page and
   is parted from the page by a light rim or the manner's line; black hair never prints grey (`styled` check hair).
   **check**
+- **One thing, one ink, from every side**: the hair on the head and the lengths behind the neck, a pair of shoes, two
+  legs of trousers. Their shades are tones of one colour, never matched to an ink each (21 Dec: an auburn head had a red
+  cap over brown lengths in a woodcut, and turned brown again in profile). **check** (`tests/test_styled.py`)
 - **Two people styled with `look.character` are drawn one per pass**: in one pass the second person's skin is painted
   grey. A together move in a styled film draws each person in its own pass (`examples/day-reel/cast.py` `pair()`). A
   drawing that cuts with a cairo operator (`figure.lie`, anything with DEST_OUT) vanishes inside the trace: draw it on

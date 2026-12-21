@@ -48,6 +48,29 @@ class Garments(unittest.TestCase):
         self.assertLess(turn, 8, f'the far leg is another colour: {lit[1]} and {shade[1]}')
 
 
+class Hair(unittest.TestCase):
+    def test_long_hair_is_one_ink_from_every_side_and_not_the_trousers(self):
+        for slug in ('woodblock', 'paper-cutout'):
+            load(slug)
+            got = []
+            for yaw in (0, 60, 120):
+                seen = inked(lambda c: figure.person(c, 450, 860, 800, 'pop-iris', 'stand', yaw=yaw, t=1.0), 1)
+                cap, lengths = near(seen, (142, 59, 46)), near(seen, (108, 51, 47))
+                red = near(seen, (226, 73, 59))
+                got.append(cap[1])
+                with self.subTest(slug=slug, yaw=yaw):
+                    hue = [np.degrees(np.arctan2(*styled.oklab(np.array(e[1][:3], np.float32))[[2, 1]])) for e in (cap, lengths, red)]
+                    self.assertLess(abs(hue[0] - hue[1]), 12, 'a cap of one colour over lengths of another')
+                    self.assertGreater(abs(hue[0] - hue[2]), 8, 'the hair is printed in the ink of the trousers')
+            self.assertLess(max(np.abs(np.array(g) - np.array(got[0])).max() for g in got), 0.02, f'{slug}: the hair changes ink as they turn')
+
+    def test_a_pair_of_shoes_is_one_colour(self):
+        load('paper-cutout')
+        seen = inked(lambda c: figure.person(c, 450, 860, 800, 'pop-nana', 'stand', yaw=60, t=1.0), 1)
+        a, b = (styled.oklab(np.array(near(seen, rgb)[1][:3], np.float32)) for rgb in ((232, 180, 74), (211, 161, 67)))
+        self.assertLess(abs(np.degrees(np.arctan2(a[2], a[1]) - np.arctan2(b[2], b[1]))), 8)
+
+
 class Skin(unittest.TestCase):
     def setUp(self):
         load('chalkboard')
