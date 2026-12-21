@@ -1207,7 +1207,7 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   placed around the seated body in its own frame and drawn with the person's camera (yaw and pitch), sizes come from
   the body part that uses them (`BY_HAND`, `REAL_CM`), the layer order comes from the geometry. Never a flat prop
   set beside a person by pixel numbers (the desk film's seven rounds: docs/postmortems/2026-12-11-desk-monitor-grip.md).
-  `python -m motionkit.workdesk --check` runs every build x view x device x grip. **check**
+  `python -m motionkit.workdesk --check` runs every build x view x device x grip, on every core. **check**
 - **A screen faces the eyes of the one who uses it.** No single camera sees a face and a screen that face each other
   square on: show the face in a three-quarter view and the screen over the shoulder, or use the `face-and-screen`
   view, where the screen is turned at most `CHEAT_MAX` (35 degrees) off the eye line, the most a person still reads
@@ -1304,7 +1304,9 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   in one direction and finger rings round the mug in another. Now a held thing is drawn with `motionkit.hands`:
   one rig (palm plane, knuckle line, three-jointed fingers in human ranges, an opposing thumb) whose grip is solved
   from contact (the thing is put against the palm, then each finger closes joint by joint until it touches), drawn
-  in 3D as one mass with no outline. Round an upright mug or can the hand is level, the thumb up. `hands.problems`
+  in 3D as one mass with no outline. A pen is held the way people write: the hand rolled over on its edge, the thumb
+  and the index finger on two sides of the barrel, the middle finger under it, the point down and in plain view past
+  the fingers (`workdesk.pen_problems`; it used to stand between straight fingers with its point hidden). Round an upright mug or can the hand is level, the thumb up. `hands.problems`
   fails a finger that leaves the knuckle line or its bend plane, a joint past its range, a part inside the thing,
   a palm off it, too few fingers or no thumb touching, a hand more than 25 degrees off level round an upright thing,
   and a wrist bent past its range; `--check` proves it catches the 13 Dec frame (hand tilted up 40 degrees over

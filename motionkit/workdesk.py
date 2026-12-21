@@ -52,7 +52,7 @@ REAL_CM = {          # real-world sizes (cm) for an adult of 170 cm, for the rat
 # the hand. Real ratios (REAL_CM / hand: a mug 0.50 x 0.43) times 1.1: the hand is drawn at real proportions
 # (motionkit.hands) since 13 Dec; the old mitten needed 1.4, or a mug disappeared inside the fist
 BY_HAND = {'mug': (0.55, 0.48), 'can': (0.71, 0.38), 'bottle': (1.27, 0.38), 'phone': (0.87, 0.42),
-           'pen': (0.74, 0.05), 'laptop': (1.75, 1.20), 'mouse': (0.58, 0.32), 'keyboard': (2.3, 0.72)}
+           'pen': (0.84, 0.05), 'laptop': (1.75, 1.20), 'mouse': (0.58, 0.32), 'keyboard': (2.3, 0.72)}
 
 CHEAT_MAX = 35      # degrees a screen may turn off the eye line and still be read
 
@@ -936,7 +936,11 @@ def _hold_draw(ctx, rig, kind, nm, col, how, t, pitch):
         return out
     if kind == 'pen':
         pcol = s.col(col) if col else s.col('primary')
-        HD.draw_thing(ctx, cam, obj, pcol, occluders=[], size=hand)
+        # the barrel, and its point: a thinner, darker end, so the pen has a writing end wherever it lies
+        ax = HD._n(obj.a - obj.b)
+        neck = obj.a - ax * obj.r * 3.6
+        HD.draw_thing(ctx, cam, HD.Capsule(obj.a - ax * obj.r * 0.6, neck, obj.r * 0.5), C.shade(pcol, -0.4), occluders=[], size=hand)
+        HD.draw_thing(ctx, cam, HD.Capsule(neck, obj.b, obj.r), pcol, occluders=[], size=hand)
         HD.render(ctx, cam, hd, occluders=occ, col=skin)
         a_, b_ = cam.p2(obj.a), cam.p2(obj.b)
         out.update(box=(min(a_[0], b_[0]), min(a_[1], b_[1]), abs(a_[0] - b_[0]) + 1, abs(a_[1] - b_[1]) + 1))
@@ -1453,42 +1457,73 @@ def view_report(build='pop', device='monitor'):
     return out
 
 
-def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=('monitor', 'laptop'),
-              holds=(None, ('mug', 'body'), ('mug', 'handle'), ('can', None), ('phone', None))):
-    """every build x view x device x hold drawn off-screen and checked; returns the problems"""
-    from . import style
-    import os
-    if not getattr(look, '_loaded_for_check', False):
-        style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
+def _check_views(b, dv, holds):
+    """one build at one device, in every view and with every held thing (check_all)"""
     bad = []
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
-    for b in builds:
-        for dv in devices:
-            for v in VIEWS:
-                for hk in holds:
-                    ctx = cairo.Context(surf)
-                    R = draw(ctx, 300, 560, 420, build=b, view=v, device=dv, holding=hk, items=('mug', 'phone'))
-                    bad += [f'{b} {dv} {v} {hk and hk[0]}: {p}' for p in R.problems]
-                    if hk:
-                        held = [p[1] for p in R.parts if p[0] == 'held']
-                        bad += [f'{b} {dv} {v} {hk[0]}: {p}' for p in grip_problems(R.rig, held[0] if held else None, hk)]
-    # the held hand is as big as the mitten on the other arm, for every build (owner, 14 Dec)
+    for v in VIEWS:
+        for hk in holds:
+            R = draw(cairo.Context(surf), 300, 560, 420, build=b, view=v, device=dv, holding=hk, items=('mug', 'phone'))
+            bad += [f'{b} {dv} {v} {hk and hk[0]}: {p}' for p in R.problems]
+            if hk:
+                held = [p[1] for p in R.parts if p[0] == 'held']
+                bad += [f'{b} {dv} {v} {hk[0]}: {p}' for p in grip_problems(R.rig, held[0] if held else None, hk)]
+    return bad
+
+
+def _check_hand_size(builds):
+    """the held hand is as big as the mitten on the other arm, for every build (owner, 14 Dec); with its self-test"""
     global HAND_3D
+    bad = []
     for b in builds:
         bad += hand_size_problems(b)
     keep, HAND_3D = HAND_3D, 1.0
     if not hand_size_problems('pop-sam'):
         bad.append('self-test: a held hand smaller than the mitten (13 Dec size) was not caught')
     HAND_3D = keep
-    # a held thing and its hand never cover the arm or the body where those are in front (owner, 14 Dec)
+    return bad
+
+
+def _check_covers():
+    """a held thing and its hand never cover the arm or the body where those are in front (owner, 14 Dec); with its
+    self-test, and the coffee shot's own frame"""
+    bad = []
     for k_, h_, y_ in (('mug', 'body', -45), ('mug', 'handle', -45), ('can', None, 15), ('phone', None, -45)):
         bad += cover_problems(k_, h_, y_)
     HD.COVER_ON = False
     if not cover_problems('mug', 'body', -45):
         bad.append('self-test: a mug drawn over the sleeve in front of it was not caught')
     HD.COVER_ON = True
-    # the checks must still catch the desk film's mistakes: a screen turned to the camera, a mug off the palm
-    ctx = cairo.Context(surf)
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600))
+    # the coffee shot's own frame (desk reel, t=7.5: pop-sam, yaw 36, pitch 14, mug by the handle) and the song's
+    # mug shot by the body: every grip must pass there
+    for how_ in ('handle', 'body'):
+        R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', how_), expr='enjoy')
+        hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
+        for p in (grip_problems(R.rig, hd[0], ('mug', how_)) if hd else ['held: nothing was drawn']):
+            bad.append(f'coffee frame ({how_}): {p}')
+    return bad
+
+
+def _check_arm_gaps(b_):
+    """no sliver of the room between an arm and the body while the front shows (the orbit shot's frame, t=2.5, included)"""
+    bad = []
+    for v_ in [v for v, (yw, _) in VIEWS.items() if yw > 0] + [(21.4, 12.3)]:
+        s3 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
+        kw = dict(view=v_) if isinstance(v_, str) else dict(yaw=v_[0], pitch=v_[1], items=('mug', 'phone'))
+        R = draw(cairo.Context(s3), 300, 560, 420, build=b_, **kw)
+        R.surface = s3
+        gp = arm_gaps(R)
+        if gp and gp[0] >= 6:
+            bad.append(f'{b_} {v_}: the room shows between an arm and the body ({gp[0]} px at {gp[1]})')
+    return bad
+
+
+def _check_orders():
+    """the layer orders and the desk film's own mistakes: every one of them must still be caught"""
+    bad = []
+    ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600))
+    # a screen turned to the camera, a mug off the palm
     R = draw(ctx, 300, 560, 420, view='three-quarter', cheat=170)
     if not any(p.startswith('screen: turned') for p in R.problems):
         bad.append('self-test: a monitor that faces the camera, not the person, was not caught')
@@ -1529,17 +1564,7 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     R.order = ['monitor'] + [n for n in R.order if n != 'monitor']
     if not any('monitor stands on the desk top but is drawn under it' in p for p in check(R)):
         bad.append('self-test: a monitor drawn under the desk top was not caught')
-    # no sliver of the room between an arm and the body while the front shows (the orbit shot's frame, t=2.5,
-    # included), and the old drawing, with no cloth between a far arm and the body, is caught there
-    for b_ in builds:
-        for v_ in [v for v, (yw, _) in VIEWS.items() if yw > 0] + [(21.4, 12.3)]:
-            s3 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
-            kw = dict(view=v_) if isinstance(v_, str) else dict(yaw=v_[0], pitch=v_[1], items=('mug', 'phone'))
-            R = draw(cairo.Context(s3), 300, 560, 420, build=b_, **kw)
-            R.surface = s3
-            gp = arm_gaps(R)
-            if gp and gp[0] >= 6:
-                bad.append(f'{b_} {v_}: the room shows between an arm and the body ({gp[0]} px at {gp[1]})')
+    # the old drawing, with no cloth between a far arm and the body, is caught there
     F.ARM_WEB = False
     try:
         s3 = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
@@ -1550,14 +1575,6 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
             bad.append('self-test: the room seen between a far arm and the body was not caught')
     finally:
         F.ARM_WEB = True
-    # the coffee shot's own frame (desk reel, t=7.5: pop-sam, yaw 36, pitch 14, mug by the handle) and the song's
-    # mug shot by the body: every grip must pass there
-    for how_ in ('handle', 'body'):
-        R = draw(ctx, 300, 560, 420, build='pop-sam', yaw=36, pitch=14, holding=('mug', how_), expr='enjoy')
-        hd = [p_[1] for p_ in R.parts if p_[0] == 'held']
-        for p in (grip_problems(R.rig, hd[0], ('mug', how_)) if hd else ['held: nothing was drawn']):
-            bad.append(f'coffee frame ({how_}): {p}')
-    bad += _grip_selftests()
     # long hair drawn over a sleeve while the face shows
     R = draw(ctx, 300, 560, 420, build='pop-iris', view='side')
     if 'hair' not in R.order:
@@ -1573,7 +1590,7 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     R = draw(c2, 300, 560, 420, build='pop-iris', view='behind')
     hx, hy = R.rig.screen('headC')
     pal = R.rig.st['palette']
-    falls = F.mix(F.hexc(pal['hair']), F.hexc(pal.get('shade', '#1D2033')), .3)      # the hanging hair's colour
+    falls = F.hexc(pal['hair'])         # laid over the head and the back, it has the hair's own colour (not its shade)
     s2.flush()
     d2, sd = s2.get_data(), s2.get_stride()
     for dy in (0.0, 0.5, 0.8):
@@ -1612,6 +1629,27 @@ def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=(
     if not grip_problems(R.rig, held, ('mug', 'body')):
         bad.append('self-test: a mug far from the palm was not caught')
     return bad
+
+
+def _run_part(job):
+    """one part of check_all, in a process of its own: (function, arguments)"""
+    fn, args = job
+    return fn(*args)
+
+
+def check_all(builds=('pop', 'pop-sam', 'pop-iris', 'chunky', 'cute'), devices=('monitor', 'laptop'),
+              holds=(None, ('mug', 'body'), ('mug', 'handle'), ('can', None), ('phone', None), ('pen', None))):
+    """every build x view x device x hold drawn off-screen and checked, side by side on every core; returns the problems"""
+    from . import style
+    import multiprocessing
+    import os
+    if not getattr(look, '_loaded_for_check', False):
+        style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
+    jobs = [(_grip_selftests, ()), (_check_hand_size, (builds,)), (_check_covers, ()), (_check_orders, ())]
+    jobs += [(_check_arm_gaps, (b,)) for b in builds]
+    jobs += [(_check_views, (b, dv, (hk,))) for hk in reversed(holds) for dv in devices for b in builds]
+    with multiprocessing.Pool() as pool:
+        return sum(pool.map(_run_part, jobs, chunksize=1), [])
 
 
 def _grip_selftests():
@@ -1726,6 +1764,31 @@ def hand_size_problems(build='pop-sam', yaws=(50, 15), kind='mug', how='body', l
     return bad
 
 
+def pen_problems(hd, pen):
+    """A pen held to write: its point stands out past every finger and points down, and the pads of the thumb and the
+    index finger press on it from two sides (it used to be held between straight fingers with its point hidden)"""
+    bad = []
+    L = hd.L
+    ax = HD._n(pen.a - pen.b)                     # from the back end to the point
+    if ax[2] < 0.15:
+        bad.append('held pen: its point does not point down')
+    ends = [hd.finger(nm)[0][3] for nm in HD.ORDER] + [hd.thumb()[0][3]]
+    out = min(float(np.dot(pen.a - e, ax)) for e in ends)
+    if out < 0.1 * L:
+        bad.append(f'held pen: its point stands {out / L * 100:.0f}% of a hand past the fingers (at least 10)')
+    sides = []
+    for nm, (p, r) in (('index finger', hd.finger('index')), ('thumb', hd.thumb())):
+        q = np.linspace(p[2], p[3], 9)
+        gap = float((pen.sdf(q) - r[2]).min())
+        if gap > 0.03 * L:
+            bad.append(f'held pen: the {nm} is {gap / L * 100:.0f}% of a hand off it')
+        m = q[int(np.argmin(pen.sdf(q)))] - pen.b
+        sides.append(HD._n(m - ax * float(np.dot(m, ax))))
+    if float(np.dot(*sides)) > 0.35:
+        bad.append('held pen: the thumb and the index finger press on the same side')
+    return bad
+
+
 def grip_problems(rig, held, how):
     """A held thing: it must be drawn, within a palm's reach of the palm, on the inside of the hand, and held by ONE
     hand whose palm, knuckles and fingers agree (motionkit.hands.problems: fingers from the knuckle line, bending
@@ -1751,6 +1814,8 @@ def grip_problems(rig, held, how):
     else:
         need = GRIP_NEED.get((kind, how[1] if kind == 'mug' else None), {})
         bad += [f'held {p}' for p in HD.problems(held['hand'], held.get('obj'), kind, forearm=held.get('fd'), **need)]
+    if kind == 'pen' and held.get('hand') is not None:
+        bad += pen_problems(held['hand'], held['obj'])
     if kind == 'phone':
         c_, n_ = held.get('c3'), held.get('screen_normal')
         if c_ is not None and n_ is not None:

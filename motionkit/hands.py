@@ -25,6 +25,7 @@ mug is hidden by it; a sleeve covers the wrist). Flat art: the hand is one mass 
 fingers lying side by side or over the palm are told apart by a hairline one step darker. An outlined brand gets
 its ink round the hand's silhouette instead.
 """
+import functools
 import math
 import numpy as np
 import cairo
@@ -248,6 +249,7 @@ class Hand:
         self.th = list(p['thumb'])
         self.splay = dict(SPLAY)
         self.contact = {}
+        self.heel = PALM_BOX['d0']       # where the palm starts from the wrist (a rolled-over hand needs more wrist)
 
     def set_frame(self, W, d, t):
         """the wrist point and the hand's own axes (t is made square to d)"""
@@ -313,8 +315,8 @@ class Hand:
         """the palm as a rounded box (for contact and penetration tests)"""
         b = PALM_BOX
         L = self.L
-        c = self.at((b['d0'] + b['d1']) / 2, 0.0, 0.0)
-        return Box(c, (self.d, self.t, self.n), ((b['d1'] - b['d0']) / 2 * L, b['half_t'] * L * self.w, b['half_n'] * L),
+        c = self.at((self.heel + b['d1']) / 2, 0.0, 0.0)
+        return Box(c, (self.d, self.t, self.n), ((b['d1'] - self.heel) / 2 * L, b['half_t'] * L * self.w, b['half_n'] * L),
                    b['round'] * L)
 
     def parts(self):
@@ -631,45 +633,84 @@ def phone_grip(W, fd, side, L, w, size, to_eyes):
     return hd, box
 
 
-def pen_grip(W, fd, side, L, w, length, radius):
-    """A pen held to write (the tripod grip): pinched between the pads of the thumb and the index finger, resting on
-    the side of the middle finger's end, its back end lying in the web between thumb and index; the tip points past
-    the fingertips toward the palm's side (down onto the page when the palm faces down); the ring and little fingers
-    curl in loosely. The hand goes on from the forearm with the thumb up. Returns (hand, Capsule)."""
-    d = _n(fd)
-    hd = Hand(W, d, _ortho(UP, d) if abs(float(np.dot(d, UP))) < 0.95 else np.array((1.0, 0, 0)), side, L, w)
-    hd.splay.update(index=2.0, middle=-2.0, ring=-6.0, little=-10.0)
-    hd.f['index'] = [32.0, 42.0, 20.0]
-    pi, ri = hd.finger('index')
-    v0 = hd.finger_dir('index')
-    T = math.radians(sum(hd.f['index']))
-    pad_n = -v0 * math.sin(T) + _ortho(hd.n, v0) * math.cos(T)          # the index's end pad faces this way
-    tip_mid = pi[2] + (pi[3] - pi[2]) * 0.55
-    want = tip_mid + pad_n * (ri[2] + 2 * radius)                       # where the thumb pad should sit
-    # the thumb whose end pad faces the index pad across the pen (a pinch)
+PEN_PRON = 48.0        # degrees the hand that writes is rolled over, palm down, from the thumb straight up
+PEN_TIP = 0.3          # how far the pen's tip stands out past the finger pads (hand lengths)
+
+
+@functools.lru_cache(maxsize=64)
+def _pen_shape(side, w, length, radius):
+    """the tripod grip in the hand's own frame, worked out once per hand: (finger angles, thumb angles, the pen's back
+    end and tip as (along the hand, toward the thumb, out of the palm)), for a hand of length 1. The pen lies on the
+    thumb's side of the index finger's knuckle and runs down along that finger to its pad; the thumb's pad presses it
+    from the other side; the middle finger is curled in under it."""
+    hd = Hand((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), side, 1.0, w)
+    hd.splay.update(index=3.0, middle=1.0, ring=-3.0, little=-8.0)
     best = None
-    for abd in range(-20, 81, 10):
-        for rad in range(0, 91, 10):
+    for k in (38, 44, 50, 56):
+        for m in (30, 40, 50):
+            hd.f['index'] = [float(k), float(m), m * 0.45]
+            pi, ri = hd.finger('index')
+            v0 = hd.finger_dir('index')
+            T = math.radians(sum(hd.f['index']))
+            pad = -v0 * math.sin(T) + _ortho(hd.n, v0) * math.cos(T)           # where the index's end pad faces
+            mid = pi[2] + (pi[3] - pi[2]) * 0.6
+            rest = pi[0] + hd.t * (ri[0] + radius) + hd.d * 0.02                  # on the side of the index's knuckle
+            for a in range(10, 90, 8):                                             # from the pad round to the thumb's side
+                on = _n(pad * math.cos(math.radians(a)) + hd.t * math.sin(math.radians(a)))
+                c = mid + on * (ri[2] + radius)
+                ax = _n(c - rest)
+                pen = Capsule(c + ax * PEN_TIP, c + ax * (PEN_TIP - length), radius)
+                deep = max(-float((pen.sdf(np.linspace(pi[i], pi[i + 1], 8)) - ri[i]).min()) for i in range(3))
+                down = float(np.dot(ax, hd.n))                                     # a pen that writes points at the page
+                score = max(deep - 0.006, 0.0) * 40 - down
+                if best is None or score < best[0]:
+                    best = (score, list(hd.f['index']), pen, c, ax, on)
+    _, hd.f['index'], pen, c, ax, on = best
+    pi, ri = hd.finger('index')
+    idx = [Capsule(pi[i], pi[i + 1], ri[i]) for i in range(3)]
+    best = None
+    for abd in range(-20, 81, 5):
+        for rad in range(0, 91, 6):
             for f1 in range(-10, 61, 10):
-                for f2 in range(-10, 61, 10):
+                for f2 in range(-10, 51, 10):
                     tp, tr = hd.thumb((abd, rad, f1, f2))
                     q = tp[2] + (tp[3] - tp[2]) * 0.6
-                    gap = float(np.linalg.norm(q - tip_mid)) - (ri[2] + tr[2] + 2 * radius)
-                    err = abs(gap) + 0.5 * float(np.linalg.norm(q - want)) + (f1 + f2) / 2000
-                    if best is None or err < best[0]:
-                        best = (err, (abd, rad, f1, f2), q, tr[2])
+                    along = float(np.dot(q - c, ax))
+                    out = (q - c) - ax * along
+                    off = abs(float(np.linalg.norm(out)) - tr[2] - radius)
+                    err = off * 6 + abs(along + 0.04) + 0.12 * (1 - float(np.dot(_n(out), on))) + (abs(f1) + abs(f2)) / 1500
+                    if best is not None and err >= best[0]:
+                        continue
+                    seg = np.linspace(tp[1], tp[3], 7)
+                    if min(float((o.sdf(seg)).min()) - tr[2] for o in idx) < -0.02 or float(pen.sdf(seg).min()) - tr[2] < -0.012:
+                        continue
+                    best = (err, (abd, rad, f1, f2))
     hd.th = list(best[1])
-    q, tr2 = best[2], best[3]
-    pinch = _n(q - tip_mid)
-    # the pen's line runs between the two pads, touching both
-    c = tip_mid + pinch * (ri[2] + radius + 0.5 * (float(np.linalg.norm(q - tip_mid)) - ri[2] - tr2 - 2 * radius))
-    ax = _ortho(hd.d * 0.62 + hd.n * 0.55 - hd.t * 0.5, pinch)          # from the back end toward the tip
-    pen = Capsule(c + ax * length * 0.25, c - ax * length * 0.75, radius)
-    hd.contact['index'] = [2]
-    hd.contact['thumb'] = [2]
-    hd.close(pen, names=('middle',), start={'middle': (25, 30, 15)})
-    hd.close(pen, names=('ring', 'little'), start={'ring': (45, 55, 30), 'little': (50, 55, 30)})
-    return hd, pen
+    hd.close(pen, names=('middle',), start={'middle': (40, 42, 20)})
+    hd.close(pen, names=('ring', 'little'), start={'ring': (58, 62, 30), 'little': (62, 64, 32)})
+
+    def own(q):
+        return float(np.dot(q, hd.d)), float(np.dot(q, hd.t)), float(np.dot(q, hd.n))
+    return {nm: tuple(hd.f[nm]) for nm in ORDER}, tuple(hd.th), own(pen.b), own(pen.a)
+
+
+def pen_grip(W, fd, side, L, w, length, radius):
+    """A pen held to write (the tripod grip): between the pads of the thumb and the index finger, lying on the index
+    finger's knuckle, the middle finger curled in under it, the ring and little fingers folded into the palm. The hand
+    goes on from the forearm, rolled over (PEN_PRON), so the tip points down and ahead, past the fingers, where a page
+    would be. Returns (hand, Capsule from the tip to the back end)."""
+    d = _n(fd)
+    up = _ortho(UP, d) if abs(float(np.dot(d, UP))) < 0.95 else _ortho(np.array((1.0, 0, 0)), d)
+    n0 = -side * np.cross(d, up)
+    hd = Hand(W, d, up * math.cos(math.radians(PEN_PRON)) + n0 * math.sin(math.radians(PEN_PRON)), side, L, w)
+    hd.splay.update(index=3.0, middle=1.0, ring=-3.0, little=-8.0)
+    f, th, back, tip = _pen_shape(hd.side, round(float(w), 3), round(length / L, 4), round(radius / L, 4))
+    hd.f = {nm: list(f[nm]) for nm in ORDER}
+    hd.th = list(th)
+    a, b = (hd.W + (hd.d * q[0] + hd.t * q[1] + hd.n * q[2]) * L for q in (tip, back))
+    hd.contact = {'index': [2], 'thumb': [2], 'middle': [2]}
+    hd.heel = 0.13
+    return hd, Capsule(a, b, radius)
 
 
 # -------------------------------------------------------------------------------------------------- checks
