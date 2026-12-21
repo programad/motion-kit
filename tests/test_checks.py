@@ -54,6 +54,28 @@ class Drawn(unittest.TestCase):
     def test_the_same_thing_swelling_in_is_clean(self):
         self.assertEqual(self.found('max(0, C.swell(C.lin(t, 1.5, 2.0)))'), [])
 
+    def test_a_dark_start_after_a_bright_shot_is_not_a_dip_but_a_dark_frame_is(self):
+        import numpy as np
+        from motionkit import forensics
+        level = np.r_[np.full(40, 100.0), np.full(12, 22.0), np.linspace(22, 34, 12), np.full(40, 34.0)]
+        frames = lambda v: np.broadcast_to(v[:, None, None], (len(v), forensics.H, forensics.W)).astype(np.uint8)
+        dips = lambda v: [round(t * 30) for t, kind, _ in forensics.picture(frames(v), 30.0, cuts=[39.4 / 30]) if kind == 'dip']
+        self.assertEqual(dips(level), [])
+        level[85] = 10
+        self.assertEqual(dips(level), [85])
+
+    def test_a_drawn_frame_is_as_light_as_a_decoded_one(self):
+        from motionkit import forensics
+        with tempfile.TemporaryDirectory() as d:
+            path, video = os.path.join(d, 'film.py'), os.path.join(d, 'film.mp4')
+            with open(path, 'w') as f:
+                f.write(FLICKER.format(brand=os.path.join(ROOT, 'examples', 'blank', 'brand.json'), k='0.5', meant=[]))
+            film = render.load(path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                render.render(path, film, video, scale=0.5, t0=0.0, t1=0.5)
+            read, drew = forensics.decode(video)[0], forensics.drawn(film)[0]
+        self.assertLess(abs(read[:10].mean() - drew[:10].mean()), 2.0)
+
     def test_a_meant_one_is_left_out_unless_all_are_asked_for(self):
         meant = [(1.9, 2.1, 'on purpose')]
         self.assertEqual(self.found('1 if t >= 2.0 else 0', meant), [])

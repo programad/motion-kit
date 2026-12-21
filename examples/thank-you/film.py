@@ -69,9 +69,8 @@ def crowd(ctx, t, dim=0.0):
                 x = i * sp + off + (j % 2) * sp / 2
                 y = j * 150 + 40
                 k = (i * 7 + j * 3) % 11
-                awake = t > 0.3 * k
-                member(ctx, x, y, r, COLORS[k % 4] if awake else 'muted', 'happy' if awake else 'sleepy', t, seed=k,
-                       asleep=not awake, tag=None)
+                awake = C.smooth(C.lin(t, 0.3 * k - 0.05, 0.3 * k + 0.2)) if k else 1.0      # one after another, each over a few frames
+                member(ctx, x, y, r, COLORS[k % 4], 'happy', t, seed=k, asleep=1 - awake, tag=None)
         if dim:
             C.rect(ctx, -10, -10, C.W + 20, C.H + 20, C.alpha(S.bg, dim))
 

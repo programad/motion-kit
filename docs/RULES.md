@@ -73,7 +73,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   "known": `FORENSICS` is only for what is meant (a camera flash, a card that turns edge-on), with the reason.
 - **A big thing swells in** (`core.swell`): a card, a speech bubble or a person covers half its way in one frame with
   `out_back` over 0.3 s, and on a sixth of the screen that is a flicker. Give it `swell` over 0.5 s, 0.7 s for a third
-  of the screen, start a bubble at half its size while it fades in, and end it on the word it belongs to.
+  of the screen, start a bubble at half its size while it fades in, and end it on the word it belongs to. A lyric word
+  that slams in does the same: the wider it is, the earlier it sets off (`lyrics`, up to 0.4 s).
 - **An overshoot never lifts a figure off its frame**: a bust that hops up in a photo or a window is drawn a little past
   its lower edge, or a strip of background flashes under it.
 - **Things that wrap wrap outside the picture**: a wall that scrolls round is at least one tile wider than the screen

@@ -122,11 +122,13 @@ class Block:
 
         def body(phase=None):
             for i, (w, (px, base, s, ww)) in enumerate(zip(self.words, self.places)):
+                way = self._way(i)
                 d = 0.26
-                k = C.lin(t, w.t0 - 0.06, w.t0 - 0.06 + d)          # starts a hair early, so it LANDS on the syllable
+                if way == 'slam':                                   # a word a quarter of the screen wide or more sets off earlier
+                    d += 0.14 * C.smooth(C.lin(ww, C.W * 0.2, C.W * 0.4))
+                k = C.lin(t, w.t0 + 0.2 - d, w.t0 + 0.2)            # starts a hair early, so it LANDS on the syllable
                 if k <= 0:
                     continue
-                way = self._way(i)
                 e = C.out_back(k)
                 dx = dy = rot = 0.0
                 sc = 1.0

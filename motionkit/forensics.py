@@ -56,7 +56,7 @@ def _drawn_part(args):
     out = np.empty((b - a, H, W), np.uint8)
     for i in range(a, b):
         fr = render.frame(i / C.FPS, k * W / C.W)[..., :3].reshape(H, k, W, k, 3).mean(axis=(1, 3), dtype=np.float32)
-        out[i - a] = (16 + fr @ np.float32((0.0722, 0.7152, 0.2126)) * 219 / 255 + 0.5).astype(np.uint8)
+        out[i - a] = (fr @ np.float32((0.0722, 0.7152, 0.2126)) + 0.5).astype(np.uint8)       # 0 to 255, as decode() gives it
     return out
 
 
@@ -152,10 +152,15 @@ def picture(frames, fps, cuts=(), windows=(), holds=()):
     # dips: the brightness leaves its neighbourhood for a moment and comes back
     lum = f.mean(axis=(1, 2))
     k = max(3, int(fps / 3))
+    at_cuts = sorted(int(np.ceil(c * fps - 1e-3)) for c in cuts)      # the first frame of each shot
     for i in range(k, n - k):
         if skip[i]:
             continue
-        before, after = lum[i - k:i - 1].mean(), lum[i + 2:i + k + 1].mean()
+        a = max([c for c in at_cuts if c <= i] + [i - k])    # its own shot only: across a cut the light is another scene's
+        b = min([c for c in at_cuts if c > i] + [i + k + 1])
+        if i - 1 <= a or b <= i + 2:
+            continue
+        before, after = lum[max(a, i - k):i - 1].mean(), lum[i + 2:min(b, i + k + 1)].mean()
         ref = (before + after) / 2
         if abs(before - after) < 0.25 * DIP * max(ref, 8) and abs(lum[i] - ref) > DIP * max(ref, 8) and \
                 abs(lum[i] - ref) > 6:

@@ -2,6 +2,18 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 20:00 BRT · Claude Code cloud thread, Opus 5.6 · The one-frame flickers of four approved films
+- Asked: the owner chose "fix them, preview first" for issue #40 (Kerfuffle, One User, There's a Goat on My Car, Thank you).
+- Fixed in the films, same timing and the same pictures at rest: eased faces, cards and bubbles, rolling counters,
+  members that wake one after another. Two real faults: grass drawn taller than the picture as the meadow rose (goat film),
+  and a wall too narrow to wrap out of sight (Kerfuffle). The lists of known findings are gone.
+- Kit: `forensics --draw film.py` (pops found from the code, before any render), `core.swell`, `widgets.count(title=)`,
+  commas keep their tails, wide slam words set off earlier, dips measured inside their own shot. Rules in docs/RULES.md (Motion).
+- Checked: `--check` and `--draw` 0 findings on the four films, the preview files 0 findings and in sync with their songs,
+  tests/ 85 of 85. Stills and strips only: never watched at speed, sound not heard.
+- Stands: previews are with the owner. Next, once approved: full renders, new README videos (attachments, never in
+  git), new contact sheets in docs/img, close #40.
+
 ## 2026-12-21 19:25 BRT · Claude Code cloud thread, Opus 5.6 · People: side drawing, living bodies, pen grip, people in every look
 - Owner asked for a bug-fix and technique pass over the whole kit in four parallel threads; this one owned
   `figure.py`, `hands.py`, `workdesk.py`, `speech.py` and `together.py`. Rules are in docs/RULES.md.
