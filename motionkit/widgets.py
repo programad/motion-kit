@@ -168,11 +168,9 @@ def mug(ctx, x, y, h, fill='paper', t=0.0, steam=0.0, saucer=False, coffee=None,
         look.block(ctx, lambda: C.oval(ctx, x, y - h * 0.06, w * 0.44, h * 0.035), C.shade(sc, 0.12), shadow=False, outline=False)
         y -= h * 0.05                                    # the mug stands on the saucer
     hx, hy, hr = x + side * w * 0.5, y - h * 0.5, h * 0.24
-    ctx.new_path(); ctx.arc(hx, hy, hr, 0, C.TAU)        # the handle: a thick ring, half of it inside the body
-    C.stroke(ctx, s.col(fill), h * 0.11)
-    ctx.new_path(); ctx.arc(hx, hy, hr, 0, C.TAU)
-    look.ink(ctx, lambda: (ctx.new_sub_path(), ctx.arc(hx, hy, hr + h * 0.055, 0, C.TAU), ctx.new_sub_path(),
-                           ctx.arc(hx, hy, hr - h * 0.055, 0, C.TAU)), lw=max(1.5, h * 0.012))
+    look.block(ctx, lambda: (ctx.new_sub_path(), ctx.arc(hx, hy, hr + h * 0.055, 0, C.TAU), ctx.new_sub_path(),
+                             ctx.arc_negative(hx, hy, hr - h * 0.055, C.TAU, 0)), fill, shadow=False)    # the handle: a thick
+    # ring, half of it inside the body, outlined only where the brand outlines
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h, h * 0.12), fill)
     coffee = s.col(coffee) if coffee is not None else C.mixc(s.ink, s.col(fill), 0.25)
     look.block(ctx, lambda: C.oval(ctx, x, y - h + h * 0.05, w * 0.42, h * 0.04), coffee, shadow=False, outline=False)
@@ -183,7 +181,10 @@ def mug(ctx, x, y, h, fill='paper', t=0.0, steam=0.0, saucer=False, coffee=None,
             sx = x - w * 0.25 + k * w * 0.25
             C.line(ctx, [(sx + h * 0.06 * math.sin(t * 1.3 + k + j * 0.7), y - h * 1.08 - ph * h * 0.5 - j * h * 0.09)
                          for j in range(5)], C.alpha(s.paper, a), max(3, h * 0.04))
-    C.log_box(ctx, x - w / 2 - (w * 0.3 if saucer else 0), y - h, w * (1.6 if saucer else 1.3), h, tag or 'mug')
+    out = h * 0.295                                       # how far the handle stands out, on its own side
+    left = max(w * 0.3 if saucer else 0.0, out if side < 0 else 0.0)
+    right = max(w * 0.3 if saucer else 0.0, out if side > 0 else 0.0)
+    C.log_box(ctx, x - w / 2 - left, y - h, w + left + right, h, tag or 'mug')
 
 
 def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display', align='c', commas_=True, tag='ticker'):
@@ -305,16 +306,17 @@ def speedometer(ctx, cx, cy, r, v, unit='KM/H', ticks=('0', '', '', '', ''), val
     col = s.col
     a0, a1 = math.radians(sweep[0]), math.radians(sweep[1])
     ang = lambda k: a0 + (a1 - a0) * k
+    along = lambda k0, k1: (ctx.arc if a1 < a0 else ctx.arc_negative)(cx, cy, r * 0.8, -ang(k0), -ang(k1))    # (y runs down)
     C.log_box(ctx, cx - r, cy - r, 2 * r, 2 * r, tag)
     # bezel and face
     look.block(ctx, lambda: ctx.arc(cx, cy, r, 0, C.TAU), C.mixc(col('ink'), col('metal') if 'metal' in s.colors else col('muted'), 0.35), shadow=False)
-    look.block(ctx, lambda: ctx.arc(cx, cy, r * 0.92, 0, C.TAU), face, shadow=False)
+    look.block(ctx, lambda: ctx.arc(cx, cy, r * 0.92, 0, C.TAU), _cn(face, 'ink'), shadow=False)
     from . import neon
     # the lit arc up to the needle, the red zone at the end
     vk = C.clamp(v)
     if vk > 0.002:
-        neon.line(ctx, lambda: (ctx.new_sub_path(), ctx.arc_negative(cx, cy, r * 0.8, a0, ang(vk))), arc, r * 0.035, glow=1.6, a=glow)
-    ctx.new_path(); ctx.arc_negative(cx, cy, r * 0.8, ang(red), a1)
+        neon.line(ctx, lambda: (ctx.new_sub_path(), along(0.0, vk)), arc, r * 0.035, glow=1.6, a=glow)
+    ctx.new_path(); along(red, 1.0)
     C.stroke(ctx, C.alpha(col('alarm') if 'alarm' in s.colors else col('primary'), 0.9), r * 0.05, cap_round=False)
     # ticks and numbers
     n = max(2, len(ticks))
@@ -333,7 +335,7 @@ def speedometer(ctx, cx, cy, r, v, unit='KM/H', ticks=('0', '', '', '', ''), val
             C.text(ctx, ticks[i // 4], tx, ty + sz / 2, sz, col('paper'), 'display', 'c')
     # unit plate: fixed box, text fitted to the longest unit seen
     pw, ph = r * 0.78, r * 0.2
-    px, py = cx - pw / 2, cy + r * 0.28
+    px, py = cx - pw / 2, cy + r * 0.36                      # under the first and last numbers of the dial
     look.block(ctx, lambda: C.rrect(ctx, px, py, pw, ph, ph * 0.25), C.mixc(col('ink'), col('paper'), 0.08), shadow=False)
     with C.inside(ctx, px, py, pw, ph, 'unit plate'):
         with C.clip(ctx, lambda: ctx.rectangle(px, py, pw, ph)):
@@ -359,9 +361,9 @@ def speedometer(ctx, cx, cy, r, v, unit='KM/H', ticks=('0', '', '', '', ''), val
     # the reading
     if value is not None:
         vw, vh = r * 0.9, r * 0.26
-        with C.inside(ctx, cx - vw / 2, cy + r * 0.5, vw, vh, 'reading'):
+        with C.inside(ctx, cx - vw / 2, cy + r * 0.57, vw, vh, 'reading'):
             sz = C.fit_size(value, vw * 0.9, vh * 0.6, 'display')     # room all round (owner, 14 Dec)
-            C.text(ctx, value, cx, cy + r * 0.5 + vh * 0.5 + sz / 2, sz, col('paper'), 'display', 'c')
+            C.text(ctx, value, cx, cy + r * 0.57 + vh * 0.5 + sz / 2, sz, col('paper'), 'display', 'c')
     # needle (a pressed end stop shivers a little)
     over = max(0.0, v - 1.0)
     a = ang(min(v, 1.0)) - over * 0.04
@@ -414,7 +416,7 @@ def modal(ctx, x, y, w, h, title, yes, no, k=1.0, yes_fill='primary', no_fill='s
     out = {'no': (bx_no, by, bw, bh), 'yes': (bx_yes, by, bw, bh)}
 
     def body():
-        look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, s.radius), fill, shadow=False)
+        look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, s.radius), _cn(fill, 'ink'), shadow=False)
         from . import neon
         neon.line(ctx, lambda: C.rrect(ctx, x, y, w, h, s.radius), edge, 3, glow=1.6)
         C.log_box(ctx, x, y, w, h, tag)
@@ -457,7 +459,8 @@ def ticket(ctx, x, y, w, h, key, title, fill='paper', col='ink', tagcol='primary
     s = S()
     look.block(ctx, lambda: C.rrect(ctx, x, y, w, h, h * 0.12), fill, shadow=False)
     C.log_box(ctx, x, y, w, h, tag)
-    C.rect(ctx, x, y, h * 0.08, h, s.col(tagcol), 0)
+    with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, h * 0.12)):         # the coloured edge keeps the card's corners
+        C.rect(ctx, x, y, h * 0.08, h, s.col(tagcol), 0)
     C.text_box(ctx, key, x + w * 0.06, y + h * 0.06, w * 0.5, h * 0.28, h * 0.14, s.col(tagcol), 'display', align='l')
     C.text_box(ctx, title, x + w * 0.06, y + h * 0.3, w * 0.88, h * 0.4, h * 0.24, s.col(col), 'display', align='l')
     if stamp and stamp_k > 0:
@@ -653,7 +656,7 @@ def credit_card(ctx, x, y, w, fill='secondary', col='paper', number='•••�
     h = w * 0.63
     with C.at(ctx, x, y, rot=rot):
         look.block(ctx, lambda: C.rrect(ctx, -w / 2, -h / 2, w, h, w * 0.06), fill, shadow=False)
-        C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)
+        C.log_box(ctx, -w / 2, -h / 2, w, h, tag)
         look.block(ctx, lambda: C.rrect(ctx, -w * 0.38, -h * 0.18, w * 0.16, h * 0.22, w * 0.02), 'accent', shadow=False, lw=3)
         for i in range(3):
             ctx.new_path(); ctx.arc(-w * 0.12, -h * 0.07, w * (0.03 + 0.03 * i), -0.6, 0.6)
@@ -671,22 +674,23 @@ def key(ctx, x, y, size, rot=0.0, fill='accent', col='ink', label=None, shine=0.
     r = size * 0.2
     with C.at(ctx, x, y, rot=rot):
         if shine > 0:
-            for i in range(12):
+            for i in range(12):                                      # rays from an oval that goes round the whole key
                 a = i / 12 * C.TAU + t * 0.4
                 ln = size * (0.55 + 0.2 * (i % 2)) * shine
-                C.line(ctx, [(size * 0.3 + math.cos(a) * size * 0.3, math.sin(a) * size * 0.3),
-                             (size * 0.3 + math.cos(a) * (size * 0.3 + ln), math.sin(a) * (size * 0.3 + ln))],
+                x0, y0 = size * 0.375 + math.cos(a) * size * 0.68, math.sin(a) * size * 0.32
+                C.line(ctx, [(x0, y0), (x0 + math.cos(a) * ln, y0 + math.sin(a) * ln)],
                        C.alpha(s.col(fill), 0.7 * shine), max(3, size * 0.03))
 
-        def shape():
-            ctx.new_sub_path(); ctx.arc(0, 0, r, 0, C.TAU)
+        def shape():                                                 # one line round the bow, the shaft and its teeth
+            a, b, c = size * 0.05, size * 0.95, size * 0.03          # the shaft's half width, its end, its corners
+            ctx.new_sub_path(); ctx.arc(0, 0, r, math.asin(a / r), C.TAU - math.asin(a / r))
+            ctx.arc(b - c, -a + c, c, -math.pi / 2, 0); ctx.arc(b - c, a - c, c, 0, math.pi / 2)
+            for x0, deep in ((0.82, 0.2), (0.68, 0.15)):
+                for px, py in ((x0 + 0.07, 0.05), (x0 + 0.07, deep), (x0, deep), (x0, 0.05)):
+                    ctx.line_to(size * px, size * py)
+            ctx.close_path()
             ctx.new_sub_path(); ctx.arc_negative(0, 0, r * 0.45, C.TAU, 0)
-            C.rrect(ctx, r * 0.85, -size * 0.05, size * 0.95 - r * 0.85, size * 0.1, size * 0.03)
-            ctx.rectangle(size * 0.68, size * 0.03, size * 0.07, size * 0.12)
-            ctx.rectangle(size * 0.82, size * 0.03, size * 0.07, size * 0.17)
-        ctx.set_fill_rule(1)
         look.block(ctx, shape, fill, shadow=False, lw=max(3, size * 0.035))
-        ctx.set_fill_rule(0)
         C.circle(ctx, -r * 0.45, -r * 0.45, r * 0.18, C.alpha(s.paper, 0.8))
         if label:
             tw = size * 0.62
@@ -699,16 +703,19 @@ def key(ctx, x, y, size, rot=0.0, fill='accent', col='ink', label=None, shine=0.
 
 
 def padlock(ctx, x, y, size, open_=0.0, fill='accent', body='primary', turn=0.0, tag='lock'):
-    """A padlock centred on (x, y), its body `size` wide: the shackle lifts and swings open as open_ goes 0 to 1;
+    """A padlock centred on (x, y), its body `size` wide: the shackle lifts out on one side (open_ to 0.5), then turns
+    round its other leg, which stays in the body (to 1);
     turn 0..1 turns the keyhole a quarter (a key turning in it)."""
     s = S()
     w, h = size, size * 0.8
-    lift = size * 0.22 * C.clamp(open_ * 2)
-    swing = 0.9 * C.clamp(open_ * 2 - 1)
-    with C.at(ctx, x - w * 0.3, y - h / 2 - lift, rot=-swing):
-        ctx.new_path(); ctx.arc(w * 0.3, 0, w * 0.3, math.pi, 0)
-        ctx.line_to(w * 0.6, h * 0.25); ctx.move_to(0, h * 0.25); ctx.line_to(0, 0)
-        C.stroke(ctx, s.ink, w * 0.16); C.stroke(ctx, s.col('metal') if 'metal' in s.colors else s.muted, w * 0.09)
+    lift = size * 0.32 * C.smooth(C.clamp(open_ * 2))
+    turned = math.cos(2.4 * C.smooth(C.clamp(open_ * 2 - 1)))              # how wide the turning shackle looks
+    metal = s.col('metal') if 'metal' in s.colors else s.muted
+    for col, lw in ((s.ink, 0.16), (metal, 0.09)) if s.outline else ((metal, 0.15),):
+        ctx.new_path(); ctx.save(); ctx.translate(x - w * 0.3, y - h / 2 - lift); ctx.scale(turned or 1e-3, 1)
+        ctx.move_to(0, lift + h * 0.25); ctx.line_to(0, 0)                 # the leg that stays in
+        ctx.arc(w * 0.3, 0, w * 0.3, math.pi, 0); ctx.line_to(w * 0.6, h * 0.25)
+        ctx.restore(); C.stroke(ctx, col, w * lw)
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h / 2, w, h, w * 0.12), body, shadow=False)
     C.log_box(ctx, x - w / 2, y - h / 2, w, h, tag)
     with C.at(ctx, x, y + h * 0.05, rot=turn * math.pi / 2):
@@ -718,14 +725,14 @@ def padlock(ctx, x, y, size, open_=0.0, fill='accent', body='primary', turn=0.0,
 
 def stamp(ctx, s_, x, y, size, k=1.0, col='primary', rot=-0.14, fname='display', tag='stamp'):
     """A rubber stamp mark centred on (x, y) (RESOLVIDO, PAID, + 2%): a double-ruled box round the word. k 0..1
-    slams it: it drops from bigger and tilted, lands with a squash at k=0.6 and leaves the ink a little rough."""
+    slams it: it drops from bigger and tilted and lands at k=0.6."""
     if k <= 0:
         return
     s = S()
     c = s.col(col)
     e = C.clamp(k / 0.6)
     sc = 1.7 - 0.7 * C.out_cubic(e)
-    sq = 1.0   # no squash on the landing: the drop in size is the impact (owner, 13 Dec: avoid squishing things)
+    # no squash on the landing: the drop in size is the impact (owner, 13 Dec: avoid squishing things)
     ctx.save(); ctx.identity_matrix(); ctx.new_path()             # the word's own ink box, so it sits dead centre
     C.text_path(ctx, s_, 0, 0, size, fname, 'c')
     ix0, iy0, ix1, iy1 = ctx.path_extents()
@@ -733,9 +740,8 @@ def stamp(ctx, s_, x, y, size, k=1.0, col='primary', rot=-0.14, fname='display',
     tw, th = ix1 - ix0, iy1 - iy0
     base, shift = -(iy0 + iy1) / 2, -(ix0 + ix1) / 2
     w, h = tw + size * 0.9, th + size * 0.75
-    with C.at(ctx, x, y, scale=sc, rot=rot - 0.2 * (1 - e), sx=1 / sq, sy=sq):
+    with C.at(ctx, x, y, scale=sc, rot=rot - 0.2 * (1 - e)):
         C.group(ctx, lambda: (
-            C.rect(ctx, -w / 2, -h / 2, w, h, C.alpha(c, 0.0)),
             ctx.new_path(), C.rrect(ctx, -w / 2, -h / 2, w, h, size * 0.18), C.stroke(ctx, c, size * 0.1),
             ctx.new_path(), C.rrect(ctx, -w / 2 + size * 0.16, -h / 2 + size * 0.16, w - size * 0.32, h - size * 0.32, size * 0.1),
             C.stroke(ctx, c, size * 0.04),
@@ -770,6 +776,7 @@ def _on_col(c):
 
 def money(v, unit='$'):
     """an amount with two decimals and the unit in front: 1234.5 as '$1,234.50' (SEP '.' gives '$1.234,50')"""
+    v = round(v, 2)                          # a hair under nothing is $0.00, not -$0.00
     t = f'{abs(v):,.2f}'
     if SEP == '.':
         t = t.replace(',', '#').replace('.', ',').replace('#', '.')
@@ -1345,10 +1352,11 @@ def search_results(ctx, x, y, w, query, results, typed=1.0, shown=None, pick=Non
 
 
 def checkout(ctx, x, y, w, title, rows, extra=(), unit='$', k=1.0, cta='Pay', press=0.0, done=0.0, col='primary',
-             tag='checkout'):
+             tag='checkout', words=('Qty', 'Total')):
     """An order summary: the title, a row per item [(name, qty, price each)] with a thumbnail, then extra lines
     [(label, amount)] (delivery, a discount), a rule and the total, and the pay button (cta). k 0..1 lists the rows
-    in and counts the total up; press 0..1 pushes the button, done 0..1 ticks it. Returns {'box', 'total', 'button'}."""
+    in and counts the total up; press 0..1 pushes the button, done 0..1 ticks it. words: the card's own two words, for
+    a film in another language ('Qtd', 'Total'). Returns {'box', 'total', 'button'}."""
     s = S()
     u = w / 100
     n, m = len(rows), len(extra)
@@ -1366,7 +1374,7 @@ def checkout(ctx, x, y, w, title, rows, extra=(), unit='$', k=1.0, cta='Pay', pr
                 tc = _cn(thumbs[i % len(thumbs)], 'primary')
                 look.block(ctx, lambda: C.rrect(ctx, x + u * 5, yy + u * 2.5, u * 11, u * 11, u * 2.6), tc, shadow=False)
                 C.text_box(ctx, name, x + u * 19, yy + u * 1.5, w - u * 50, u * 7.5, u * 3.2, s.ink, 'text', align='l', pad=0.2)
-                C.text_box(ctx, f'Qty {q}', x + u * 19, yy + u * 8.5, u * 20, u * 6, u * 2.5, _cn('muted'), 'text-medium', align='l', pad=0.2)
+                C.text_box(ctx, f'{words[0]} {q}', x + u * 19, yy + u * 8.5, u * 20, u * 6, u * 2.5, _cn('muted'), 'text-medium', align='l', pad=0.2)
                 C.text_box(ctx, money(q * p, unit), x + w - u * 33, yy + u * 1.5, u * 28, u * 7.5, u * 3.2, s.ink, 'text', align='r', pad=0.2)
             C.group(ctx, row_, a)
             yy += ih
@@ -1381,7 +1389,7 @@ def checkout(ctx, x, y, w, title, rows, extra=(), unit='$', k=1.0, cta='Pay', pr
             yy += eh
         C.rect(ctx, x + u * 5, yy + u * 1.5, w - u * 10, max(1.0, u * 0.4), _hair(0.5))
         tk = C.out_cubic(C.lin(k, 0.55, 1.0))
-        C.text_box(ctx, 'Total', x + u * 5, yy + u * 3, w * 0.4, u * 13, u * 3.6, s.ink, 'text', align='l', pad=0.25)
+        C.text_box(ctx, words[1], x + u * 5, yy + u * 3, w * 0.4, u * 13, u * 3.6, s.ink, 'text', align='l', pad=0.25)
         C.text_box(ctx, money(total * tk, unit), x + w - u * 50, yy + u * 3, u * 45, u * 13, u * 5, s.ink, 'display', align='r', pad=0.25)
         out['total'] = (x + w - u * 50, yy + u * 3, u * 45, u * 13)
         out['button'] = button(ctx, x + u * 5, yy + u * 18, w - u * 10, u * 14, cta, press, done, col)

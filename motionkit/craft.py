@@ -567,6 +567,9 @@ def main():
         print(f'craft self-test: {len(fails)} failure{"" if len(fails) == 1 else "s"}')
         sys.exit(1 if fails else 0)
     only = [x.strip() for x in a.only.split(',')] if a.only else None
+    for name in only or ():
+        if name not in CHECKS:
+            ap.error(f'--only {name}: the checks are {", ".join(CHECKS)}')
     total = 0
     for path in a.films:
         m = render.load(os.path.abspath(path))

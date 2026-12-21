@@ -102,14 +102,18 @@ def route(pts, n=200):
 
 
 def trail(ctx, pts, k, col, lw, dash=None):
-    """draw the first k (0..1) of a path of screen points, solid or dashed (dash=(on, off) in points)"""
-    n = max(2, int(len(pts) * C.clamp(k)))
+    """draw the first k (0..1) of a path of screen points, solid or dashed (dash=(on, off) in points). Its tip moves
+    smoothly and is where heading(pts, k) says"""
+    if k <= 0 or len(pts) < 2:
+        return
+    tip = heading(pts, k)[0]
+    n = min(len(pts) - 1, int((len(pts) - 1) * C.clamp(k))) + 1          # the points the tip has passed
     if dash is None:
-        C.line(ctx, pts[:n], col, lw)
+        C.line(ctx, pts[:n] + [tip], col, lw)
         return
     on, off = dash
-    for i in range(0, n - 1, on + off):
-        C.line(ctx, pts[i:min(n, i + on + 1)], col, lw)
+    for i in range(0, n, on + off):
+        C.line(ctx, pts[i:min(n, i + on + 1)] + ([tip] if n <= i + on else []), col, lw)
 
 
 def heading(pts, k):

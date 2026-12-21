@@ -4,7 +4,7 @@ import json, os, subprocess, sys, tempfile, unittest
 import cairo
 import numpy as np
 
-from motionkit import (batch, camera, core as C, data, depth, expect, look, lyrics, storyboard, style, template, timing, transitions,
+from motionkit import (batch, camera, core as C, data, depth, expect, geo, look, lyrics, storyboard, style, template, timing, transitions,
                        widgets)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -87,11 +87,79 @@ class Numbers(unittest.TestCase):
         mid = [a[int(700 / (12 + 11 * 0.3) * (i * 1.3 + 0.5))] for i in range(12)]
         self.assertEqual(len(set(mid)), 1, mid)
 
+    def test_money(self):
+        self.assertEqual([widgets.money(v) for v in (1234.5, -5, -0.001)], ['$1,234.50', '-$5.00', '$0.00'])
+
     def test_the_stops_of_a_timeline(self):
         dots = lambda k: columns(lambda ctx: data.timeline(ctx, 100, 600, 60, ['o', 'o', 'o'], k, self.INK, self.INK))
         self.assertLess(dots(0.0)[100], 7)                                   # nothing but the faint line at the start
         end = dots(1.0)
         self.assertAlmostEqual(end[94:107].max(), end[594:607].max(), delta=0.5)
+
+
+class Boxes(unittest.TestCase):
+    """what a piece tells the checks about its place is where it is drawn"""
+    def logged(self, draw):
+        style.load(os.path.join(ROOT, 'examples', 'blank', 'brand.json'))
+        rs = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+        keep = C.RS, C.LOG, C.SPILL
+        C.RS, C.LOG, C.SPILL = 1.0, [], []
+        try:
+            draw(cairo.Context(rs))
+            boxes = [b for b in C.LOG if b[4] == 'it']
+        finally:
+            C.RS, C.LOG, C.SPILL = keep
+        x, y, w, h = rs.ink_extents()
+        return boxes[0][:4], (x, y, x + w, y + h)
+
+    def test_a_bank_card(self):
+        box, ink = self.logged(lambda c: widgets.credit_card(c, 900, 500, 400, tag='it'))
+        self.assertLess(max(abs(a - b) for a, b in zip(box, ink)), 12, (box, ink))
+
+    def test_a_mug_with_its_handle_on_either_side(self):
+        for flip in (True, False):
+            box, ink = self.logged(lambda c: widgets.mug(c, 900, 500, 120, flip=flip, tag='it'))
+            self.assertLess(max(abs(box[i] - ink[i]) for i in (0, 2)), 12, (flip, box, ink))
+
+
+class Gauge(unittest.TestCase):
+    def test_the_lit_arc_follows_the_needle(self):
+        style.load(os.path.join(ROOT, 'examples', 'blank', 'brand.json'))
+        shots = []
+        for v in (0.0, 0.5):
+            ctx, pixels = picture(400, 400)
+            widgets.speedometer(ctx, 200, 200, 180, v, needle='ink', glow=1.0)
+            shots.append(pixels()[..., :3].astype(int))
+        lit = np.abs(shots[1] - shots[0]).max(axis=2) > 60
+        self.assertGreater(lit[:200].sum(), 500)                 # over the top, from the first tick to the middle one
+        self.assertLess(lit[330:].sum(), 20)                     # and nothing under the hub
+
+
+class Lock(unittest.TestCase):
+    def test_the_shackle_keeps_one_leg_in_the_body(self):
+        style.load(os.path.join(ROOT, 'examples', 'blank', 'brand.json'))
+        for open_ in (0.0, 0.25, 0.5, 0.75, 1.0):
+            ctx, pixels = picture(400, 400)
+            widgets.padlock(ctx, 200, 260, 100, open_=open_)
+            row = pixels()[215, :, 3] > 128                      # just over the body, whose top is at 220
+            self.assertTrue(row[160:180].any(), open_)
+            self.assertEqual(row[220:240].any(), open_ < 0.4, open_)      # the other leg comes out
+
+
+class Map(unittest.TestCase):
+    def test_a_trail_grows_smoothly_to_its_end(self):
+        pts = geo.route([(0, 100), (1800, 100)], 40)
+        for dash in (None, (2, 1)):
+            ends = []
+            for i in range(0, 101):
+                rs = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+                geo.trail(cairo.Context(rs), pts, i / 100, (0, 0, 0, 1), 4, dash)
+                x, _, w, _ = rs.ink_extents()
+                ends.append(x + w)
+            self.assertEqual(ends[0], 0)
+            self.assertAlmostEqual(ends[-1], 1800, delta=4)
+            if dash is None:
+                self.assertLess(max(b - a for a, b in zip(ends[1:], ends[2:])), 40)
 
 
 class Bubble(unittest.TestCase):
