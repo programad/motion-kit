@@ -2,6 +2,23 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 19:00 BRT · Claude Code cloud thread, Opus 5.6 · Core: bugs in timing, sound, render, checks, widgets
+- Owner asked for a bug-fix pass over the whole kit in four parallel threads; this one owned the shared engine, the
+  checks, the tools, the tests and the docs. Decisions are in docs/decisions.md (21 Dec 2026).
+- Every film now fades in 0.5 s and out 1.5 s unless it sets `FADES`. Files are converted and tagged BT.709 (greens
+  were visibly off). The mix gets one gain and a limiter, not a moving level. The beat finder no longer runs 24 to 28 ms early.
+- `--check` runs every check on every core and names a missing letter where it shows. `--help` works on every tool.
+- Drawing: speedometer arc and red zone, padlock shackle, key, mug handle, ticket, checkout, map trail, neon mountains
+  that jumped back on wrapping, card outlines that changed while moving.
+- New: `tests/` (54 tests, 12 s: `python -m unittest discover tests`), `motionkit/sheets.py` and `--parts` (short, wide
+  review pictures), a craft check RANDOM for random numbers drawn after a skip (issue #21; the styles thread fixed the
+  effects and scenes).
+- Checked: `--check` on every example film gives 0 findings (one needed a shorter fade: vfx-reel), and the self-checks
+  of framing, props, vehicles, transitions, widgets and robots. Stills only: nothing was watched or listened to.
+- Stands: files rendered before today keep the old colours until rendered again. The two approved beat maps (One User,
+  Kerfuffle) were left as they are. #40 (pops in approved films) and #33 wait on the owner; #21 can be closed.
+- Next: `hands` costs 4 to 6 s a frame for a hand round a mug (told the people thread).
+
 ## 2026-12-21 00:15 BRT · Claude Code cloud helper, Opus 5.5 · Housekeeping: unused imports
 - Removed six unused imports in the engine (b4f7104): `data`, `kinetic`, `lips`, `lyrics`, `presets`, `preview`.
   No film, example, scene, style or check changed; every motionkit module imports and the presets audit passes.

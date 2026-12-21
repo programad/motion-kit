@@ -1017,6 +1017,8 @@ no other check caught:
   and name chips in the film's `overlay`, above the seams, with `a = transitions.words_alpha(SEAMS, t)`: they fade
   out into each seam and in after it.
 - **SEAM FLOOR**: a film over 20 s has at least one designed seam (`SEAMS`) where the place or the story turns.
+- **RANDOM**: every random number of an item is drawn before the item can be skipped (`continue`). Drawn after, the later
+  items take other numbers the moment one is skipped, and sparks, confetti or papers jump for one frame.
 
 ```bash
 python -m motionkit.craft film.py                         # the craft checks alone

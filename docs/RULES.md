@@ -19,7 +19,7 @@ broken; the others are for whoever writes the film (you, or Claude).
   30 times a second. **check** (`tests/`)
 - **Draw every random number of an item before the item can be skipped.** Sparks, confetti and papers share one seeded
   generator; a number drawn after `continue` is not drawn when an item dies, so every later item gets another size or
-  height and jumps for one frame. Take all of an item's numbers first, then decide to skip it. **check** (`tests/`)
+  height and jumps for one frame. Take all of an item's numbers first, then decide to skip it (craft RANDOM check). **check**
 - **A big thing that slides in is eased once and takes its time**: a panel, a page or a side bar that crosses a
   third of the screen eases over at least 0.45 s, and the drawing code uses the film's eased k as given (a second
   ease bunched `comic.panel`'s slide into four frames, which the render's forensics flag as a jump). Anything that

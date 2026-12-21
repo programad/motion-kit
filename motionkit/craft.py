@@ -12,6 +12,10 @@
   BOARD     The film's folder has a storyboard.csv that passes `python -m motionkit.storyboard` with the film's
             shots.
   SEAM      A film longer than SEAM_FROM seconds has at least one designed seam (SEAMS).
+  RANDOM    Every random number of an item is drawn before the item can be skipped. Items share one seeded generator, so
+            a number drawn after `continue` gives all the later ones other numbers the moment one is skipped: a spark
+            dies and the rest jump. It reads the film's own code (the .py files of its folder); a skip that is the
+            same on every frame says so in a comment on its line: `# the same every frame`.
   STANDINS  A grey stand-in (scenes.standin) is for review sheets. In a film, one drawn at the cast's size
             (STANDIN of the tallest person in the frame, or of a person in a wide when no one is drawn) reads as an
             unfinished person: draw the person (figure.person, look.character) or keep the stand-in small and far.
@@ -25,7 +29,7 @@
 
 `python -m motionkit.render film.py --check` runs the checks that have landed (LANDED; render.run_checks).
 """
-import argparse, atexit, contextlib, math, os, shutil, sys, tempfile, types
+import argparse, ast, atexit, contextlib, glob, math, os, shutil, sys, tempfile, types
 import numpy as np
 import cairo
 from . import core as C
@@ -332,6 +336,55 @@ def check_seam(m):
     return []
 
 
+# ---------- RANDOM: every random number of an item is drawn before the item can be skipped ----------
+DRAWS = {'uniform', 'random', 'choice', 'gauss', 'randint', 'randrange', 'triangular', 'normal', 'sample'}
+CLOCK = {'t', 'k', 'lt', 'tt', 'p'}         # a function that takes one of these is drawn again every frame
+STEADY = 'same every frame'                 # in a comment on the line of a skip that never changes during a film
+
+
+def late_draws(source):
+    """[(function, line)] where a random generator made outside a loop is read after an item of it may have been
+    skipped, or only for some of them: the numbers of the later items then change from one frame to the next"""
+    text, out = source.splitlines(), []
+
+    def draws(node, own):
+        return [n for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr in DRAWS and isinstance(n.func.value, ast.Name) and n.func.value.id not in own]
+
+    for fn in ast.walk(ast.parse(source)):
+        if not isinstance(fn, ast.FunctionDef) or not CLOCK & {a.arg for a in fn.args.args}:
+            continue
+        for loop in ast.walk(fn):
+            if not isinstance(loop, (ast.For, ast.While)):
+                continue
+            own = {x.id for s in ast.walk(loop) if isinstance(s, ast.Assign) for x in s.targets if isinstance(x, ast.Name)}
+            index = {n.id for n in ast.walk(loop.target) if isinstance(n, ast.Name)} if isinstance(loop, ast.For) else set()
+            skipped = False
+            for st in loop.body:
+                if isinstance(st, ast.If):
+                    if {n.id for n in ast.walk(st.test) if isinstance(n, ast.Name)} <= index or STEADY in text[st.lineno - 1]:
+                        continue                            # `if i < 6` is the same every frame
+                    some = [c for b in st.body + st.orelse for c in draws(b, own)]
+                    if some:
+                        out.append((fn.name, some[0].lineno))
+                    skipped = skipped or any(isinstance(b, (ast.Continue, ast.Break)) for b in st.body)
+                elif skipped and draws(st, own):
+                    out.append((fn.name, draws(st, own)[0].lineno))
+                    break
+    return out
+
+
+def check_random(m):
+    """no random number in the film's own code is drawn after an item may be skipped; returns the finding lines"""
+    bad = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(m._dir), '*.py'))):
+        with open(path, encoding='utf-8') as f:
+            source = f.read()
+        bad += [f'  {os.path.basename(path)}:{line}  {fn}: a random number is drawn after an item may be skipped, so the '
+                f'later items jump when one goes: draw all of an item\'s numbers first' for fn, line in late_draws(source)]
+    return bad
+
+
 # ---------- STANDINS: no grey stand-in at the cast's size in a film ----------
 @contextlib.contextmanager
 def _people(found):
@@ -400,8 +453,8 @@ def check_standins(m, step=STANDIN_STEP):
 # ---------- all of them ----------
 CHECKS = {'end': ('END CHECK', check_end), 'labels': ('LABEL SEAM CHECK', check_labels),
           'board': ('STORYBOARD CHECK', check_board), 'seam': ('SEAM FLOOR CHECK', check_seam),
-          'standins': ('STAND-IN CHECK', check_standins)}
-LANDED = ('end', 'labels', 'seam')     # the ones `render --check` runs: every example film passes them
+          'random': ('RANDOM CHECK', check_random), 'standins': ('STAND-IN CHECK', check_standins)}
+LANDED = ('end', 'labels', 'seam', 'random')     # the ones `render --check` runs: every example film passes them
 
 
 def run(m, only=None, via=None):
@@ -534,6 +587,17 @@ def selftest():
     long = _toy([(0, 12.0, bg), (12.0, 24.0, bg)], 24.0, seams={12.0: tr.dissolve()})
     expect('SEAM sound: 24 s with a seam', check_seam(long), False)
 
+    # RANDOM: a number drawn after a skip in the film's own code; all of them drawn first
+    late = ('def dots(ctx, t):\n    r = rnd(1)\n    for i in range(9):\n        a = r.random()\n        if a < t:{}\n'
+            '            continue\n        dot(ctx, a, r.random())\n')
+    for name, code, want in (('broken: a number after the skip', late.format(''), True),
+                             ('sound: a skip that says it is the same every frame', late.format('   # the same every frame'), False),
+                             ('sound: every number first', late.format('').replace('a = r', 'a, b = r.random(), r').replace('a, r.random()', 'a, b'), False)):
+        m = _toy([(0, 1.0, bg)], 1.0)
+        with open(os.path.join(m._dir, 'film.py'), 'w') as f:
+            f.write(code)
+        expect(f'RANDOM {name}', check_random(m), want)
+
     # STANDINS: a grey stand-in at the cast's size beside a person; a small far one
     from . import figure, scenes
 
@@ -555,7 +619,8 @@ def main():
     """the command line: the craft checks on films, or the self-test"""
     from . import render
     ap = argparse.ArgumentParser(description='the craft checks: the last words hold, no words ride a seam, a '
-                                             'storyboard and a seam, no grey stand-in at cast size')
+                                             'storyboard and a seam, random numbers drawn before a skip, no grey stand-in '
+                                             'at cast size')
     ap.add_argument('films', nargs='*')
     ap.add_argument('--only', help=f'comma separated: {",".join(CHECKS)}')
     ap.add_argument('--selftest', action='store_true', help='prove that each check catches its broken case')

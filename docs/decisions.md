@@ -35,9 +35,10 @@ Calls made for the owner, with the options that were not taken, so any of them c
 - **Not taken:** fewer frames per check (it would find less); threads (cairo and the kit's state are per process).
 
 ### A shared random generator is checked by reading the code
-- **Chosen:** `tests/test_random.py` reads the kit and the scenes for a number drawn after an item may be skipped. It
-  found the bug in the sparks, puffs, confetti, splash and flying papers; the few places where the skip never changes
-  during a film are named in the test with the reason.
+- **Chosen:** `craft.late_draws` reads the code for a number drawn after an item may be skipped: in a film's own files on
+  every `--check`, in the kit and the scenes in `tests/test_random.py`. It found the bug in the sparks, puffs, confetti,
+  splash and flying papers. It fails the check and does not only warn: no example film had one. A skip that never changes during
+  a film says so in a comment.
 - **Not taken:** one generator per item everywhere (it would change how every approved film looks); a check on the drawn
   frames (a spark that jumps looks like a spark that is new).
 
