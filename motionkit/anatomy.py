@@ -27,12 +27,13 @@ Space is `motionkit.turn`'s: f ahead, l to the side (screen right when it faces 
 `wrong_layers` paints an animal with every limb in a flat colour of its own and compares it, point by point, with what is
 really nearest; `gait` and `step` walk any number of legs.
 """
+import copy
 import math
 
 import numpy as np
 
 from .rig import Shape, hull, smooth
-from .turn import View, outside, ramp
+from .turn import View, ramp
 
 FINE = 40              # places along a long tube where it is compared with the body
 
@@ -47,7 +48,8 @@ class Egg:
 
 class Tube:
     """a soft limb: points = [(f, l, y), ...] from its root (inside what it grows from) to its tip, radii one a point (or
-    one for all). colour may be a palette name, a colour or `mix(...)`; under = (colour, share): its lower side in shade;
+    one for all). colour may be a palette name, a colour or `mix(...)`; under = (colour, share): its lower side in shade; under =
+    (colour, share, (f, l)): a pale belly, which leans that way (a chest is ahead: (0.5, 0)) and is seen from there;
     bands = [(from, to, colour)] along it, 0..1 (a sock, a ring, a hoof); gloss = (colour, alpha) a light along its upper
     side; kids = what grows out of it; cast = (colour, alpha, how far): the shade it throws on what is behind it;
     curve=False keeps its corners; rank = its place among limbs that lie inside each other (the two halves of a beak and the mouth
@@ -57,7 +59,7 @@ class Tube:
         P = np.asarray(points, float).reshape(-1, 3)
         R = np.full(len(P), float(radii)) if np.isscalar(radii) else np.asarray(radii, float)
         long = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())
-        n = FINE if bands else int(min(max(3.2 * long / max(R.mean(), 1e-6), 7 if curve and len(P) > 2 else 3), FINE))
+        n = FINE if bands else int(min(max(3.2 * long / max(R.mean(), 1e-6), 3 if not curve or len(P) < 3 else 16 if R.mean() > 26.0 else 7), FINE))
         self.P, self.R = _along(P, R, n, curve)
         self.colour, self.under, self.bands, self.gloss, self.kids = colour, under, bands, gloss, list(kids)
         self.cast, self.alpha, self.rank = cast, alpha, rank
@@ -66,11 +68,21 @@ class Tube:
 class Plate:
     """a flat drawing that stands in space (a wing, a fin, an ear): root = (f, l, y), up = the way its own -y runs and
     across = the way its own x runs, as (f, l, y) for one unit of the drawing. shapes = [(shape, colour, alpha, stroke or
-    None)], each kept inside the first one. thick = how far it stands off (it is compared that much nearer)"""
+    None)], each kept inside the first one. thick = how far it stands off (it is compared that much nearer). flush = it lies ON what it
+    grows from (an eye, a spot): it is kept inside its outline (see `spot`)"""
 
-    def __init__(self, root, up, across, shapes, thick=0.0):
+    def __init__(self, root, up, across, shapes, thick=0.0, flush=False, rank=None):
         self.root, self.up, self.across = (np.asarray(v, float) for v in (root, up, across))
-        self.shapes, self.thick, self.kids, self.rank = shapes, thick, [], None
+        self.shapes, self.thick, self.kids, self.rank, self.flush = shapes, thick, [], rank, flush
+
+
+def spot(at, r, around, above, shapes, thick=2.0, **kw):
+    """something flat on a ball (its middle at (f, l, y), its radius r): an eye on a head, a dot on a back. around = degrees from
+    straight ahead toward +l, above = degrees up. Its drawing has its middle at 0,0; it turns away and leaves at the ball's edge"""
+    a, e = math.radians(around), math.radians(above)
+    n = np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), -math.sin(e)])
+    return Plate(np.asarray(at, float) + n * r, (-math.sin(e) * math.cos(a), -math.sin(e) * math.sin(a), -math.cos(e)),
+                 (-math.sin(a), math.cos(a), 0.0), shapes, thick=thick, flush=True, **kw)
 
 
 def mix(a, b, k):
@@ -93,7 +105,9 @@ def _along(P, R, n, curve=True):
         h, k = d[i], (u - t[i]) / d[i]
         a, b = 2 * k ** 3 - 3 * k ** 2 + 1, k ** 3 - 2 * k ** 2 + k
         Q = a[:, None] * P[i] + (b * h)[:, None] * m[i] + (1 - a)[:, None] * P[i + 1] + ((k ** 3 - k ** 2) * h)[:, None] * m[i + 1]
-        S = R[i] + (R[i + 1] - R[i]) * (3 * k ** 2 - 2 * k ** 3)
+        e = np.diff(R) / d                                             # the radii on a curve too, without a neck or a bulge between two of them
+        g = np.concatenate((e[:1], np.where(e[:-1] * e[1:] > 0.0, 2.0 * e[:-1] * e[1:] / np.where(e[:-1] * e[1:] > 0.0, e[:-1] + e[1:], 1.0), 0.0), e[-1:]))
+        S = a * R[i] + b * h * g[i] + (1 - a) * R[i + 1] + (k ** 3 - k ** 2) * h * g[i + 1]
     else:
         Q, S = P, R
     s = np.concatenate(([0.0], np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))))
@@ -111,23 +125,36 @@ class _Cover:
         P = np.linalg.inv(S)
         self.c, self.b = P[:, 2, 2], P[:, 2, :2]
         self.thin = np.sqrt(np.linalg.eigvalsh(S[:, :2, :2])[:, 0])     # its least radius in the picture
+        self.fall, self.later = 6.0, False
 
-    def meets(self, q, r):
-        """does any of the picture's discs (middles q, radii r in its own units) come over it at all?"""
+    def as_limb(self, later):
+        """the same for a limb that crosses the one to be painted: later = it is painted after it (so its own edge comes over
+        whatever is painted under it), otherwise it is there already and nothing may touch its edge"""
+        v = copy.copy(self)
+        v.fall, v.later = 40.0, later
+        return v
+
+    def meets(self, q, r, each=False):
+        """does any of the picture's discs (middles q, radii r in its own units) come over it at all? (each = which of them)"""
         u = (q @ self.inv[:2, :2].T + self.inv[:2, 2])[:, None, :] - self.C[None, :, :2]
-        return bool((np.sqrt(np.einsum('nki,kij,nkj->nk', u, self.K, u)) < 1.02 + (r[:, None] + 1.0) / self.thin).any())
+        hit = np.sqrt(np.einsum('nki,kij,nkj->nk', u, self.K, u)) < 1.02 + (r[:, None] + 1.0) / self.thin
+        return hit.any(axis=1) if each else bool(hit.any())
 
-    def near(self, q, r):
-        """how near its surface is under each picture point q (n, 2): the depth of what covers a limb of radius r there (-inf: nothing)"""
+    def near(self, q, r, cell=0.0):
+        """how near its surface is under each picture point q (n, 2): the depth of what covers a limb of radius r there. Beside it the
+        depth falls away, `fall` for every unit (so an outline drawn where two depths are equal is smooth). cell = how coarse the
+        grid is that q is on: a limb that is painted later hides nothing so near its edge"""
         q = q @ self.inv[:2, :2].T + self.inv[:2, 2]
         u = q[:, None, :] - self.C[None, :, :2]
         Q = np.einsum('nki,kij,nkj->nk', u, self.K, u)
+        if self.later:
+            Q = np.where(Q > np.maximum(1.0 - 1.5 * cell / self.thin, 0.0) ** 2, 1e6, Q)
         out = Q > 1.0
         k = np.where(out, 1.0 / np.sqrt(np.maximum(Q, 1e-9)), 1.0)     # beside it: as near as its edge there
         mid = self.C[None, :, 2] - np.einsum('nki,ki->nk', u, self.b) / self.c * k
         far = np.linalg.norm(u, axis=2) * (1.0 - k)                    # and how far beside it
         D = mid + np.sqrt(np.maximum(1.0 - Q, 0.0) / self.c)
-        return np.where(out, D - 6.0 * np.maximum(far - r[:, None], 0.0), D).max(axis=1)
+        return np.where(out, D - self.fall * np.maximum(far - r[:, None], 0.0) - (1e4 if self.later else 0.0) * out, D).max(axis=1)
 
 
 def _space(v):
@@ -143,16 +170,17 @@ def _eggs(eggs, v, inv):
 
 def _balls(c, inv):
     """a tube's own balls as a cover for what grows out of it"""
-    keep = np.unique(np.linspace(0, len(c) - 1, 14).round().astype(int))
+    long = float(np.linalg.norm(np.diff(c[:, :3], axis=0), axis=1).sum())
+    keep = np.unique(np.linspace(0, len(c) - 1, int(min(max(2.4 * long / max(c[:, 3].mean(), 1e-6), 8), FINE))).round().astype(int))
     return _Cover(c[keep, :3], np.eye(3)[None] * (c[keep, 3] ** 2)[:, None, None] + 1e-6 * np.eye(3), inv)
 
 
 class _Seen:
     """a limb placed for one pose: c = its balls (x, y, depth, radius) in its part's picture, W = that part's matrix"""
 
-    def __init__(self, form, v, W, name):
+    def __init__(self, form, v, W, name, root=None):
         self.form, self.W, self.v, self.name = form, W, v, name
-        self.own, self.clear, self.drawn = None, False, {}
+        self.own, self.whole, self.clear, self.drawn, self.root = None, None, False, {}, root
         self.k = math.sqrt(abs(np.linalg.det(W[:2, :2])))
         M = _space(v)
         if isinstance(form, Plate):
@@ -168,36 +196,77 @@ class _Seen:
             q = form.P @ M.T
             self.c = np.c_[q, form.R]
         self.pic = self.c[:, :2] @ W[:2, :2].T + W[:2, 2]
-        self.kids = [_Seen(k, v, W, self.name) for k in form.kids]
+        self.kids = [_Seen(k, v, W, f'{name}.{i}' if not getattr(k, 'flush', False) else name, self) for i, k in enumerate(form.kids)]
 
-    def out(self, covers, root=None):
+    def out(self, covers, root=None, body=(), fine=None):
         """what of it is nearer than everything in covers: (which of its balls may be seen, the region of the picture where it is
         the nearer one: None = all of it). root = what it grows from: then, whether all of it that is not in front of the root is
-        hidden by the root (so it need not be painted behind it)"""
+        hidden by the root (so it need not be painted behind it). body = only what comes over these is asked for; fine = the thinnest
+        thing that may cut it"""
         r = self.c[:, 3]
         if not covers:
             return np.ones(len(r), bool), None
         g = self.c[:, 2] - np.max([v.near(self.pic, r) for v in covers], axis=0)
-        on = g > -r
+        on = g > -4.0 * r
+        if body:
+            on &= np.any([v.meets(self.pic, r, each=True) for v in body], axis=0)
+        # beside its middle the body may lie much lower: the grid below decides
         if not on.any():
             return (on, None) if root is None else False
         if root is not None:
             on[:] = True
         P, R, D = self.pic[on], r[on] * self.k, self.c[on, 2]
         lo, hi = (P - R[:, None]).min(axis=0) - 1.0, (P + R[:, None]).max(axis=0) + 1.0
-        n = [int(min(max(math.ceil((hi[i] - lo[i]) / max(0.22 * R.mean(), 1e-6)), 6), 40)) for i in (0, 1)]
+        cell, most = (0.15 * R.mean(), 48) if fine is None else (min(0.15 * R.mean(), 0.6 * fine * self.k), 80)
+        n = [int(min(max(math.ceil((hi[i] - lo[i]) / max(cell, 1e-6)), 6), most)) for i in (0, 1)]
         x, y = np.linspace(lo[0], hi[0], n[0]), np.linspace(lo[1], hi[1], n[1])
         q = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
-        few = np.unique(np.linspace(0, len(P) - 1, 16).round().astype(int))
-        far = np.linalg.norm(q[:, None] - P[None, few], axis=2) / self.k
-        top = D[None, few] + np.sqrt(np.maximum((R[few] / self.k) ** 2 - far ** 2, 0.0)) - 2.0 * np.maximum(far - R[few] / self.k, 0.0)
-        g = (top.max(axis=1) - np.max([v.near(q, np.zeros(len(q))) for v in covers], axis=0)).reshape(n[1], n[0])
+        far, w, z = self._from(q, on)
+        top = z + np.sqrt(np.maximum(w ** 2 - far ** 2, 0.0)) - 2.0 * np.maximum(far - w, 0.0)
+        g = (top.max(axis=1) - np.max([v.near(q, np.zeros(len(q)), max(x[1] - x[0], y[1] - y[0]) / self.k) for v in covers], axis=0)).reshape(n[1], n[0])
         if root is not None:
-            back = (far < R[few] / self.k).any(axis=1) & (g.ravel() <= 0.0)
+            back = (far < w).any(axis=1) & (g.ravel() <= 0.0)
             return not back.any() or bool((np.linalg.norm(q[back, None] - root.pic[None], axis=2) < root.c[:, 3] * root.k + 0.6).any(axis=1).all())
         if (g > 0.0).all():
             return on, None
         return (on, _where(x, y, g)) if (g > 0.0).any() else (on & False, None)
+
+    def _from(self, q, on):
+        """how far each of the picture's points q is from the middle line of the limb, stretch by stretch (as far as its balls are on), and
+        how thick and how near it is there: (n, stretches) each. No row of balls shows in an outline made with it"""
+        few = np.unique(np.linspace(0, on.sum() - 1, 15).round().astype(int))
+        c, P = self.c[on][few], self.pic[on][few] / self.k
+        q = q / self.k
+        if len(few) < 2 or isinstance(self.form, Plate):
+            return np.linalg.norm(q[:, None] - P[None], axis=2), c[None, :, 3], c[None, :, 2]
+        d, e = P[1:] - P[:-1], q[:, None] - P[None, :-1]
+        t = np.clip((e * d).sum(axis=2) / np.maximum((d ** 2).sum(axis=1), 1e-9), 0.0, 1.0)
+        far = np.sqrt(((e - t[:, :, None] * d) ** 2).sum(axis=2))
+        return far, c[None, :-1, 3] + t * np.diff(c[:, 3]), c[None, :-1, 2] + t * np.diff(c[:, 2])
+
+    def cover(self):
+        """itself as something that may hide what grows out of it (nothing for a flat drawing)"""
+        if self.own is None:
+            self.own = [] if isinstance(self.form, Plate) else [_balls(self.c, np.linalg.inv(self.W))]
+        return self.own
+
+    def solid(self):
+        """it and all that grows out of it, as something that may hide another limb"""
+        return self.cover() + [v for k in self.kids for v in k.solid()]
+
+    def folds(self):
+        """does it cover a part of itself in the picture (seen from its end)?"""
+        d = np.linalg.norm(np.diff(self.c[:, :3], axis=0), axis=1)
+        at, r = np.concatenate(([0.0], np.cumsum(d)))[::2], self.c[::2, 3]
+        far = np.linalg.norm(self.c[::2, None, :2] - self.c[None, ::2, :2], axis=2)
+        return bool(((at[None] - at[:, None] > 1.6 * (r[None] + r[:, None])) & (far < 0.8 * (r[None] + r[:, None]))).any())
+
+    def nodes(self):
+        """it and all that grows out of it, but what lies flat on something"""
+        out = [] if getattr(self.form, 'flush', False) else [self]
+        for k in self.kids:
+            out += k.nodes()
+        return out
 
     def all_balls(self):
         """its balls and those of all that grows out of it, in the picture: (x, y, depth, radius)"""
@@ -205,6 +274,15 @@ class _Seen:
         for k in self.kids:
             out.append(k.all_balls())
         return np.concatenate(out)
+
+    def bare(self):
+        """all_balls without those that are inside what they grow from (nobody sees which of two toes is in front in there)"""
+        own = np.c_[self.pic, self.c[:, 2], self.c[:, 3] * self.k]
+        if self.root is not None and not isinstance(self.root.form, Plate) and len(own) > 1:
+            r = self.root.c
+            deep = (np.linalg.norm(self.c[:, None, :3] - r[None, :, :3], axis=2) + 0.6 * self.c[:, None, 3] < r[None, :, 3]).any(axis=1)
+            own = own[~deep] if not deep.all() else own[-1:]
+        return np.concatenate([own] + [k.bare() for k in self.kids])
 
 
 def _flat_gap(a, A, b, B):
@@ -230,14 +308,17 @@ def _flat_gap(a, A, b, B):
 
 
 def _sorted(seen):
-    """limbs from the farthest to the nearest, each pair compared where they cross in the picture"""
+    """limbs from the farthest to the nearest, each pair compared where they cross in the picture: [(limb, [(one it may be
+    behind somewhere, is that one painted after it)], again)]. again = it must be painted a second time: it is in front of one that is painted after it somewhere
+    (a leg that goes past a big belly, behind it here and in front of it there), or it lies over one that is painted again"""
     n = len(seen)
     if n < 2:
-        return list(seen)
-    B = [b[::2] if len(b) > 40 else b for b in (s.all_balls() for s in seen)]
+        return [(s, [], False) for s in seen]
+    B = [b[::2] if len(b) > 40 else b for b in (s.bare() for s in seen)]
     rank = [s.form.rank for s in seen]
     mean = [float(b[:, 2].mean()) for b in B]
     over = [set() for _ in range(n)]                                   # over[i]: those that must be painted before i
+    both, cross = set(), set()
     for i in range(n):
         for j in range(i + 1, n):
             a, b = B[i], B[j]
@@ -245,6 +326,7 @@ def _sorted(seen):
             if d is not None:
                 if d:
                     (over[i] if d > 0 else over[j]).add(j if d > 0 else i)
+                    cross |= {(i, j), (j, i)}
                 continue
             if rank[i] is not None and rank[j] is not None:
                 (over[i] if rank[i] > rank[j] else over[j]).add(j if rank[i] > rank[j] else i)
@@ -252,16 +334,28 @@ def _sorted(seen):
             gap = (a[:, None, 3] + b[None, :, 3]) - np.linalg.norm(a[:, None, :2] - b[None, :, :2], axis=2)
             hit = gap > 0.0
             if hit.any():
-                w = gap * hit
-                d = float((w * (a[:, None, 2] - b[None, :, 2])).sum() / w.sum())
+                w, dd = gap * hit, a[:, None, 2] - b[None, :, 2]
+                d = float((w * dd).sum() / w.sum())
                 (over[i] if d > 0 else over[j]).add(j if d > 0 else i)
+                cross |= {(i, j), (j, i)}
+                k = 1.0 / seen[i].k
+                far2 = ((a[:, None, :2] - b[None, :, :2]) ** 2).sum(axis=2)
+                ra, rb = a[:, None, 3], b[None, :, 3]
+                sign = -1.0 if d > 0 else 1.0                          # may the one that is painted first be in front of the other somewhere?
+                last, first = (ra, rb) if d > 0 else (rb, ra)
+                if ((sign * dd + k * (first - np.sqrt(np.maximum(last ** 2 - far2, 0.0))) > -1.0) & hit).any() or \
+                        ((sign * dd + k * (np.sqrt(np.maximum(first ** 2 - far2, 0.0)) - last) > -1.0) & hit).any():
+                    both |= {(i, j), (j, i)}
     out, left = [], set(range(n))
     while left:
         free = [i for i in left if not (over[i] & left)] or list(left)
         i = min(free, key=lambda k: mean[k])
-        out.append(seen[i])
+        out.append(i)
         left.discard(i)
-    return out
+    again = []
+    for k, i in enumerate(out):
+        again.append(any((i, j) in both for j in out[k + 1:]) or any(a and (i, j) in cross for a, j in zip(again, out)))
+    return [(seen[i], [(seen[j], m > k) for m, j in enumerate(out) if (i, j) in cross and (m > k or (i, j) in both)], a) for k, (a, i) in enumerate(zip(again, out))]
 
 
 def _runs(c, on):
@@ -279,44 +373,95 @@ def _runs(c, on):
     return runs
 
 
-def _tube_ops(s, covers):
-    f, c, (on, region) = s.form, s.c, s.out(covers)
-    ops, inn = [], [region] if region is not None else []
-    for m, run in enumerate(_runs(c, on)):
-        key = (on.tobytes(), m)                                        # the same outline behind the body and in front of it
+def _tube_ops(s, covers, body=(), fine=None):
+    f, c, (on, region) = s.form, s.c, s.out(covers, body=body, fine=fine)
+    ops, inn, n = [], [region] if region is not None else [], len(c) - 1
+    plain, spans = on.copy(), [(a * n, b * n, col) for a, b, col in f.bands]
+    for i, j, _ in spans:                                              # under a band only its ends are painted: no rim of the colour below shows
+        plain[(0 if i <= 0 else math.ceil(i) + 1): (n + 1 if j >= n else max(math.floor(j), 0))] = False
+    if 'shade' not in s.drawn:                                         # its shade and its light belong to the whole of it, whatever is seen
+        s.drawn['shade'] = s.drawn['gloss'] = None
+        if f.under:                                                    # no shade where it grows out of something: there it is one with it
+            h = f.under[1] * c[:, 3]
+            if s.root and n:                                           # (but its near end has it all, when it points at us)
+                d = c[-1, :3] - c[0, :3]
+                k = ramp(d[2] / max(float(np.linalg.norm(d)), 1e-6), 0.55, 0.9)
+                h = h * (k + (1.0 - k) * np.array([ramp(i / n, 0.08, 0.5) for i in range(n + 1)]))
+            to = 0.5 if len(f.under) < 3 else s.v.s * f.under[2][0] + s.v.c * f.under[2][1]
+            s.drawn['shade'] = _beyond(np.c_[c[:, 0] - 0.7 * to * h, c[:, 1] - 0.7 * h, c[:, 3]], c[:, [0, 1, 3]]).transformed(s.W)
+        if f.gloss and n > 1:
+            s.drawn['gloss'] = hull([(x - 0.3 * r, y - 0.42 * r, max(0.16 * r, 0.6)) for x, y, _, r in c[(n + 1) // 6: max((n + 1) * 4 // 5, (n + 1) // 6 + 1)]]).transformed(s.W)
+    shade, gloss = s.drawn['shade'], s.drawn['gloss']
+    for m, run in enumerate(_runs(c, plain)):
+        key = (plain.tobytes(), m)                                     # the same outline behind the body and in front of it
         if key not in s.drawn:
-            s.drawn[key] = (hull(run).transformed(s.W),
-                            hull([(x - 0.35 * f.under[1] * r, y - 0.7 * f.under[1] * r, r) for x, y, r in run]).transformed(s.W) if f.under else None)
-        whole, lit = s.drawn[key]
+            s.drawn[key] = hull(run).transformed(s.W)
+        whole = s.drawn[key]
         if f.cast and covers:
             col, al, far = f.cast
             ops.append((hull([(x, y + 0.5 * far, r + far) for x, y, r in run]).transformed(s.W), col, al, inn + ['body'], None))
-        if f.under:
-            ops.append((whole, f.under[0], f.alpha, inn, None))
-            ops.append((lit, f.colour, f.alpha, inn + [whole], None))
-        else:
-            ops.append((whole, f.colour, f.alpha, inn, None))
-        n = len(c) - 1
-        for a, b, col in f.bands:
-            i, j = int(round(a * n)), int(round(b * n))
-            for r2 in _runs(c[i:j + 1], on[i:j + 1]):
-                ops.append((hull(r2).transformed(s.W), col, f.alpha, inn + [whole], None))
-        if f.gloss and len(run) > 1:
-            ops.append((hull([(x - 0.3 * r, y - 0.42 * r, max(0.16 * r, 0.6)) for x, y, r in run[len(run) // 6: max(len(run) * 4 // 5, len(run) // 6 + 1)]]).transformed(s.W),
-                        f.gloss[0], f.gloss[1], inn + [whole], None))
+        ops.append((whole, f.colour, f.alpha, inn, None))
+        if shade is not None:
+            ops.append((whole, f.under[0], f.alpha, inn + [shade], None))
+    if gloss is not None and ops:
+        ops.append((gloss, f.gloss[0], f.gloss[1], inn, None))
+    if spans and s.folds():                                            # it comes toward us or goes away: its near end covers its far end, bands and all
+        ends = sorted({0.0, float(n), *(v for i, j, _ in spans for v in (i, j))})
+        rest = [(i, j, None) for i, j in zip(ends, ends[1:]) if not any(a <= i and j <= b for a, b, _ in spans)]
+        spans = sorted(spans + rest, key=lambda q: c[int(0.5 * (q[0] + q[1])), 2])
+    for i, j, col in spans:
+        cut = ([_cut(c, i, 1.0).transformed(s.W)] if i > 0 else []) + ([_cut(c, j, -1.0).transformed(s.W)] if j < n else [])
+        i, j = max(math.floor(i) - 2, 0), min(math.ceil(j) + 2, n)
+        for r2 in _runs(c[i:j + 1], on[i:j + 1]):
+            piece = hull(r2).transformed(s.W)
+            ops.append((piece, col or f.colour, f.alpha, inn + cut, None))
+            if col is None and shade is not None:
+                ops.append((piece, f.under[0], f.alpha, inn + cut + [shade], None))
     return ops
 
 
-def _plate_ops(s, covers):
+def _beyond(discs, run):
+    """the region outside a chain of discs, as one outline, as far as another chain reaches"""
+    D, B = np.asarray(discs), np.asarray(run)
+    w = np.arange(0.0, len(D) - 0.99, 0.25 if len(D) < 24 else 1.0)    # few discs: others between them, or its edge shows them one by one
+    D = np.stack([np.interp(w, np.arange(len(D)), D[:, i]) for i in range(3)], axis=1)
+    lo, hi = (B[:, :2] - B[:, 2:]).min(axis=0) - 1.0, (B[:, :2] + B[:, 2:]).max(axis=0) + 1.0
+    n = [int(min(max(math.ceil((hi[i] - lo[i]) / (0.16 * B[:, 2].mean())), 8), 56)) for i in (0, 1)]
+    x, y = np.linspace(lo[0], hi[0], n[0]), np.linspace(lo[1], hi[1], n[1])
+    d = np.sqrt((x[None, :, None] - D[None, None, :, 0]) ** 2 + (y[:, None, None] - D[None, None, :, 1]) ** 2) - D[None, None, :, 2]
+    return _where(x, y, d.min(axis=2)) or Shape([])
+
+
+def _cut(c, i, way):
+    """a tube cut straight across at its ball i (or between two), as the picture shows it: the near half of the ring round it, which bulges toward
+    the root when its tip comes toward us. way = 1 keeps the side of the tip, -1 the side of the root"""
+    m = int(i)
+    a, b, w = c[max(m - 1, 0)], c[min(m + 2, len(c) - 1)], i - m
+    at, d = c[m] * (1.0 - w) + c[min(m + 1, len(c) - 1)] * w, b[:3] - a[:3]
+    long, flat = float(np.linalg.norm(d)) or 1.0, float(math.hypot(d[0], d[1]))
+    u = np.array([d[0], d[1]]) / flat if flat > 1e-6 else np.array([0.0, 1.0])
+    v, r, k = np.array([-u[1], u[0]]), 1.02 * at[3], d[2] / long
+    far = 40.0 * r + 400.0
+    pts = [(-far, 0.0), *((r * math.sin(t), -k * r * math.cos(t)) for t in np.linspace(-math.pi / 2, math.pi / 2, 13)), (far, 0.0), (far, way * far), (-far, way * far)]
+    q = [at[:2] + v * x + u * y for x, y in pts]
+    return Shape([('M', *q[0])] + [('L', *w) for w in q[1:]] + [('Z',)])
+
+
+def _plate_ops(s, covers, root=None):
     f = s.form
+    if f.flush and (root is None or np.linalg.det(s.M[:2, :2]) <= 0.02):         # it faces away from us, or lies behind what it is on
+        return []
     M = np.array([[s.M[0, 0], s.M[0, 1], s.M[0, 2]], [s.M[1, 0], s.M[1, 1], s.M[1, 2]], [0.0, 0.0, 1.0]])
     clip = []
+    if f.flush:                                                        # it follows what it lies on: only something else can hide it
+        covers = [v for v in covers if v not in s.root.own]
+        clip = [root]
     if covers:
         q = s.grid[:, :2] @ s.W[:2, :2].T + s.W[:2, 2]
         g = s.grid[:, 2] - np.max([v.near(q, np.full(len(q), 0.5)) for v in covers], axis=0)
         if (g <= 0.0).all():
             return []
-        clip = ['body']                                               # only over the body: beside it the copy behind it is seen
+        clip = clip or ([] if root is not None else ['body'])     # only over the body: beside it the copy behind it is seen
         if not (g > 0.0).all():
             part = _where(s.gx, s.gy, g.reshape(len(s.gy), len(s.gx)))
             if part is None:
@@ -362,24 +507,40 @@ def _where(xs, ys, g, far=9.0):
     return Shape(ops) if ops else None
 
 
-def _paint(s, covers, ops, body=()):
+def _paint_all(seen, covers, ops, body=(), root=None, flat=None, skip=False):
+    """several limbs, from the farthest to the nearest, and then again what is in front of one that came after it"""
+    order = _sorted(seen)
+    for k, _, _ in order:
+        if not (skip and k.clear):
+            _paint(k, covers, ops, body, root, flat)
+    for k, others, again in order:
+        if again and not (skip and k.clear):
+            b = k.all_balls()
+            hide = [v.as_limb(later) for q, later in others for v in q.solid() if v.meets(b[:, :2], b[:, 3] / k.k)]
+            _paint(k, covers + hide, ops, body, root, flat, min((float(v.thin.min()) for v in hide if not v.later), default=None))
+
+
+def _paint(s, covers, ops, body=(), root=None, flat=None, fine=None):
     """a limb and all that grows out of it: what is behind it first, then the limb, then what is in front of it. body = the
-    covers a copy behind which is painted already: a limb that comes over none of them is all there"""
+    covers a copy behind which is painted already: a limb that comes over none of them is all there; root = the outline
+    of what it grows from; flat = the colour that stands for each limb, for the check"""
     if body:
         b = s.all_balls()
         if not any(v.meets(b[:, :2], b[:, 3] / s.k) for v in body):
             return
-    kids = _sorted(s.kids)
-    if kids and s.own is None:
-        s.own = _balls(s.c, np.linalg.inv(s.W))
-        for k in kids:
-            k.clear = not isinstance(k.form, Plate) and not k.kids and k.out([s.own], s)
-    for k in kids:
-        if not k.clear:
-            _paint(k, covers, ops, body)
-    ops += _plate_ops(s, covers) if isinstance(s.form, Plate) else _tube_ops(s, covers)
-    for k in kids:
-        _paint(k, covers + [s.own], ops, body)
+    if s.kids and s.whole is None:
+        s.whole = hull([(x, y, r) for x, y, _, r in s.c]).transformed(s.W)
+        for k in s.kids:
+            k.clear = k.form.flush if isinstance(k.form, Plate) else not k.kids and k.out(s.cover(), s)
+    if s.kids:
+        _paint_all(s.kids, covers, ops, body, None, flat, skip=True)
+    mine = _plate_ops(s, covers, root) if isinstance(s.form, Plate) else _tube_ops(s, covers, body, fine)
+    if flat is not None:
+        solid = s.form.shapes[0][2] if isinstance(s.form, Plate) else s.form.alpha
+        mine = [(sh, flat[s.name], 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al == solid]
+    ops += mine
+    if s.kids:
+        _paint_all(s.kids, covers + s.cover(), ops, body, s.whole, flat)
 
 
 class Anatomy:
@@ -464,18 +625,11 @@ class Anatomy:
         if front and not covers:
             return []
         ops = []
-        for s in _sorted([s for n, s in seen.items() if names is None or n in names]):
-            _paint(s, covers if front else [], ops, covers if front else ()) if self.flat is None else self._flat(s, covers if front else [], ops)
+        _paint_all([s for n, s in seen.items() if names is None or n in names], covers if front else [], ops, covers if front else (), flat=self.flat)
         done = []
         for sh, col, al, clips, stroke in ops:
             done.append((sh, col, al, [self._body(pose, W) if isinstance(c, str) else c for c in clips], stroke))
         return done
-
-    def _flat(self, s, covers, ops):
-        mine = []
-        _paint(s, covers, mine, covers)
-        col = self.flat[s.name]
-        ops += [(sh, col, 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al > 0.6 or al == s.form.shapes[0][2]] if isinstance(s.form, Plate) else [(sh, col, 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al > 0.6]
 
 
 # ------------------------------------------------------------------------------- limbs by name
@@ -517,6 +671,19 @@ def swing(limb, at, deg, axis='l'):
     return limb
 
 
+def grown(fn, view=lambda p: View(p.get('yaw', 0.0))):
+    """an art made of nothing but limbs: fn(pose) = the body as a Tube, and everything else grows out of it (`kids`), as
+    deep as it goes: legs with toes with claws, a head with its snout, ears and eyes. Any animal, any number of anything,
+    from any side; `art.anatomy` is its Anatomy"""
+    from .drawn import Art
+    a = Art()
+    a.part('root')
+    a.anatomy = Anatomy(a, view)
+    a.anatomy.grow('body', 'root', fn)
+    a.anatomy.behind()
+    return a
+
+
 def gait(pairs, kind='walk'):
     """when each leg of `pairs` pairs steps, as phases 0..1: [(left, right), ...] from the front pair back. 'walk': the wave
     runs forward from the hind legs and the two sides are half a beat apart (one pair: left, right; two pairs: a dog's
@@ -540,81 +707,79 @@ def step(phase, stride, lift, ground=0.62):
 
 # ------------------------------------------------------------------------------- checks
 def nearest(an, pose, W, xs, ys):
-    """what is really nearest at each point of a grid of the picture: (label grid, how clearly): 0 = nothing, 1 = the body, 2.. = the
-    limbs in the order they were grown; `how clearly` = how much nearer it is than the next one"""
+    """how near everything is at each point of a grid of the picture: (names, depths): '' is the body's masses, then every limb
+    and everything that grows out of it ('leg_l', its toe 'leg_l.2', that toe's claw 'leg_l.2.0'); depths has one grid for each,
+    -inf where it is not"""
     covers, seen = an.solve(pose, W)
     X, Y = np.meshgrid(xs, ys)
     q = np.stack([X.ravel(), Y.ravel()], axis=1)
-    layers = []
-    for group in [covers] + [[s] for s in seen.values()]:
+    body = np.full(len(q), -np.inf)
+    for g in covers:
+        p = q @ g.inv[:2, :2].T + g.inv[:2, 2]
+        u = p[:, None, :] - g.C[None, :, :2]
+        Q = np.einsum('nki,kij,nkj->nk', u, g.K, u)
+        D = g.C[None, :, 2] - np.einsum('nki,ki->nk', u, g.b) / g.c + np.sqrt(np.maximum(1.0 - Q, 0.0) / g.c)
+        body = np.maximum(body, np.where(Q <= 1.0, D, -np.inf).max(axis=1))
+    names, layers = [''], [body]
+    for g in (n for s in seen.values() for n in s.nodes()):
         best = np.full(len(q), -np.inf)
-        for g in group:
-            if isinstance(g, _Cover):
-                p = q @ g.inv[:2, :2].T + g.inv[:2, 2]
-                u = p[:, None, :] - g.C[None, :, :2]
-                Q = np.einsum('nki,kij,nkj->nk', u, g.K, u)
-                D = g.C[None, :, 2] - np.einsum('nki,ki->nk', u, g.b) / g.c + np.sqrt(np.maximum(1.0 - Q, 0.0) / g.c)
-                best = np.maximum(best, np.where(Q <= 1.0, D, -np.inf).max(axis=1))
-            elif isinstance(g.form, Plate):
-                from shapely import contains_xy
-                from .drawn import geom
-                T = np.array([*(g.W @ np.array([g.M[0], g.M[1], (0.0, 0.0, 1.0)]))[:2], (0.0, 0.0, 1.0)])
-                if abs(np.linalg.det(T[:2, :2])) > 1e-4:               # edge on there is nothing of it to see
-                    p = q @ np.linalg.inv(T)[:2, :2].T + np.linalg.inv(T)[:2, 2]
-                    best = np.where(contains_xy(geom(g.form.shapes[0][0]), p[:, 0], p[:, 1]), np.c_[p, np.ones(len(p))] @ g.M[2], best)
-            else:
-                b = g.all_balls()
-                b = b[:: 1 + len(b) // 60]
-                r = b[:, 3].max()
-                at = np.flatnonzero((q >= b[:, :2].min(axis=0) - r).all(axis=1) & (q <= b[:, :2].max(axis=0) + r).all(axis=1))
-                h2 = (b[None, :, 3] ** 2) - ((q[at, None, :] - b[None, :, :2]) ** 2).sum(axis=2)
-                best[at] = np.maximum(best[at], np.where(h2 >= 0, b[None, :, 2] + np.sqrt(np.maximum(h2, 0.0)) / g.k, -np.inf).max(axis=1, initial=-np.inf))
+        if isinstance(g.form, Plate):
+            from shapely import contains_xy
+            from .drawn import geom
+            T = np.array([*(g.W @ np.array([g.M[0], g.M[1], (0.0, 0.0, 1.0)]))[:2], (0.0, 0.0, 1.0)])
+            if abs(np.linalg.det(T[:2, :2])) > 1e-4:                   # edge on there is nothing of it to see
+                p = q @ np.linalg.inv(T)[:2, :2].T + np.linalg.inv(T)[:2, 2]
+                best = np.where(contains_xy(geom(g.form.shapes[0][0]), p[:, 0], p[:, 1]), np.c_[p, np.ones(len(p))] @ g.M[2], best)
+        else:
+            c, r = np.c_[g.pic, g.c[:, 2]], g.c[:, 3] * g.k
+            at = np.flatnonzero((q >= (c[:, :2] - r[:, None]).min(axis=0)).all(axis=1) & (q <= (c[:, :2] + r[:, None]).max(axis=0)).all(axis=1))
+            h2 = r[None] ** 2 - ((q[at, None, :] - c[None, :, :2]) ** 2).sum(axis=2)
+            best[at] = np.where(h2 >= 0, c[None, :, 2] + np.sqrt(np.maximum(h2, 0.0)) / g.k, -np.inf).max(axis=1, initial=-np.inf)
+        names.append(g.name)
         layers.append(best)
-    L = np.stack(layers)
-    order = np.sort(L, axis=0)
-    lab = np.where(np.isfinite(L.max(axis=0)), L.argmax(axis=0) + 1, 0)
-    two = order[-2] if len(L) > 1 else np.full(len(q), -np.inf)
-    clear = np.full(len(q), np.inf)
-    np.subtract(order[-1], two, out=clear, where=np.isfinite(two))
-    return lab.reshape(X.shape), clear.reshape(X.shape)
+    return names, np.stack(layers).reshape(len(names), *X.shape)
 
 
 def wrong_layers(an, pose, box, size=200, sure=8.0, palette=None, as_one=()):
-    """paint the animal in a pose with each limb in a flat colour of its own, and compare with what is really nearest: {limb:
-    (painted though something is nearer, hidden though it is the nearest)}, areas in the drawing's own units, counted only
-    where one thing is `sure` units nearer than the next. box = (x0, y0, x1, y1); as_one = groups of limbs that are not told apart
-    (see-through wings one over the other); limbs with a rank are never told apart from each other"""
+    """paint the animal in a pose with every limb, toe and claw in a flat colour of its own, and compare with what is really
+    nearest: {limb: (painted though something else is nearer, hidden by the body's drawing though it is the nearest)}, as areas in the
+    drawing's own units, counted where it is wrong by more than `sure` units of depth. box = (x0, y0, x1, y1); as_one = groups of limbs
+    that are not told apart (see-through wings one over the other); limbs with a rank are never told apart from each other"""
     import cairo
     from .rig import CairoCanvas
     x0, y0, x1, y1 = box
     k = size / max(x1 - x0, y1 - y0)
     w, h = int((x1 - x0) * k), int((y1 - y0) * k)
-    names = list(an.limbs)
-    an.flat = {n: (1.0, (i + 1) / (len(names) + 1.0), 0.0 if i % 2 else 1.0) for i, n in enumerate(names)}
+    W = an.art.solve(pose, -x0 * k, -y0 * k, k)
+    names, D = nearest(an, pose, W, np.arange(w) + 0.5, np.arange(h) + 0.5)
+    code = {n: (i % 24 * 10 + 5, i // 24 * 10 + 5, 253) for i, n in enumerate(names)}
+    an.flat = {n: tuple(v / 255.0 for v in c) for n, c in code.items()}
     try:
         s = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h)
         c = cairo.Context(s)
         c.set_antialias(cairo.ANTIALIAS_NONE)
-        cv = CairoCanvas(c, palette or {})
-        an.art.draw(cv, pose, -x0 * k, -y0 * k, k)
+        an.art.draw(CairoCanvas(c, palette or {}), pose, -x0 * k, -y0 * k, k)
         px = np.frombuffer(s.get_data(), np.uint8).reshape(h, w, 4)[:, :, 2::-1].astype(int)
     finally:
-        flat, an.flat = an.flat, None
-    W = an.art.solve(pose, -x0 * k, -y0 * k, k)
-    lab, clear = nearest(an, pose, W, np.arange(w) + 0.5, np.arange(h) + 0.5)
+        an.flat = None
+    seen = {n.name: n for s in an.solve(pose, W)[1].values() for n in s.nodes()}
+    group = {}
+    for n in names:                                                    # limbs that are not told apart share the first one's name
+        top = next((g for g in as_one if n.split('.')[0] in g), None)
+        group[n] = sorted(top)[0] if top else n.rpartition('.')[0] + '#' if n in seen and seen[n].form.rank is not None else n
+    painted = np.zeros((h, w), int)
+    for i, n in enumerate(names[1:], 1):
+        painted[np.abs(px - np.array(code[n])).max(axis=2) <= 1] = i
+    first = D.argmax(axis=0)
+    top, mine = D.max(axis=0), np.take_along_axis(D, painted[None], axis=0)[0]
+    same = np.array([[group[a] == group[b] for b in names] for a in names])[first, painted]
+    with np.errstate(invalid='ignore'):
+        wrong = ~same & np.isfinite(top) & (top - np.where(np.isfinite(mine), mine, np.where(painted > 0, top, -1e9)) > sure)
     out = {}
-    seen = an.solve(pose, W)[1]
-    groups = [set(g) for g in as_one] + [{n for n in seen if seen[n].form.rank is not None}]
-    order = [n for n in seen]
-    for n in order:
-        with_it = next((g for g in groups if n in g), {n})
-        if n != min(with_it):
-            continue
-        mine = np.any([np.abs(px - np.round(np.array(flat[m]) * 255)).max(axis=2) <= 1 for m in with_it], axis=0)
-        want = np.isin(lab, [order.index(m) + 2 for m in with_it if m in order])
-        over = _solid(mine & ~want & (lab > 0) & (clear > sure))
-        lost = _solid(want & ~mine & (clear > sure))
-        out[n] = (over / k / k, lost / k / k)
+    for i, n in enumerate(names[1:], 1):
+        over, lost = _solid(wrong & (painted == i)), _solid(wrong & (first == i) & (painted == 0))
+        if over or lost:
+            out[n] = (over / k / k, lost / k / k)
     return out
 
 
