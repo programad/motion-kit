@@ -2763,6 +2763,7 @@ HEAD_SIDE = ((0.0, -1.0), (.60, -.85), (.88, -.55), (.965, -.24), (.96, -.05), (
              (.895, .60), (.84, .76), (.68, .925), (.42, .985), (.08, .93), (-.24, .80), (-.52, .62), (-.78, .36),
              (-.95, .0), (-.94, -.45), (-.62, -.84))
 SIDE_FROM, SIDE_FULL = .42, .97     # |cos| of the head's angle where the side drawing starts to show and is all there is
+EYE_OUT = .24       # how far it goes back out while the last of it narrows away
 EYE_IN = .11        # how far an eye keeps in from the outline as it nears it (a profile's eye sits back from the brow)
 
 
@@ -2850,9 +2851,17 @@ def head_outline(F, fx0, fy=0.0):
     return list(zip(x.tolist(), y.tolist()))
 
 
-def eye_x(x):
-    """an eye's place across the head (x = cos of its angle) kept in from the outline near the edge"""
-    return x * .97 - math.copysign(EYE_IN * smooth((abs(x) - .46) / .5), x)
+def eye_fore(d):
+    """how wide an eye still looks at depth d (sin of its angle: 1 toward the lens): it narrows until nothing is left"""
+    return (.45 + .55 * clamp(d)) * smooth((d - .05) / .14)
+
+
+def eye_x(x, fore=1.0, out=EYE_OUT):
+    """an eye's place across the head (x = cos of its angle) kept in from the outline near the edge. fore: how wide it
+    still looks; a far eye goes out over the face's edge as it narrows (it used to end as a thin dark line inside it),
+    its lens by a smaller `out`: it stands on the edge of the nose"""
+    into = EYE_IN * smooth((abs(x) - .46) / .5) - out * (1 - smooth((fore - .1) / .55))
+    return x * .97 - (into if x >= 0 else -into)
 
 
 def mouth_place(F, cx, cy, rx, ry, fx0, fd0, fy):
@@ -3160,9 +3169,6 @@ def draw_head(cr, rig, hc, face):
         if facial:
             draw_facial(cr, F, facial, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, rig.p.get('swing', 0), head_path)
 
-    def eye_fore(d):       # how wide an eye still looks at depth d: it narrows until nothing of it is left
-        return (.45 + .55 * clamp(d)) * smooth((d - .05) / .14)
-
     def lens_w(fore):      # the half width of the lens round it
         return rx * F['eyeR'] * 1.75 * (.35 + .65 * fore) * smooth(fore / .3)
 
@@ -3174,7 +3180,7 @@ def draw_head(cr, rig, hc, face):
         ear_x = cx + az(sgn * 90)[0] * rx * .97
         eye_x_, eye_d = az(sgn * F['eyeAz'])
         f_ = eye_fore(eye_d)
-        near = lerp(cx + sgn * rx * 1.2, cx + eye_x(eye_x_) * rx - sgn * lens_w(f_), smooth(f_ / .3))
+        near = lerp(cx + sgn * rx * 1.2, cx + eye_x(eye_x_, f_) * rx - sgn * lens_w(f_), smooth(f_ / .3))
         gy = cy + ry * (F['eyeY'] + fy) - ry * F['eyeR'] * .55
         grow = smooth((abs(fx0) - .12) / .4)
         if sgn * (near - ear_x) > 0 and grow > 0:
@@ -3312,7 +3318,7 @@ def draw_head(cr, rig, hc, face):
         if vis <= .02:
             continue
         side = 1 if a > 0 else -1
-        ex = cx + eye_x(x) * rx + face['lookX'] * rx * .05 * min(1.0, fore * 1.6)
+        ex = cx + eye_x(x, fore) * rx + face['lookX'] * rx * .05 * min(1.0, fore * 1.6)
         ey = cy + ry * (F['eyeY'] + fy) + face['lookY'] * ry * .03
         fe = face
         if side > 0 and face.get('wink', 0) > 0:       # a wink closes this eye only: down to a line, then an arc
@@ -3329,7 +3335,7 @@ def draw_head(cr, rig, hc, face):
             cr.curve_to(ex + x * r_ * .6, ey + ry * .2, ex + x * r_ * .4, ey + ry * .3, ex + x * r_ * .5, ey + ry * .36)
             cr.stroke()
         if F.get('glasses'):
-            rims.append((ex, ey, lens_w(fore), ry * F['eyeR'] * 1.55, vis, x, thin))
+            rims.append((cx + eye_x(x, fore, .13) * rx, ey, lens_w(fore), ry * F['eyeR'] * 1.55, x, thin))
         if F['brows']:
             bw = rx * F['eyeR'] * 2.2 * fore
             by = ey - ry * (F['eyeR'] * 1.4 + .1 + .1 * face['brow'] + .07 * side * face.get('browSkew', 0))
@@ -3358,19 +3364,18 @@ def draw_head(cr, rig, hc, face):
     if rims:               # glasses: round rims over the eyes, a bridge when both show, an arm toward the ear. They stand
         # off the face, so the head's outline does not cut them (a lens was sliced flat in profile)
         cr.set_line_width(ry * .045)
-        for (ex, ey, gw, gh, vis, x, thin) in rims:
+        cr.set_source_rgba(*ink)
+        for (ex, ey, gw, gh, x, thin) in rims:
             cr.set_line_width(ry * .045 * thin)
-            cr.set_source_rgba(*ink[:3], vis)
             cr.save()
             cr.translate(ex, ey)
             cr.scale(gw, gh)
             cr.arc(0, 0, 1, 0, 2 * math.pi)
             cr.restore()
             cr.stroke()
-        cr.set_line_width(ry * .045)
         if len(rims) == 2:
             (a, b) = sorted(rims, key=lambda r: r[0])
-            cr.set_source_rgba(*ink[:3], min(a[4], b[4]))
+            cr.set_line_width(ry * .045 * min(a[5], b[5]))
             cr.move_to(a[0] + a[2], a[1] - a[3] * .2)
             cr.curve_to(a[0] + a[2] + (b[0] - b[2] - a[0] - a[2]) * .3, a[1] - a[3] * .5,
                         b[0] - b[2] - (b[0] - b[2] - a[0] - a[2]) * .3, b[1] - b[3] * .5, b[0] - b[2], b[1] - b[3] * .2)
@@ -5418,6 +5423,7 @@ def blend(a, b, u):
 # the weight, so they start with the trunk and never overshoot.
 ACT_LAG = dict(head=0, legs=2, body=2, arm=3, fore=7, hand=10)
 ACT_FREE = (.36, -.1, .35, 1.16)        # an arm in the air: a touch back first, 4 % past, and it settles
+ACT_GIVE = (3.2, -1.6, 2.4)             # how far the trunk leans away and back, and the head dips, under a big arm (degrees)
 ACT_TOUCH = 'ease'                      # an arm that comes to rest on something, or leaves it: neither
 # poses whose hands rest on the body, on a thing or on each other
 TOUCHING = ('contra', 'crouch', 'sit', 'sit-chair', 'sit-type', 'kneel', 'lean', 'carry', 'phone-ear', 'phone-look',
@@ -5429,7 +5435,7 @@ def act_at(style, keys, t, yaw=90.0, dur=.6, touch=None):
     """The pose at time t of a person who changes pose the way a body does: keys = [(time, pose), ...], a pose by name
     or as a dict; each change starts at its time and takes about dur seconds (0.5 to 0.8). The head goes first, then the
     trunk with the legs, the upper arm, the forearm and the hand, each a few frames after the part it hangs on; an arm in
-    the air draws back a touch, goes a little past and settles. An arm that lands on something (TOUCHING, or
+    the air draws back a touch, goes a little past and settles, and the trunk gives with it. An arm that lands on something (TOUCHING, or
     touch=True) lands softly instead. Pass the result as pose=, with t= for the breath and the blinks:
         P = [(0, 'stand'), (1.2, 'wave'), (3.0, 'arms-crossed')]
         F.person(ctx, x, y, h, 'pop-sam', F.act_at(F.STYLES['pop-sam'], P, t), t=t)
@@ -5467,6 +5473,14 @@ def act_at(style, keys, t, yaw=90.0, dur=.6, touch=None):
             for kk, lim in (('flex', 'shoulder'), ('abd', 'abduct'), ('elbow', 'elbow'), ('twist', 'twist')):
                 if kk in cur['arm' + nm]:
                     cur['arm' + nm][kk] = clamp(cur['arm' + nm][kk], *LIMITS[lim])
+        # the trunk gives with a big arm: over to the other side before the hand leaves, back as the arm settles
+        give = math.sin(math.pi * clamp((t - t0) / dur) ** .7) ** 2
+        big = {nm: smooth((sum(abs(nxt['arm' + nm].get(kk, 0) - old['arm' + nm].get(kk, 0)) for kk in ('flex', 'abd')) - 20) / 90)
+               for nm in 'RL'}
+        for kk, deg in (('side', ACT_GIVE[0] * (big['L'] - big['R'])), ('lean', ACT_GIVE[1] * max(big.values())),
+                        ('nod', ACT_GIVE[2] * max(big.values()))):
+            if give > 0 and deg:
+                cur[kk] = cur.get(kk, 0.0) + deg * give
     return cur
 
 
@@ -5969,6 +5983,7 @@ def face_drawing_report(names=None, exprs=None, frames=8):
     """what a face must keep while it changes and turns; returns the failures as text:
     an eye is never missing on the way from one expression to another (it vanished for three frames in every change
     into a laugh); in a side view the mouth is as solid as from the front (it was half see-through in every walk);
+    a far eye goes out over the face's edge, it does not end as a dark line inside it;
     the side view is a drawing of its own, with a nose that stands out in front of the brow, the lips and the chin;
     no hair shows above a hat (a quiff stood on top of the crown)."""
     import numpy as np
@@ -6007,6 +6022,12 @@ def face_drawing_report(names=None, exprs=None, frames=8):
                     for y in (90, 0)]
             if dark[1] > dark[0] + 60:
                 out.append(f'{n}: the mouth is see-through in a side view ({dark[1]} against {dark[0]})')
+        for y in range(20, 60):                       # the far eye, all but gone, is at the face's edge or past it
+            a = rad(y - F['eyeAz'])
+            fore = eye_fore(math.sin(a))
+            o = head_outline(F, math.cos(rad(y)), 0.0) if .07 < fore < .25 else None
+            if o and eye_x(math.cos(a), fore) < max(x for x, y_ in o if abs(y_ - F['eyeY']) < .06) - .03:
+                out.append(f'{n} at yaw {y}: the far eye ends as a thin line inside the face')
         o = head_outline(F, 1.0, 0.0)
         if o is None:
             out.append(f'{n}: no side drawing of the head')
