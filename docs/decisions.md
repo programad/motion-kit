@@ -2,6 +2,37 @@
 
 Calls made for the owner, with the options that were not taken, so any of them can be revisited. Newest first.
 
+## 21 Dec 2026
+
+### Every film fades in and out, unless it says otherwise
+- **Chosen:** `render.FADES = (0.5, 1.5)` for a film that sets none, because the owner asked for it on every video and it
+  was forgotten more than once. The demos whose last words landed too late for a 1.5 s fade got a shorter one in their
+  file; three (Kerfuffle, Type Reel, Thank you) hold their last picture for one second more instead.
+- **Not taken:** a check that only reports a missing `FADES` (one more thing to forget); fading the frames themselves (the
+  hook check looks at frame 1, and it must be a full picture).
+
+### Rendered colours are BT.709 and say so
+- **Chosen:** frames are converted with the HD matrix and the file is tagged with it. Before, ffmpeg used the old
+  standard-definition matrix and left no tag, so a player that assumes HD showed a green of 26, 178, 76 as 13, 156, 74.
+  Now it is within 2 levels. Greys never moved. Files rendered before keep the shift until they are rendered again.
+- **Not taken:** a 4:4:4 master (many players and phones do not open it).
+
+### One gain for the whole mix
+- **Chosen:** the mix is measured, then turned up or down once to -14 LUFS, with a limiter for the peaks. ffmpeg's
+  `loudnorm` in one pass moved the level by 1.2 dB within a song's first minute; the gain is now within 0.1 dB.
+- **Not taken:** `loudnorm` in two passes: when one gain would push a peak over the limit (a voice, mostly) it goes back to
+  moving the level.
+
+### Old beat maps stay as they are
+- **Chosen:** the beat finder ran 24 to 28 ms early and is corrected, but the maps of One User and the Kerfuffle bed are
+  left alone: their films are approved, the error is under one frame, and new maps would move every cut.
+- **Not taken:** making them again (it would change approved films).
+
+### An empty branch is named, not failed
+- **Chosen:** `tools/check_history.py` lists a branch that holds nothing beyond `main` and passes. A cloud session's harness
+  makes one on its own and cannot delete it, so the check failed on every push and was read past. A branch with one commit of its own still fails.
+- **Not taken:** ignoring branches by name (a real one could carry that name).
+
 ## 10 Dec 2026
 
 ### Transitions are drawn by cairo between two live shots

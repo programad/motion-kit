@@ -1,0 +1,179 @@
+"""Drawing helpers, the brand, the camera, the storyboard and the small tools."""
+import json, os, tempfile, unittest
+
+import cairo
+import numpy as np
+
+from motionkit import batch, camera, core as C, data, expect, look, lyrics, storyboard, style, timing, transitions, widgets
+
+
+def picture(w=400, h=300):
+    """(context, a function that gives its pixels)"""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+
+    def pixels():
+        s.flush()
+        return np.frombuffer(s.get_data(), np.uint8).reshape(h, w, 4).copy()
+    return cairo.Context(s), pixels
+
+
+class Text(unittest.TestCase):
+    def test_spaced_letters_stay_in_their_box(self):
+        ctx, _ = picture()
+        for track in (0.0, 0.4):
+            k = C.text_box(ctx, 'SPACED OUT', 0, 0, 300, 80, 60, (0, 0, 0, 1), track=track)
+            self.assertLessEqual(C.text_w('SPACED OUT', k, 'text', track), 300)
+            k = C.text_lines(ctx, 'some words that wrap over lines', 0, 0, 200, 200, 40, (0, 0, 0, 1), track=track)
+            for line in C.wrap('some words that wrap over lines', 200 - 2 * C.PAD * k, k, 'text', track):
+                self.assertLessEqual(C.text_w(line, k, 'text', track), 200)
+
+    def test_a_lyric_row_of_only_a_dash(self):
+        words = [timing.Word('"', 0, 0.2, 0), timing.Word('yes', 0.3, 0.6, 0)]
+        self.assertEqual(len(lyrics.Block(words, (0, 0, 400, 200), rows=[1, 1]).places), 2)
+
+
+class HandDrawn(unittest.TestCase):
+    def outline(self, x):
+        """the points of a hand-drawn card that stands at x, measured from its own corner"""
+        ctx, _ = picture(8, 8)
+        C.rrect(ctx, x, 50, 300, 200, 20)
+        C.wobble_path(ctx, 2.0)
+        return np.array([pts[-2:] for _, pts in ctx.copy_path() if pts]) - (x, 50)
+
+    def test_a_moving_shape_keeps_its_line(self):
+        for x in range(0, 300, 10):
+            was, now = self.outline(x), self.outline(x + 10)
+            a, d = was[:-1], np.diff(was, axis=0)
+            k = np.clip(((now[:, None] - a) * d).sum(2) / np.maximum((d ** 2).sum(1), 1e-9), 0, 1)
+            gap = np.linalg.norm(now[:, None] - (a + k[..., None] * d), axis=2).min(axis=1)      # from each point to the old line
+            self.assertLess(gap.max(), 0.4, x)
+
+
+def columns(draw, w=700, h=200):
+    """how much ink a drawing puts in each column of an empty picture"""
+    ctx, pixels = picture(w, h)
+    draw(ctx)
+    return pixels()[..., 3].sum(axis=0).astype(float) / 255
+
+
+class Numbers(unittest.TestCase):
+    INK = (0, 0, 0, 1)
+
+    def steady(self, draw, n=240, most=0.12):
+        """no frame of draw(ctx, k), k from 0 to 1 in n steps, differs from the one before by more than a share of the ink"""
+        was = None
+        for i in range(n + 1):
+            now = columns(lambda ctx: draw(ctx, i / n))
+            if was is not None and max(was.sum(), now.sum()) > 0:
+                self.assertLess(np.abs(np.cumsum(now - was)).max() / max(was.sum(), now.sum()), most, f'k = {i / n:.3f}')
+            was = now
+
+    def test_a_new_digit_does_not_jump(self):
+        self.steady(lambda ctx, k: widgets.ticker(ctx, 1000, 350, 120, 80, k=k, prev=999, fill=self.INK))
+        self.steady(lambda ctx, k: data.odometer(ctx, 998.5 + 2 * k, 350, 120, 80, self.INK, align='l', min_digits=4, tight=True))
+
+    def test_a_count_comes_to_rest_on_whole_digits(self):
+        for sep in (',', '.'):
+            draw = lambda v, fn: columns(lambda ctx: fn(ctx, v))
+            got = draw(1280.8, lambda ctx, v: data.count(ctx, 0, v, 1.0, 350, 120, 80, self.INK, sep=sep))
+            want = draw(1281, lambda ctx, v: data.odometer(ctx, v, 350, 120, 80, self.INK, sep=sep))
+            self.assertTrue(np.array_equal(got, want))
+
+    def test_every_bar_is_whole_at_the_end(self):
+        a = columns(lambda ctx: widgets.bars(ctx, 0, 0, 700, 200, [5] * 12, k=1.0, colors=(self.INK,)))
+        mid = [a[int(700 / (12 + 11 * 0.3) * (i * 1.3 + 0.5))] for i in range(12)]
+        self.assertEqual(len(set(mid)), 1, mid)
+
+    def test_the_stops_of_a_timeline(self):
+        dots = lambda k: columns(lambda ctx: data.timeline(ctx, 100, 600, 60, ['o', 'o', 'o'], k, self.INK, self.INK))
+        self.assertLess(dots(0.0)[100], 7)                                   # nothing but the faint line at the start
+        end = dots(1.0)
+        self.assertAlmostEqual(end[94:107].max(), end[594:607].max(), delta=0.5)
+
+
+class Bubble(unittest.TestCase):
+    def test_the_tail_is_one_shape_with_the_box(self):
+        for tail, y in (('tl', 98), ('tr', 98), ('bl', 202), ('br', 202)):
+            ctx, pixels = picture()
+            look.bubble(ctx, 100, 100, 200, 100, (1, 1, 1, 0.5), tail)
+            a = pixels()[..., 3]
+            x = 100 + S.radius + 18 if tail[1] == 'l' else 300 - S.radius - 18
+            column = a[min(y, 200 - 8):max(y, 100 + 8) + 1, int(x)]
+            self.assertEqual(set(column.tolist()), {128}, tail)              # no gap and no double layer where they meet
+
+
+S = style.CURRENT
+
+
+class Brand(unittest.TestCase):
+    def test_a_brand_does_not_keep_the_fonts_of_the_one_before(self):
+        kit = C.FONTS['display']
+        with tempfile.TemporaryDirectory() as d:
+            for name, fonts in (('a', {'display': os.path.join(os.path.abspath(os.path.dirname(C.__file__)), '..', C.FONTS['mono'])}), ('b', {})):
+                with open(os.path.join(d, name + '.json'), 'w') as f:
+                    json.dump({'name': 'é ' + name, 'fonts': fonts}, f)
+            style.load(os.path.join(d, 'a.json'))
+            self.assertNotEqual(C.FONTS['display'], kit)
+            style.load(os.path.join(d, 'b.json'))
+            self.assertEqual(C.FONTS['display'], kit)
+
+
+class Camera(unittest.TestCase):
+    def test_a_cut_holds_the_view_before_it_whatever_the_order_of_the_keys(self):
+        cam = camera.Camera().key(0, zoom=1.0).key(8, zoom=2.0)
+        cam.cut(4, zoom=1.5)
+        self.assertAlmostEqual(cam.view(3.99)[0], 1.0, places=2)
+        self.assertAlmostEqual(cam.view(4.0)[0], 1.5, places=2)
+
+    def test_a_move_that_ends_on_the_cut_is_still_made(self):
+        cam = camera.Camera().key(0, zoom=1.0).key(4, zoom=2.0)
+        cam.cut(4, zoom=1.0)
+        self.assertGreater(cam.view(3.9)[0], 1.9)
+
+
+class Expect(unittest.TestCase):
+    def judge(self, e, shown):
+        """judge one expectation on a thing that is on screen while shown(t)"""
+        measure = lambda t: [(10, 10, 100, 100, 'car')] if shown(t) else []
+        return e.judge(expect._Trace(measure, 10.0))
+
+    def test_visible_means_still_there(self):
+        self.assertIsNone(self.judge(expect.visible('car', by=3), lambda t: t > 1))
+        self.assertIn('gone again', self.judge(expect.visible('car', by=3), lambda t: 1 < t < 2))
+        self.assertIn('late', self.judge(expect.visible('car', by=3), lambda t: t > 4))
+
+    def test_an_open_end_is_written_as_one(self):
+        self.assertIn('the end', repr(expect.in_frame('car', 1.0)))
+
+
+class Storyboard(unittest.TestCase):
+    def test_every_transition_of_the_kit_is_a_seam(self):
+        kinds = set(transitions.KINDS) - {'veil'} | {'mist', 'smoke', 'snow'}
+        self.assertEqual(kinds - storyboard.SEAMS, set())
+
+    def test_numbers(self):
+        for text, n in (('3 boxes', 3), ('1,200 users', 1200), ('1,5 l', 1.5), ('12.5 %', 12.5), ('-4', -4), ('none', None)):
+            self.assertEqual(storyboard._num(text), n, text)
+
+    def test_a_text_with_a_loose_comma_is_named(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 's.csv')
+            with open(p, 'w') as f:
+                f.write('shot,start,end\n1,0,2\n2,2,4,oops\n')
+            with self.assertRaisesRegex(SystemExit, 'shot 2 has more cells'):
+                storyboard.load(p)
+            with open(p, 'w') as f:
+                f.write('shot,start,end\n1,0:02,2\n')
+            with self.assertRaisesRegex(SystemExit, 'in seconds'):
+                storyboard.load(p)
+
+
+class Batch(unittest.TestCase):
+    def test_file_names(self):
+        self.assertEqual(batch.slug('João & Conceição'), 'joao-conceicao')
+        self.assertEqual(batch.slug('Moss & Mallow'), 'moss-mallow')
+        self.assertEqual(batch.slug('日本'), 'version')
+
+
+if __name__ == '__main__':
+    unittest.main()

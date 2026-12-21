@@ -6,7 +6,9 @@
 Every author and committer must use a no-reply address (a coding tool's own: noreply@anthropic.com or
 noreply@openai.com, or a GitHub <id>+<name>@users.noreply.github.com address), so that nobody's personal email
 is published with the code (AGENTS.md: Claude's identity, or your own tool's no-reply identity).
-Work happens on main only: any other branch, here or on the remote, is reported. Exit code 1 when anything is off.
+Work happens on main only: any other branch, here or on a remote, is reported. A branch whose every commit is already
+on main holds no work (a cloud session's harness makes one of these on its own and cannot delete it): it is named, to be
+deleted from a computer, and does not fail the check. Exit code 1 when anything is off.
 """
 import subprocess, sys
 
@@ -50,17 +52,30 @@ def history():
 
 
 def branches():
-    """branches other than main"""
-    names = [b.strip().lstrip('* ') for b in git('branch', '-a', '--format=%(refname:short)').splitlines()]
-    extra = [b for b in names if b not in ('main', 'origin/main', 'origin/HEAD', 'origin')]
-    return [f'  branch {b}: work happens on main only' for b in extra]
+    """(problems, notes): the branches other than main that hold work of their own, and the ones that hold none"""
+    refs = git('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes').splitlines()
+    mains = [r for r in refs if r == 'refs/heads/main' or (r.startswith('refs/remotes/') and r.split('/', 3)[3] == 'main')]
+    bad, notes = [], []
+    for r in refs:
+        if r in mains or r.endswith('/HEAD'):
+            continue
+        name = r.split('/', 2)[2]
+        own = git('rev-list', '--count', r, *(f'^{m}' for m in mains))
+        if own == '0' and mains:
+            notes.append(f'  branch {name}: empty (all of it is on main); delete it from a computer')
+        else:
+            bad.append(f'  branch {name}: {own or "?"} commit(s) that are not on main: work happens on main only')
+    return bad, notes
 
 
 def main():
     """run the checks and print what is off"""
-    bad = next_identity()
+    bad, notes = next_identity(), []
     if '--next' not in sys.argv:
-        bad += history() + branches()
+        extra, notes = branches()
+        bad += history() + extra
+    if notes:
+        print('leftover branches\n' + '\n'.join(notes))
     if bad:
         print('HISTORY CHECK\n' + '\n'.join(bad))
         return 1

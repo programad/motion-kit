@@ -151,14 +151,26 @@ def pill(ctx, s, cx, cy, size, fill='accent', col='ink', fname='text', shadow=Tr
 def bubble(ctx, x, y, w, h, fill='paper', tail='bl', r=None, tag='bubble'):
     """a speech bubble. tail: 'bl', 'br', 'tl', 'tr' (which corner the tail leaves from) or None."""
     r = min(S().radius if r is None else r, h / 2, w / 2)
+    rt = max(0.0, min(r, w / 2 - 14))              # the tail needs a straight edge to stand on, also on a small round bubble
     def path():
-        C.rrect(ctx, x, y, w, h, r)
-        if tail:
-            ty = y + h - 2 if tail[0] == 'b' else y + 2
-            d = 1 if tail[0] == 'b' else -1
-            tx = x + r + 18 if tail[1] == 'l' else x + w - r - 18
-            lean = -26 if tail[1] == 'l' else 26
-            C.poly(ctx, [(tx - 22, ty), (tx + 22, ty), (tx + lean, ty + d * 40)])
+        # one outline, tail included: laid over the box as a second shape, the tail would show as a seam in a see-through
+        # fill and in a sketched line, and an upper tail (drawn the other way round) would cut a sliver out of the box
+        if not tail:
+            C.rrect(ctx, x, y, w, h, r)
+            return
+        a, b, tip = x + rt, min(x + rt + 40, x + w - rt), x + rt - 8        # its foot on the straight edge, and its point
+        if tail[1] == 'r':
+            a, b, tip = 2 * x + w - b, 2 * x + w - a, 2 * x + w - tip
+        ctx.new_sub_path()
+        ctx.arc(x + rt, y + rt, rt, math.pi, 1.5 * math.pi)
+        if tail[0] == 't':
+            ctx.line_to(a, y); ctx.line_to(tip, y - 38); ctx.line_to(b, y)
+        ctx.arc(x + w - rt, y + rt, rt, -math.pi / 2, 0)
+        ctx.arc(x + w - rt, y + h - rt, rt, 0, math.pi / 2)
+        if tail[0] == 'b':
+            ctx.line_to(b, y + h); ctx.line_to(tip, y + h + 38); ctx.line_to(a, y + h)
+        ctx.arc(x + rt, y + h - rt, rt, math.pi / 2, math.pi)
+        ctx.close_path()
     block(ctx, path, fill)
     C.log_box(ctx, x, y, w, h, tag)
     return C.inside(ctx, x, y, w, h, tag)      # `with look.bubble(...):` holds its words to it (see card)

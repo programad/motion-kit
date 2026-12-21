@@ -12,7 +12,7 @@ cast.py or motionkit/ and given a one-line docstring.
 import argparse, ast, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP_DIRS = {'out', 'fonts', 'audio', 'timing', 'docs', 'venv', 'node_modules', '__pycache__'}
+SKIP_DIRS = {'tests', 'out', 'fonts', 'audio', 'timing', 'docs', 'venv', 'node_modules', '__pycache__'}
 SKIP_FILES = {'__init__.py', 'render.py', 'catalog.py'}
 
 
@@ -30,7 +30,7 @@ def _sig(fn, drop_self=False):
 
 def entries(path):
     """[(signature, description)] of one Python file, or None for a film file"""
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         tree = ast.parse(f.read())
     for n in tree.body:
         if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'SHOTS' for t in n.targets):

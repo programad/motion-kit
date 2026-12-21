@@ -8,10 +8,15 @@ broken; the others are for whoever writes the film (you, or Claude).
   the actor. Check the first and last droplets against the shoulder and face. If the water source is hidden,
   let the wave itself carry the beat.
 - **Frame 1 is the hook**: a full picture, already moving across the screen. No fade from black. **check**
-- **A delivered film opens and closes with a fade when its owner asks for one** (owner: "add the fade in the
-  beginning of the video and the fade out in the end"): `FADES = (0.5, 1.5)` in the film. The render adds them to
-  the file after the checks and the forensics, picture and sound together, so the drawn frame 1 is still the hook.
-  A music video for the owner's channel always sets FADES.
+- **Every delivered film opens and closes with a fade** (owner: "add the fade in the beginning of the video and the
+  fade out in the end", and later "you keep forgetting"). A film that says nothing fades in over 0.5 s and out over
+  1.5 s (`render.FADES`); `FADES = (in, out)` in the film changes the lengths, and `FADES = None` is only for a loop
+  that must start and end on a full picture. The render adds the fades to the file after the checks and the forensics,
+  picture and sound together, so the drawn frame 1 is still the hook, and the live preview shows them. The END check
+  counts from the fade to black: a last title that lands too late for it needs a longer film, or a shorter fade. **check**
+- **A shape that moves keeps its hand-drawn line.** The wobble of a hand-drawn brand is seeded with `core.grip(x, y)`,
+  which changes slowly with the place; a seed rounded from the place gave a moving card a new outline every 7 px, up to
+  30 times a second. **check** (`tests/`)
 - **A big thing that slides in is eased once and takes its time**: a panel, a page or a side bar that crosses a
   third of the screen eases over at least 0.45 s, and the drawing code uses the film's eased k as given (a second
   ease bunched `comic.panel`'s slide into four frames, which the render's forensics flag as a jump). Anything that
@@ -121,7 +126,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Every cut is on a beat**, within 0.05 s, or listed in `OFFBEAT` with a reason. **check**
 - **No typed seconds** for things that follow the sound: ask the track (`T.at('word')`, `T.beat_near(t)`).
 - **Beats come from the waveform**, never from a BPM grid, and the map is checked by its fit, not by ear: its
-  beats fit the song better than the same beats half a beat later (`motionkit.beats` warns otherwise).
+  beats fit the song better than the same beats half a beat later (`motionkit.beats` warns otherwise). The hits must
+  also not come 20 ms or more after the beats all through the song: maps made before 21 Dec 2026 run 24 to 28 ms early,
+  and `--score` says so. Make such a map again when the film is changed. **check** (`python -m motionkit.beats --check`)
 - **A drum stem gives the beats, the mix gives the bars**: with `--stem`, read both fit lines and the bar distance
   (`motionkit.beats` warns when a bar line is over 0.05 s from every stem beat); `"onsets"` in beats.json says
   which map a film is on. **check** (`python -m motionkit.beats --check`)
@@ -804,7 +811,7 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   make a scene work: light the person. **check**
 - **Talking and singing use the visemes.** `figure.VISEMES` holds the nine mouth shapes of lip sync (rest, MBP, EE,
   EH, AA, OH, OO, FV, L); `speech.lipsync(words)` turns timed words (the film's `timing/`, any language with Latin
-  letters) into shapes, and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so
+  letters; `lang='pt'` for Portuguese, where the lips stay open in "bom" and the u of "que" is silent) into shapes, and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so
   the eyes keep acting. M, B and P always close the lips; a pause hands the mouth back to the expression; nothing
   pops. `-mouths.png` shows every shape on several builds, expressions and head turns.
 - **A machine's face is a screen** (`robots.screen_face`): the same expression names as people's faces, drawn as lit

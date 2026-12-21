@@ -1030,8 +1030,9 @@ python -m motionkit.craft --selftest                      # each check catches i
 one frame (a **pop**), a **jump** of the whole picture, a **frozen** stretch, a brightness **dip**, and the sound
 more than 20 ms off the song at the start or the end. Cuts, seams, camera punches and shakes and the film's `HOLDS`
 are skipped; a meant finding goes in `FORENSICS = [(t0, t1, 'why')]`. `--strip out/found.png` crops each finding
-at full size: before, on it, after. `FADES = (in, out)` in a film opens the delivered file from black and closes it to black,
-picture and sound together; the render adds them after the checks and the forensics, so frame 1 is still checked as the hook. Its first run found pops in four of the shared scenes (lights, notes and mugs
+at full size: before, on it, after. Every delivered file opens from black over 0.5 s and closes to black over 1.5 s, picture
+and sound together; `FADES = (in, out)` in a film changes the lengths and `FADES = None` leaves them out. The render adds them
+after the checks and the forensics, so frame 1 is still checked as the hook. Its first run found pops in four of the shared scenes (lights, notes and mugs
 switching on in one frame, a log that jumped a line at a time); they are fixed.
 
 ## What is inside
@@ -1039,6 +1040,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | Path | What it is |
 |---|---|
 | `motionkit/` | the engine: drawing, type, brand tokens, camera, acting, ambient motion, depth, people, moving lyrics, timing, beats, checks, renderer, live preview, catalog, templates and batches |
+| `tests/` | the engine's own tests: `python -m unittest discover tests` (seconds, nothing to install) |
 | [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
 | [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
 | `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |

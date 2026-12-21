@@ -96,7 +96,8 @@ class Camera:
         """hold the previous view until t, then jump (for a cut between shots that frame differently)"""
         self.cuts.append(t)
         if self.keys:
-            p = self.keys[-1]
+            p = [k for k in self.keys if k[0] <= t]            # keys may be written in any order: the view before the cut
+            p = p[-1] if p else self.keys[0]
             self.keys.append((t - 1e-4, p[1], p[2], p[3], C.inout))
         return self.key(t, zoom, x, y)
 

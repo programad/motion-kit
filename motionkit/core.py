@@ -14,6 +14,8 @@ W, H = (int(v) for v in os.environ.get('MK_SIZE', '1920x1080').split('x'))
 FPS = 30
 RS = 1.0            # the scale of the render in progress (0.25 for a quick look); the renderer sets it
 T = 0.0             # the time of the frame in progress; the renderer sets it (the hand-drawn line boils with it)
+ZOOM = 1.0          # how much the camera enlarges the shot being drawn (the renderer sets it; 1 on an overlay). Textures
+                    # and wobbles divide by it, so a camera push enlarges a drawing instead of redrawing its strokes
 CAMERA = None       # the film's camera, if it has one; the renderer sets it (depth layers read it for parallax)
 KIT = os.path.dirname(os.path.abspath(__file__))
 TAU = 2 * math.pi
@@ -310,6 +312,13 @@ def hand_on():
     return HAND['wobble'] > 0
 
 
+def grip(x, y):
+    """where in the noise a shape's rough edge and grain start, from its place in its own frame: a noise seed that
+    changes slowly and without a step (one bump of noise1 per 160 px), so two neighbours differ and yet a shape moved by
+    its coordinates keeps its edge instead of drawing a new one every few px. For noise1's seed, never for rnd()."""
+    return (x + 0.73 * y) * 0.0002
+
+
 def wobble_path(ctx, amp=None, step=10.0, seed=0):
     """Replace the current path with a hand-drawn copy: flattened, then every point pushed along the line's normal by
     smooth noise of `amp` screen px. The noise follows the length along the line and where the shape starts in its own
@@ -320,7 +329,7 @@ def wobble_path(ctx, amp=None, step=10.0, seed=0):
     path = ctx.copy_path_flat()
     ctx.new_path()
     m = ctx.get_matrix()
-    k = max(1e-4, math.sqrt(abs(m.xx * m.yy - m.xy * m.yx))) / RS     # user units -> screen px (at full size)
+    k = max(1e-4, math.sqrt(abs(m.xx * m.yy - m.xy * m.yx))) / RS / ZOOM     # user units -> screen px (at full size)
     a, st = amp / k, step / k
     tick = math.floor(T * HAND['boil']) if HAND['boil'] else 0
     subs, cur = [], []
@@ -345,7 +354,7 @@ def wobble_path(ctx, amp=None, step=10.0, seed=0):
             d = math.hypot(x1 - x0, y1 - y0)
             n = max(1, int(d / st))
             dense += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(1, n + 1)]
-        sd = seed + (round(pts[0][0] / 7) * 31 + round(pts[0][1] / 7) * 17) % 997 + tick * 7.31
+        sd = seed + grip(*pts[0]) + tick * 7.31
         out, s_len = [], 0.0
         N = len(dense)
         tot = sum(math.hypot(dense[j][0] - dense[j - 1][0], dense[j][1] - dense[j - 1][1]) for j in range(1, N)) * k / 70.0 or 1.0
@@ -614,12 +623,12 @@ def text(ctx, s, x, y, size, fill, fname='text', align='c', track=0.0, per_char=
     src(ctx, fill); ctx.fill()
     return w
 
-def wrap(s, max_w, size, fname='text'):
+def wrap(s, max_w, size, fname='text', track=0.0):
     """break s into lines no wider than max_w"""
     lines, cur = [], ''
     for word in s.split():
         trial = (cur + ' ' + word).strip()
-        if cur and text_w(trial, size, fname) > max_w:
+        if cur and text_w(trial, size, fname, track) > max_w:
             lines.append(cur); cur = word
         else:
             cur = trial
@@ -647,7 +656,7 @@ def text_mid(ctx, s, x, y, size, fill, fname='text', **kw):
 
 def text_box(ctx, s, x, y, w, h, size, fill, fname='text', align='c', pad=PAD, **kw):
     """One line inside the box x, y, w, h: shrunk until it fits with padding, centred on its cap height. Returns the size used."""
-    tw = text_w(s, 1.0, fname)
+    tw = text_w(s, 1.0, fname, kw.get('track', 0.0))
     k = min(size, w / (tw + 2 * pad) if tw > 0 else size, h / (1.0 + 2 * pad))
     tx = x + w / 2 if align == 'c' else x + pad * k if align == 'l' else x + w - pad * k
     text(ctx, s, tx, y + h / 2 + k / 2, k, fill, fname, align, **kw)
@@ -656,16 +665,17 @@ def text_box(ctx, s, x, y, w, h, size, fill, fname='text', align='c', pad=PAD, *
 def text_lines(ctx, lines, x, y, w, h, size, fill, fname='text', align='c', pad=PAD, gap=0.75, fills=None, **kw):
     """Several lines inside the box, as one block centred in it; all shrunk together until the block fits.
     lines may be a string (it is wrapped). fills: one colour per line, to highlight one. Returns the size used."""
+    track = kw.get('track', 0.0)
     if isinstance(lines, str):
         k = size
         for _ in range(12):
-            ls = wrap(lines, w - 2 * pad * k, k, fname)
+            ls = wrap(lines, w - 2 * pad * k, k, fname, track)
             if len(ls) * k + (len(ls) - 1) * gap * k + 2 * pad * k <= h or k < 8:
                 break
             k *= 0.92
         lines, size = ls, k
     n = len(lines)
-    widest = max(text_w(l, 1.0, fname) for l in lines) or 1.0
+    widest = max(text_w(l, 1.0, fname, track) for l in lines) or 1.0
     k = min(size, w / (widest + 2 * pad), h / (n + (n - 1) * gap + 2 * pad))
     block = n * k + (n - 1) * gap * k
     top = y + (h - block) / 2

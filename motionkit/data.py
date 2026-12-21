@@ -26,22 +26,13 @@ def _col(c):
     return style.CURRENT.col(c) if isinstance(c, str) else c
 
 
-def _fmt(v, decimals, sep):
-    s = f'{abs(v):.{decimals}f}'
-    whole, _, frac = s.partition('.')
-    if sep:
-        out = ''
-        for i, ch in enumerate(reversed(whole)):
-            out = ch + (sep if i and i % 3 == 0 else '') + out
-        whole = out
-    return whole + ('.' + frac if frac else '')
-
-
 def odometer(ctx, value, x, y, size, col='ink', fname='display', align='c', decimals=0, prefix='', suffix='', sep=',',
-             min_digits=1, roll=0.35):
+             min_digits=1, roll=0.35, tight=False):
     """a number shown as rolling digits (y = the baseline). The last digit rolls to the next over the last `roll`
     share of each unit; a digit before it turns over only while the ones after pass from 9 to 0, as on a meter.
-    The width never changes while it counts (min_digits): leading zeros keep their place unseen. Returns the width drawn"""
+    The width never changes while it counts (min_digits): leading zeros keep their place unseen; with tight=True a
+    place opens only as its first digit rolls in, for a number that follows something (the end of a bar). A film in
+    Portuguese passes sep='.', and the decimals then follow a comma. Returns the width drawn"""
     c = _col(col)
     scale = 10 ** decimals
     v = max(0.0, abs(value)) * scale
@@ -50,18 +41,11 @@ def odometer(ctx, value, x, y, size, col='ink', fname='display', align='c', deci
     digits = max(min_digits + decimals, len(str(whole)), decimals + 1)
     cell = max(C.text_w(d, size, fname) for d in '0123456789') * 1.04
     sepw = C.text_w(sep, size, fname) if sep else 0
-    dotw = C.text_w('.', size, fname)
+    dot = ',' if sep == '.' else '.'
+    dotw = C.text_w(dot, size, fname)
     pw = C.text_w(prefix, size, fname) if prefix else 0
     sw = C.text_w(suffix, size, fname) if suffix else 0
     neg = C.text_w('-', size, fname) * 1.2 if value < 0 else 0
-    n_int = digits - decimals
-    n_sep = (n_int - 1) // 3 if sep else 0
-    total = pw + neg + digits * cell + n_sep * sepw + (dotw if decimals else 0) + sw
-    cx = x - (total / 2 if align == 'c' else total if align == 'r' else 0)
-    if prefix:
-        C.text(ctx, prefix, cx, y, size, c, fname, 'l'); cx += pw
-    if neg:
-        C.text(ctx, '-', cx, y, size, c, fname, 'l'); cx += neg
     pitch = size * 1.5
     carry = C.smooth(C.clamp((frac - (1 - roll)) / roll)) if roll > 0 else 0.0     # the last digit: a soft step at the end of each unit
     pos = []                                               # from the last digit to the first: (digit, turn 0..1 to the next)
@@ -72,6 +56,16 @@ def odometer(ctx, value, x, y, size, col='ink', fname='display', align='c', deci
         pos.append((d, turning))
         turning = turning if d == 9 else 0.0               # a 9 that turns takes the next one with it
         rest //= 10
+    # how much of each place stands, from the last digit: 1, 0 for a leading zero, in between while its first digit rolls in
+    stands = [1.0 if j <= decimals or whole >= 10 ** j else pos[j][1] for j in range(digits)]
+    room = [s if tight else 1.0 for s in stands]
+    seps = [j for j in range(decimals + 3, digits, 3)] if sep else []       # the separator after digit j
+    total = pw + neg + sum(room) * cell + sum(room[j] for j in seps) * sepw + (dotw if decimals else 0) + sw
+    cx = x - (total / 2 if align == 'c' else total if align == 'r' else 0)
+    if prefix:
+        C.text(ctx, prefix, cx, y, size, c, fname, 'l'); cx += pw
+    if neg:
+        C.text(ctx, '-', cx, y, size, c, fname, 'l'); cx += neg
     for i in range(digits):
         j = digits - 1 - i                                 # index from the right
         d, turn = pos[j]
@@ -79,30 +73,30 @@ def odometer(ctx, value, x, y, size, col='ink', fname='display', align='c', deci
         ctx.rectangle(cx - 2, y - size * 1.22, cell + 4, size * 1.5)
         ctx.clip()
         oy = turn * pitch
-        blank = j > decimals and whole < 10 ** j           # a leading zero keeps its place unseen
-        show, cj = (0.0 if blank else 1.0), c
-        if not blank:
-            C.text(ctx, str(d), cx + cell / 2, y - oy, size, c, fname, 'c')
+        mid = cx + cell * room[j] / 2
+        if j <= decimals or whole >= 10 ** j:              # not a leading zero
+            C.text(ctx, str(d), mid, y - oy, size, c, fname, 'c')
         if turn > 0:                                       # the next digit rolls up from below (also the first one to stand here)
-            C.text(ctx, str((d + 1) % 10), cx + cell / 2, y - oy + pitch, size, c, fname, 'c')
+            C.text(ctx, str((d + 1) % 10), mid, y - oy + pitch, size, c, fname, 'c')
         ctx.restore()
-        cx += cell
-        left = j - decimals                                # whole digits still to come after this one
+        cx += cell * room[j]
         if decimals and j == decimals:
-            C.text(ctx, '.', cx, y, size, c, fname, 'l'); cx += dotw
-        elif sep and left > 0 and left % 3 == 0:
-            if show > 0.004:
-                C.text(ctx, sep, cx, y, size, cj, fname, 'l')
-            cx += sepw
+            C.text(ctx, dot, cx, y, size, c, fname, 'l'); cx += dotw
+        elif j in seps:
+            if stands[j] > 0.004:                          # it comes in with the digit before it
+                C.text(ctx, sep, cx, y, size, C.alpha(c, stands[j]), fname, 'l')
+            cx += sepw * room[j]
     if suffix:
         C.text(ctx, suffix, cx, y, size, c, fname, 'l')
     return total
 
 
 def count(ctx, a, b, k, x, y, size, col='ink', fname='display', align='c', decimals=0, prefix='', suffix='', sep=',', ease=None):
-    """count from a to b as k goes 0..1 (eased out by default: quick at first, settling on the number), on rolling digits"""
+    """count from a to b as k goes 0..1 (eased out by default: quick at first, settling on the number), on rolling digits.
+    a and b are rounded to `decimals`, so the last digit comes to rest whole"""
     e = (ease or C.out_cubic)(C.clamp(k))
-    width = len(_fmt(max(abs(a), abs(b)), 0, ''))
+    a, b = round(a, decimals), round(b, decimals)
+    width = len(str(int(max(abs(a), abs(b)))))
     return odometer(ctx, C.mix(a, b, e), x, y, size, col, fname, align, decimals, prefix, suffix, sep, min_digits=width)
 
 
@@ -237,7 +231,8 @@ def hbars(ctx, box, values, k, labels=None, cols=('accent',), track='muted', gap
             a = C.smooth(C.lin(k, t0, t0 + 0.25))
             C.text(ctx, labels[i], bx - size * 0.6, by + bh / 2 + size / 2, size, C.alpha(_col(text_col), a), fname, 'r')
         if show_values and kk > 0.02:
-            odometer(ctx, v * kk, bx + ww + size * 0.5, by + bh / 2 + size / 2, size, text_col, fname, 'l')
+            odometer(ctx, round(v) * kk, bx + ww + size * 0.5, by + bh / 2 + size / 2, size, text_col, fname, 'l',
+                     min_digits=len(str(int(abs(round(v))))), tight=True)
 
 
 def progress(ctx, x, y, w, h, k, col='accent', track='muted', t=None, track_a=0.25):
@@ -273,7 +268,8 @@ def timeline(ctx, x0, x1, y, stops, k, col='ink', hot='accent', lw=6, size=28, f
         u = i / max(1, n - 1)
         px = C.mix(x0, x1, u)
         reach = 0.12 / max(1, n - 1) + 0.04
-        pk = C.out_back(C.lin(k, u - reach, u + reach * 0.5), 2.2) if k > u - reach else 0.0
+        s0 = max(0.0, u - reach)                           # the first stop comes in from k = 0, the last is at rest at k = 1
+        pk = C.out_back(C.lin(k, s0, min(1.0, s0 + reach * 1.5)), 2.2) if k > s0 else 0.0
         if pk <= 0.001:
             continue
         hotc = _col(hot) if now == i else c
@@ -281,6 +277,6 @@ def timeline(ctx, x0, x1, y, stops, k, col='ink', hot='accent', lw=6, size=28, f
         if now == i:
             ctx.new_path(); ctx.arc(px, y, r * 1.9 * pk, 0, C.TAU)
             C.stroke(ctx, C.alpha(hotc, 0.6), lw * 0.5)
-        a = C.smooth(C.lin(k, u - reach, u))
+        a = C.smooth(C.lin(k, s0, s0 + reach))
         dy = (r * 2 + size * 1.25) if below else -(r * 2 + size * 0.35)
         C.text(ctx, s, px, y + dy + (8 if below else -8) * (1 - a), size, C.alpha(hotc if now == i else c, a), fname, 'c')

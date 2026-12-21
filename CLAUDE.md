@@ -19,6 +19,8 @@ scene variety, effects) before you write a film.
   (ready in seconds; frames drawn on demand, the whole sound in sync, the fades; a save reloads it). The person reviews
   and approves the film there; give them the link. Only for someone away from that computer (a phone),
   `python -m motionkit.preview film.py` writes a small MP4 to send. The master is rendered once, after approval.
+- When you change the engine (`motionkit/`, `tools/`), run its tests: `python -m unittest discover tests` (seconds). A
+  bug you fix there gets a test that fails without the fix.
 - Render only when the checks pass: `python -m motionkit.render film.py --out out/film.mp4 --max-mb 28`.
   Never pass `--no-check` for a final render, and never loosen a check to get a render through.
 - Sound first: words and beats in `timing/` before any shot. Beats come from `python -m motionkit.beats`; read

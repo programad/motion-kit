@@ -228,7 +228,7 @@ the preview.
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
 passes. After the render the forensics check the file itself (pops, jumps, frozen stretches, dips, and the sound
 within 20 ms of the song); a finding stops the delivery until it is fixed, and
-`python -m motionkit.forensics out/<slug>.mp4 --film films/<slug>/film.py --strip out/found.png` shows each one. If the person wants the file to open from black and close to black, set `FADES = (0.5, 1.5)` in the film: the render adds both fades, picture and sound, after the checks. Give them both files (the master and the small copy), say what you could not check, and ask them to
+`python -m motionkit.forensics out/<slug>.mp4 --film films/<slug>/film.py --strip out/found.png` shows each one. The file opens from black over 0.5 s and closes to black over 1.5 s, picture and sound, on its own; `FADES = (in, out)` in the film changes the lengths (`FADES = None` for a loop that must start and end on a full picture). Give them both files (the master and the small copy), say what you could not check, and ask them to
 watch it at normal speed, on a phone. Their remarks on the master go back through a preview before the next
 render.
 

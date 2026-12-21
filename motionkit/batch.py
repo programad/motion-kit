@@ -9,7 +9,7 @@ Every row is checked first against template.json (fields, limits, files) and the
 is too long is found before the first minute of rendering, not after the tenth video. Rows render one after
 another, each in its own process, into <out>/<name>.mp4; the name comes from the template's "file_name" field.
 """
-import argparse, csv, json, os, re, subprocess, sys
+import argparse, csv, json, os, re, subprocess, sys, unicodedata
 from . import template
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,15 +18,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def rows(path):
     """the rows of a .csv (a header line, then one version a line) or a .json (a list of objects)"""
     if path.lower().endswith('.json'):
-        with open(path) as f:
+        with open(path, encoding='utf-8-sig') as f:
             return json.load(f)
     with open(path, newline='', encoding='utf-8-sig') as f:
         return [{k.strip(): v for k, v in r.items() if k is not None} for r in csv.DictReader(f)]
 
 
 def slug(s):
-    """a file name from a value: 'Moss & Mallow' -> 'moss-mallow'"""
-    s = re.sub(r'[^a-z0-9]+', '-', str(s).lower().replace('&', ' ')).strip('-')
+    """a file name from a value: 'Moss & Mallow' -> 'moss-mallow', 'João' -> 'joao'"""
+    s = ''.join(c for c in unicodedata.normalize('NFKD', str(s)) if not unicodedata.combining(c))
+    s = re.sub(r'[^a-z0-9]+', '-', s.lower().replace('&', ' ')).strip('-')
     return s or 'version'
 
 

@@ -91,10 +91,11 @@ def bars(ctx, x, y, w, h, values, k=1.0, colors=('secondary',), labels=None, vma
     bw = w / (n + (n - 1) * gap)
     lab_h = 44 if labels else 0
     base = y + h - lab_h
+    lag = min(0.08, 0.4 / max(1, n - 1))             # the last bar starts by 0.4, so that it is whole at k = 1 too
     C.log_box(ctx, x, y, w, h, tag)
     for i, v in enumerate(values):
         bx = x + i * bw * (1 + gap)
-        bh = max(6.0, (h - lab_h) * v / vmax * C.out_cubic(C.lin(k, i * 0.08, 0.6 + i * 0.08)))
+        bh = max(6.0, (h - lab_h) * v / vmax * C.out_cubic(C.lin(k, i * lag, 0.6 + i * lag)))
         look.block(ctx, lambda bx=bx, bh=bh: C.rrect(ctx, bx, base - bh, bw, bh, min(12, bw / 4)), colors[i % len(colors)], shadow_k=0.6)
         if labels:
             C.text_box(ctx, labels[i], bx - bw * gap / 2, base + 6, bw * (1 + gap), lab_h - 6, 20, s.ink, 'text')
@@ -197,7 +198,9 @@ def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display'
     new, old = new.rjust(width), old.rjust(width)
     dw = max(C.text_w(d, size, fname) for d in '0123456789')
     cw = C.text_w(SEP, size, fname)
-    slots = [cw if ch == SEP else dw for ch in (new if k >= 0.5 else old)]
+    room = lambda ch: cw if ch == SEP else dw if ch.strip() else 0.0
+    grown = C.smooth(C.clamp(k))                          # a place that is new, or gone, opens or closes with the roll
+    slots = [C.mix(room(a), room(b), grown) for a, b in zip(old, new)]
     total = sum(slots)
     x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
     e = C.inout(C.clamp(k))

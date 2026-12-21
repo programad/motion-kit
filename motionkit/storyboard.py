@@ -15,8 +15,9 @@ A storyboard is `films/<slug>/storyboard.csv`, one row per shot (copy `examples/
     prop      the thing on screen that acts the line (a receipt, a price tag, a prompt card...)
     running   the running object's size, starting with a number ('3 boxes', '40', '120 % of budget')
     hits      what lands on a beat or a word, ';' between them ('ding on "bell"; shake on the drop')
-    seam      how this shot is entered: cut | smash | iris | whip | push | flash | brush | mist | leak | wind |
-              match | paint | dissolve | wipe | page
+    seam      how this shot is entered: cut | smash | iris | whip | push | flash | brush | mist | smoke | snow | leak |
+              wind | match | paint | dissolve | wipe | page | slide | blinds | clock | tiles | dots | doors | spin |
+              panels | glitch (motionkit/transitions.py)
     lyric     where the words sit: left | right | top | bottom | centre | band | screen | none
     ideas     the other pictures thought of for this line and dropped, '|' between them (at least two)
     allow     (optional) a reason that lets this row break a pace or variety rule (a deadpan hold, a payoff)
@@ -32,8 +33,8 @@ import argparse, csv, math, re, sys
 COLS = ['shot', 'start', 'end', 'words', 'place', 'framing', 'cast', 'colour', 'verb', 'prop', 'running', 'hits',
         'seam', 'lyric', 'ideas']
 FRAMINGS = {'wide', 'medium', 'close', 'insert', 'graphic'}
-SEAMS = {'cut', 'smash', 'iris', 'whip', 'push', 'flash', 'brush', 'mist', 'leak', 'wind', 'match', 'paint',
-         'dissolve', 'wipe', 'page'}
+SEAMS = {'cut', 'smash', 'iris', 'whip', 'push', 'flash', 'brush', 'mist', 'smoke', 'snow', 'leak', 'wind', 'match', 'paint',
+         'dissolve', 'wipe', 'page', 'slide', 'blinds', 'clock', 'tiles', 'dots', 'doors', 'spin', 'panels', 'glitch'}
 LYRIC = {'left', 'right', 'top', 'bottom', 'centre', 'center', 'band', 'screen', 'none'}
 VAGUE = {'', '-', 'none', 'n/a', 'na', 'tbd', 'todo', '?', 'something', 'some effect', 'effect', 'stuff'}
 
@@ -46,8 +47,11 @@ IDEAS = 2               # dropped ideas a row lists, so the chosen picture beat 
 
 
 def _num(s):
-    m = re.search(r'-?\d+(?:[.,]\d+)?', s or '')
-    return float(m.group(0).replace(',', '.')) if m else None
+    m = re.search(r'-?\d{1,3}(?:,\d{3})+(?!\d)|-?\d+(?:[.,]\d+)?', s or '')
+    if not m:
+        return None
+    n = m.group(0)
+    return float(n.replace(',', '') if re.fullmatch(r'-?\d{1,3}(?:,\d{3})+', n) else n.replace(',', '.'))     # 1,200 boxes; 1,5 l
 
 
 def _cast(s):
@@ -56,12 +60,21 @@ def _cast(s):
 
 def load(path):
     """the storyboard's rows as dicts, with start, end and dur as floats"""
-    with open(path, newline='', encoding='utf-8') as f:
-        rows = [r for r in csv.DictReader(f) if any((v or '').strip() for v in r.values())]
+    with open(path, newline='', encoding='utf-8-sig') as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r.pop(None, None):
+            raise SystemExit(f'{path}: the row of shot {r.get("shot") or "?"} has more cells than the header: a text with a comma in it '
+                             f'goes between double quotes')
+    rows = [r for r in rows if any((v or '').strip() for v in r.values())]
     for r in rows:
         for k in list(r):
             r[k] = (r[k] or '').strip()
-        r['start'], r['end'] = float(r.get('start') or 0), float(r.get('end') or 0)
+        try:
+            r['start'], r['end'] = float(r.get('start') or 0), float(r.get('end') or 0)
+        except ValueError:
+            raise SystemExit(f'{path}: shot {r.get("shot") or "?"} starts at {r.get("start")!r} and ends at {r.get("end")!r}: write both in '
+                             f'seconds, like 12.5') from None
         r['dur'] = r['end'] - r['start']
     return rows
 

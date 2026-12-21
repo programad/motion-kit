@@ -96,7 +96,7 @@ class Block:
         sizes = []
         for row in rows:
             unit = sum(C.text_w(self.texts[i], 1.0, self.fname) for i in row) + 0.32 * (len(row) - 1)
-            sizes.append(min(size, w / unit))
+            sizes.append(min(size, w / unit) if unit > 0 else size)      # a row of only a dash or a quote mark takes no width
         total = sum(sizes) + gap * sum(sizes[:-1])
         if total > h:
             sizes = [s * h / total for s in sizes]

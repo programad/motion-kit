@@ -39,7 +39,7 @@ class Values(dict):
 
 def spec(folder='.'):
     """template.json of a film folder"""
-    with open(os.path.join(folder, 'template.json')) as f:
+    with open(os.path.join(folder, 'template.json'), encoding='utf-8') as f:
         return json.load(f)
 
 

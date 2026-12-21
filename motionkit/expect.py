@@ -105,6 +105,8 @@ class visible(Expect):
             gap = next((t for t in tr.times(self.by, self.until) if not _shown(tr.box(self.tag, t))), None)
             if gap is not None:
                 return f'off screen at {gap:.2f}s, before {self.until:.2f}s: hold it longer, or set until={gap:.2f}'
+        elif not _shown(tr.box(self.tag, self.by)):
+            return f'on screen from {seen[0]:.2f}s but gone again after {seen[-1]:.2f}s, before {self.by:.2f}s: hold it longer, or set by={seen[-1]:.2f}'
 
 
 class gone(Expect):
@@ -202,7 +204,7 @@ class in_frame(Expect):
 
     def __init__(self, tag, t0=0.0, t1=None, margin=0.0):
         self.tag, self.t0, self.t1, self.m = tag, t0, t1, margin
-        self.what = f'{tag!r} whole in frame {t0:.2f}-{(t1 or 0):.2f}s'
+        self.what = f'{tag!r} whole in frame from {t0:.2f}s to {"the end" if t1 is None else f"{t1:.2f}s"}'
 
     def judge(self, tr):
         """None when it holds, else what happened instead and what to change"""

@@ -109,11 +109,10 @@ def use(S):
 
 
 def load(path):
-    """Read a brand file and make it the current style. Returns it."""
-    global CURRENT
-    with open(path) as f:
+    """Read a brand file and make it the current style, with the kit's own fonts back wherever this brand names none.
+    Returns it."""
+    with open(path, encoding='utf-8') as f:
         d = json.load(f)
     merged = dict(DEFAULTS, **d)
     merged['colors'] = dict(DEFAULTS['colors'], **d.get('colors', {}))
-    CURRENT = Style(merged, os.path.dirname(os.path.abspath(path)))
-    return CURRENT
+    return use(Style(merged, os.path.dirname(os.path.abspath(path))))

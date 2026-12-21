@@ -188,11 +188,12 @@ def main(argv=None):
             bad.append(f'shot {n} {name}: {p}')
     path = os.path.join(os.path.dirname(os.path.abspath(a.film)), 'sense.md')
     if not os.path.exists(path):
-        with open(path, 'w') as f:
+        with open(path, 'w', encoding='utf-8') as f:
             f.write(template(m, found))
         bad.append(f'sense.md written: answer every question from the crops, then run this again')
     else:
-        ans = answers(open(path).read())
+        with open(path, encoding='utf-8') as f:
+            ans = answers(f.read())
         for (n, name) in found:
             got = ans.get(n)
             if got is None:
