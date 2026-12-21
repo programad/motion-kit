@@ -579,6 +579,48 @@ the same picture as the render (two frames of each clip compared), at about 30 m
 New checks: `critters.every_side` (from every 15 degrees: a body and never a sliver, both eyes from the front, none
 from behind, what is at the back in front from behind), `turn.check`, and the recording's own test in `rig.check`.
 
+## Round 21: any number of legs, any number of wings (owner: "layers that should be behind appear in front", 21 Dec)
+
+Owner, on the owl turned away: "we can still see the legs coming to the front... Maybe we need to find a way to make this
+work for any kind of anatomy, animal, shape, how many legs, how many wings. It shouldn't matter." And on its turn: the eye on
+the side it turns to "will disappear first", and the beak "looks like a growing when it reaches the side view".
+
+**What was wrong.** A drawn animal has one paint order, and a leg does not: it is behind the belly, comes out under it, passes
+in front of the leg beside it. Every rule we had chose an order per limb (a layer that fades, a copy that slides in, a
+part clipped by one ball), so each new limb was a new special case, and each direction nobody had looked at was a chance to
+be wrong. Rive switches the order in one step while a part is hidden; that needs a person who keys every turn.
+
+**One rule: what is nearest is what is seen** (`motionkit/anatomy.py`). A limb is a form in space, not a layer: a soft tube
+(leg, arm, tail, neck, feeler, toe, claw), a plate (wing, ear, fin) or a spot on a ball (eye, dot). The body is balls and
+eggs, or one more tube. For the pose of the moment the kit works out, point by point on a fine grid, where a limb is
+nearer to the lens than the body and than the limbs it crosses. The limb is painted whole behind, and once more in front inside
+exactly that region. There is no order to choose and no moment when it flips, so nothing pops: a region grows from nothing.
+Limbs grow out of limbs (toes with claws on a leg, a jaw on a head), each by the same rule. The idea is known as local layering
+(McCann and Pollard, see docs/MASCOT-RESEARCH.md): the order belongs to each overlap, not to the whole drawing.
+
+**The owl and the bee are on it.** The owl keeps its hand-placed body; its legs (thigh, shank, toes, claws), its three tail
+feathers and its beak (upper, lower, mouth, tongue) are limbs, and its flat wings go behind the body only where
+the body is nearer (`Anatomy.over`). The beak is one form in space, so it has one size: its length seen from the side is what
+points at us from the front. The near eye is never wider than from the front, the far one narrows and leaves last, at the edge
+of the head. The bee's six legs and four wings are limbs on her thorax. The snail was looked at from 12 sides and needed none.
+
+**A whole animal can be grown** (`anatomy.grown`, `examples/mascot-lab/beasts.py`): a flamingo (two legs), a fox (four), a
+dragon (four and two wings), a ladybird (six), a spider (eight), an octopus (eight arms), a centipede (twenty). Each is 20 to 40
+lines that only say where its forms are; `gait` and `step` walk any number of legs. They turn, walk and blink from the start.
+They are the proof of the rule, plainer than the hand-drawn three, and not finished characters.
+
+**Checked, not trusted.** `anatomy.wrong_layers` paints an animal with every limb in a flat colour of its own and compares each
+point with what is really nearest there. `critters.py --check` runs it on the owl and the bee from every 20 degrees, in every
+pose, dancing and travelling; `beasts.py --check` on the seven from every 30 degrees; `python -m motionkit.anatomy` on
+animals made at random. It found faults no one had seen (a toe over its own claw, a neck over a wing).
+
+**Recording.** `lab.py` shares a clip's frames over all the cores (`rig.join`), makes the MP4 from the page's own recording
+(`rig.play`, so both show the same), and checks for pops in it on the way (`--pops --page`). Outlines are written as steps from
+point to point: about 40% smaller. The player has one sound for the whole page, so none can be left playing.
+
+What it costs: the owl takes about 0.3 s a frame to draw (0.02 s before), because regions are worked out for every limb. The
+page plays recordings and is not slower.
+
 ## How good it is (honest)
 
 - Checked as stills and strips, frame by frame for pops, with the numeric self-tests, and the page plays in a headless
@@ -598,8 +640,8 @@ from behind, what is at the back in front from behind), `turn.check`, and the re
    Then a script layer for stories: who enters, faces whom, says what, on one clock.
 2. **A kids-song test**: a short original children's song with a separate vocal stem (Suno stems), one mascot
    singing and dancing, to judge lip sync on singing for real. Needs a destination decided.
-3. **More hand-drawn animals**, once the three are approved. A long one (a dog, a fish, a caterpillar) starts from
-   `motionkit.turn`, as the bee does; a round one from a cage and side keys, as the owl does.
+3. **More hand-drawn animals**, once the three are approved. Start by growing it whole (`motionkit.anatomy`, as in
+   `beasts.py`): it stands, turns and walks at once. Then draw over its body by hand what makes it a character.
 4. **Interactive runtime**: a small JS port of `rig` (bones, skin, springs, states) so a page can react to
    clicks and live audio like a `.riv` file. Today the page plays baked frames.
 5. **Rive import/export** is not worth it: `.riv` is a binary editor format; drawing in code keeps everything in

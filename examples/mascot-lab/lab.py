@@ -33,6 +33,7 @@ from motionkit import character  # noqa: E402
 import crew  # noqa: E402
 import zoo  # noqa: E402
 import critters  # noqa: E402
+import beasts  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
 GROUND = 640
@@ -886,6 +887,26 @@ def clip_critters_turn():
     return dur, draw, None
 
 
+def clip_beasts():
+    """animals grown whole, from two legs to twenty: they walk all the way round, and nobody told a leg when to be in front"""
+    dur, cast = 12.0, (('flamingo', 150, 356, 0.62), ('fox', 430, 352, 0.72), ('dragon', 765, 352, 0.7), ('spider', 1096, 352, 0.78),
+                       ('ladybird', 220, 664, 0.86), ('octopus', 610, 664, 0.8), ('centipede', 1010, 658, 0.94))
+
+    def draw(cv, t):
+        for y in (300, 610):                                           # two shelves to stand on
+            cv.fill([('M', 0, y), ('L', W, y), ('L', W, y + 86), ('L', 0, y + 86), ('Z',)], 'floor')
+        for i, (nm, x, y, sc) in enumerate(cast):
+            wide = dict(flamingo=70, fox=130, dragon=150, spider=170, ladybird=130, octopus=180, centipede=170)[nm]
+            cv.fill(rig.ellipse(x, y - 3, wide * sc, 14 * sc), 'ink', 0.10)
+            yaw = 360.0 * t / dur - 28.0 * i
+            pace = dict(flamingo=1.0, fox=1.25, dragon=1.0, spider=1.5, ladybird=1.75, octopus=0.5, centipede=1.25)[nm]
+            near = (t + 0.7 * i) % 3.4
+            blink = max(1.0 - abs(near - 0.12) / 0.1, 0.0)
+            beasts.BEASTS[nm].draw(cv, dict(yaw=yaw, walk=pace * t, go=1.0, t=t, blink=blink), x, y, sc)
+        label(cv, 'Any number of legs')
+    return dur, draw, None
+
+
 def clip_critters_talk():
     """the three share a narration: a beak, a bee's small jaws and a snail's mouth each take the shapes of the sounds,
     the speaker nods on the loud syllables, and the other two turn to listen"""
@@ -982,7 +1003,7 @@ def clip_arms():
                     'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
 
 
-CLIPS = dict(critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+CLIPS = dict(critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, beasts=clip_beasts, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
     critters_alive='Built the way Rive\'s character files are: poses a few frames apart on 16 to 27 channels, one ease, and every '
@@ -992,6 +1013,8 @@ NOTES = dict(
              'touch past the pose and settles, and the loose parts arrive last.',
     critters_sing='Each dance is a keyed clip locked to the beats: down and squashed on the beat, up between beats, the sway '
                   'over a bar, the beat running out through wings, tufts, legs and stalks. The mouths take open, round and wide shapes.',
+    beasts='Two legs, four, six, eight, twenty, two wings, eight arms. Each animal is only its forms in space; nobody says which leg is in '
+           'front. At every point of the picture what is nearest is what is painted (motionkit.anatomy), so they can face any way.',
     critters_go='They turn to where they are going, travel, and turn back to us. A hop with a crouch, a push, open wings and a landing '
                 'that gives; a flight that banks with trailing legs; a crawl where the neck reaches, the foot stretches and the '
                 'house is pulled up last.',
@@ -1048,7 +1071,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', beasts='NEW: any number of legs', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 
@@ -1081,8 +1104,9 @@ def sheet(name, dur, draw, out):
     surf.write_to_png(out)
 
 
-def _popped(nm, first, last, step, sc=0.25):
-    """the pop check over frames first..last of a clip: (what popped, the worst blob, the quickest move)"""
+def _popped(nm, first, last, step, sc=0.25, data=None):
+    """the pop check over frames first..last of a clip: (what popped, the worst blob, the quickest move). data = a recording that
+    starts at `first`: its frames are played, not drawn again"""
     import cairo
     res = CLIPS[nm]()
     draw, bad = res[1], []
@@ -1095,7 +1119,11 @@ def _popped(nm, first, last, step, sc=0.25):
         ctx.paint()
         cv = rig.CairoCanvas(ctx, PAL)
         cv.show_guides = False
-        draw(cv, t)
+        i = round(t * FPS, 6) - first
+        if data and i == int(i) and 0 <= i < len(data['frames']):
+            rig.play(data, int(i), cv)
+        else:
+            draw(cv, t)
         return np.frombuffer(surf.get_data(), np.uint8).reshape(int(H * sc), -1, 4)[:, :, :3].astype(np.int16)
 
     def blob(a, b):
@@ -1138,11 +1166,15 @@ def pops(names, step=1, jobs=None):
             n = int(res[0] * FPS)
             cuts = [n * k // jobs // step * step for k in range(jobs)] + [n]
             parts = [pool.submit(_popped, nm, a, min(b + step, n), step) for a, b in zip(cuts, cuts[1:])]      # each part ends on the next one's first frame
-            parts = [p.result() for p in parts]
-            bad += [x for p in parts for x in p[0]]
-            print(f'pops {nm}: worst blob {max(p[1] for p in parts)} (limit {POP_AREA}), quickest move {max(p[2] for p in parts)} (limit {FAST_AREA})', flush=True)
+            bad += _pops_of(nm, [p.result() for p in parts])
     print('\n'.join(bad) if bad else 'pops: none')
     return bad
+
+
+def _pops_of(nm, parts):
+    """say what the pop check found in the parts of a clip"""
+    print(f'pops {nm}: worst blob {max(p[1] for p in parts)} (limit {POP_AREA}), quickest move {max(p[2] for p in parts)} (limit {FAST_AREA})', flush=True)
+    return [x for p in parts for x in p[0]]
 
 
 POP_R = 3                  # at quarter size: a strip up to 6 px wide (24 px of the film) is motion, not a pop
@@ -1150,13 +1182,22 @@ FAST_AREA = 260            # a move that changes more than this in one frame is 
 POP_AREA = 12              # more solid changed pixels than this in one frame is a pop
 
 
-def _page(nm, out):
-    """record a clip for the live page into a folder (its data and its sound); returns what player_page needs"""
-    dur, draw, audio, extra = (*CLIPS[nm](), {})[:4]
+def _record(nm, a, b, last=0):
+    """frames a..b of a clip as a recording, and (last = the clip's number of frames) what the pop check finds in it"""
+    draw = CLIPS[nm]()[1]
     rc = rig.RecordCanvas(PAL)
-    for i in frames(dur):
+    for i in range(a, b):
         draw(rc, i / FPS)
         rc.end_frame()
+    data = rc.data(W, H, FPS, 'rgb(255,246,230)')
+    found = _popped(nm, a, min(b + 1, last), 1, data=data) if last else None
+    data.pop('_built', None)
+    return data, found
+
+
+def _page(nm, out, data):
+    """write a clip's recording for the live page into a folder (its data and its sound); returns what player_page needs"""
+    dur, _, audio, extra = (*CLIPS[nm](), {})[:4]
     src = ''
     if audio:
         src = f'{nm}.mp3'
@@ -1165,17 +1206,17 @@ def _page(nm, out):
                         '-af', 'afade=t=in:d=0.15', '-ac', '1', '-b:a', '96k', os.path.join(out, src)], check=True)
     fn = os.path.join(out, f'{nm}.json')
     with open(fn, 'w') as f:
-        f.write(rig.pack(rc.data(W, H, FPS, 'rgb(255,246,230)')))
-    print('page', nm, len(rc.frames), 'frames', os.path.getsize(fn) // 1024, 'KB', flush=True)
+        f.write(rig.pack(data))
+    print('page', nm, len(data['frames']), 'frames', os.path.getsize(fn) // 1024, 'KB', flush=True)
     return dict(extra, name=TITLES.get(nm, nm), sub='pointer' if 'grid' in extra else f'{dur:.1f} s' + (' · sound' if audio else ''),
                 data=f'{nm}.json', audio=src, note=NOTES.get(nm, ''))
 
 
-def _mp4(nm, out):
-    """a clip as a small video with its sound, for a phone (a preview, never a master)"""
+def _mp4(nm, out, data):
+    """a clip's recording as a small video with its sound, for a phone (a preview, never a master)"""
     import cairo
     from motionkit.render import TO_709, AS_709
-    dur, draw, audio = CLIPS[nm]()[:3]
+    audio = CLIPS[nm]()[2]
     snd = ['-ss', str(audio[1]), '-to', str(audio[2]), '-i', audio[0], '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '128k',
            '-shortest'] if audio else []
     enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', *snd,
@@ -1183,12 +1224,11 @@ def _mp4(nm, out):
                             os.path.join(out, f'{nm}.mp4')], stdin=subprocess.PIPE)
     surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
     ctx = cairo.Context(surf)
-    for i in frames(dur):
+    cv = rig.CairoCanvas(ctx, PAL)
+    for i in range(len(data['frames'])):
         ctx.set_source_rgba(*PAL['bg'])
         ctx.paint()
-        cv = rig.CairoCanvas(ctx, PAL)
-        cv.show_guides = False
-        draw(cv, i / FPS)
+        rig.play(data, i, cv)
         surf.flush()
         enc.stdin.write(surf.get_data())
     enc.stdin.close()
@@ -1204,14 +1244,14 @@ def main():
     ap.add_argument('--page')
     ap.add_argument('--mp4', help='a folder for small videos of the clips')
     ap.add_argument('--only')
-    ap.add_argument('--pops', action='store_true', help='check every clip for frames that pop')
+    ap.add_argument('--pops', action='store_true', help='check every clip for frames that pop (with --page or --mp4: in what is recorded)')
     ap.add_argument('--pt-audio')
     ap.add_argument('--pt-words')
     ap.add_argument('--pt-from', type=float, default=0.0)
     ap.add_argument('--pt-to', type=float, default=10.0)
     a = ap.parse_args()
     names = a.only.split(',') if a.only else list(CLIPS) + (['pt'] if a.pt_audio else [])
-    if a.pops:
+    if a.pops and not (a.page or a.mp4):
         sys.exit(1 if pops([n for n in names if n != 'pt']) else 0)
     if a.pt_audio:
         CLIPS['pt'] = lambda: clip_pt(a.pt_audio, a.pt_words, a.pt_from, a.pt_to)
@@ -1222,12 +1262,25 @@ def main():
             sheet(nm, *CLIPS[nm]()[:2], os.path.join(a.sheet, f'{nm}.png'))
             print('sheet', nm)
     from multiprocessing import get_context
-    with get_context('fork').Pool() as pool:                 # a clip to a core
-        page = pool.starmap_async(_page, [(nm, a.page) for nm in names if a.page], 1)
-        pool.starmap(_mp4, [(nm, a.mp4) for nm in names if a.mp4], 1)
-        page = page.get()
+    page, bad = [], []
+    if a.page or a.mp4:
+        with get_context('fork').Pool() as pool:             # a clip is recorded a second at a time, over all the cores
+            jobs = [(nm, [pool.apply_async(_record, (nm, i, min(i + FPS, n), n if a.pops and 'grid' not in str(rest) else 0)) for i in range(0, n, FPS)])
+                    for nm in names for dur, _, _, *rest in [CLIPS[nm]()] for n in [len(frames(dur))]]
+            out = []
+            for nm, parts in jobs:
+                parts = [p.get() for p in parts]
+                if parts[0][1]:
+                    bad += _pops_of(nm, [p for _, p in parts])
+                data = rig.join([d for d, _ in parts])
+                out += [(f is _page, pool.apply_async(f, (nm, d, data))) for f, d in ((_page, a.page), (_mp4, a.mp4)) if d]
+            done = [(is_page, r.get()) for is_page, r in out]
+        page = [r for is_page, r in done if is_page]
     if a.page:
         open(os.path.join(a.page, 'index.html'), 'w').write(rig.player_page(page, 'Mascot lab: Rive-style rig in Motion Kit'))
+    if a.pops:
+        print('\n'.join(bad) if bad else 'pops: none')
+        sys.exit(1 if bad else 0)
 
 
 if __name__ == '__main__':

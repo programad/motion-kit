@@ -316,7 +316,8 @@ broken; the others are for whoever writes the film (you, or Claude).
 - Fourth remark, same day, on the ball-and-tube puppets: "still terrible. We need more complex shapes. Right now
   you're just using ellipses... I still see too many things changing a layer position, and it's very abrupt, very
   violent... sometimes it's flickering... merging shapes, shape shifting." Three rules:
-  - **The paint order of a character never changes between frames.** No sorting by depth. A part that can be in
+  - **The paint order of a character never changes between frames.** No sorting by depth (limbs on `motionkit.anatomy` are the
+    exception: they are compared point by point, which cannot flip; see the twenty-first remark). A part that can be in
     front or behind (an arm, a tail, a snout, a scarf) is drawn behind and again in front with an opacity that
     follows its depth, and its rest pose must be decided (fully behind or fully in front, never half). Rive itself
     can only key draw order as a hard switch; its artists hide the switch, we dissolve it.
@@ -573,6 +574,23 @@ broken; the others are for whoever writes the film (you, or Claude).
   - **Turn first, then go**: an animal faces where it travels, and turns back to us when it arrives. A stop at
     each eighth is held long enough to read.
   - **A landing gives at the speed it arrived with** (`critters.SINK`); a squash that starts from zero reads as a snap.
+- Twenty-first remark (21 Dec, with a screenshot of the owl turned away): "better than before. I still see some problems where
+  some layers that should be behind appear in the front. Like for example, the owl's leg... find a way to make this work for
+  any kind of anatomy, animal, shape, how many legs, how many wings. It shouldn't matter." Rules:
+  - **What is nearest is what is seen**, at every point of the picture. A limb of an animal that turns is a form in space
+    on `motionkit.anatomy` (tube, plate, spot), never a layer with an order of its own, whatever its kind and however many
+    there are. No exception written for one leg of one animal. **check** (`anatomy.wrong_layers`, in `critters.py --check`
+    and `beasts.py --check`, from every side, in poses and on the move)
+  - **A leg starts inside the body and its foot stands under it**, from every side. **check** (`critters.drawn_right`)
+  - **A thing keeps its size as the animal turns** (the owner: the beak "looks like a growing when it reaches the side view"):
+    a beak is one form in space, so its longest view is at most 1.35 times its shortest, and it still stands out in
+    profile. **check** (`critters.drawn_right`)
+  - **The eye on the side it turns to is the last to go**: it narrows, moves to the edge of the head and leaves there; the near
+    eye is never wider than it is from the front. **check** (`critters.drawn_right`)
+  - **A new animal starts grown** (`anatomy.grown`, `examples/mascot-lab/beasts.py`): its forms first, all the way round and
+    walking, and only then a hand-drawn body over them.
+  - **One page, one sound**: a player stops what it plays when another clip is picked, while one loads and when the page is
+    out of sight ("the music never stops until it finishes"). **check** (`rig.check`)
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

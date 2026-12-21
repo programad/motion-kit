@@ -65,6 +65,14 @@ ch = presets.build(dict(name='Tobi', head='egg', ears='long', muzzle='round', no
    space (`motionkit.turn`: `outline` round rings and balls, `nearer` for what comes in front from behind), with its marks and
    face drawn on it; the worked examples are `examples/mascot-lab/bee.py` and `snail.py`, and `critters.every_side`
    checks that it has a front, a back and everything between.
+6. **Legs, wings, tails, beaks and feelers are never layers with an order.** On an animal that turns they are limbs in
+   space (`motionkit.anatomy`), as many as it has: what is nearest is painted in front, point by point. Two ways:
+   - *grown whole* (start here for a new animal): `anatomy.grown(fn)`, where `fn(pose)` returns the body as a `Tube` with
+     everything that grows out of it as `kids`. Copy the nearest one in `examples/mascot-lab/beasts.py` (two, four, six,
+     eight or twenty legs, wings, arms without bones) and change its forms; `gait` and `step` make it walk.
+   - *on a hand-drawn body*: `an = Anatomy(art, view)`, the body as `Egg`s (`an.mass`), each limb with `an.grow`, then
+     `an.behind()` before the body in the paint order and `an.front()` after it (the owl and the bee).
+   Then `anatomy.wrong_layers` from every 30 degrees, standing and in a step, must return nothing.
 
 ## 3. Make it act
 

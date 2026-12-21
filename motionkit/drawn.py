@@ -591,14 +591,19 @@ class Art:
             if it.get('tag') and it['tag'] not in wear:
                 continue
             if it['kind'] == 'live':
+                on = []                                                    # the clips that are on: the next shape changes only what differs
                 for sh, col, al, clips, lw in it['fn'](pose, W):
                     if al < 0.01 or any(c is None for c in clips):
                         continue
-                    for c in clips:
-                        cv.clip(c)
-                    cv.stroke(sh, col, lw, al) if lw else cv.fill(sh, col, al)
-                    for c in clips:
+                    same = next((i for i, (p, q) in enumerate(zip(on, clips)) if p is not q), min(len(on), len(clips)))
+                    for _ in on[same:]:
                         cv.unclip()
+                    for c in clips[same:]:
+                        cv.clip(c)
+                    on = list(clips)
+                    cv.stroke(sh, col, lw, al) if lw else cv.fill(sh, col, al)
+                for _ in on:
+                    cv.unclip()
                 continue
             if it['kind'] == 'skin':
                 from .puppet import circles, merge, to_shape

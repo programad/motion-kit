@@ -13,6 +13,21 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Stands: the film's preview is with its owner. Next, once approved: its two mascots, card, phone cord, receipt and card
   machine move into the kit.
 
+## 2026-12-21 20:50 BRT · Claude Code cloud thread, Opus 5.6 · Mascot round 21: any number of legs and wings, always in the right layer
+- Asked (owner, on round 20): legs that belong behind the body came to the front when the owl turns; make it work for any
+  animal with any number of legs and wings; the eye on the turning side left too early and the beak changed size; the
+  preview's music never stopped. Rules in docs/RULES.md (twenty-first remark), notes in docs/MASCOT-RIG.md (round 21).
+- New `motionkit/anatomy.py`: limbs are forms in space and what is nearest is what is painted, point by point, so there is no
+  order to choose and nothing flips. `drawn.Art.live` and `Art.where` let an art hold such parts. The owl's legs, tail and
+  beak and the bee's legs and wings are on it; `examples/mascot-lab/beasts.py` grows seven animals whole (2 to 20 legs).
+- Checks: `anatomy.wrong_layers` in `critters.py --check` and `beasts.py --check` (it found the owl's shin over her own
+  toes in one dance frame, fixed); beak size, eye widths and legs under the body in `critters.drawn_right`; one sound in
+  the player in `rig.check`. Mascot test 62 of 62; no pops in the seven clips.
+- Recording: `rig.join`, `rig.play`, outlines written point to point (about 40% smaller), `lab.py` over all cores, `--pops` with `--page`.
+- Stands: looked at as stills and strips, checked frame by frame for jumps, never watched at speed or heard. The seven animals
+  are tests of the rule, not finished characters. An owl frame takes about 0.3 s to draw (0.02 before).
+- Next: the owner's verdict; a hand-drawn body over a grown animal; a script layer for stories.
+
 ## 2026-12-21 20:02 BRT · Claude Code cloud thread, Opus 5.6 · Styles, scenes and effects: about sixty pops, skies, nights, people in the background
 - Owner asked for a bug-fix and technique pass over the whole kit in four parallel threads; this one owned the styles,
   manners, finishes, scenes, props, buildings, vehicles, effects, lettering, moves and transitions. Rules in docs/RULES.md.

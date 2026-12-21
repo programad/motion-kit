@@ -116,6 +116,9 @@ def _along(P, R, n, curve=True):
 
 
 # ------------------------------------------------------------------------------- what is nearest
+RINGS = np.array([(0.0, 0.0)] + [(k * math.cos(a), k * math.sin(a)) for k, n in ((0.5, 5), (0.98, 10)) for a in np.linspace(0.0, math.tau, n, endpoint=False)])
+
+
 class _Cover:
     """what may hide a limb: eggs and balls, as ellipsoids in the picture of one part (x, y) and toward the lens (d)"""
 
@@ -125,14 +128,38 @@ class _Cover:
         P = np.linalg.inv(S)
         self.c, self.b = P[:, 2, 2], P[:, 2, :2]
         self.thin = np.sqrt(np.linalg.eigvalsh(S[:, :2, :2])[:, 0])     # its least radius in the picture
-        self.fall, self.later = 6.0, False
+        self.fall, self.later = np.full(len(C), 6.0), np.zeros(len(C), bool)
+        self.half = np.sqrt(np.stack([S[:, 0, 0], S[:, 1, 1]], axis=1))     # half its box in the picture
 
     def as_limb(self, later):
         """the same for a limb that crosses the one to be painted: later = it is painted after it (so its own edge comes over
         whatever is painted under it), otherwise it is there already and nothing may touch its edge"""
         v = copy.copy(self)
-        v.fall, v.later = 40.0, later
+        v.fall, v.later = np.full(len(self.C), 40.0), np.full(len(self.C), later)
         return v
+
+    @staticmethod
+    def among(covers, lo, hi):
+        """the covers as few as will do: those of one part as one, without what is nowhere near the box lo..hi of the picture"""
+        parts = {}
+        for v in covers:
+            parts.setdefault(v.inv.tobytes(), []).append(v)
+        out = []
+        for vs in parts.values():
+            inv = vs[0].inv
+            q = np.array([(x, y) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]) @ inv[:2, :2].T + inv[:2, 2]
+            a, b = q.min(axis=0) - 40.0, q.max(axis=0) + 40.0
+            v = copy.copy(vs[0])
+            for f in ('C', 'K', 'c', 'b', 'thin', 'fall', 'later', 'half'):
+                setattr(v, f, np.concatenate([getattr(w, f) for w in vs]) if len(vs) > 1 else getattr(v, f))
+            on = ((v.C[:, :2] + v.half > a) & (v.C[:, :2] - v.half < b)).all(axis=1)
+            if on.all():
+                out.append(v)
+            elif on.any():
+                for f in ('C', 'K', 'c', 'b', 'thin', 'fall', 'later', 'half'):
+                    setattr(v, f, getattr(v, f)[on])
+                out.append(v)
+        return out
 
     def meets(self, q, r, each=False):
         """does any of the picture's discs (middles q, radii r in its own units) come over it at all? (each = which of them)"""
@@ -147,14 +174,14 @@ class _Cover:
         q = q @ self.inv[:2, :2].T + self.inv[:2, 2]
         u = q[:, None, :] - self.C[None, :, :2]
         Q = np.einsum('nki,kij,nkj->nk', u, self.K, u)
-        if self.later:
-            Q = np.where(Q > np.maximum(1.0 - 1.5 * cell / self.thin, 0.0) ** 2, 1e6, Q)
+        if self.later.any():
+            Q = np.where(self.later & (Q > np.maximum(1.0 - 1.5 * cell / self.thin, 0.0) ** 2), 1e6, Q)
         out = Q > 1.0
         k = np.where(out, 1.0 / np.sqrt(np.maximum(Q, 1e-9)), 1.0)     # beside it: as near as its edge there
         mid = self.C[None, :, 2] - np.einsum('nki,ki->nk', u, self.b) / self.c * k
         far = np.linalg.norm(u, axis=2) * (1.0 - k)                    # and how far beside it
         D = mid + np.sqrt(np.maximum(1.0 - Q, 0.0) / self.c)
-        return np.where(out, D - self.fall * np.maximum(far - r[:, None], 0.0) - (1e4 if self.later else 0.0) * out, D).max(axis=1)
+        return np.where(out, D - self.fall * np.maximum(far - r[:, None], 0.0) - 1e4 * self.later * out, D).max(axis=1)
 
 
 def _space(v):
@@ -181,6 +208,7 @@ class _Seen:
     def __init__(self, form, v, W, name, root=None):
         self.form, self.W, self.v, self.name = form, W, v, name
         self.own, self.whole, self.clear, self.drawn, self.root = None, None, False, {}, root
+        self.asked = {}
         self.k = math.sqrt(abs(np.linalg.det(W[:2, :2])))
         M = _space(v)
         if isinstance(form, Plate):
@@ -198,14 +226,17 @@ class _Seen:
         self.pic = self.c[:, :2] @ W[:2, :2].T + W[:2, 2]
         self.kids = [_Seen(k, v, W, f'{name}.{i}' if not getattr(k, 'flush', False) else name, self) for i, k in enumerate(form.kids)]
 
-    def out(self, covers, root=None, body=(), fine=None):
+    def out(self, covers, root=None, body=()):
         """what of it is nearer than everything in covers: (which of its balls may be seen, the region of the picture where it is
         the nearer one: None = all of it). root = what it grows from: then, whether all of it that is not in front of the root is
-        hidden by the root (so it need not be painted behind it). body = only what comes over these is asked for; fine = the thinnest
-        thing that may cut it"""
+        hidden by the root (so it need not be painted behind it). body = only what comes over these is asked for"""
         r = self.c[:, 3]
         if not covers:
             return np.ones(len(r), bool), None
+        s = r.max() * self.k
+        covers = _Cover.among(covers, self.pic.min(axis=0) - s, self.pic.max(axis=0) + s)
+        if not covers:                                                 # nothing near it
+            return (np.ones(len(r), bool) if not body else np.any([v.meets(self.pic, r, each=True) for v in body], axis=0), None) if root is None else True
         g = self.c[:, 2] - np.max([v.near(self.pic, r) for v in covers], axis=0)
         on = g > -4.0 * r
         if body:
@@ -215,8 +246,26 @@ class _Seen:
             return (on, None) if root is None else False
         if root is not None:
             on[:] = True
-        P, R, D = self.pic[on], r[on] * self.k, self.c[on, 2]
+        key = (on.tobytes(), root is None, *((v.C.tobytes(), v.fall.tobytes(), v.later.tobytes()) for v in covers))
+        if key not in self.asked:                                      # (a toe is asked the same before the body and after it)
+            self.asked[key] = self._out(covers, root, on)
+        return self.asked[key]
+
+    def _out(self, covers, root, on):
+        P, R = self.pic[on], self.c[on, 3] * self.k
+        # all of it in front, or all of it behind: a few points a ball tell, and no outline is needed
+        few = np.unique(np.linspace(0, len(P) - 1, 20).round().astype(int))
+        q = (P[few, None] + R[few, None, None] * RINGS[None]).reshape(-1, 2)
+        far, w, z = self._from(q, on)
+        g = np.where(far < w * 1.001, z + np.sqrt(np.maximum(w ** 2 - far ** 2, 0.0)), -np.inf).max(axis=1)
+        some = np.isfinite(g)
+        g = g[some] - np.max([v.near(q[some], np.zeros(int(some.sum())), 0.15 * R.mean() / self.k) for v in covers], axis=0)
+        if g.min() > 0.6:
+            return (on, None) if root is None else True
+        if g.max() < -0.6 and root is None:
+            return on & False, None
         lo, hi = (P - R[:, None]).min(axis=0) - 1.0, (P + R[:, None]).max(axis=0) + 1.0
+        fine = min((float(v.thin[i].min()) for v in covers for i in [(v.fall > 6.0) & ~v.later] if i.any()), default=None)      # the thinnest thing that may cut it
         cell, most = (0.15 * R.mean(), 48) if fine is None else (min(0.15 * R.mean(), 0.6 * fine * self.k), 80)
         n = [int(min(max(math.ceil((hi[i] - lo[i]) / max(cell, 1e-6)), 6), most)) for i in (0, 1)]
         x, y = np.linspace(lo[0], hi[0], n[0]), np.linspace(lo[1], hi[1], n[1])
@@ -373,8 +422,8 @@ def _runs(c, on):
     return runs
 
 
-def _tube_ops(s, covers, body=(), fine=None):
-    f, c, (on, region) = s.form, s.c, s.out(covers, body=body, fine=fine)
+def _tube_ops(s, covers, body=()):
+    f, c, (on, region) = s.form, s.c, s.out(covers, body=body)
     ops, inn, n = [], [region] if region is not None else [], len(c) - 1
     plain, spans = on.copy(), [(a * n, b * n, col) for a, b, col in f.bands]
     for i, j, _ in spans:                                              # under a band only its ends are painted: no rim of the colour below shows
@@ -474,6 +523,28 @@ def _plate_ops(s, covers, root=None):
     return ops
 
 
+def _fewer(ring, eps=0.12):
+    """a closed outline without the points that lie on a straight line between others (within eps)"""
+    P = np.array(ring)
+    n = len(P)
+    if n < 8:
+        return ring
+    keep, todo = {0, n // 2}, [(0, n // 2), (n // 2, n)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        p, d = P[a], P[b % n] - P[a]
+        q, long = P[a + 1:b] - p, math.hypot(d[0], d[1])
+        off = np.abs(q[:, 0] * d[1] - q[:, 1] * d[0]) / long if long > 1e-9 else np.hypot(q[:, 0], q[:, 1])
+        k = int(off.argmax())
+        if off[k] > eps:
+            m = a + 1 + k
+            keep.add(m)
+            todo += [(a, m), (m, b)]
+    return [ring[i] for i in sorted(keep)]
+
+
 def _where(xs, ys, g, far=9.0):
     """where a value on a grid is above 0, as an outline (straight through each cell it crosses); at the grid's rim it
     reaches `far` past it. None: nowhere"""
@@ -502,6 +573,7 @@ def _where(xs, ys, g, far=9.0):
             k = G[a] / (G[a] - G[b])
             ring.append((X[a[1]] + (X[b[1]] - X[a[1]]) * k, Y[a[0]] + (Y[b[0]] - Y[a[0]]) * k))
             at = nxt
+        ring = _fewer(ring)
         if len(ring) > 2:
             ops += [('M', *ring[0])] + [('L', *q) for q in ring[1:]] + [('Z',)]
     return Shape(ops) if ops else None
@@ -517,10 +589,10 @@ def _paint_all(seen, covers, ops, body=(), root=None, flat=None, skip=False):
         if again and not (skip and k.clear):
             b = k.all_balls()
             hide = [v.as_limb(later) for q, later in others for v in q.solid() if v.meets(b[:, :2], b[:, 3] / k.k)]
-            _paint(k, covers + hide, ops, body, root, flat, min((float(v.thin.min()) for v in hide if not v.later), default=None))
+            _paint(k, covers + hide, ops, body, root, flat)
 
 
-def _paint(s, covers, ops, body=(), root=None, flat=None, fine=None):
+def _paint(s, covers, ops, body=(), root=None, flat=None):
     """a limb and all that grows out of it: what is behind it first, then the limb, then what is in front of it. body = the
     covers a copy behind which is painted already: a limb that comes over none of them is all there; root = the outline
     of what it grows from; flat = the colour that stands for each limb, for the check"""
@@ -534,7 +606,7 @@ def _paint(s, covers, ops, body=(), root=None, flat=None, fine=None):
             k.clear = k.form.flush if isinstance(k.form, Plate) else not k.kids and k.out(s.cover(), s)
     if s.kids:
         _paint_all(s.kids, covers, ops, body, None, flat, skip=True)
-    mine = _plate_ops(s, covers, root) if isinstance(s.form, Plate) else _tube_ops(s, covers, body, fine)
+    mine = _plate_ops(s, covers, root) if isinstance(s.form, Plate) else _tube_ops(s, covers, body)
     if flat is not None:
         solid = s.form.shapes[0][2] if isinstance(s.form, Plate) else s.form.alpha
         mine = [(sh, flat[s.name], 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al == solid]

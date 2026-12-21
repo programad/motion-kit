@@ -192,9 +192,12 @@ class Hull(Shape):
         self.pts = _base[1] * np.array(self.T[:2]) + np.array(self.T[2:])
 
     def transformed(self, M):
-        """the hull moved by a 3x3 affine; it stays a Hull when the affine only scales and moves"""
+        """the hull moved by a 3x3 affine; it stays a Hull when the affine only scales and moves (else it remembers which hull
+        it was and how it moved, so a recording still stores its circles)"""
         if abs(M[0][1]) > 1e-12 or abs(M[1][0]) > 1e-12 or M[0][0] <= 0 or M[1][1] <= 0:
-            return Shape.transformed(self, M)
+            s = Shape.transformed(self, M)
+            s.of = (self, np.asarray(M, float))
+            return s
         sx, sy, tx, ty = self.T
         return Hull(self.circles, (M[0][0] * sx, M[1][1] * sy, M[0][0] * tx + M[0][2], M[1][1] * ty + M[1][2]),
                     self._base)
@@ -623,14 +626,55 @@ class CairoCanvas(Canvas):
         ctx.show_text(s)
 
 
-def _svg(s, nd=1):
-    if isinstance(s, Hull):                                  # 'H sx sy tx ty x y r x y r ...': the player rebuilds it
-        f = lambda v, n=nd: f'{v:.{n}f}'.rstrip('0').rstrip('.') if '.' in f'{v:.{n}f}' else f'{v:.{n}f}'
-        return 'H' + ' '.join([f(v, 4) for v in s.T[:2]] + [f(v) for v in s.T[2:]] + [f(v) for v in s.circles.ravel()])
-    out = []
+def _tenths(row):
+    """whole numbers of tenths as an SVG path writes them, with no space where none is needed: 0.4 -12.3 5 is .4-12.3 5"""
+    out = ''
+    for v in row:
+        a, b = divmod(abs(v), 10)
+        t = ('-' if v < 0 else '') + (f'{a or ""}.{b}' if b else str(a))
+        out += t if not out or v < 0 else ' ' + t
+    return out
+
+
+def _svg(s):
+    """an outline as an SVG path to a tenth of a pixel, each point told from the one before it (short, and the same text wherever the
+    form stands); a hull as 'H sx sy tx ty x y r x y r ...', each circle told from the one before it: the player rebuilds it"""
+    if isinstance(s, Hull):
+        C = np.rint(s.circles * 10).astype(int)
+        T = ' '.join(f'{v:.4g}' if abs(v) < 10 else f'{v:.1f}' for v in s.T)
+        return f'H{T} ' + ' '.join(f'{v / 10:g}' for v in np.diff(C, axis=0, prepend=0).ravel().tolist())
+    out, at, start = [], (0, 0), (0, 0)
     for c in _cmds(s):
-        out.append(c[0] + ' '.join(f'{v:.{nd}f}'.rstrip('0').rstrip('.') for v in c[1:]))
+        v = [int(round(q * 10)) for q in c[1:]]
+        if c[0] == 'Z':
+            out.append('z')
+            at = start
+            continue
+        out.append((c[0].lower() if out else 'M') + _tenths([q - at[i % 2] for i, q in enumerate(v)]))
+        at = (v[-2], v[-1])
+        if c[0] == 'M':
+            start = at
     return ''.join(out)
+
+
+def _unsvg(t):
+    """what _svg wrote, as a list of commands with every point where it is"""
+    if t[:1] == 'H':
+        v = [float(q) for q in t[1:].split()]
+        return Hull(np.cumsum(np.array(v[4:]).reshape(-1, 3), axis=0), v[:4]).cmds()
+    out, at, start = [], (0.0, 0.0), (0.0, 0.0)
+    for k, a in re.findall(r'([MmlczZ])([^MmlczZ]*)', t):
+        v = [float(q) for q in re.findall(r'-?(?:\d+\.?\d*|\.\d+)', a)]
+        if k in 'zZ':
+            out.append(('Z',))
+            at = start
+            continue
+        v = [q + at[i % 2] for i, q in enumerate(v)]
+        at = (v[-2], v[-1])
+        if k in 'Mm':
+            start = at
+        out.append((k.upper(), *v))
+    return out
 
 
 class RecordCanvas(Canvas):
@@ -765,6 +809,96 @@ class RecordCanvas(Canvas):
                     keep=sorted(k for k, n in self._uses.items() if n > 2))
 
 
+def join(parts):
+    """recordings (RecordCanvas.data) of one clip's frames, a stretch each, as one recording: a slow clip is recorded by several
+    processes at once"""
+    out = dict(parts[0], styles=[], paths=[], frames=[], keep=[])
+    sid, pid, uses = {}, {}, {}
+    for d in parts:
+        S = [sid.setdefault(tuple(st), len(sid)) for st in d['styles']]
+        P = [pid.setdefault(p, len(pid)) for p in d['paths']]
+        for fr in d['frames']:
+            ops = []
+            for op in fr:
+                k = op[0]
+                if k in ('c', 'g'):
+                    op = [k, P[op[1]], *op[2:]]
+                elif k == 't':
+                    op = [*op[:5], S[op[5]], *op[6:]]
+                elif not isinstance(k, str):
+                    op = [S[k], P[op[1]], *op[2:]]
+                if k in ('c', 'g') or not isinstance(k, str):
+                    uses[op[1]] = uses.get(op[1], 0) + 1
+                ops.append(op)
+            out['frames'].append(ops)
+    out['styles'], out['paths'] = [list(st) for st in sid], list(pid)
+    out['keep'] = sorted(k for k, n in uses.items() if n > 2)
+    return out
+
+
+def play(data, n, cv, guides=False):
+    """draw frame n of a recording on a cairo canvas, as the page's player does: a video made from a recording shows what
+    the page shows, without working out one pose again"""
+    import cairo
+    built = data.setdefault('_built', {})
+    rgba = lambda t: tuple(float(v) / (255.0 if i < 3 else 1.0) for i, v in enumerate(t[5:-1].split(',')))
+    skip, M = False, []
+
+    def path(i):
+        if i not in built:
+            built[i] = _unsvg(data['paths'][i])
+        return built[i]
+
+    def moved(i, m):
+        cv.ctx.save()
+        if m is not None:
+            a, b, c, d, e, f = M[m]
+            if abs(a * d - b * c) < 1e-9:                    # flattened to a line: nothing of it is seen
+                a, b, c, d = 1e-4, 0.0, 0.0, 1e-4
+            cv.ctx.transform(cairo.Matrix(a, b, c, d, e, f))
+        cv._path(path(i))
+        cv.ctx.restore()                                     # the outline is moved, a pen's width is not
+    for op in data['frames'][n]:
+        k = op[0]
+        if k == 'M':
+            M = op[1]
+        elif k in ('G', 'E'):
+            skip = k == 'G' and not guides
+        elif skip:
+            continue
+        elif k == 'u':
+            cv.ctx.restore()
+        elif k == 't':
+            cv.text(op[1], op[2], op[3], op[4], rgba(data['styles'][op[5]][1]), op[6])
+        elif k == 'c':
+            cv.ctx.save()
+            moved(op[1], op[2] if len(op) > 2 else None)
+            cv.ctx.clip()
+        elif k == 'g':
+            g = cairo.RadialGradient(*op[3]) if op[2] == 'r' else cairo.LinearGradient(*op[3])
+            for off, c in op[4]:
+                g.add_color_stop_rgba(off, *rgba(c))
+            moved(op[1], op[5] if len(op) > 5 else None)
+            cv.ctx.set_source(g)
+            cv.ctx.fill()
+        else:
+            kind, c, w = data['styles'][k]
+            m = op[2] if len(op) == 3 else op[4] if len(op) > 4 else None
+            cv.ctx.save()
+            if len(op) > 3:
+                cv.ctx.translate(op[2], op[3])
+            moved(op[1], m)
+            cv.ctx.set_source_rgba(*rgba(c))
+            if kind == 'f':
+                cv.ctx.fill()
+            else:
+                cv.ctx.set_line_width(w)
+                cv.ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+                cv.ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+                cv.ctx.stroke()
+            cv.ctx.restore()
+
+
 def pack(data):
     """a recording (RecordCanvas.data) as the text of a JSON file about a quarter of the size: squeezed with gzip, written
     as letters so that any host serves it, and unpacked by player_page's page as it loads"""
@@ -847,6 +981,7 @@ let lastN=0;
 function mk(s){
   if(s[0]!=='H')return new Path2D(s);
   const a=s.slice(1).split(' ').map(Number),p=new Path2D(),sx=a[0],sy=a[1],tx=a[2],ty=a[3],n=(a.length-4)/3;
+  for(let i=7;i<a.length;i++)a[i]+=a[i-3];
   for(let i=0;i<n;i++){const x=a[4+3*i],y=a[5+3*i],r=a[6+3*i];
     p.moveTo(tx+sx*(x+r),ty+sy*y);p.ellipse(tx+sx*x,ty+sy*y,sx*r,sy*r,0,0,6.283185307);p.closePath();
     if(i+1<n){const x2=a[7+3*i],y2=a[8+3*i],r2=a[9+3*i],dx=x2-x,dy=y2-y,dd=Math.hypot(dx,dy);
@@ -956,12 +1091,16 @@ def check():
     d = rc.data(1280, 720, 30, 'x')
     if json.loads(gzip.decompress(base64.b64decode(json.loads(pack(d))['gz']))) != json.loads(json.dumps(d)):
         probs.append('record: what pack() writes does not unpack to the same recording')
+    half = [dict(d, frames=d['frames'][:5]), dict(d, frames=d['frames'][5:])]
+    two = [[d2['paths'][op[1]] for fr in d2['frames'] for op in fr if op[0] not in ('M', 'u')] for d2 in (d, join(half))]
+    if two[0] != two[1] or join(half)['keep'] != d['keep']:
+        probs.append('record: a recording made in two halves is not the one made in one go')
     if len(d['paths']) != 1 + 12:
         probs.append(f'record: {len(d["paths"])} paths written for 13 forms')
     for fr, want in zip(d['frames'], told):
         Ms = fr[0][1] if fr[0][0] == 'M' else []
         for op, w in zip([o for o in fr if o[0] not in ('M', 'u')], want):
-            at = np.array([float(v) for v in re.findall(r'-?[0-9.]+', d['paths'][op[1]])]).reshape(-1, 2)
+            at = np.array([v for c in _unsvg(d['paths'][op[1]]) for v in c[1:]]).reshape(-1, 2)
             if len(op) > 2:
                 at = np.c_[at, np.ones(len(at))] @ np.array(Ms[op[2]]).reshape(3, 2)
             if np.abs(at - w.pts).max() > 0.25:
