@@ -2,7 +2,7 @@
 is reported with its second and its place. The checks of the effects, the words, the seams, the styles and the scenes
 all ask here, so "nothing pops" (docs/RULES.md, Motion) is measured the same way everywhere.
 
-    python -m motionkit.steady                      # everything: vfx, kinetic, moves, transitions
+    python -m motionkit.steady                      # everything: vfx, kinetic, moves, transitions, manners
     python -m motionkit.steady vfx kinetic          # only these
     python -m motionkit.steady --selftest           # the checks find the faults they are for
 
@@ -144,7 +144,7 @@ def _dilate(c):
 
 
 # ---------- every module's own check, in one run ----------
-MODULES = ('vfx', 'kinetic', 'moves', 'transitions')
+MODULES = ('vfx', 'kinetic', 'moves', 'transitions', 'manners')
 
 
 def selftest():

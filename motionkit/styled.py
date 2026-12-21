@@ -1402,12 +1402,12 @@ def _pinned(n):
     """while a character's piece is drawn, a manner's seed (which it takes from a shape's size, and a swinging limb
     changes size every frame) is the piece's material's, so its rough edge and grain do not flicker"""
     from . import manners
-    keep = manners._seed
-    manners._seed = lambda *a: n
+    keep = manners._PIN
+    manners._PIN = n
     try:
         yield
     finally:
-        manners._seed = keep
+        manners._PIN = keep
 
 
 # ---------------------------------------------------------------- review: the cast, frames, sheets
