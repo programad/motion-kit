@@ -2,6 +2,13 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 00:15 BRT · Claude Code cloud helper, Opus 5.5 · Housekeeping: unused imports
+- Removed six unused imports in the engine (b4f7104): `data`, `kinetic`, `lips`, `lyrics`, `presets`, `preview`.
+  No film, example, scene, style or check changed; every motionkit module imports and the presets audit passes.
+- Not touched: the unused imports and locals in `examples/` and `scenes/` (approved or creative files), and
+  #40, #33, #21, which wait on the owner (#33 and #21 each note a tested local patch).
+- Next: nothing from this pass.
+
 ## 2026-12-19 20:20 BRT · Claude Code cloud thread, Fable 5.2 · Mascot round 19: the owl from its side, rooted stalks, the bee's layers
 - Owner (with a screenshot of the owl in profile): boxy, beak not standing out, feet not attached; the snail's eye
   stalks not connected at the bottom; the bee's layers. Rules in docs/RULES.md (twentieth remark), notes in
