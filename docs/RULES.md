@@ -61,7 +61,7 @@ broken; the others are for whoever writes the film (you, or Claude).
   expression over 0.2 s (`faces.acting`, `figure.expr_at`); a number rolls (`widgets.ticker`). A finding that is
   meant goes in `FORENSICS` with a reason. **check**
 - **The pops the file check found most often**, and their fix: a pose switched by name on a time test
-  (`'cheer' if t > x else 'stand'`) jumps, so ease between poses with `figure.blend`; a screen face that shows a
+  (`'cheer' if t > x else 'stand'`) jumps, so change pose with `figure.act_at`; a screen face that shows a
   picture (a sum, a map) cross-fades into it over 0.3 s instead of swapping; things set on a table or a shelf land
   one after another, each eased down from above, never all at once.
 - **A hit has a contact** (`Track.contact`): a wind-up, a strike on the hit frame, a rebound; the light or the wave
@@ -687,9 +687,24 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **One size per character**, written down, the same in every shot.
 - **People are drawn by the figure rig** (`motionkit.figure.person`), never by hand: one skeleton with human joint
   limits (elbows and knees bend one way only), feet planted on the ground while walking (`walk`, no vertical bob),
-  gestures eased in with `blend`, turns over at least 0.3 s (`turn_yaw`), expressions eased (`expr_at`). The whole
-  cast shares one size unit: px per head unit is set once per shot from the tallest (`height_of`). Pass `t=` so a
-  posed person stays alive (the head turns, the body leans) without bouncing.
+  gestures eased in with `act_at`, turns over at least 0.3 s (`turn_yaw`), expressions eased (`expr_at`). The whole
+  cast shares one size unit: px per head unit is set once per shot from the tallest (`height_of`). Always pass `t=`.
+- **A person standing still is alive, never bobbing** (the measure of Rive's character files, brought to people on
+  21 Dec: a base loop, a look and a blink on their own layers). With `t=`, `person()` breathes (the shoulders lift, the
+  body stays where it is), blinks at uneven gaps (shut in 8 frames, open in 10) and now and then looks to one side and
+  back: the eyes first, the head 5 frames later, the trunk 11. Two people never blink together, even with one seed.
+  `blinks=False` is for a face that must hold (asleep, a wink, a stare). `figure.idle(t, seed)` gives the same numbers
+  to a character of your own. **check** (`idle_report`)
+- **A change of pose runs through the body, part after part.** `figure.act_at(style, [(0, 'stand'), (1.2, 'wave')], t)`:
+  the head goes first, then the trunk and the legs, the upper arm, the forearm and the hand, a few frames apart; an
+  arm in the air draws back a touch, goes a little past and settles; an arm that lands on the body or on a thing lands
+  softly; an arm on a long way goes round by the side, never through the chest or the face. A plain `blend()` moves
+  every joint in step and stops them all on one frame, which reads as a machine: keep it for mixing two poses by a
+  number. **check** (`act_report`: no part jumps, no hand crosses the face, no joint past its limit, no arm through
+  the trunk, for every pair of everyday poses on several builds)
+- **A blend is exact at both ends.** `blend(a, b, 0)` is a and `blend(a, b, 1)` is b, whole: lifted shoulders, a foot put
+  on a spot, a reach, the shape of a hand. (It used to drop what only one of the two poses said, so the pose jumped on
+  the frame the film swapped the blend for the real one.) **check**
 - **Draw shorts with one continuous waistband.** Keep the split between the legs at the lower hem only.
   On swim shorts, anchor the drawstring to eyelets in the band and leave room between the ends and the print.
 - **Hips follow the body, not one template.** Below the waist the body runs straight into the legs (`"hips": 1.0`,
@@ -700,7 +715,17 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Every face mark turns with the head.** Eyes, brows, blush, sweat, tears and the mouth are each placed by their own
   angle on the head (`az`) and fade as they go round the side, so nothing stays painted on the cheek while the eyes
   turn away. The same command draws `-turns.png` (each build from profile to profile) and fails a turn where one step
-  changes the head far more than the others (`turn_report`, over `TURN_MAX`). **check**
+  changes the head far more than the others (`turn_report`, over `TURN_MAX`), through the back too. **check**
+- **A head from the side is its own drawing, not the front slid round a ball** (the lesson of the mascots' profiles,
+  brought to people on 21 Dec). In profile the nose stands out of the outline and is one line with the forehead and
+  the lip, the eye is a narrow shape set back from the edge, the mouth is cut by the face's front edge, the glasses
+  show one lens and the arm to the ear, a beard wraps the jaw. `figure.head_outline` and the `side=` drawings blend
+  in with the turn. **check** (`face_drawing_report`)
+- **Nothing on a head is see-through in a turn.** An eye, a lens, a brow or a mouth gets narrower and goes behind the
+  edge; it never fades while it is still in view. Hair that comes into view from behind (hanging hair, a ponytail, a
+  bun) comes round the head's edge (`back_clip`), it does not appear over the face like a ghost. An eye is there in
+  every frame until the turn hides it, a shut one too. A hat's brim lies over the hair, with no line of hair above it.
+  Look at a new hairstyle or hat at every 15 degrees, all the way round, at four times its size. **check**
 - **Faces act from the menu, all of it tested.** `EXPR` holds 23 expressions (neutral to love: wink, smug, nervous,
   skeptical, disgusted, crying, sleepy and more), drawn on every build in `-faces.png`. A new expression is a new
   `EXPR` entry built with `_face(...)`, and it appears on that sheet before a film uses it.
@@ -830,9 +855,14 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   make a scene work: light the person. **check**
 - **Talking and singing use the visemes.** `figure.VISEMES` holds the nine mouth shapes of lip sync (rest, MBP, EE,
   EH, AA, OH, OO, FV, L); `speech.lipsync(words)` turns timed words (the film's `timing/`, any language with Latin
-  letters; `lang='pt'` for Portuguese, where the lips stay open in "bom" and the u of "que" is silent) into shapes, and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so
-  the eyes keep acting. M, B and P always close the lips; a pause hands the mouth back to the expression; nothing
-  pops. `-mouths.png` shows every shape on several builds, expressions and head turns.
+  letters; `lang='pt'` for Portuguese, where the lips stay open in "bom" and the u of "que" is silent) into shapes,
+  and `figure.talk(expr, speech.mouth_at(track, t))` lays the mouth over any expression, so the eyes keep acting. M, B
+  and P always close the lips; a pause hands the mouth back to the expression; nothing pops. `-mouths.png` shows every
+  shape on several builds, expressions and head turns. With `by='sound'` (and `lang='en'` or `'pt'`) the shapes come
+  from the word's real sounds (espeak-ng, through `motionkit.lips`) instead of its letters: pass it when espeak-ng is
+  installed where the film renders. **The mouth goes a touch before the sound** (`speech.LEAD`, 45 ms: the lips are in
+  place when the vowel is heard), a vowel too quick to open for opens less, and the lips of an M, B or P stay fully
+  shut for a frame or more. `python -m motionkit.speech` checks it. **check**
 - **A machine's face is a screen** (`robots.screen_face`): the same expression names as people's faces, drawn as lit
   shapes on a dark screen, so a cast of people and bots acts with one vocabulary. A screen never swaps in one frame:
   pass `expr_mix=robots.expr_at(plan, t)` (the old face shuts to a line, the new one opens, 0.3 s); switching off
@@ -1102,8 +1132,8 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   both feet on their spots: the trunk leans forward, the hips travel back and down, the trunk comes up; standing
   up is `1 - u`. `person()` moves the body back by the pose's `'_fwd'`, so the film keeps the standing ground point
   and puts the seat at `seat_x(build, x, height, yaw)`, `seat_y(build, y, height)`. `sit_report` fails a foot that
-  moves and an end that is not `'sit-chair'`. (`blend()` does not ease `foot` or `reach` targets: a pose blended
-  from planted feet keeps the first pose's feet.)
+  moves and an end that is not `'sit-chair'`. (Neither `blend` nor `act_at` knows the seat: they are for standing poses
+  and for arms.)
 - **A person who walks while holding something is a gait plus a pose's arms.** `figure.with_arms(p, name, style)`
   puts the arms and hands of a named pose (`'carry'`, `'phone-ear'`, `'phone-look'`, `'point-at'`) on a walk, a run,
   the stairs or a turn; `sides='R'` leaves the other arm swinging. The prop is still drawn from the hands

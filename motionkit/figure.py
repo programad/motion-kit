@@ -15,8 +15,10 @@ fixed bone lengths, reach clamped at 0.995 of the straight limb, elbows fold the
 forward only, the shoulder kept in a human range, a turn takes at least 0.3 s, the far side darkens smoothly.
 """
 import copy
-import bisect, functools, math
+import bisect, functools, math, zlib
 import cairo
+
+from . import timeline as TL
 
 # ---------------------------------------------------------------- joint limits (degrees), the same for every style
 # shoulder flex: 0 = arm down, + forward/up; abduction: 0 = at the side, + out to the side
@@ -80,7 +82,7 @@ COLLAR = (.85, .7, -.075)  # the collar's half breadth and half depth in neck wi
 SHOULDER_Y = -.025  # the shirt's shoulder line, hu from the shoulder joints (the collar is well above it)
 TRAP = (.4, .62)    # the slope from the collar to the shoulder: a row this far down, this far out
 NECK_BASE = .25    # how round the neck's base is (1 a full round end): it sits into the torso
-SIDE_CAP_DROP = .55  # in a side view a hanging arm's cap starts this many half widths further down the bone
+SIDE_CAP_DROP = .62  # in a side view a hanging arm's cap starts this many half widths further down the bone
 SHOULDER_DROP = -.105  # shoulder_problems: side on, the near arm's top at most .105 hu above the neck's base (new
                        # drawing -.03 to -.10; the old one -.12 to -.22 on most builds)
 SHOULDER_D = (.12, .25)  # the trapezius and shoulder rows' depth, between the collar's and the chest's (were .3, .5)
@@ -378,6 +380,8 @@ class Rig:
             H = (0.0, side * B['hipW'], hipY)
             J['hip' + nm] = H
             foot = p['foot' + nm]
+            if isinstance(foot, dict):      # on its way from one pose's place to another's (blend)
+                foot, leg = None, self.foot_way(foot, nm)
             if foot is not None:            # a planted or placed foot: (f, y) of the ankle, foot pitch
                 af, ay, pitch = foot
                 flex, knee = ik2(H, (af, 0, ay), B['thigh'], B['shin'], +1, L, 'leg' + nm)
@@ -420,6 +424,10 @@ class Rig:
             S = self.body((0.0, side * B['shW'], shY - shoulder_up(p, nm, B, L)))
             J['sh' + nm] = S
             reach = p['reach' + nm]
+            if isinstance(reach, dict):      # a hand on its way to or from a target (blend): between the two arms' angles
+                a_, b_ = (Rig(self.st, reach[q], 1.0).J['anglesarm' + nm] for q in ('from', 'to'))
+                arm = {**arm, **{kk: lerp(a_[i], b_[i], reach['u']) for i, kk in enumerate(('flex', 'abd', 'elbow'))}}
+                reach = None
             if reach is not None:            # IK: a target in body coordinates (f, y)
                 flex, elbow = ik2(S, (reach[0], 0, reach[1]), B['upper'], B['fore'], -1, L, 'arm' + nm)
                 abd = arm['abd']
@@ -449,6 +457,28 @@ class Rig:
             pr = rad(clamp(arm.get('pron', 0), -90, 180))
             self.T[nm] = (hd, tuple(t3[i] * math.cos(pr) - side * hx[i] * math.sin(pr) for i in range(3)))
         self.J = J
+
+    def foot_way(self, way, nm):
+        """the leg's angles while a pose changes (blend): its foot goes from where the one pose has it to where the other
+        has it, and a foot that has to stand somewhere else is picked up and set down, the right one first, instead of
+        sliding there."""
+        a, b = (Rig(self.st, way[q], 1.0) for q in ('from', 'to'))
+        u, B, leg = way['u'], self.st['build'], self.p['leg' + nm]
+        ends = [dict(zip(('flex', 'knee', 'ankle'), q.J['anglesleg' + nm])) for q in (a, b)]
+        if any(q.p['leg' + nm].get('twist') or q.p['leg' + nm].get('add') for q in (a, b)):     # turned in the hip
+            return {**leg, **{kk: lerp(ends[0][kk], ends[1][kk], u) for kk in ends[0]}}
+        (fa, _, ya), (fb, _, yb) = a.J['ankle' + nm], b.J['ankle' + nm]
+        far = smooth((abs(fb - fa) - .02) / .08)
+        v = lerp(u, smooth((u - (0 if nm == 'R' else .5)) / .5), far)            # one foot in the air at a time
+        lift = min(.3 * abs(fb - fa), .16) * math.sin(math.pi * clamp(v)) * far
+        H = self.hipC
+        flex, knee = ik2((0.0, 0.0, H[2]), (lerp(fa, fb, v), 0.0, lerp(ya, yb, v) - lift), B['thigh'], B['shin'], +1)
+        got = dict(flex=flex, knee=knee, ankle=clamp(lerp(a.J['pitch' + nm], b.J['pitch' + nm], v) - (flex - knee), *LIMITS['ankle']))
+        # a leg that stood nearly straight leaves and reaches that angle in time: solved over its foot it bent in a frame
+        for q, end, k in ((a, ends[0], smooth(u / .1)), (b, ends[1], smooth((1 - u) / .1))):
+            if q.p['foot' + nm] is None:
+                got = {kk: lerp(end[kk], got[kk], k) for kk in got}
+        return {**leg, **got}
 
     def body(self, q):
         """a point of the trunk in its own frame (f, s, y) placed in the body: bent sideways ('side'), then leaned"""
@@ -559,6 +589,7 @@ def _draw_on_floor(cr, rig, face, debug, only):
         rig._on_floor = False
 
 
+BREATH = .06         # how far the shoulders lift with a breath in, of SHOULDER_UP (about a pixel on a person 500 px tall)
 SHOULDER_UP = .2     # how far a shoulder lifts at the top of a shrug, in head units (pose 'shoulders' = 1)
 SHOULDER_COLLAR = .35  # the share of that lift the collar line takes (the trapezius bunches up round the neck)
 
@@ -1241,15 +1272,14 @@ def draw(cr, rig, face=None, debug=False, only=None):
             draw_high_collar(cr, rig, nb, nt)
         cr.save(); rolled(cr)
         clipped = hat_clip(cr, rig, hc)
-        turned = back_hair_turned(rig)
-        draw_hair_back(cr, rig, hc, turned)
         draw_head(cr, rig, hc, face)
-        over = smooth((-math.sin(rad(rig.p['yaw'] + rig.p.get('turn', 0))) - .5) / .3)
-        if over > .005:
-            # once the face has turned away (three-quarter back on), hanging hair falls from the crown over the back
-            # of the head: drawn only under the head, the skull showed as a bald dome above a curtain of hair (owner, 11 Dec: "her head is appearing below the
-            # hair ... She looks like a little bald"). Faded in later than the turn, so no hair veils a cheek in profile
-            draw_hair_back(cr, rig, hc, over)
+        # as the back of the head turns to us, hanging hair falls from the crown over the head, the neck and the back:
+        # drawn only under the head, the skull showed as a bald dome above a curtain of hair (owner, 11 Dec: "her head
+        # is appearing below the hair ... She looks like a little bald"). Its front edge comes round with the turn;
+        # it used to fade in, and a see-through veil of hair lay over the cheek and the shirt
+        if st['face']['hair'] in HANGING and back_clip(cr, rig, hc):
+            draw_hair_back(cr, rig, hc, over=True)
+            cr.restore()
         if clipped:
             cr.restore()
         draw_hat(cr, rig, hc)
@@ -2114,7 +2144,7 @@ EXPR = {
     'proud':     _face(eye=-1, lid=0, brow=.2, smile=.8, open=0, width=1.1, blush=.4, lookY=-.3),
     'smug':      _face(lid=.5, lookX=.35, brow=.15, browTilt=.35, browSkew=.5, smile=.75, width=.9, mouthSkew=.6, blush=.2),
     'wink':      _face(lid=0, wink=1, brow=.25, browSkew=-.4, smile=.9, open=.15, width=1.05, mouthSkew=.4, teeth=.4, blush=.4),
-    'surprised': _face(lid=0, pupil=.75, brow=1, browTilt=-.05, smile=0, open=.85, width=.55),
+    'surprised': _face(lid=0, pupil=.75, brow=1, browTilt=-.05, smile=0, open=.72, width=.72, round=.9),
     'shocked':   _face(lid=0, pupil=.55, brow=1, browTilt=-.45, smile=-.3, open=1, width=.7, sweat=.8),
     'scared':    _face(lid=0, pupil=.6, lookX=.4, brow=.7, browTilt=-1, smile=-.6, open=.45, width=.9, teeth=.8, sweat=1),
     'worried':   _face(lid=.15, lookX=.3, brow=.35, browTilt=-1, smile=-.55, open=.15, width=.8, wavy=.6),
@@ -2151,7 +2181,7 @@ _MOUTH = ('open', 'width', 'round', 'bite', 'tongueUp', 'teeth')
 
 def talk(face, mouth, k=1.0):
     """an expression saying a sound: the eyes and brows stay the expression's, the mouth takes the viseme
-    (a name from VISEMES or a dict from speech.mouth_at). The expression's smile or frown stays at half, so a
+    (a name from VISEMES, or a dict from speech.mouth_at or lips.Lips(...).at). The expression's smile or frown stays at half, so a
     happy line still smiles. k 0..1 how much of the viseme (0 = the expression's own mouth)."""
     face = EXPR[face] if isinstance(face, str) else face
     m = VISEMES[mouth] if isinstance(mouth, str) else mouth
@@ -2160,7 +2190,7 @@ def talk(face, mouth, k=1.0):
         return face
     out = dict(face)
     for kk in _MOUTH:
-        out[kk] = lerp(face.get(kk, 0), m[kk], k)
+        out[kk] = lerp(face.get(kk, 0), m[kk] if kk in m else m.get('tongue', 0), k)       # lips.py's name for tongueUp
     out['smile'] = face['smile'] * (1 - .5 * k)
     out['wavy'] = face.get('wavy', 0) * (1 - k)
     out['mouthSkew'] = face.get('mouthSkew', 0) * (1 - .5 * k)
@@ -2243,15 +2273,42 @@ def _hairline(F, a, back_drop):
         back_drop += .9
     elif hs in ('mullet', 'locs'):
         back_drop += .6
-    back = (.55 + back_drop) * (smooth((aa - 125) / 30) if hs == 'mullet' else smooth((aa - 100) / 40))
+    back = (.55 + back_drop) * (smooth((aa - 125) / 30) if hs == 'mullet' else smooth((aa - 103) / 27))
     return front + clump - temple + back
 
 
 def back_hair_turned(rig):
     """How far the back of the head is turned to the camera: 0 while the face or a profile shows, 1 from behind.
-    It eases over a stretch of the turn, so hanging hair moves over the body by a fade, never in one frame."""
+    It eases over a stretch of the turn (see back_clip for how hair comes over the head)."""
     th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
     return smooth((-math.sin(th) - .05) / .45)
+
+
+def back_clip(cr, rig, hc):
+    """Clip to the part of the back of the head that a turn has brought round to us, for what lies on it (hanging hair,
+    a ponytail, a bun): its front edge starts behind the head in profile, comes round with the turn, and is past the
+    face once we see the back. True when something shows, and then the caller restores. Paint order cannot change in the
+    middle of a turn without a jump, and fading the layer in left it see-through; an edge that moves does neither."""
+    th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
+    away = math.degrees(math.asin(clamp(-math.sin(th))))       # 0 in profile, 90 from behind
+    if away <= 0:
+        return False
+    s = 1 if math.cos(th) >= 0 else -1
+    B, k = rig.st['build'], rig.k
+    rx, ry = B['headRx'] * k, B['headRy'] * k
+    x = lerp(-1.6, math.cos(rad(105 - away)), smooth(away / 25)) + .7 * smooth((away - 35) / 40)
+    cr.save()
+    cr.new_path()
+    cr.move_to(hc[0] - s * rx * 6, hc[1] - ry * 4)
+    cr.line_to(hc[0] + s * rx * (x + .3), hc[1] - ry * 4)
+    cr.line_to(hc[0] + s * rx * (x + .3), hc[1] - ry * 1.2)
+    cr.curve_to(hc[0] + s * rx * (x + .22), hc[1] - ry * .3, hc[0] + s * rx * (x - .02), hc[1] + ry * .3,
+                hc[0] + s * rx * (x - .06), hc[1] + ry * 1.2)
+    cr.line_to(hc[0] + s * rx * (x - .06), hc[1] + ry * 6)
+    cr.line_to(hc[0] - s * rx * 6, hc[1] + ry * 6)
+    cr.close_path()
+    cr.clip()
+    return True
 
 
 def hair_mark(hair, shade_col):
@@ -2291,7 +2348,7 @@ def _lock_path(cr, centre, widths, tips=1, spread=.5):
     smooth_poly(cr, pts)
 
 
-def _ponytail(cr, rig, hc, alpha):
+def _ponytail(cr, rig, hc):
     """a ponytail tied at the back of the crown: the tie sits into the back of the head and the tail falls from it
     as one tapered lock with an S-curve, splitting into strands at its end; it hangs to the side the back of the
     head faces and swings after the head (over the head once the back is turned to us)"""
@@ -2308,11 +2365,11 @@ def _ponytail(cr, rig, hc, alpha):
     pts = [(ax, ay), (ax + sway * .45 - sw * .15, ay + ry * L * .22), (ax + sway * .8 - sw * .4, ay + ry * L * .48),
            (ax + sway * .75 - sw * .75, ay + ry * L * .75), (ax + sway * .5 - sw, ay + ry * L)]
     body = mix(hair, shade_col, .1)
-    cr.set_source_rgba(*body[:3], alpha)
+    cr.set_source_rgba(*body)
     _lock_path(cr, pts, [rx * .4, rx * .62, rx * .62, rx * .44, rx * .1], tips=1)
     cr.fill()
     # two flow lines down the tail, a shade darker
-    cr.set_source_rgba(*hair_mark(hair, shade_col)[:3], alpha * .9)
+    cr.set_source_rgba(*hair_mark(hair, shade_col)[:3], .9)
     cr.set_line_width(max(1.0, rx * .035))
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
     for off in (-.12, .1):
@@ -2322,18 +2379,19 @@ def _ponytail(cr, rig, hc, alpha):
         cr.stroke()
     # the tie: a band across the root of the tail, not a dot
     tie = hexc(pal.get('tie', pal['shirt']))
-    cr.set_source_rgba(*tie[:3], alpha)
+    cr.set_source_rgba(*tie)
     limb(cr, (ax, ay - ry * .02), (ax + sway * .06, ay + ry * .09), rx * .44, rx * .42, 0, tie, n=2, ends=(.35, .35))
 
 
-def draw_hair_back(cr, rig, hc, alpha=1.0):
+def draw_hair_back(cr, rig, hc, over=False):
     """Hair that hangs below the head (a bob, long hair). It hangs behind the neck, the shoulders and the back,
     so it is its own layer under the torso; painted with the head it lay over the shirt like a bib (found in review,
-    7 Dec 2026). From behind it lies over the back: draw() lays it again over the torso, faded in by the turn."""
+    7 Dec 2026). From behind it lies over the back: draw() lays it again over the head and the torso (over=True: in
+    the light, the colour of the hair on the head), as far as the turn has brought it round (back_clip)."""
     st, B, pal, k = rig.st, rig.st['build'], rig.st['palette'], rig.k
     F = st['face']
     hs = F['hair']
-    if hs not in HANGING or alpha <= .005:
+    if hs not in HANGING:
         return
     th = rad(rig.p['yaw'] + rig.p.get('turn', 0))
     rx, ry = B['headRx'] * k, B['headRy'] * k
@@ -2341,17 +2399,18 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
     fx0 = math.cos(th)
     hair, shade_col = hexc(pal['hair']), hexc(pal.get('shade', '#1D2033'))
     if hs == 'ponytail':
-        _ponytail(cr, rig, hc, alpha)
+        _ponytail(cr, rig, hc)
         return
     if hs == 'locs':
         # locs: ropes that grow from the scalp. Each starts on the crown inside the head's outline (behind the head,
         # so it grows from it), runs out over the skull's side and falls to below the shoulders, tapering a little,
         # with a darker band every so often (the twist). A dark mass behind fills the gaps between them.
         L = F.get('tail', 1.9)
-        w = rx * (1.02 + .1 * abs(math.sin(th)))
-        ox = cx - fx0 * rx * .15
+        back = lerp(1.0, .68, side_k(fx0))         # from the side they fall behind the face and the throat (see below)
+        w = rx * (1.02 + .1 * abs(math.sin(th))) * back
+        ox = cx - fx0 * rx * .15 - math.copysign(rx * 1.02 * (1 - back), fx0)
         cr.save()
-        cr.set_source_rgba(*mix(hair, shade_col, .25)[:3], alpha)
+        cr.set_source_rgba(*mix(hair, shade_col, .25))
         cr.translate(ox, cy)
         smooth_poly(cr, [(-w * .9, -ry * .4), (-w * .92, ry * L * .55), (0, ry * L * .62), (w * .92, ry * L * .55),
                          (w * .9, -ry * .4), (0, -ry * .9)])
@@ -2369,10 +2428,10 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
             c = [(x0, y0), (ox + out * .95, cy - ry * .1), (ox + out * 1.02 - sw * .3, cy + ln * .4),
                  (ox + out * 1.0 + sd * rx * .08 - sw * .7, cy + ln * .75), (ox + out * .98 + sd * rx * .12 - sw, cy + ln)]
             col = mix(hair, (1, 1, 1, 1), .07) if i % 2 else hair
-            cr.set_source_rgba(*col[:3], alpha)
+            cr.set_source_rgba(*col)
             _capsule_path(cr, c, [rx * .2, rx * .26, rx * .25, rx * .23, rx * .2])
             cr.fill()
-            cr.set_source_rgba(*band[:3], alpha * .8)
+            cr.set_source_rgba(*band[:3], .8)
             cr.set_line_width(max(1.0, rx * .03))
             for t_ in (.35, .55, .75, .92):        # the twist bands across the rope
                 j = min(int(t_ * 4), 3)
@@ -2390,7 +2449,7 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
         w = rx * (.38 + .32 * abs(math.sin(th)))
         sw = -rig.p.get('swing', 0) * rx * .2
         cr.save()
-        cr.set_source_rgba(*mix(hair, shade_col, .1)[:3], alpha)
+        cr.set_source_rgba(*mix(hair, shade_col, .1))
         cr.translate(cx - fx0 * rx * .62, cy)
         smooth_poly(cr, [(-w, ry * .05), (-w * 1.05 + sw * .5, ry * .85), (-w * .75 + sw, ry * 1.3), (-w * .3 + sw, ry * 1.12),
                          (sw, ry * 1.3), (w * .3 + sw, ry * 1.12), (w * .75 + sw, ry * 1.3),
@@ -2398,13 +2457,17 @@ def draw_hair_back(cr, rig, hc, alpha=1.0):
         cr.fill()
         cr.restore()
         return
+    # seen from the side it falls behind the face and the neck: its front edge draws back to behind the ear with the
+    # head's side drawing (spread evenly round the head, it stuck out in front of the nose and the throat in profile)
+    sk = side_k(fx0)
+    back = lerp(1.0, .62, sk)                       # half its width
     L = 1.2 if hs == 'bob' else 2.5   # long hair runs on behind the shoulders: a hem level with them read as hair lying on them (owner, 13 Dec)
-    w = rx * (1.06 + .12 * abs(math.sin(th)))
+    w = rx * (1.06 + .12 * abs(math.sin(th))) * back
     cr.save()
     # a step darker than the hair on the head: it hangs behind the neck and the shoulders, in their shade (owner,
     # 13 Dec: "her hair is in front of her body")
-    cr.set_source_rgba(*mix(hair, shade_col, .3)[:3], alpha)
-    cr.translate(cx - fx0 * rx * .2, cy)
+    cr.set_source_rgba(*mix(hair, shade_col, 0 if over else .3))
+    cr.translate(cx - fx0 * rx * .2 - math.copysign(rx * 1.06 * (1 - back), fx0), cy)
     sw = -rig.p.get('swing', 0) * rx * .3                            # the ends swing after a head move
     if hs == 'bob':      # a blunt cut: a straight hem
         hem = [(-w * .82 + sw, ry * L * .78), (w * .82 + sw, ry * L * .78)]
@@ -2446,14 +2509,14 @@ def face_ink(pal, key='ink'):
     return out
 
 
-def _bun(cr, az, cx, cy, rx, ry, hair, shade_col, alpha):
+def _bun(cr, az, cx, cy, rx, ry, hair, shade_col):
     """a bun on the back of the crown: a wound knot that sits into the head (its base overlaps the skull, so it
     grows from it), a shade darker than the hair, with two wraps of hair drawn round it so it reads as hair wound
     up and not as a ball stuck on"""
     bx, bd = az(180)
     x, y, r = cx + bx * rx * .66, cy - ry * .8, rx * .38
     body = mix(hair, shade_col, .24)
-    cr.set_source_rgba(*body[:3], alpha)
+    cr.set_source_rgba(*body)
     # a knot a little wider than tall, flattened where it meets the head (toward the head's centre)
     ang = math.atan2(cy - ry * .2 - y, cx - x)
     cr.save()
@@ -2467,7 +2530,7 @@ def _bun(cr, az, cx, cy, rx, ry, hair, shade_col, alpha):
     smooth_poly(cr, pts)
     cr.fill()
     # the wraps: two curved bands of a darker shade round the knot
-    cr.set_source_rgba(*hair_mark(body, shade_col)[:3], alpha)
+    cr.set_source_rgba(*hair_mark(body, shade_col))
     cr.set_line_width(r * .13)
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
     cr.arc(-r * .1, 0, r * .62, math.radians(110), math.radians(250))
@@ -2598,7 +2661,14 @@ def draw_hat(cr, rig, hc):
         return out
 
     # the brim's whole top face first, then the crown and its band over its middle, then the near edge's lip:
-    # drawn as two halves, the background showed through between them (owner's review, 9 Dec)
+    # drawn as two halves, the background showed through between them (owner's review, 9 Dec). Under them all, the lip
+    # with the whole brim behind it, so the hair never shows as a hairline where the lip meets the top face
+    lip = bh * (.35 if dr >= 0 else .7) + max(dr, 0) * .45   # the near edge: its thickness, or a rolled lip
+    cr.set_source_rgba(*D)
+    for p_ in edge(-1, 0, .985) + edge(1, lip, .985)[::-1]:
+        cr.line_to(*p_)
+    cr.close_path()
+    cr.fill()
     cr.set_source_rgba(*C)
     for p_ in edge(-1) + edge(1)[::-1]:
         cr.line_to(*p_)
@@ -2635,7 +2705,6 @@ def draw_hat(cr, rig, hc):
         cr.line_to(cx + x * w * 1.0, yb - bd + math.sqrt(1 - x * x) * bh * .55)
     cr.close_path()
     cr.fill()
-    lip = bh * (.35 if dr >= 0 else .7) + max(dr, 0) * .45   # the near edge: its thickness, or a rolled lip
     cr.set_source_rgba(*D)
     for p_ in edge(1) + edge(1, lip, .985)[::-1]:
         cr.line_to(*p_)
@@ -2680,6 +2749,117 @@ def draw_party_hat(cr, rig, hc, h):
     cr.set_source_rgba(*h['bandc'])
     cr.arc(cx, yb - H, rx * h['pom'], 0, 2 * math.pi)
     cr.fill()
+
+
+# ---- the head's outline: a front drawing and a side drawing, blended by the turn
+# The side drawing (facing right, in head half-widths and half-heights, from the crown round the face and back):
+# forehead, brow, the dip at the eyes, the lips' slope, chin, the jaw's line up to the ear, the nape and the back of
+# the skull. The nose stands out of it by itself (_nose_out). Sliding the front oval round the head was not a
+# profile: it had no forehead, no chin and no jaw, with a ball stuck on for a nose (the mascots' rule, 19 Dec: "a
+# drawing that turns has a second drawing of what the turn changes").
+HEAD_SIDE = ((0.0, -1.0), (.60, -.85), (.88, -.55), (.965, -.24), (.96, -.05), (.925, .10), (.925, .28), (.93, .44),
+             (.895, .60), (.84, .76), (.68, .925), (.42, .985), (.08, .93), (-.24, .80), (-.52, .62), (-.78, .36),
+             (-.95, .0), (-.94, -.45), (-.62, -.84))
+SIDE_FROM, SIDE_FULL = .42, .97     # |cos| of the head's angle where the side drawing starts to show and is all there is
+EYE_IN = .11        # how far an eye keeps in from the outline as it nears it (a profile's eye sits back from the brow)
+
+
+def side_k(fx0):
+    """how much of the head's side drawing shows for a face turned to fx0 (cos of its angle on screen): 0 .. 1"""
+    return smooth((abs(fx0) - SIDE_FROM) / (SIDE_FULL - SIDE_FROM))
+
+
+def _poly_pts(pts, n=12):
+    """points along the outline smooth_poly draws (n to a segment)"""
+    out, m = [], len(pts)
+    for i in range(m):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % m], pts[(i + 2) % m]
+        seg = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        t1, t2 = ((p2[0] - p0[0]) / 6, (p2[1] - p0[1]) / 6), ((p3[0] - p1[0]) / 6, (p3[1] - p1[1]) / 6)
+        f1, f2 = min(1.0, seg / 3 / (math.hypot(*t1) or 1e-9)), min(1.0, seg / 3 / (math.hypot(*t2) or 1e-9))
+        out += _bez(p1, (p1[0] + t1[0] * f1, p1[1] + t1[1] * f1), (p2[0] - t2[0] * f2, p2[1] - t2[1] * f2), p2, n)[:-1]
+    return out
+
+
+def _polar(pts, n=360):
+    """an outline round (0, 0) as its radius at n even angles (0 = to the right, on toward the chin)"""
+    import numpy as np
+    a = np.array(pts, float)
+    ang = np.degrees(np.arctan2(a[:, 1], a[:, 0])) % 360.0
+    o = np.argsort(ang)
+    return np.interp(np.arange(n) * 360.0 / n, ang[o], np.hypot(a[:, 0], a[:, 1])[o], period=360.0)
+
+
+def _front_drawing(F, fx0):
+    """the head's outline seen from the front, its chin carried round by the turn (the points smooth_poly takes)"""
+    jaw, ck = F.get('jaw', 0.85), F.get('cheek', 1.0)      # cheekbones: >1 broader at the cheek, <1 narrower
+    jx = (.55 + .42 * jaw) * (1 + (ck - 1) * .6)
+    return [(0, -1), (.93, -.62), (ck, -.05 + (ck - 1) * .8), (jx + fx0 * .05, .5), (.5 * jaw + fx0 * .14, .88), (fx0 * .2, 1),
+            (-.5 * jaw + fx0 * .14, .88), (-jx + fx0 * .05, .5), (-ck, -.05 + (ck - 1) * .8), (-.93, -.62)]
+
+
+@functools.lru_cache(maxsize=256)
+def _side_polar(jaw):
+    """the side drawing's radii, its chin and jaw fuller or finer with the face's jaw"""
+    k = 1 + (jaw - .86) * .55
+    return _polar(_poly_pts([(x * (k if y > .5 and x > .3 else 1.0), y) for x, y in HEAD_SIDE]))
+
+
+def nose_size(F):
+    """(how far the nose stands out of the side drawing, its height, how far it runs up, how far down), in head units"""
+    y = F.get('noseY', .28)
+    if F['nose'] == 'none':
+        return 0.0, y, .1, .05
+    if F['nose'] == 'hook':
+        return .24 * F.get('noseP', 1.0), y + .01, .27, .085
+    if F['nose'] == 'dot':
+        return .09, y, .14, .1
+    return (.125 if F['nose'] == 'soft' else .14) * (.45 + .55 * F.get('noseP', 1.0)) * F.get('noseSize', 1.0) ** .5, y, .2, .115
+
+
+def head_outline(F, fx0, fy=0.0):
+    """the head's outline as (x, y) points in head half-widths and half-heights round its centre, for a face turned to
+    fx0 (cos of its angle on screen: 0 to the lens, 1 a profile to the right) and nodded by fy. None while the front
+    drawing alone holds (draw _front_drawing with smooth_poly then)."""
+    import numpy as np
+    w = side_k(fx0)
+    if w <= 0:
+        return None
+    n = 360
+    front = _polar(_poly_pts(_front_drawing(F, fx0)))
+    side = _side_polar(round(F.get('jaw', .85), 3))
+    if fx0 < 0:                                     # facing left: the side drawing mirrored
+        side = side[(180 - np.arange(n)) % n]
+    a = np.radians(np.arange(n) * 360.0 / n)
+    r = front * (1 - w) + side * w
+    x, y = r * np.cos(a), r * np.sin(a)
+    # the nose: the face's middle line stands out of the outline once the turn carries it past the cheek
+    h, ny, up, dn = nose_size(F)
+    ny += fy
+    if h > 0:
+        s = 1.0 if fx0 > 0 else -1.0
+        sx = side * np.cos(a) * s                   # how far forward the side drawing is at each height
+        u = np.clip(np.abs(y - ny) / np.where(y < ny, up, dn), 0.0, 1.0)
+        bump = h * (.5 + .5 * np.cos(np.pi * u)) ** np.where(y < ny, 1.0, .75)       # a round tip, a longer bridge
+        d = abs(fx0) * (sx + bump) - x * s
+        e = .012
+        out = np.where((x * s > 0) & (bump > 1e-4), (d + np.sqrt(d * d + e * e)) / 2 - e / 2, 0.0)
+        x = x + s * np.maximum(out, 0.0) * (x * s > .3)
+    return list(zip(x.tolist(), y.tolist()))
+
+
+def eye_x(x):
+    """an eye's place across the head (x = cos of its angle) kept in from the outline near the edge"""
+    return x * .97 - math.copysign(EYE_IN * smooth((abs(x) - .46) / .5), x)
+
+
+def mouth_place(F, cx, cy, rx, ry, fx0, fd0, fy):
+    """(x, y, width factor, 0..1 seen) of the mouth on a head turned to fx0, fd0. Seen from the side it lies at the
+    front edge of the face, cut by the outline, at full strength; past the profile it slides out over the edge. It never
+    turns see-through (in a side view, the one people walk in, it used to be half faded)."""
+    w = side_k(fx0)
+    x = fx0 * lerp(.76, .89, w) + math.copysign(max(0.0, -fd0) * .5, fx0)
+    return (cx + x * rx, cy + ry * (F['mouthY'] + fy), lerp(.4 + .6 * clamp(fd0), .62, w), smooth((fd0 + .5) / .12))
 
 
 def draw_head(cr, rig, hc, face):
@@ -2740,7 +2920,7 @@ def draw_head(cr, rig, hc, face):
             mass_path()
         cr.fill()
         if hs == 'bun':
-            _bun(cr, az, cx, cy, rx, ry, hair, shade_col, 1.0)
+            _bun(cr, az, cx, cy, rx, ry, hair, shade_col)
 
     # 2. ears: an inner tone; behind the head on the far side
     def ear(a_deg, over):
@@ -2768,20 +2948,17 @@ def draw_head(cr, rig, hc, face):
     for a in (95, -95):
         ear(a, False)
 
-    # 3. the head: a round cranium, full cheeks, a soft chin that turns with the face
-    jaw = F.get('jaw', 0.85)
+    # 3. the head: a round cranium, full cheeks, a soft chin; from the side its own drawing (head_outline)
+    outline = head_outline(F, fx0, fy)
 
     def head_path():
-        cr.save()
-        cr.translate(cx, cy)
-        ck = F.get('cheek', 1.0)                      # cheekbones: >1 broader at the cheek, <1 narrower
-        smooth_poly(cr, [(0, -ry), (rx * .93, -ry * .62), (rx * ck, -ry * .05 + (ck - 1) * ry * .8),
-                         (rx * (.55 + .42 * jaw) * (1 + (ck - 1) * .6) + fx0 * rx * .05, ry * .5),
-                         (rx * .5 * jaw + fx0 * rx * .14, ry * .88), (fx0 * rx * .2, ry),
-                         (-rx * .5 * jaw + fx0 * rx * .14, ry * .88),
-                         (-rx * (.55 + .42 * jaw) * (1 + (ck - 1) * .6) + fx0 * rx * .05, ry * .5),
-                         (-rx * ck, -ry * .05 + (ck - 1) * ry * .8), (-rx * .93, -ry * .62)])
-        cr.restore()
+        if outline is None:
+            smooth_poly(cr, [(cx + x * rx, cy + y * ry) for x, y in _front_drawing(F, fx0)])
+            return
+        cr.move_to(cx + outline[0][0] * rx, cy + outline[0][1] * ry)
+        for x, y in outline[1:]:
+            cr.line_to(cx + x * rx, cy + y * ry)
+        cr.close_path()
     cr.set_source_rgba(*skin)
     head_path()
     cr.fill()
@@ -2833,6 +3010,7 @@ def draw_head(cr, rig, hc, face):
         cr.new_path()
         cr.restore()
         # the fringe's edge past the head outline at the top (volume); a buzz cut stays inside the skull
+        cr.save()                       # (saved, not reset: a hat's clip must hold for the hair that follows)
         cr.save()
         if hs == 'buzz':
             cr.new_path()
@@ -2845,7 +3023,7 @@ def draw_head(cr, rig, hc, face):
         cr.set_source_rgba(*hair)
         hair_front_path(0)
         cr.fill()
-        cr.reset_clip()
+        cr.restore()
         if F.get('quiff', 0) > 0:
             # a styled cut: hair lifted above the forehead and past the skull's outline (a quiff, a pompadour),
             # placed on the head by its angle, so it turns with the head; it bounces a little after a head move
@@ -2936,7 +3114,7 @@ def draw_head(cr, rig, hc, face):
             cr.fill()
         if hs == 'bun':
             # the bun sits on the back of the crown: behind the head while the face shows, over it as the back
-            # of the head turns to us (from behind it was hidden by the head, round 5). It fades over, no pop.
+            # of the head turns to us (from behind it was hidden by the head, round 5). It comes round, no pop.
             bx, bd = az(180)
             over = smooth(bd / .45)
             if over > .005:
@@ -2951,12 +3129,9 @@ def draw_head(cr, rig, hc, face):
                     cr.move_to(x0, cy + ry * .45 - abs(sd) * ry * .25)
                     cr.curve_to(x0 + (tx - x0) * .1, cy + ry * .05, tx + sd * rx * .45, cy - ry * .4, tx + sd * rx * .18, ty + ry * .12)
                     cr.stroke()
-                _bun(cr, az, cx, cy, rx, ry, hair, shade_col, over)
-        if hs == 'ponytail':
-            bx, bd = az(180)
-            over = smooth(bd / .45)
-            if over > .005:
-                _ponytail(cr, rig, hc, over)
+                if back_clip(cr, rig, hc):
+                    _bun(cr, az, cx, cy, rx, ry, hair, shade_col)
+                    cr.restore()
         if hs == 'spiky':
             cr.set_source_rgba(*hair)
             cr.save()
@@ -2972,7 +3147,47 @@ def draw_head(cr, rig, hc, face):
             cr.restore()
 
     ink = face_ink(pal)
-    if fd0 < -.2:          # seen from behind: no face
+    facial = facial_of(F)
+
+    def beard():
+        if facial == 'long-beard':
+            draw_long_beard(cr, cx, cy, rx, ry, fx0, fd0, hair, face, rig.p.get('swing', 0))
+        cr.save()          # every feature stays inside the head's outline (no mouth or brow past a profile)
+        head_path()
+        cr.clip()
+        if facial:
+            draw_facial(cr, F, facial, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, rig.p.get('swing', 0), head_path)
+
+    def eye_fore(d):       # how wide an eye still looks at depth d: it narrows until nothing of it is left
+        return (.45 + .55 * clamp(d)) * smooth((d - .05) / .14)
+
+    def lens_w(fore):      # the half width of the lens round it
+        return rx * F['eyeR'] * 1.75 * (.35 + .65 * fore) * smooth(fore / .3)
+
+    def glasses_arm():
+        # the glasses' arm along the side of the head to the ear. It grows out of the rim as the head turns, lies on
+        # the temple while the lens has gone round the face's edge, and goes round after it: it used to jump in at
+        # full length near the front, stop in the middle of the cheek, and vanish with the eye in one frame
+        sgn = 1 if fx0 >= 0 else -1
+        ear_x = cx + az(sgn * 90)[0] * rx * .97
+        eye_x_, eye_d = az(sgn * F['eyeAz'])
+        f_ = eye_fore(eye_d)
+        near = lerp(cx + sgn * rx * 1.2, cx + eye_x(eye_x_) * rx - sgn * lens_w(f_), smooth(f_ / .3))
+        gy = cy + ry * (F['eyeY'] + fy) - ry * F['eyeR'] * .55
+        grow = smooth((abs(fx0) - .12) / .4)
+        if sgn * (near - ear_x) > 0 and grow > 0:
+            cr.set_source_rgba(*ink)
+            cr.set_line_width(ry * .045)
+            cr.set_line_cap(cairo.LINE_CAP_BUTT)
+            cr.move_to(near, gy)
+            cr.line_to(lerp(near, ear_x, grow), gy - ry * F['eyeR'] * .2 * grow)
+            cr.stroke()
+
+    if fd0 < -.62:         # seen from behind: no face, only a beard's edge and the glasses' arm. The rest has narrowed
+        beard()            # away by here (an eye and half a mouth used to vanish in one frame of a turn)
+        if F.get('glasses'):
+            glasses_arm()
+        cr.restore()
         return
     # 4b. cheeks: each blush sits on the head at its own angle (outside and below its eye) and turns with the head
     # like the eyes do. It is drawn under the nose, narrows as its side of the face turns away, and fades out
@@ -3015,35 +3230,41 @@ def draw_head(cr, rig, hc, face):
                 cr.arc(cx + bx * rx * .95, cy + ry * (dy + fy), rx * .022 * (.5 + .5 * clamp(bd)), 0, 2 * math.pi)
                 cr.fill()
         cr.restore()
-    # 5. nose: soft, a shade darker; in profile a bump past the cheek line
+    # 5. nose: from the front one soft shape, a shade darker. As the head turns it slides back and shrinks to the shade
+    # under the nose's wing, while the nose itself stands out of the outline in skin (head_outline). It used to be the
+    # front shape with a skin patch over it: a curl on the cheek at three quarters, a dark ball stuck on in profile.
     ntype = F['nose']
     ny = cy + ry * (F.get('noseY', .28) + fy)
-    if ntype != 'none':
+    ws = side_k(fx0)
+    if ntype != 'none' and fd0 > -.35:
+        cr.save()
+        head_path()
+        cr.clip()
         prof = abs(fx0)
-        base_x = cx + fx0 * rx * .97
-        cr.set_source_rgba(*skin_dk)
+        seen = smooth((fd0 + .35) / .3)
+        nx = cx + fx0 * rx * lerp(.97, .9, ws)
+        cr.set_source_rgba(*mix(skin, skin_dk, seen))
         if ntype in ('soft', 'button'):
             r = rx * (.11 if ntype == 'soft' else .13) * F.get('noseSize', 1.0)
             nw = F.get('noseW', 1.0)                   # >1 a broader nose
-            npj = F.get('noseP', 1.0)                  # how far it stands out in profile (<1 a lower bridge)
             if F.get('bridge', 0) > 0 and fd0 > 0:     # a long nose: a soft bridge line down from between the eyes
                 cr.save()
-                cr.set_source_rgba(*skin_dk[:3], F['bridge'] * smooth(fd0 / .4) * .8)
+                cr.set_source_rgba(*mix(skin, skin_dk, F['bridge'] * .8 * smooth(fd0 / .4) * (1 - ws)))
                 cr.set_line_width(rx * .035)
                 cr.set_line_cap(cairo.LINE_CAP_ROUND)
                 bx0 = cx + fx0 * rx * .9
                 cr.move_to(bx0 + (1 if fx0 >= 0 else -1) * rx * .04 * prof, ny - ry * .22)
-                cr.curve_to(bx0, ny - ry * .12, base_x + fx0 * r * .2, ny - ry * .07, base_x + fx0 * r * .3, ny - r * .5)
+                cr.curve_to(bx0, ny - ry * .12, nx + fx0 * r * .2, ny - ry * .07, nx + fx0 * r * .3, ny - r * .5)
                 cr.stroke()
                 cr.restore()
             cr.save()
-            cr.translate(base_x + fx0 * r * .4 * prof, ny)
-            cr.scale(r * (1.15 - .3 * prof) * nw, r * .8)
+            cr.translate(nx + fx0 * r * .4 * prof * (1 - ws), ny + ry * .035 * ws)
+            cr.scale(r * lerp(1.15 - .3 * prof, .5, ws) * nw, r * lerp(.8, .42, ws))
             cr.arc(0, 0, 1, 0, 2 * math.pi)
             cr.restore()
             cr.fill()
             if F.get('nostrils') and fd0 > .2:          # two small nostrils under a broad nose
-                cr.set_source_rgba(*mix(skin, shade_col, .3)[:3], smooth((fd0 - .2) / .3))
+                cr.set_source_rgba(*mix(skin_dk, mix(skin, shade_col, .3), smooth((fd0 - .2) / .3)))
                 for sd in (-1, 1):
                     xx, dd = az(sd * 9)
                     cr.save()
@@ -3052,49 +3273,49 @@ def draw_head(cr, rig, hc, face):
                     cr.arc(0, 0, 1, 0, 2 * math.pi)
                     cr.restore()
                     cr.fill()
-                cr.set_source_rgba(*skin_dk)
-            if prof > .3:                              # profile: the nose joins the cheek line
-                cr.set_source_rgba(*skin)
-                sgn = 1 if fx0 >= 0 else -1
-                cr.move_to(base_x - sgn * rx * .1, ny - ry * .16)
-                cr.curve_to(base_x + sgn * r * 1.4 * npj, ny - ry * .06, base_x + sgn * r * 1.5 * npj, ny + r * .5,
-                            base_x - sgn * rx * .05, ny + r * .6)
-                cr.close_path()
-                cr.fill()
         elif ntype == 'hook':
-            sgn = 1 if fx0 >= 0 else -1
-            ln = rx * (.1 + .16 * prof)
-            cr.move_to(base_x - sgn * rx * .05, ny - ry * .2)
-            cr.curve_to(base_x + sgn * ln, ny - ry * .05, base_x + sgn * ln, ny + ry * .08, base_x - sgn * rx * .06, ny + ry * .08)
+            # a wedge of shade down one side of the nose, on the side the face turns to; even at the very front (it
+            # used to jump from one side to the other there)
+            q = clamp(fx0 / .22, -1, 1)
+            k_ = 1 - .6 * ws
+            ln = rx * (.1 + .16 * prof) * k_
+            base = cx + fx0 * rx * lerp(.97, .86, ws)
+            r_, l_ = lerp(rx * .055, ln, max(q, 0.0)), lerp(rx * .055, ln, max(-q, 0.0))
+            bk = rx * .055 * k_
+            r_, l_ = (r_ if q >= 0 else bk), (l_ if q <= 0 else bk)
+            y0_, y1_ = ny - ry * .2 * k_, ny + ry * .08 * lerp(1, .8, ws)
+            cr.move_to(base - q * rx * .05 * k_, y0_)
+            cr.curve_to(base + r_, ny - ry * .05 * k_, base + r_, y1_, base + max(0.0, -q) * bk + (1 - abs(q)) * r_ * .5, y1_)
+            cr.line_to(base - max(0.0, q) * bk - (1 - abs(q)) * l_ * .5, y1_)
+            cr.curve_to(base - l_, y1_, base - l_, ny - ry * .05 * k_, base - q * rx * .05 * k_, y0_)
             cr.close_path()
             cr.fill()
         elif ntype == 'dot':
-            cr.arc(base_x - fx0 * rx * .08, ny, rx * .065, 0, 2 * math.pi)
+            cr.arc(nx - fx0 * rx * .08, ny, rx * .065 * lerp(1, .7, ws), 0, 2 * math.pi)
             cr.fill()
+        cr.restore()
 
-    facial = facial_of(F)
-    if facial == 'long-beard':
-        draw_long_beard(cr, cx, cy, rx, ry, fx0, fd0, hair, face, rig.p.get('swing', 0))
-    cr.save()              # every feature stays inside the head's outline (no mouth or brow past a profile)
-    head_path()
-    cr.clip()
-    if facial:
-        draw_facial(cr, F, facial, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, rig.p.get('swing', 0), head_path)
+    beard()
+    if F.get('glasses'):
+        glasses_arm()
     rims = []
     # 6. eyes, brows, cheeks
     for a in (F['eyeAz'], -F['eyeAz']):
         x, d = az(a)
-        vis = smooth((d + .05) / .25)
-        if vis <= 0:
+        # an eye going round the head narrows until nothing of it is left; it is never see-through (the far eye of a
+        # three-quarter view was a grey smudge cut by the outline)
+        fore = eye_fore(d)
+        vis = clamp((fore - .07) / .08)
+        thin = clamp(fore / .3)              # its lines (brow, rim) thin out with it
+        if vis <= .02:
             continue
-        fore = .45 + .55 * clamp(d)
         side = 1 if a > 0 else -1
-        ex = cx + x * rx * .97 + face['lookX'] * rx * .05
+        ex = cx + eye_x(x) * rx + face['lookX'] * rx * .05 * min(1.0, fore * 1.6)
         ey = cy + ry * (F['eyeY'] + fy) + face['lookY'] * ry * .03
         fe = face
         if side > 0 and face.get('wink', 0) > 0:       # a wink closes this eye only: down to a line, then an arc
             w = face['wink']
-            fe = dict(face, eye=-1 if w >= .9 else face['eye'] * (1 - w), lid=lerp(face['lid'], 0, w))
+            fe = dict(face, eye=lerp(face['eye'], -1, w), lid=lerp(face['lid'], 0, w))      # shut to a line, then an arc
         draw_eye(cr, ex, ey, F, fe, rx, ry, fore, vis, ink, hexc(pal.get('white', '#FFFFFF')), skin,
                  outer=1 if x > fx0 else -1)
         if face.get('tears', 0) > .02:                 # a tear runs down the cheek under each eye
@@ -3106,7 +3327,7 @@ def draw_head(cr, rig, hc, face):
             cr.curve_to(ex + x * r_ * .6, ey + ry * .2, ex + x * r_ * .4, ey + ry * .3, ex + x * r_ * .5, ey + ry * .36)
             cr.stroke()
         if F.get('glasses'):
-            rims.append((ex, ey, rx * F['eyeR'] * 1.75 * (.35 + .65 * fore), ry * F['eyeR'] * 1.55, vis, x))
+            rims.append((ex, ey, lens_w(fore), ry * F['eyeR'] * 1.55, vis, x, thin))
         if F['brows']:
             bw = rx * F['eyeR'] * 2.2 * fore
             by = ey - ry * (F['eyeR'] * 1.4 + .1 + .1 * face['brow'] + .07 * side * face.get('browSkew', 0))
@@ -3119,16 +3340,24 @@ def draw_head(cr, rig, hc, face):
                 ya, yb = y_out, y_in
             col = face_ink(pal, 'brow')
             cr.set_source_rgba(*col[:3], vis)
-            cr.set_line_width(F['browW'] * ry)
+            cr.set_line_width(F['browW'] * ry * thin)
             cr.set_line_cap(cairo.LINE_CAP_ROUND)
             cr.move_to(x0, ya)
             arch = ry * .035 * F.get('browArch', 1.0)     # 1 a soft arch, 0 straight, 1.6 high
             cr.curve_to(x0 + bw * .3, (ya + yb) / 2 - arch, x1 - bw * .3, (ya + yb) / 2 - arch, x1, yb)
             cr.stroke()
 
-    if rims:               # glasses: round rims over the eyes, a bridge when both show, an arm toward the ear
+    # 7. mouth
+    if fd0 > -.5:
+        mx, my, fore, vis = mouth_place(F, cx, cy, rx, ry, fx0, fd0, fy)
+        _lower_lip(cr, mx, my, F, face, rx, ry, fore, vis, skin, ink)
+        draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, hexc(pal.get('white', '#FFFFFF')))
+    cr.restore()
+    if rims:               # glasses: round rims over the eyes, a bridge when both show, an arm toward the ear. They stand
+        # off the face, so the head's outline does not cut them (a lens was sliced flat in profile)
         cr.set_line_width(ry * .045)
-        for (ex, ey, gw, gh, vis, x) in rims:
+        for (ex, ey, gw, gh, vis, x, thin) in rims:
+            cr.set_line_width(ry * .045 * thin)
             cr.set_source_rgba(*ink[:3], vis)
             cr.save()
             cr.translate(ex, ey)
@@ -3136,6 +3365,7 @@ def draw_head(cr, rig, hc, face):
             cr.arc(0, 0, 1, 0, 2 * math.pi)
             cr.restore()
             cr.stroke()
+        cr.set_line_width(ry * .045)
         if len(rims) == 2:
             (a, b) = sorted(rims, key=lambda r: r[0])
             cr.set_source_rgba(*ink[:3], min(a[4], b[4]))
@@ -3143,23 +3373,7 @@ def draw_head(cr, rig, hc, face):
             cr.curve_to(a[0] + a[2] + (b[0] - b[2] - a[0] - a[2]) * .3, a[1] - a[3] * .5,
                         b[0] - b[2] - (b[0] - b[2] - a[0] - a[2]) * .3, b[1] - b[3] * .5, b[0] - b[2], b[1] - b[3] * .2)
             cr.stroke()
-        if abs(fx0) > .35:
-            (ex, ey, gw, gh, vis, x) = max(rims, key=lambda r: r[4])
-            sgn = 1 if fx0 >= 0 else -1
-            cr.set_source_rgba(*ink[:3], vis)
-            cr.move_to(ex - sgn * gw, ey - gh * .3)
-            cr.line_to(cx - fx0 * rx * .05, ey - gh * .45)
-            cr.stroke()
 
-    # 7. mouth
-    if fd0 > -.15:
-        face_m = face
-        vis = smooth((fd0 + .15) / .3)
-        fore = .4 + .6 * clamp(fd0)
-        _lower_lip(cr, cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy), F, face_m, rx, ry, fore, vis, skin, ink)
-        draw_mouth(cr, cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy), F, face_m, rx, ry, fore, vis, ink, skin,
-                   hexc(pal.get('white', '#FFFFFF')))
-    cr.restore()
     if face.get('sweat', 0) > .02:   # a drop at the temple on the side that faces the camera, turning with the head
         # one drop on the head's right temple: it turns with the head and fades as that side turns away, so it
         # never jumps from one side to the other during a turn
@@ -3209,13 +3423,14 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin, outer=1):
         r_w = sw
     else:
         r_w = 1.0
-    if e < 0:            # happy arc
-        w = r * 1.1 * fore
-        cr.set_source_rgba(*ink[:3], vis * clamp(-e * 1.5))
+    if e < 0:            # happy arc: the shut eye's line lifts into it at full strength (faded in, the eyes went missing
+        q = smooth(-e)   # for three frames of every change into a laugh)
+        w = r * lerp(.6, 1.1, q) * fore
+        cr.set_source_rgba(*ink[:3], vis)
         cr.set_line_width(F['lineW'] * ry)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
-        cr.move_to(-w, r * .25)
-        cr.curve_to(-w * .5, -r * .7, w * .5, -r * .7, w, r * .25)
+        cr.move_to(-w, r * .25 * q)
+        cr.curve_to(-w * .5, -r * .7 * q, w * .5, -r * .7 * q, w, r * .25 * q)
         cr.stroke()
         cr.restore()
         return
@@ -3256,18 +3471,52 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin, outer=1):
             cr.line_to(r * .6 * fore, 0)
             cr.stroke()
         else:
+            pu = face['pupil']
+            pu0 = pu
+            ew, eh = r * .62 * fore * pu, h * .62 * pu
+            stare = smooth((face.get('brow', 0) - .5) / .3) * smooth((.88 - pu) / .22)
+            pu = pu0 * (1 + .2 * stare)
+            if stare > .01:         # wide with shock: the white shows round a small pupil (a dot that only shrank read as
+                ew, eh = lerp(ew, r * .84 * fore, stare), lerp(eh, h * .86, stare)      # a face going blank)
+                cr.save(); cr.scale(ew, eh); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+                cr.set_source_rgba(*white[:3], vis)
+                cr.fill()
+                cr.set_source_rgba(*ink[:3], vis)
+            px, py = face['lookX'] * r * .16 * stare * fore, face['lookY'] * r * .2 * stare
             cr.save()
-            cr.scale(r * .62 * fore * face['pupil'], h * .62 * face['pupil'])
+            cr.translate(px, py)
+            cr.scale(r * .62 * fore * pu, h * .62 * pu)
             cr.arc(0, 0, 1, 0, 2 * math.pi)
             cr.restore()
             cr.fill()
+            # the glint stays inside the eye it lies on, whatever the eye's size (on a small or a narrowed eye it hung off)
+            gl = min(r * .16, .42 * min(r * .62 * fore * pu, h * .62 * pu))
             cr.set_source_rgba(1, 1, 1, vis * .95)
-            cr.arc(r * .2 * fore + face['lookX'] * r * .12, -h * .22, r * .16, 0, 2 * math.pi)
+            cr.arc(px + (r * .2 * fore + face['lookX'] * r * .12) * min(1.0, pu), py - h * .22 * min(1.0, pu), gl, 0, 2 * math.pi)
             cr.fill()
+            # the lids cut the eye and nothing else (as skin blocks they cut the beard, the fringe or the brow beside it)
+            cr.save()
+            cr.save(); cr.scale(ew + r * .03, eh + r * .03); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+            cr.clip()
             if face['lid'] > .02:   # a flat lid line cuts the top
                 cr.set_source_rgba(*skin[:3], 1)
                 cr.rectangle(-r, -h, r * 2, h * face['lid'] * 1.1)
                 cr.fill()
+            if face.get('squint', 0) > .02:   # the cheek pushes the lower lid up: a curved cut from below
+                cr.set_source_rgba(*skin[:3], 1)
+                top = h * .62 * (1 - 1.1 * face['squint'])
+                cr.move_to(-r, h); cr.line_to(-r, top + h * .2)
+                cr.curve_to(-r * .3, top - h * .05, r * .3, top - h * .05, r, top + h * .2)
+                cr.line_to(r, h); cr.close_path(); cr.fill()
+            cr.restore()
+            shut = smooth((r * .5 - h) / (r * .28))
+            if shut > .01:          # nearly shut: the shut eye's line is there already (cut thinner than a line by its
+                cr.set_source_rgba(*ink[:3], vis)      # lids, a small eye went missing for a frame of every blink)
+                cr.set_line_width(F['lineW'] * ry)
+                cr.set_line_cap(cairo.LINE_CAP_ROUND)
+                cr.move_to(-r * .6 * fore * shut, 0)
+                cr.line_to(r * .6 * fore * shut, 0)
+                cr.stroke()
             if lidline and wide < .98:   # the upper lid as a soft line over the eye, a little past its outer corner
                 # wide eyes: the lid line fades (lifted off the eye, its tilt read as a second, slanted brow)
                 cr.set_source_rgba(*ink[:3], vis * (1 - wide))
@@ -3277,12 +3526,6 @@ def draw_eye(cr, ex, ey, F, face, rx, ry, fore, vis, ink, white, skin, outer=1):
                 cr.move_to(-outer * r * .6 * fore, yl + r * .05)
                 cr.curve_to(-outer * r * .3, yl - r * .06, outer * r * .3, yl - r * .06, outer * r * .74 * fore, yl - r * .02)
                 cr.stroke()
-            if face.get('squint', 0) > .02:   # the cheek pushes the lower lid up: a curved cut from below
-                cr.set_source_rgba(*skin[:3], 1)
-                top = h * .62 * (1 - 1.1 * face['squint'])
-                cr.move_to(-r, h); cr.line_to(-r, top + h * .2)
-                cr.curve_to(-r * .3, top - h * .05, r * .3, top - h * .05, r, top + h * .2)
-                cr.line_to(r, h); cr.close_path(); cr.fill()
     cr.restore()
 
 
@@ -3329,9 +3572,7 @@ def draw_facial(cr, F, kind, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, swi
     the yaw and narrows as it turns away), drawn under the mouth so lips, teeth and every viseme stay on top. A
     long beard hangs past the chin over the chest and swings a little after the head. Called inside the head's
     clip (draw_long_beard draws the hanging part first)."""
-    mx, my = cx + fx0 * rx * .76, cy + ry * (F['mouthY'] + fy)
-    vis = smooth((fd0 + .15) / .3)                 # the front pieces fade only as the face turns away
-    fore = .4 + .6 * clamp(fd0)
+    mx, my, fore, vis = mouth_place(F, cx, cy, rx, ry, fx0, fd0, fy)
     mw = rx * F['mouthW'] * fore                   # the mouth's width at rest, seen from here
     op = face.get('open', 0) * ry * .3             # an open mouth drops the jaw: a chin piece goes down with it
 
@@ -3341,7 +3582,13 @@ def draw_facial(cr, F, kind, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, swi
         cr.restore(); cr.fill()
 
     def jaw(col, a=1.0):                           # the jaw and cheeks below the cheekbones, in col
-        ell(cx + fx0 * rx * .32, my + ry * .22, rx * (.62 + .4 * clamp(fd0)), ry * .5, col, a)
+        # past the profile only its back edge is left on the cheek, and it goes round with the head
+        if fd0 >= 0:
+            x = fx0 * .32
+        else:
+            back = math.cos(rad(107 - 1.2 * math.degrees(math.asin(clamp(-fd0)))))
+            x = (1 if fx0 >= 0 else -1) * (back + .62)
+        ell(cx + rx * x, my + ry * .22, rx * (.62 + .4 * clamp(fd0)), ry * .5, col, a)
 
     def mustache(col, a=1.0, thick=1.0):
         # two soft wings from the middle of the lip, over its corners, thicker in the middle
@@ -3357,7 +3604,7 @@ def draw_facial(cr, F, kind, cx, cy, rx, ry, fx0, fd0, fy, hair, skin, face, swi
         cr.fill()
 
     def mouth_patch():                             # the skin round the lips stays clear inside a beard
-        if fd0 > -.15:
+        if fd0 > -.5:
             ell(mx, my + ry * .01 + op * .35, rx * (.13 + .12 * clamp(fd0)) + op * .1, ry * .085 + op * .45, skin)
 
     if kind == 'stubble':
@@ -3393,7 +3640,7 @@ def draw_long_beard(cr, cx, cy, rx, ry, fx0, fd0, hair, face, swing):
     """the part of a long beard that hangs past the chin in a soft point, over the neck and the chest: narrower
     as the face turns away, and it swings a little after the head (drawn before the head's clip)"""
     op = face.get('open', 0) * ry * .3
-    w = rx * (.5 + .3 * clamp(fd0)) * (.35 + .65 * smooth((fd0 + .5) / .6))
+    w = rx * (.5 + .3 * clamp(fd0)) * (.35 + .65 * smooth((fd0 + .5) / .6)) * smooth((fd0 + .85) / .5)
     bx = cx + fx0 * rx * .52
     top, bot = cy + ry * .55, cy + ry * 1.75 + op * .5
     tip = bx + fx0 * rx * .3 + swing * rx * .18
@@ -3405,9 +3652,51 @@ def draw_long_beard(cr, cx, cy, rx, ry, fx0, fd0, hair, face, swing):
     cr.fill()
 
 
+def mouth_shape(F, face, rx, ry, fore=1.0):
+    """the outline of a face's open mouth round its place: dict(top, bot: points along the upper and the lower edge,
+    from the right corner... left to right and back; w, op, high: its topmost y, low: its lowest). A smile is a D with
+    lifted corners, an unhappy mouth the D upside down, and a mouth that opens to speak rounds off: the lip lifts a
+    little, the jaw drops most of the way, the corners draw in (a tall D was a slot with square corners)."""
+    w = rx * F['mouthW'] * face['width'] * fore
+    sm = face['smile'] * ry * .12
+    op = face['open'] * ry * .3
+    sk = face.get('mouthSkew', 0) * ry * .05            # + lifts the right corner, drops the left (a smirk)
+    if sm >= 0:
+        top_c = sm * .15
+        low = op + sm * .8
+        ct = [(-w / 2, -sm * .45 + sk), (-w / 4, top_c), (w / 4, top_c), (w / 2, -sm * .45 - sk)]
+        cb = [(w / 2, -sm * .45 - sk), (w * .52, low * 1.3 - sk), (-w * .52, low * 1.3 + sk), (-w / 2, -sm * .45 + sk)]
+    else:
+        # an unhappy open mouth is the D upside down: the corners drop, the top arches up, the lower lip is
+        # nearly flat (a crying, scared or furious mouth read as a grin when it kept the smile's shape)
+        cn = -sm * .9                                     # how far the corners sit below the middle
+        top_c = -op * .55 - cn * .35
+        low = op * .45
+        ct = [(-w / 2, cn + sk), (-w * .42, top_c), (w * .42, top_c), (w / 2, cn - sk)]
+        cb = [(w / 2, cn - sk), (w * .35, cn + low * .5 - sk), (-w * .35, cn + low * .5 + sk), (-w / 2, cn + sk)]
+    top, bot = _bez(*ct), _bez(*cb)
+    # how round it is: speech says so (an O), and a tall mouth with no smile rounds by itself
+    rnd = max(face.get('round', 0), .72 * smooth((face['open'] - .3) / .45) * (1 - clamp(abs(face['smile']) * 1.7)))
+    if rnd > .005:
+        mid = (top[0][1] + top[-1][1]) / 2
+        up, dn = op * .24, op * .86                        # an O opens downward: the jaw drops, the upper lip hardly lifts
+
+        def oval(pts, sgn, y1):
+            n = len(pts) - 1
+            out = []
+            for i, (x, y) in enumerate(pts):
+                th = math.pi * i / n
+                ox, oy = -math.cos(th) * w / 2 * -sgn, mid + (dn - up) / 2 + sgn * (up + dn) / 2 * math.sin(th)
+                out.append((lerp(x, ox, rnd), lerp(y, oy, rnd)))
+            return out
+        top, bot = oval(top, -1, up), oval(bot, 1, dn)
+    ys = [p[1] for p in top + bot]
+    return dict(top=top, bot=bot, w=w, op=op, high=min(ys), low=max(ys), round=rnd)
+
+
 def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
-    """the mouth of the face kit (open mouths are a D, never a V). Speech adds round (an O, lips pushed out),
-    bite (the top teeth on the lower lip: F, V) and tongueUp (the tongue on the top teeth: L, TH)."""
+    """the mouth of the face kit (open mouths are a D, never a V: mouth_shape). Speech adds round (an O, lips pushed
+    out), bite (the top teeth on the lower lip: F, V) and tongueUp (the tongue on the top teeth: L, TH)."""
     w = rx * F['mouthW'] * face['width'] * fore
     sm = face['smile'] * ry * .12
     op = face['open'] * ry * .3
@@ -3435,67 +3724,49 @@ def draw_mouth(cr, mx, my, F, face, rx, ry, fore, vis, ink, skin, white):
             cr.curve_to(-w / 4, sm * .7, w / 4, sm * .7, w / 2, -sm * .6 - sk)
         cr.stroke()
         if rnd > .02:                                    # closed and pushed out (the lead-in to an OO): a lip ring
-            cr.set_source_rgba(*mix(skin, ink, .35)[:3], vis * rnd)
+            cr.set_source_rgba(*mix(skin, ink, .35 * rnd)[:3], vis)
             cr.save(); cr.scale(w * .62, max(F['lineW'] * ry * 1.6, ry * .05)); cr.arc(0, 0, 1, 0, 2 * math.pi)
             cr.restore(); cr.set_line_width(F['lineW'] * ry * .7); cr.stroke()
     else:
-        # upper edge follows the smile; the lower edge drops with the opening (a D when smiling, an O when not)
-        # a D: an almost flat upper lip, a round lower edge (a smile lifts the corners, never a V)
-        if sm >= 0:
-            top_c = sm * .15
-            low = op + max(sm, 0) * .8
-            ct = [(-w / 2, -sm * .45 + sk), (-w / 4, top_c), (w / 4, top_c), (w / 2, -sm * .45 - sk)]
-            cb = [(w / 2, -sm * .45 - sk), (w * .52, low * 1.3 - sk), (-w * .52, low * 1.3 + sk), (-w / 2, -sm * .45 + sk)]
-        else:
-            # an unhappy open mouth is the D upside down: the corners drop, the top arches up, the lower lip is
-            # nearly flat (a crying, scared or furious mouth read as a grin when it kept the smile's shape)
-            cn = -sm * .9                                     # how far the corners sit below the middle
-            top_c = -op * .55 - cn * .35
-            low = op * .45
-            ct = [(-w / 2, cn + sk), (-w * .42, top_c), (w * .42, top_c), (w / 2, cn - sk)]
-            cb = [(w / 2, cn - sk), (w * .35, cn + low * .5 - sk), (-w * .35, cn + low * .5 + sk), (-w / 2, cn + sk)]
-            low = (cn - top_c) * 2.0                        # the teeth show as a band under the top lip
-        top, bot = _bez(*ct), _bez(*cb)
-        if rnd > .005:
-            # an O: the same mouth eased toward an ellipse as tall as it is open (the lips round and push out)
-            mid = (top[0][1] + top[-1][1]) / 2
-            def oval(pts, sgn):
-                out = []
-                for (x, y) in pts:
-                    q = clamp(1 - (2 * x / w) ** 2, 0, 1) ** .5
-                    out.append((x, lerp(y, mid + sgn * op * .55 * q, rnd)))
-                return out
-            top, bot = oval(top, -1), oval(bot, 1)
-            cr.move_to(*top[0])
-            for pt in top[1:] + bot[1:]:
-                cr.line_to(*pt)
-        else:
-            cr.move_to(*ct[0])
-            cr.curve_to(*ct[1], *ct[2], *ct[3])
-            cr.curve_to(*cb[1], *cb[2], *cb[3])
+        m = mouth_shape(F, face, rx, ry, fore)
+        cr.move_to(*m['top'][0])
+        for pt in m['top'][1:] + m['bot'][1:]:
+            cr.line_to(*pt)
         cr.close_path()
-        cr.set_source_rgba(*hexc(F.get('mouthCol', '#5A1A24'))[:3], vis)
+        inside = hexc(F.get('mouthCol', '#5A1A24'))
+        cr.set_source_rgba(*inside[:3], vis)
         cr.fill_preserve()
+        part = 1 - smooth((op / ry - .02) / .06)         # lips just parting keep the closed line's weight round the gap
+        if part > .01:
+            cr.set_source_rgba(*mix(inside, ink, part)[:3], vis)
+            cr.set_line_width(F['lineW'] * ry * part)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+            cr.stroke_preserve()
         cr.save()
         cr.clip()
+        tall = m['low'] - m['high']
         teeth = max(face['teeth'], bite)
-        if teeth > .05:
-            cr.set_source_rgba(*white[:3], vis * clamp(teeth * 2))
-            band = top_c + low * .28 * face['teeth']
-            band = lerp(band, top_c + op * 1.2, bite)       # F, V: the top teeth come down onto the lower lip
+        if teeth > .03:                                  # solid white from the first sliver: a band under the top lip
+            cr.set_source_rgba(*white[:3], vis)
+            band = m['high'] + tall * lerp(.34, .42, clamp(face['smile'])) * clamp(face['teeth'] * 1.25)
+            if m['round'] > .3 and face['smile'] < .3:
+                band = min(band, m['high'] + tall * .24)
+            band = lerp(band, m['high'] + tall * .9, bite)       # F, V: the top teeth come down onto the lower lip
             cr.rectangle(-w, -ry, w * 2, ry + band)
             cr.fill()
         cr.set_source_rgba(*hexc(F.get('tongue', '#E0667A'))[:3], vis)
         cr.save()
-        cr.translate(0, lerp(low * .95, top_c + low * .32, tup))
-        cr.scale(w * .3 * (1 - .25 * tup), max(op * .45, 1))
+        cr.translate(0, lerp(m['low'] - tall * .02, m['high'] + tall * .45, tup))
+        cr.scale(w * lerp(.31, .22, tup), max(tall * lerp(.3 - .14 * m['round'], .36, tup), 1))
         cr.arc(0, 0, 1, 0, 2 * math.pi)
         cr.restore()
-        cr.fill()
+        if not bite > .5:
+            cr.fill()
+        cr.new_path()
         cr.restore()
-        if bite > .02:                                   # the lower lip tucked under the teeth
-            cr.set_source_rgba(*mix(skin, ink, .3)[:3], vis * bite)
-            cr.save(); cr.translate(0, bot[len(bot) // 2][1]); cr.scale(w * .4, ry * .045)
+        if bite > .02:                                   # the lower lip tucked under the teeth, in the lip's own tone
+            cr.set_source_rgba(*mix(skin, hexc('#8C3A38'), .42 * bite)[:3], vis)
+            cr.save(); cr.translate(0, m['low'] + ry * .004); cr.scale(w * .4, ry * .036)
             cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore(); cr.fill()
     cr.restore()
 
@@ -3612,9 +3883,10 @@ def named(name, style, yaw=90.0, **kw):
         d['reachR'] = (B['thigh'] * .9, -(B['ankle'] + B['thigh'] + B['shin']) + d['drop'] - B['wThigh'] * .55)
     if name == 'lean':
         # leaning on a counter: both feet stay flat, one a little ahead; the forearms lie level on the counter's top
-        d['drop'] = .035 * (B['thigh'] + B['shin'])
+        L = B['thigh'] + B['shin']
+        d['drop'] = .035 * L
         d['footR'] = (-.25 * B['foot'], -B['ankle'], 0.0)
-        d['footL'] = (.55 * B['foot'], -B['ankle'], 0.0)
+        d['footL'] = (min(.55 * B['foot'], math.sqrt((L * REACH_K) ** 2 - (L - d['drop']) ** 2)), -B['ankle'], 0.0)   # short legs
     if name in SEATED:
         # the thigh is level: the hip drops by the thigh's length (seat = knee height)
         d['drop'] = B['thigh'] * .98
@@ -4731,6 +5003,57 @@ def _noise(x, i):
     return noise1(x, i)
 
 
+IDLE_LEN = 600.0       # seconds of idle life worked out per person; it starts over after that
+
+
+@functools.lru_cache(maxsize=256)
+def _idle_plan(key):
+    """(times and values of the looks, times of the blinks) of one person's idle life, from motionkit.timeline: a look
+    to the side is held a moment, every other one comes back to the middle; about half the looks start with a blink"""
+    clip, starts = TL.glances(IDLE_LEN, key, hold=(.9, 2.6))
+    keys = clip.tracks['look.eyes']
+    return ([k[0] / 60 for k in keys], [k[1] for k in keys],
+            TL.blink_times(IDLE_LEN - 2, key, gap=(2.2, 5.2), double=.15, also=starts[::3]))
+
+
+_BLINK = TL.blink()
+
+
+def _look(seed, t):
+    """where a person's idle look is at time t, -1..1 (idle)"""
+    ts, vs, _ = _idle_plan(seed)
+    i = bisect.bisect_right(ts, t)
+    if i == 0 or i >= len(ts):
+        return vs[0 if i == 0 else -1]
+    return lerp(vs[i - 1], vs[i], TL.ease('ease', (t - ts[i - 1]) / max(ts[i] - ts[i - 1], 1e-6)))
+
+
+def idle(t, seed=0):
+    """what a living person does while standing still, at time t: dict(eyes, head, body: where they look, -1..1, the
+    eyes first, the head 5 frames after them and the trunk 11; blink: how far the lids are shut, a little below 0 as
+    the eye pops open; breath: 0..1, in faster than out, with a rest). Slow and small, never a bounce, not a loop; a
+    different seed for each person. person(t=) uses it; a film's own character can too."""
+    t = max(t, 0.0) % IDLE_LEN
+    blinks = _idle_plan(seed)[2]
+    b = 0.0
+    for t0 in blinks[max(0, bisect.bisect_right(blinks, t) - 2):bisect.bisect_right(blinks, t)]:
+        b = max(b, _BLINK.value('keys.blink', (t - t0) * 60), key=abs)
+    per = 3.7 + .5 * _hash01(seed, 5)
+    ph = (t / per + _hash01(seed, 6)) % 1.0
+    breath = smooth(ph / .38) if ph < .38 else 1 - smooth((ph - .42) / .43)
+    return dict(eyes=_look(seed, t), head=_look(seed, t - 5 / 60), body=_look(seed, t - 11 / 60), blink=b, breath=breath)
+
+
+def _hash01(seed, i):
+    """a fixed number 0..1 for a seed and a purpose"""
+    return zlib.crc32(f'{seed}/{i}'.encode()) / 2 ** 32
+
+
+def blinked(face, b):
+    """an expression with the lids b of the way shut (idle()'s blink, or a film's own 0..1): only an open eye blinks"""
+    return dict(face, eye=face['eye'] * (1 - b)) if b and face['eye'] > .3 else face
+
+
 def height_of(build):
     """standing height of a build or cast member in head units (pass the name, e.g. 'pop' or 'pop-sam')"""
     return stature(STYLES[build] if isinstance(build, str) else build)
@@ -4743,7 +5066,7 @@ def C_FOCUS():
 
 
 def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral', palette=None, log=None, t=None, seed=0,
-           rim=None, light=(-1.0, -1.0), hat=None, collar=None, look_at=None, **joints):
+           rim=None, light=(-1.0, -1.0), hat=None, collar=None, look_at=None, blinks=True, **joints):
     """Draw a person standing on (x, y) (the point between the feet), `height` px tall when standing.
 
     build    'pop', 'classic', 'chunky', 'graphic', 'cute', or a cast member ('pop-bruno', 'pop-sam', 'pop-iris',
@@ -4758,8 +5081,9 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     hat      'panama', 'bowler' or 'top' (or dict(kind=..., color=..., band=...)); collar='high' a tall stiff collar
     joints   overrides on top of the pose: lean=10, armR=dict(flex=40), nod=-10, turn=20 ...; swing=-1..1 swings
              hanging hair (a ponytail, long hair, locs) the other way after a head move (with t= it comes by itself)
-    t, seed  pass the time to keep the person alive while posed: the head turns and nods a little, the body leans
-             and the arms drift, on slow noise (never a bounce, never a loop); a different seed for each person
+    t, seed  pass the time to keep the person alive while posed (idle): the person breathes, blinks, and looks a little
+             to one side and back, the eyes first, then the head, then the trunk, while the arms drift; never a bounce,
+             never a loop; a different seed for each person. blinks=False for a face that must not blink
     rim      'auto' reads the picture behind the person and, where the skin or the hair would sink into it (a dark
              skin on a night scene), lights the silhouette's edge from `light` (a direction) in the scene's light
              colour; a colour forces the rim. r.edge says how well the person stands out (contrast, 1..21)
@@ -4782,16 +5106,21 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     for kk, v in joints.items():
         p[kk] = {**p[kk], **v} if isinstance(v, dict) and isinstance(p.get(kk), dict) else v
     if p.get('_roll'):          # round 3: a body turned on the screen (lying down, lie_back): drawn upright, turned
-        return _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light)
+        return _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light, blinks)
+    life = None
     if t is not None:
+        # the same seed on two people is not the same life: everyone in a row blinked together
+        who = seed * 101 + zlib.crc32(repr(sorted(st['palette'].items())).encode()) % 97
+        life = idle(t, who)
         n = lambda f, i: _noise(t * f + seed * 7.1, i)
-        p['turn'] = p.get('turn', 0) + 7 * n(0.25, 1)
-        p['nod'] = p.get('nod', 0) + 3 * n(0.3, 2)
+        p['turn'] = p.get('turn', 0) + 6 * life['head']
+        p['nod'] = p.get('nod', 0) + 2 * n(0.3, 2) - .5 * life['breath']
         # hair follows the head a moment late and settles (swing_at); a film that turns a head with turn_yaw passes
         # swing=figure.swing_at(lambda u: turn_yaw(u, ...), t) itself
         if 'swing' not in joints:
-            p['swing'] = swing_at(lambda tt: 7 * _noise(tt * .25 + seed * 7.1, 1), t, per=6)
-        p['lean'] = p.get('lean', 0) + 1.5 * n(0.2, 3)
+            p['swing'] = swing_at(lambda tt: 6 * _look(who, tt % IDLE_LEN - 5 / 60), t, per=14)
+        p['lean'] = p.get('lean', 0) + 1.2 * n(0.2, 3) - .35 * life['breath']
+        p['shoulders'] = p.get('shoulders', 0) + BREATH * life['breath']
         for side, i in (('armR', 4), ('armL', 5)):
             if p.get('reach' + side[-1]) is None:
                 p[side] = {**p[side], 'flex': p[side].get('flex', 0) + 3 * n(0.22, i), 'elbow': p[side].get('elbow', 0) + 4 * n(0.27, i + 2)}
@@ -4800,7 +5129,7 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     if look_at is not None:          # round 3: the gaze, aimed from where the person stands in this frame
         q = dict(p, x=(x + (p.get('_shift', 0.0) + p.get('_fwd', 0.0) * math.cos(rad(yaw))) * k), y=y - p.get('_lift', 0.0) * k, yaw=yaw)
         look = aim_head(st, q, k, look_at)
-        p['head3d'], p['turn'], p['nod'] = True, q['turn'] + (.3 * 7 * _noise(t * .25 + seed * 7.1, 1) if t is not None else 0.0), q['nod']
+        p['head3d'], p['turn'], p['nod'] = True, q['turn'] + (2 * life['head'] if life else 0.0), q['nod']
     # a jump or a flight of stairs carries the body off the ground point: '_lift' (hu) raises the whole person;
     # a turn on the spot pivots on one foot and then the other: '_shift' (hu) moves the body so that foot stays put
     # sitting down takes the hips back over planted feet: '_fwd' (hu) moves the body along its own facing
@@ -4816,6 +5145,11 @@ def person(ctx, x, y, height, build='pop', pose='stand', yaw=90.0, expr='neutral
     face = EXPR[expr] if isinstance(expr, str) else expr
     if look is not None:
         face = dict(face, lookX=look[0], lookY=look[1])
+    if life:
+        if look is None:                # the eyes go first and the head follows; an expression that looks somewhere stays
+            face = dict(face, lookX=face.get('lookX', 0) + .55 * life['eyes'] * (1 - min(1.0, abs(face.get('lookX', 0)) * 2)))
+        if blinks:
+            face = blinked(face, life['blink'])
     if rim is None:
         draw(ctx, r, face)
         return r
@@ -4911,19 +5245,112 @@ def edge_contrast(fig, pic, px=3, box=None):
     return good / total if total else 1.0
 
 
+# what moves together when a pose changes (blend, act_at)
+GROUPS = dict(turn='head', nod='head', tilt='head', lean='body', side='body', shoulders='body', shouldersR='body',
+              shouldersL='body', swing='body', flex='arm', abd='arm', elbow='fore', twist='fore')      # the rest: hand, legs
+
+
 def blend(a, b, u):
-    """a pose between pose a and pose b (u = 0..1): ease u for a gesture that arrives, never jump between poses"""
-    out = dict(a)
-    for key, v in b.items():
-        if isinstance(v, dict) and isinstance(a.get(key), dict):
-            out[key] = {kk: lerp(a[key].get(kk, 0.0), vv, u) for kk, vv in v.items()}
-            for kk in a[key]:
-                out[key].setdefault(kk, a[key][kk])
-        elif isinstance(v, (int, float)) and isinstance(a.get(key), (int, float)):
-            out[key] = lerp(a[key], v, u)
-        elif key in ('handR', 'handL') and v != a.get(key):
-            out[key] = hand_shape((a.get(key), v, u))     # a hand closes or opens over the blend, never in a frame
+    """a pose between pose a and pose b (u = 0..1): ease u for a gesture that arrives, never jump between poses. At 0 it
+    is a, at 1 it is b, whole (past 1 an arm goes past b: an overshoot): what only one of them says (lifted shoulders, a twist, a foot put on a spot, a hand's
+    shape) comes and goes with u. Feet that stand somewhere else in b step there (they used to stay where the walk had
+    left them until the pose was swapped). u can be a dict of its own shares for 'head', 'body', 'arm' (the upper arm),
+    'fore', 'hand' and 'legs': act_at moves a body part after part with it."""
+    PARTS = ('head', 'body', 'arm', 'fore', 'hand', 'legs')
+    w = {kk: u[kk] for kk in PARTS} if isinstance(u, dict) else dict.fromkeys(PARTS, u)
+    if all(v == 0 for v in w.values()):
+        return dict(a)
+    if all(v == 1 for v in w.values()):
+        return dict(b)
+    rest = default_pose()
+    out = {}
+    for key in list(a) + [kk for kk in b if kk not in a]:
+        va, vb = a.get(key), b.get(key)
+        if key[:3] in ('arm', 'leg') and len(key) == 4:
+            va, vb, out[key] = va or rest[key], vb or rest[key], {}
+            for kk in list(va) + [q for q in vb if q not in va]:
+                g = w['legs'] if key[:3] == 'leg' else w[GROUPS.get(kk, 'hand')]
+                x, y = va.get(kk), vb.get(kk)
+                if isinstance(x or 0, (int, float)) and isinstance(y or 0, (int, float)):
+                    out[key][kk] = lerp(x or 0.0, y or 0.0, g)
+                elif x is not None and y is not None:                 # a direction (hand_dir)
+                    out[key][kk] = tuple(lerp(m, n, clamp(g)) for m, n in zip(x, y))
+                elif (x if g < .5 else y) is not None:
+                    out[key][kk] = x if g < .5 else y
+        elif key in ('handR', 'handL'):
+            g = clamp(w['hand'])         # a hand closes or opens over the blend, never in a frame
+            out[key] = va if va == vb or g <= 0 else vb if g >= 1 else hand_shape((va, vb, g))
+        elif key[:4] == 'foot' and len(key) == 5 or key[:5] == 'reach' and len(key) == 6:
+            g = clamp(w['legs'] if key[0] == 'f' else w['arm'])
+            same = va is None and vb is None or isinstance(va, tuple) and va == vb
+            out[key] = va if same or g <= 0 else vb if g >= 1 else {'from': a, 'to': b, 'u': g}      # Rig solves it
+        elif isinstance(va, bool) or isinstance(vb, bool):
+            out[key] = bool(va or vb)
+        elif isinstance(va or 0, (int, float)) and isinstance(vb or 0, (int, float)):
+            if key in ('x', 'y', 'yaw', 'pitch') and (va is None or vb is None):
+                out[key] = vb if va is None else va                   # where it stands and how it is seen: not a joint
+            else:
+                out[key] = lerp(va or 0.0, vb or 0.0, w[GROUPS.get(key, 'legs')])
+        elif key == 'face':
+            out[key] = va if w['head'] < .5 else vb
     return out
+
+
+# When each part of the body starts on a change of pose, in frames after the head (60 a second), and its curve: read from
+# Rive's character files, where every part starts 2 to 13 frames after the part it hangs on (timeline.py). The legs carry
+# the weight, so they start with the trunk and never overshoot.
+ACT_LAG = dict(head=0, legs=2, body=2, arm=3, fore=7, hand=10)
+ACT_FREE = (.36, -.1, .35, 1.16)        # an arm in the air: a touch back first, 4 % past, and it settles
+ACT_TOUCH = 'ease'                      # an arm that comes to rest on something, or leaves it: neither
+# poses whose hands rest on the body, on a thing or on each other
+TOUCHING = ('contra', 'crouch', 'sit', 'sit-chair', 'sit-type', 'kneel', 'lean', 'carry', 'phone-ear', 'phone-look',
+            'arms-crossed', 'hands-on-hips', 'pockets', 'facepalm', 'watch', 'lap-type', 'wall-lean', 'cross-wait', 'tie-shoe',
+            'sit-cross', 'kneel-short')
+
+
+def act_at(style, keys, t, yaw=90.0, dur=.6, touch=None):
+    """The pose at time t of a person who changes pose the way a body does: keys = [(time, pose), ...], a pose by name
+    or as a dict; each change starts at its time and takes about dur seconds (0.5 to 0.8). The head goes first, then the
+    trunk with the legs, the upper arm, the forearm and the hand, each a few frames after the part it hangs on; an arm in
+    the air draws back a touch, goes a little past and settles. An arm that lands on something (TOUCHING, or
+    touch=True) lands softly instead. Pass the result as pose=, with t= for the breath and the blinks:
+        P = [(0, 'stand'), (1.2, 'wave'), (3.0, 'arms-crossed')]
+        F.person(ctx, x, y, h, 'pop-sam', F.act_at(F.STYLES['pop-sam'], P, t), t=t)
+    A plain blend() moves every joint in step, and that reads as a machine."""
+    st = STYLES[style] if isinstance(style, str) else style
+
+    def solid(q):
+        return touch if touch is not None else (q in TOUCHING if isinstance(q, str) else bool(q.get('_touch')))
+
+    def full(q):
+        return named(q, st, yaw=yaw) if isinstance(q, str) else q
+    cur, was = full(keys[0][1]), keys[0][1]
+    for t0, to in keys[1:]:
+        if t <= t0:
+            break
+        free = not solid(to) and not solid(was)
+        u = {}
+        for g, lag in ACT_LAG.items():
+            x = (t - t0 - lag / 60) / dur
+            u[g] = TL.ease(ACT_FREE if free and g in ('arm', 'fore') else ACT_TOUCH, x)
+        u['open'] = TL.ease('ease', (t - t0) / (dur * .75))
+        nxt = full(to)
+        old, cur, was = cur, blend(cur, nxt, u), to
+        for nm in 'RL':
+            a, b = old['arm' + nm], nxt['arm' + nm]
+            # an arm unfolds as it leaves and folds as it arrives: with the forearm late both ways, crossed arms that
+            # opened to point up swept a forearm over the face
+            if b.get('elbow', 0) < a.get('elbow', 0):
+                for kk in ('elbow', 'twist'):
+                    cur['arm' + nm][kk] = lerp(a.get(kk, 0.0), b.get(kk, 0.0), u['open'])
+            # a long way up or down goes round by the side, in an arc: straight through the front, the hand crossed the face
+            far = smooth((abs(b.get('flex', 0) - a.get('flex', 0)) - 70) / 60)
+            cur['arm' + nm]['abd'] += 62 * far * math.sin(math.pi * clamp(u['arm'])) ** 1.5
+            # past the pose, not past the joint
+            for kk, lim in (('flex', 'shoulder'), ('abd', 'abduct'), ('elbow', 'elbow'), ('twist', 'twist')):
+                if kk in cur['arm' + nm]:
+                    cur['arm' + nm][kk] = clamp(cur['arm' + nm][kk], *LIMITS[lim])
+    return cur
 
 
 def seat_y(build, y, height, pose='sit'):
@@ -5071,10 +5498,10 @@ def pose_report(names=('pop-bruno', 'pop-dre', 'pop-iris', 'pop-nana'), yaws=ran
     return bad
 
 
-def turn_report(build, expr='happy', step=3, px=900):
-    """(worst, at): a head turned from profile to profile in `step` degree steps; worst is the largest change between
-    two steps over the median change. A feature that jumps (switches side, pops in, slides off its place) makes one
-    step much larger than the rest; a smooth turn stays under about 3."""
+def turn_report(build, expr='happy', step=3, px=900, start=0, stop=180):
+    """(worst, at): a head turned from yaw start to stop (profile to profile past the front) in `step` degree steps;
+    worst is the largest change between two steps over the median change. A feature that jumps (switches side, pops in,
+    slides off its place) makes one step much larger than the rest; a smooth turn stays under about 3."""
     import numpy as np
     st = STYLES[build] if isinstance(build, str) else build
     B = st['build']
@@ -5082,7 +5509,7 @@ def turn_report(build, expr='happy', step=3, px=900):
     top = (stature(st) - B['headRy']) / stature(st) * H
     size = int(B['headRy'] * 2.6 * H / stature(st))
     prev, diffs = None, []
-    yaws = list(range(0, 181, step))
+    yaws = list(range(start, stop + 1, step))
     for y in yaws:
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
         c = cairo.Context(s)
@@ -5397,6 +5824,95 @@ def feature_report(names=None):
     return bad
 
 
+def head_picture(style, yaw=90, expr='neutral', ry=48, hat=None):
+    """one head alone on white as a pixel array (height, width, BGR), its middle in the middle of the picture and its
+    half height `ry` pixels: for the checks that read a drawn face"""
+    import numpy as np
+    st = dict(STYLES[style] if isinstance(style, str) else style)
+    if hat:
+        st['hat'] = hat
+    k = ry / st['build']['headRy']
+    p = default_pose()
+    p['yaw'] = yaw
+    n = int(ry * 4.4)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
+    c = cairo.Context(s)
+    c.set_source_rgb(1, 1, 1); c.paint()
+    rig, hc = Rig(st, p, k), (n / 2, n / 2)
+    clipped = hat_clip(c, rig, hc)
+    draw_head(c, rig, hc, expr if isinstance(expr, dict) else EXPR[expr])
+    if clipped:
+        c.restore()
+    draw_hat(c, rig, hc)
+    s.flush()
+    return np.ndarray((n, n, 4), np.uint8, s.get_data())[..., :3].astype(np.int16)
+
+
+def face_drawing_report(names=None, exprs=None, frames=8):
+    """what a face must keep while it changes and turns; returns the failures as text:
+    an eye is never missing on the way from one expression to another (it vanished for three frames in every change
+    into a laugh); in a side view the mouth is as solid as from the front (it was half see-through in every walk);
+    the side view is a drawing of its own, with a nose that stands out in front of the brow, the lips and the chin;
+    no hair shows above a hat (a quiff stood on top of the crown)."""
+    import numpy as np
+    names = names or CAST_ORDER + ['classic', 'chunky', 'graphic', 'cute']
+    out = []
+    ry = 48
+    mid = int(ry * 4.4) / 2
+
+    def eye_ink(a, F, B, skin):
+        # the pixels round each eye that are not skin, above the cheek and under the brow
+        rx = ry * B['headRx'] / B['headRy']
+        got = []
+        for sd in (-1, 1):
+            ex = mid + sd * eye_x(math.sin(rad(F['eyeAz']))) * rx
+            ey = mid + ry * F['eyeY']
+            w, h = rx * F['eyeR'] * 1.3, ry * F['eyeR'] * 1.15
+            box = a[int(ey - h):int(ey + h) + 1, int(ex - w):int(ex + w) + 1]
+            got.append(int((np.abs(box - skin).sum(axis=2) > 90).sum()))
+        return got
+    for n in ('pop', 'graphic', 'cute'):
+        st = STYLES[n]
+        skin = np.array([round(v * 255) for v in hexc(st['palette']['skin'])[:3]][::-1])
+        for a_, b_ in [('neutral', e) for e in (exprs or EXPR)] + [('laugh', 'surprised'), ('wink', 'happy')]:
+            ink = [eye_ink(head_picture(st, 90, expr_at([(-1, a_), (0, b_)], .35 * i / frames)), st['face'], st['build'], skin)
+                   for i in range(frames + 1)]
+            for sd in (0, 1):
+                low = min(v[sd] for v in ink)
+                if low < .3 * min(ink[0][sd], ink[-1][sd]):
+                    out.append(f'{n}: an eye is gone on the way from {a_} to {b_} ({low} px of ink)')
+    for n in names:
+        st = STYLES[n]
+        F = st['face']
+        if facial_of(F) is None:
+            # the darkest of the open mouth in profile against the same mouth from the front
+            dark = [int(head_picture(st, y, 'laugh')[int(mid + ry * F['mouthY'] * .8):int(mid + ry * 1.0)].sum(axis=2).min())
+                    for y in (90, 0)]
+            if dark[1] > dark[0] + 60:
+                out.append(f'{n}: the mouth is see-through in a side view ({dark[1]} against {dark[0]})')
+        o = head_outline(F, 1.0, 0.0)
+        if o is None:
+            out.append(f'{n}: no side drawing of the head')
+        elif F['nose'] != 'none':
+            def front(y0, y1):
+                return max(x for x, y in o if y0 <= y <= y1)
+            ny = F.get('noseY', .28)
+            nose = front(ny - .12, ny + .12)
+            if nose < max(front(-.5, F['eyeY'] - .1), front(F['mouthY'], .95)) + .04:
+                out.append(f'{n}: in profile the nose does not stand out of the face ({nose:.2f})')
+        if F['hair'] != 'bald':
+            pink = {**st, 'palette': {**st['palette'], 'hair': '#FF00FF'}}       # what changes with the hair's colour is hair
+            for hat in ('panama', 'top'):
+                rig = Rig({**st, 'hat': hat}, default_pose(), ry / st['build']['headRy'])
+                above = int(hat_seat(rig, (mid, mid))[0] - ry * .12)
+                for y in (90, 35, 0, -90):
+                    a, b = (head_picture(q, y, hat=hat)[:above] for q in (st, pink))
+                    k = int((np.abs(a - b).sum(axis=2) > 60).sum())
+                    if k > 3:
+                        out.append(f'{n}: hair above the {hat} hat at yaw {y} ({k} px)')
+    return out
+
+
 def heads_sheet(path, names=None, yaws=(0, 45, 90, 135, 180, 270), cell=200):
     """every head (a row per build and cast member, its hairstyle under the name) from one side, three quarters,
     the front, three quarters, the other side and behind, all at the same head size: hair on the sides of the head
@@ -5660,12 +6176,14 @@ def shoulder_problems(rows=None, yaws=(5, 15, 165, 175), drop=SHOULDER_DROP):
     for o, n in rows or FRONT_ROWS + [('tee', 'pop-sam'), ('longsleeve', 'pop-lena'), ('hoodie', 'pop-dre'), ('tank', 'pop-ana')]:
         st = copy.deepcopy(STYLES[n]); st['outfit'] = o
         for yaw in yaws:
-            r = person(cairo.Context(s), 200, 580, 560, st, 'stand', yaw=yaw, t=0)
-            ny = r.proj(r.J['neckB'])[1]
-            near = 'R' if r.proj(r.J['shR'])[2] > r.proj(r.J['shL'])[2] else 'L'
-            below = (getattr(r, 'cap_top', {}).get(near, ny) - ny) / r.k
-            if below < drop:
-                out.append((o, n, yaw, round(below, 3)))
+            below = []
+            for t in (0, 1.2, 2.4, 3.6):         # through a breath: it lifts the shoulders
+                r = person(cairo.Context(s), 200, 580, 560, st, 'stand', yaw=yaw, t=t)
+                ny = r.proj(r.J['neckB'])[1]
+                near = 'R' if r.proj(r.J['shR'])[2] > r.proj(r.J['shL'])[2] else 'L'
+                below.append((getattr(r, 'cap_top', {}).get(near, ny) - ny) / r.k)
+            if min(below) < drop:
+                out.append((o, n, yaw, round(min(below), 3)))
     return out
 
 
@@ -5814,7 +6332,7 @@ def turn_sheet(path, names=None, exprs=('happy', 'wink', 'scared'), step=15):
             c.save(); c.rectangle(x0, y0, cw, ch); c.clip()
             person(c, x0 + cw / 2, y0 + ch * .5 + top, H, n, 'stand', yaw=y, expr=e)
             c.restore()
-        worst, at = turn_report(n, e)
+        worst, at = max(turn_report(n, e), turn_report(n, e, start=-90, stop=0))      # past the front, then to the back
         bad = worst > TURN_MAX
         fails += bad
         if bad:
@@ -8478,7 +8996,7 @@ def roll_pt(roll, pt):
     return (x0 + u * math.cos(a) - v * math.sin(a), y0 + u * math.sin(a) + v * math.cos(a))
 
 
-def _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light):
+def _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light, blinks=True):
     """person() for a pose with '_roll' (degrees: the body turned over toward its front, + , or its back, -, as the
     person faces; on the screen + is clockwise for a person facing right): the upright figure drawn turned about
     (x, y), its body point '_pivot' (f, s, y; the ground point when not given) placed there, moved along its facing
@@ -8499,7 +9017,7 @@ def _person_rolled(ctx, x, y, height, st, p, yaw, expr, log, t, seed, rim, light
             ctx.clip()
         ctx.translate(x, y)
         ctx.rotate(a)
-        r = person(ctx, ox, oy, height, st, q, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light)
+        r = person(ctx, ox, oy, height, st, q, yaw=yaw, expr=expr, log=log, t=t, seed=seed, rim=rim, light=light, blinks=blinks)
     finally:
         ctx.restore()
     r.roll = (x, y, a)
@@ -9477,76 +9995,159 @@ def floor_sheet(path):
                                lambda p_: _strips(p_, lying, ch=190, H=112), lambda p_: _strips(p_, kneel, ch=250, H=150)])
 
 
+def act_report(names=('pop', 'pop-max', 'cute'), move=None):
+    """Problems of a change of pose as strings (empty when sound): blend() is pose a at 0 and pose b at 1 in every joint;
+    act_at() between the standing poses passes action_report (limits, pops, its start and its end), keeps a foot on the
+    floor, and takes no hand across the face between two poses that keep the hands off it. move: a function
+    (style, a, b, share) to check in act_at's place (the self-test)."""
+    down = ('sit', 'sit-chair', 'sit-type', 'lap-type', 'kneel', 'kneel-short', 'sit-cross', 'tie-shoe')   # sit_down & co.
+    ways = [q for q in POSES if q not in down]
+    bad = []
+    st = STYLES['pop']
+    full = {q: named(q, st) for q in POSES}
+    for a in POSES if move is None else ():
+        for b in POSES:
+            for u, want in ((0, a), (1, b)):
+                r, w = Rig(st, blend(full[a], full[b], u), 1.0), Rig(st, full[want], 1.0)
+                gap = max(v_len(v_add(r.J[kk], v_scale(w.J[kk], -1))) for kk in _joints(w))
+                if gap > 2e-3:
+                    bad.append(f'blend {a} to {b} at {u} is not {want} ({gap:.3f} hu away)')
+
+    def over(st, q, y):                  # a hand in front of the face, seen from yaw y
+        r = Rig(st, dict(q, yaw=y), 1.0)
+        hc, ry = r.proj(r.J['headC']), st['build']['headRy']
+        return any(h[2] > -.05 and math.hypot(h[0] - hc[0], h[1] - hc[1]) < .9 * ry for h in (r.proj(r.J['hand' + nm]) for nm in 'RL'))
+    dur = .8
+    go = move or (lambda st, a, b, u, yaw=90.0: act_at(st, [(0, a), (1e-6, b)], u * dur, yaw=yaw))
+    pairs = [('stand', q) for q in ways[1:]] + [(q, 'stand') for q in ways[1:]] + [
+        ('wave', 'arms-crossed'), ('arms-crossed', 'point-up'), ('cheer', 'hands-on-hips'), ('phone-ear', 'wave'), ('thumbs-up', 'cheer')]
+    for a, b in pairs:
+        if move is None:
+            bad += action_report(lambda st, u: go(st, a, b, u), names=names, steps=96, start=a, end=b, label=f'{a} to {b}')
+        for n in names:
+            st = STYLES[n]
+            for y in (90, 60, 120):
+                if {a, b} & {'phone-ear', 'facepalm'} or any(over(st, named(q, st, yaw=y), y) for q in (a, b)):
+                    continue
+                k = sum(over(st, go(st, a, b, i / 20, y), y) for i in range(1, 20))
+                if k > 1:
+                    bad.append(f'{n} {a} to {b} at yaw {y}: a hand crosses the face for {k} of 20 steps')
+            low = min(max(r.J[j][2] for j in ('heelR', 'toeR', 'heelL', 'toeL')) for r in
+                      (Rig(st, go(st, a, b, i / 40), 1.0) for i in range(41)))
+            if low < -.05:
+                bad.append(f'{n} {a} to {b}: both feet leave the floor ({-low:.2f} hu)')
+    return bad
+
+
+def act_selftest():
+    """True while act_report still catches a change of pose that moves every joint in step, straight there"""
+    return bool(act_report(names=('pop',), move=lambda st, a, b, u, yaw=90.0: blend(named(a, st, yaw=yaw), named(b, st, yaw=yaw), smooth(u))))
+
+
+def idle_report(secs=120):
+    """Problems of the life in a person standing still (idle) as strings: everyone blinks 8 to 30 times a minute and
+    not together, the eyes go before the head and the head before the trunk, and nothing moves in a jump"""
+    bad, first = [], {}
+    for k in range(6):
+        rows = [idle(i / 60, k) for i in range(secs * 60)]
+        shut = [r['blink'] > .5 for r in rows]
+        starts = [i for i in range(1, len(shut)) if shut[i] and not shut[i - 1]]
+        rate = len(starts) * 60 / secs
+        if not 8 <= rate <= 30:
+            bad.append(f'seed {k}: {rate:.0f} blinks a minute')
+        first[k] = set(i // 12 for i in starts)
+        for ch, step in (('eyes', .09), ('head', .09), ('body', .09), ('breath', .03), ('blink', .4)):      # (a lid shuts in 8 frames)
+            jump = max(abs(a[ch] - b[ch]) for a, b in zip(rows, rows[1:]))
+            if jump > step:
+                bad.append(f'seed {k}: {ch} jumps {jump:.2f} in a frame')
+        lead = sum((b['eyes'] - a['eyes']) * (b['eyes'] - b['head']) for a, b in zip(rows, rows[1:]))
+        if lead <= 0:
+            bad.append(f'seed {k}: the eyes do not lead the head')
+    for a in first:
+        for b in first:
+            if a < b and len(first[a] & first[b]) > .3 * len(first[a]):
+                bad.append(f'seeds {a} and {b} blink together')
+    return bad
+
+
+def _s(n):
+    return '' if n == 1 else 's'
+
+
+def _checks(stem):
+    """the parts of `python -m motionkit.figure`: (what it counts, the sheets it draws, a function that draws them,
+    prints each failure and returns how many). They do not depend on each other, so they run side by side."""
+    def told(kind, found, most=30):
+        for b in found[:most]:
+            print(f'{kind} CHECK', b)
+        return len(found)
+
+    def tests(kind, *rows):
+        return told(kind, [f'{nm} self-test: a broken case is no longer caught' for nm, fn in rows if not fn()])
+
+    def fronts():
+        a, b = front_problems(), shoulder_problems()
+        told('FRONT', ['%s on %s, %s at yaw %d: the V runs along the outline, or the tie past it (%.2f)' % x for x in a])
+        told('SHOULDER', ['%s on %s at yaw %d: the arm stands up beside the neck (%.3f hu)' % x for x in b])
+        return len(a) + len(b) + tests('CLOTHES', ('the old side-on shoulder', shoulder_selftest), ('the old front by angle', front_selftest))
+
+    def looks():
+        for fn, nm in ((face_sheet, 'faces'), (speech_sheet, 'mouths'), (pairs_sheet, 'pairs'), (arms_sheet, 'arms'), (hair_sheet, 'hair'),
+                       (heads_sheet, 'heads'), (outfits_sheet, 'outfits'), (facial_sheet, 'facial')):
+            fn(f'{stem}-{nm}.png')
+        return feature_report() + side_hair_report() + told('FACE DRAWING', face_drawing_report())
+    return [
+        ('hip', [''], lambda: sheet(stem + '.png')),
+        ('turn', ['turns'], lambda: turn_sheet(stem + '-turns.png')),
+        ('face and hair', ['faces', 'mouths', 'pairs', 'arms', 'hair', 'heads', 'outfits', 'facial'], looks),
+        ('scene read', ['scenes'], lambda: scene_sheet(stem + '-scenes.png')),
+        ('gait', ['run', 'moves'], lambda: gait_sheet(stem + '-run.png') + len(gait_report(walk)) + moves_sheet(stem + '-moves.png')
+         + sum(len(gait_report(run, speed=v)) for v in (.8, 1.25))),
+        ('pose limit and hand', ['poses', 'hands'], lambda: poses_sheet(stem + '-poses.png') + hands_sheet(stem + '-hands.png')
+         + told('POSE', ['%s %s at yaw %d: a hand over the face' % b for b in pose_report()])),
+        ('clothes front and shoulder', [], fronts),
+        ('change of pose', [], lambda: told('CHANGE', act_report()) + tests('CHANGE', ('joints in step', act_selftest))
+         + told('IDLE', idle_report())),
+        # stairs up and down, moves with weight, everyday poses in four views and their moves
+        ('stairs', ['flight'], lambda: flight_sheet(stem + '-flight.png') + tests('ACTION', ('action', action_selftest))),
+        ('weight', ['weight'], lambda: weight_sheet(stem + '-weight.png') and 0 or told('ACTION', weight_report(quick=True))
+         + tests('ACTION', ('weight', weight_selftest))),
+        ('everyday', ['daily', 'daily-moves'], lambda: daily_sheet(stem + '-daily.png') and 0 or told('ACTION', daily_report() + daily_moves_report())
+         + tests('ACTION', ('daily', daily_selftest))),
+        # the head turned as a body (look_at, a turning nod and shake) and the shrug; sitting cross-legged, a short
+        # kneel and lying down, and the moves to and from the floor
+        ('head', ['gaze'], lambda: gaze_sheet(stem + '-gaze.png') and 0 or told('HEAD', gaze_report() + head_report())
+         + tests('HEAD', ('gaze', gaze_selftest), ('head', head_selftest))),
+        ('floor', ['floor'], lambda: floor_sheet(stem + '-floor.png') and 0 or told('FLOOR', floor_report(quick=True))
+         + tests('FLOOR', ('floor', floor_selftest))),
+    ]
+
+
+def _run_check(job):
+    """one part of the figure check in its own process: (index, failures, what it printed)"""
+    import contextlib
+    import io
+    stem, i = job
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        n = _checks(stem)[i][2]()
+    return i, int(n or 0), said.getvalue()
+
+
 if __name__ == '__main__':
+    import multiprocessing
+    import os
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else 'out/figures.png'
-    n = sheet(out)
-    print(out, f'{n} hip check failure{"s" if n != 1 else ""}')
     stem = out[:-4] if out.endswith('.png') else out
-    face_sheet(stem + '-faces.png')
-    m = turn_sheet(stem + '-turns.png')
-    print(stem + '-faces.png', stem + '-turns.png', f'{m} turn check failure{"s" if m != 1 else ""}')
-    q = feature_report()
-    v = speech_sheet(stem + '-mouths.png')
-    pairs_sheet(stem + '-pairs.png')
-    arms_sheet(stem + '-arms.png')
-    hair_sheet(stem + '-hair.png')
-    heads_sheet(stem + '-heads.png')
-    q += side_hair_report()
-    outfits_sheet(stem + '-outfits.png')
-    facial_sheet(stem + '-facial.png')
-    o = scene_sheet(stem + '-scenes.png')
-    g = gait_sheet(stem + '-run.png') + len(gait_report(walk))
-    g += moves_sheet(stem + '-moves.png')
-    for kw in (dict(speed=.8), dict(speed=1.25)):
-        g += len(gait_report(run, **kw))
-    print(stem + '-run.png', f'{g} gait check failure{"s" if g != 1 else ""}')
-    g += poses_sheet(stem + '-poses.png') + hands_sheet(stem + '-hands.png')
-    print(stem + '-poses.png', stem + '-hands.png', f'{g} gait, pose limit and hand check failure{"s" if g != 1 else ""}')
-    fronts = front_problems()
-    for b in fronts:
-        print('FRONT CHECK %s on %s, %s at yaw %d: the V runs along the outline, or the tie past it (%.2f)' % b)
-    shoulders = shoulder_problems()
-    for b in shoulders:
-        print('SHOULDER CHECK %s on %s at yaw %d: the arm stands up beside the neck (%.3f hu)' % b)
-    if not shoulder_selftest():
-        shoulders.append('self-test')
-        print('SHOULDER CHECK self-test: the old side-on shoulder is no longer caught')
-    fronts += shoulders
-    if not front_selftest():
-        fronts.append('self-test')
-        print('FRONT CHECK self-test: the old placement by angle is no longer caught')
-    print(f'{len(fronts)} clothes front and shoulder check failure{"s" if len(fronts) != 1 else ""}')
-    hands = pose_report()
-    for b in hands:
-        print('POSE CHECK %s %s at yaw %d: a hand over the face' % b)
-    print(f'{len(hands)} pose check failure{"s" if len(hands) != 1 else ""}')
-    print(stem + '-mouths.png', stem + '-scenes.png', f'{q} face read failure{"s" if q != 1 else ""}, '
-          f'{o} scene read failure{"s" if o != 1 else ""}')
-    # the actions (round 2): stairs up and down, moves with weight, everyday poses in four views and their moves
-    acts = flight_sheet(stem + '-flight.png')
-    weight_sheet(stem + '-weight.png')
-    daily_sheet(stem + '-daily.png')
-    found = weight_report(quick=True) + daily_report() + daily_moves_report()
-    for b in found[:30]:
-        print('ACTION CHECK', b)
-    acts += len(found)
-    for nm_, ok in (('action', action_selftest()), ('weight', weight_selftest()), ('daily', daily_selftest())):
-        if not ok:
-            acts += 1
-            print(f'ACTION CHECK {nm_} self-test: a broken case is no longer caught')
-    print(stem + '-flight.png', stem + '-weight.png', stem + '-daily.png', stem + '-daily-moves.png',
-          f'{acts} action check failure{"s" if acts != 1 else ""}')
-    # round 3: the head turned as a body (look_at, a turning nod and shake), the shrug; sitting cross-legged, a short
-    # kneel and lying down, and the moves to and from the floor
-    gaze_sheet(stem + '-gaze.png')
-    floor_sheet(stem + '-floor.png')
-    r3 = [('HEAD', b) for b in gaze_report() + head_report()] + [('FLOOR', b) for b in floor_report(quick=True)]
-    for kind, b in r3[:30]:
-        print(f'{kind} CHECK', b)
-    for kind, nm_, ok in (('HEAD', 'gaze', gaze_selftest()), ('HEAD', 'head', head_selftest()), ('FLOOR', 'floor', floor_selftest())):
-        if not ok:
-            r3.append((kind, nm_))
-            print(f'{kind} CHECK {nm_} self-test: a broken case is no longer caught')
-    print(stem + '-gaze.png', stem + '-floor.png', f'{len(r3)} head and floor check failure{"s" if len(r3) != 1 else ""}')
-    sys.exit(1 if n or m or q or o or hands or g or fronts or acts or r3 else 0)
+    only = sys.argv[2].split(',') if len(sys.argv) > 2 else None        # 'hip,turn': these parts alone
+    parts = _checks(stem)
+    jobs = [(stem, i) for i, q in enumerate(parts) if not only or any(q[0].startswith(w) for w in only)]
+    total = 0
+    with multiprocessing.Pool(min(len(jobs), os.cpu_count() or 1)) as pool:
+        for i, n, said in pool.imap_unordered(_run_check, jobs, chunksize=1):
+            what, sheets, _ = parts[i]
+            print(said + f'{n} {what} check failure{_s(n)}', *(stem + ('-' + q if q else '') + '.png' for q in sheets), flush=True)
+            total += n
+    print(f'{total} failure{_s(total)} in all')
+    sys.exit(1 if total else 0)
