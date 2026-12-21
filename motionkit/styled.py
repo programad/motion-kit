@@ -292,13 +292,17 @@ def _path_of(ctx, loops):
 
 
 # ---------------------------------------------------------------- the layer
+FAR = 1e5             # a page bigger than any picture (device px)
+
+
 def capture(ctx, draw, pad=24):
     """draw(ctx) on a layer of its own, plain (no manner, no hand-drawn line): (what draw returned, BGRA premultiplied
     float32 array, (x0, y0) in device px) or (result, None, None) when nothing was drawn. The layer covers what was
     drawn, plus `pad` px at 1080p."""
     rec = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
     rc = cairo.Context(rec)
-    rc.set_matrix(ctx.get_matrix())
+    rc.rectangle(-FAR, -FAR, 2 * FAR, 2 * FAR); rc.clip()       # an endless page has no clip_extents: a draw that cuts itself
+    rc.set_matrix(ctx.get_matrix())                             # by them (a person sitting on the floor) drew nothing at all
     # drawn plain and clean (a mascot or a prop that draws with look.* is not styled twice): the manner comes after
     with C.hand(0, C.HAND['boil'], (0, 0), C.HAND['text']):
         res = look.plain(draw, rc)
@@ -481,8 +485,10 @@ def tones(a, b, ra=None, rb=None):
 
 
 def _soft_borders(lab, rgb, cols):
-    """pairs of labels whose border is a soft gradient: across it, the colour steps only a little of the way"""
+    """pairs of labels whose border is a soft gradient: across it, the colour steps only a little of the way, and it is
+    as long as the smaller of the two is wide (a few stray edge pixels made a brown shoe one with the arm above it)"""
     acc = {}
+    side = np.sqrt(np.bincount(lab[lab >= 0], minlength=len(cols)))
     for A, B, CA, CB in ((lab[:, :-1], lab[:, 1:], rgb[:, :-1], rgb[:, 1:]), (lab[:-1, :], lab[1:, :], rgb[:-1, :], rgb[1:, :])):
         m = (A != B) & (A >= 0) & (B >= 0)
         if not m.any():
@@ -501,7 +507,7 @@ def _soft_borders(lab, rgb, cols):
     for kk, (s_, n_) in acc.items():
         i, j = kk // 4096, kk % 4096
         full = float(np.abs(np.asarray(cols[i]) - np.asarray(cols[j])).sum()) or 1e-6
-        if s_ / n_ < 0.5 * full:
+        if s_ / n_ < 0.5 * full and n_ >= min(side[i], side[j]):
             out.append((i, j))
     return out
 
@@ -762,6 +768,8 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     for i in range(k):
         fams.setdefault(family[i], []).append(i)
     head = {f: _head(m, areas, L) for f, m in fams.items()}     # a family's ink is its own colour's (not a shade's)
+    if not faces:                                   # no face seen (from behind, or drawn small): a skin is its own colour
+        faces = {head[f] for f in fams if is_skin(cols[head[f]])}
     face = _face_tones(cols, family, faces)
     skin = [is_skin(cols[head[family[i]]]) and exact[i] is None and face[i] for i in range(k)]
     # a colour that must leave its own lightness (it would sink into the page) keeps its hue first: navy trousers on
@@ -825,10 +833,13 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
         edge = rim is not None and max(rim[m] for m in fams[f]) > RIM and not keyed and f not in hairf
         if choice[i] is None:
             choice[i] = pick(i, f, edge)
-        for m in fams[f]:                           # mixed toward: each tone toward its own ink, so a shade seen
-            if choice[m] is None:                   # without its colour (the far sole) is the same as with it
-                # a deep tone of a face's colour that is no face (a brown shoe under a tan face) has an ink of its own
-                choice[m] = choice[i] if mode == 'brand' and face[m] == face[i] else pick(m, f, edge)
+        # mixed toward: the tones of a big part go toward one ink (the far leg is the same trousers); a small part's go
+        # each toward its own, so a shade seen without its colour (the far sole) is the same as with it. A deep tone of
+        # a face's colour that is no face (a brown shoe under a tan face) has an ink of its own
+        one = mode == 'brand' or f in big
+        for m in fams[f]:
+            if choice[m] is None:
+                choice[m] = choice[i] if one and face[m] == face[i] else pick(m, f, edge)
     looks = [skin[i] or (is_skin(cols[head[family[i]]]) and face[i]) for i in range(k)]   # drawn as skin (an exact 'skin' too)
     if mode == 'brand':
         return [(n, c, looks[i]) for i, (n, c) in enumerate(choice)]
@@ -857,18 +868,27 @@ def inks(cols, areas, adj, mode='brand', pull=0.35, family=None, rim=None, borde
     return out
 
 
+SHADED = 0.3            # the deepest a skin's own shadow goes on the way to figure.shadow_of (figure's farShade, and a little)
+
+
 def _face_tones(cols, family, faces):
-    """for each material: may it be skin? Every one when no face was found; else a face's material, a colour within
-    a hair of it, and its light shades (the far hand, the shadow under the chin), never a deep one (a brown shoe)"""
+    """for each material: may it be skin? Every one when there is no skin at all; else a face's material, a colour within
+    a hair of it, its light shades (the far hand, the shadow under the chin) and the skin's own shadow as figure.py
+    paints it (the far arm: figure.shadow_of, up to SHADED of the way), never another deep tone (a brown shoe)"""
+    from .figure import shadow_of
     k = len(cols)
     if not faces:
         return [True] * k
     L = oklab(cols)
+    ramps = np.array([C.mixc(c, shadow_of(c), q)[:3] for f in faces for c in [tuple(map(float, cols[f][:3])) + (1.0,)]
+                      for q in np.linspace(0, SHADED, 9)], np.float32)
+    ramps = oklab(ramps)
     out = []
     for i in range(k):
         near = min(float(np.linalg.norm(L[f] - L[i])) for f in faces)
         shade = min((abs(float(L[f, 0] - L[i, 0])) for f in faces if family[f] == family[i]), default=1.0)
-        out.append(i in faces or near < 0.05 or shade < 0.1)
+        dark = float(np.linalg.norm(ramps - L[i], axis=1).min())
+        out.append(i in faces or near < 0.05 or shade < 0.1 or dark < 0.03)
     return out
 
 
