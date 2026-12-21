@@ -15,6 +15,8 @@ nothing freezes. The film's `overlay` (lyrics, captions, logo) is drawn after th
 
     python -m motionkit.render film.py --seams out/seams.png    # every seam: before, a quarter, middle, three quarters, after
     python -m motionkit.transitions out/transitions.png         # every kind, on two plain test pictures
+    python -m motionkit.transitions --check                     # each starts on A, ends on B, shows no bare canvas,
+                                                                # and only a dissolve is a double exposure
 
 The set: plain cut (no entry), dissolve, wipe, brush, iris (any shape), whip, push (zoom through), veil (mist, smoke,
 snow), flash, leak (a light leak), wind (a wipe carrying streaks), match (a match cut), paint (B paints in, darkest
@@ -84,6 +86,16 @@ def _avg(ctx, frames):
         fn()
         ctx.pop_group_to_source()
         ctx.paint_with_alpha(1.0 / (i + 1))     # equal weights: sample i is mixed in at 1/(i+1)
+
+
+def _smooth_speed(fn, u, secs, samples=5, shutter=0.6):
+    """the moments to average for a motion blur at progress u of a seam `secs` seconds long: `samples` of them spread
+    over the time the shutter is open. fn(u) -> how far the move has gone, in px: a slow moment needs one sample"""
+    du = shutter / C.FPS / max(1e-3, secs)
+    a, b = C.clamp(u - du / 2), C.clamp(u + du / 2)
+    if abs(fn(b) - fn(a)) < 6:
+        return [u]
+    return [a + (b - a) * i / (samples - 1) for i in range(samples)]
 
 
 def _dir(angle):
@@ -167,22 +179,24 @@ def _brush(ctx, k, A, B, t, u, angle, col, strokes, lag, seed):
     def frame():
         ctx.translate(cx, cy); ctx.rotate(a); ctx.translate(-cx, -cy)
 
+    nose = max(120.0, h * 0.4 + 30)                     # a stroke's rounded head starts wholly outside the screen
+
     def heads(delay):
         out = []
         for i in range(strokes):                        # each stroke starts a little after the one before
             v = C.clamp((k * (1 + 0.35) - 0.35 * (i * 7 % strokes) / strokes - delay) / (1 - delay))
-            out.append(cx - (mid - lo) - 120 + (hi - lo + 360) * C.out_cubic(v))
+            out.append(cx - (mid - lo) - nose + (hi - lo + nose + 240) * C.out_cubic(v))
         return out
 
     span0 = cy - side / 2
     if col is not None:
         ctx.save(); frame(); ctx.new_path()
         for i, x1 in enumerate(heads(0.0)):
-            _band_path(ctx, cx - (mid - lo) - 200, x1, span0 + (i + 0.5) * side / strokes, h, seed + i, 14)
+            _band_path(ctx, cx - (mid - lo) - nose - 80, x1, span0 + (i + 0.5) * side / strokes, h, seed + i, 14)
         C.fill(ctx, _col(col)); ctx.restore()
     ctx.save(); frame(); ctx.new_path()
     for i, x1 in enumerate(heads(lag)):
-        _band_path(ctx, cx - (mid - lo) - 200, x1, span0 + (i + 0.5) * side / strokes, h, seed + 50 + i, 14)
+        _band_path(ctx, cx - (mid - lo) - nose - 80, x1, span0 + (i + 0.5) * side / strokes, h, seed + 50 + i, 14)
     ctx.restore()
     ctx.save(); ctx.clip(); put(ctx, B); ctx.restore()
 
@@ -192,8 +206,18 @@ def brush(dur=0.7, angle=0, col='accent', strokes=5, lag=0.18, seed=3):
     return Seam('brush', dur, _brush, ease=lambda x: x, angle=angle, col=col, strokes=strokes, lag=lag, seed=seed)
 
 
-def _iris(ctx, k, A, B, t, u, x, y, shape, ring, ring_w, reach):
+def _iris(ctx, k, A, B, t, u, x, y, shape, ring, ring_w, reach, lead):
     put(ctx, A, base=True)
+    if lead is not None:                                # a disc of colour opens first, B follows inside it
+        f = _reach(x, y) * reach * C.clamp(u * 1.3) ** 2.2
+        if f > 0.5:
+            ctx.save(); ctx.new_path()
+            if shape is None:
+                ctx.arc(x, y, f, 0, C.TAU)
+            else:
+                shape(ctx, x, y, f)
+            C.fill(ctx, _col(lead)); ctx.restore()
+        k = C.clamp((u - 0.16) / 0.84) ** 2.2
     r = _reach(x, y) * reach * k
     if r < 0.5:
         return
@@ -206,15 +230,15 @@ def _iris(ctx, k, A, B, t, u, x, y, shape, ring, ring_w, reach):
     ctx.clip(); put(ctx, B); ctx.restore()
     if ring is not None and k < 1:
         ctx.save(); ctx.new_path(); ctx.append_path(path)
-        C.stroke(ctx, _col(ring), ring_w * (1 - k) ** 0.5); ctx.restore()
+        C.stroke(ctx, _col(ring), ring_w * (1 - k) ** 0.5 * C.clamp(r / (2 * ring_w))); ctx.restore()
 
 
-def iris(dur=0.6, x=None, y=None, shape=None, ring='paper', ring_w=18, reach=1.02):
+def iris(dur=0.6, x=None, y=None, shape=None, ring='paper', ring_w=18, reach=1.02, lead=None):
     """B opens from a point of A (a sun, a button, an eye) in a growing circle, or any shape: shape(ctx, x, y, r)
     adds a path of radius r (core.star_path, core.heart_path ...); raise `reach` until a pointed shape covers the
-    screen at the end"""
-    return Seam('iris', dur, _iris, ease=C.in_cubic, x=C.W / 2 if x is None else x, y=C.H / 2 if y is None else y,
-                shape=shape, ring=ring, ring_w=ring_w, reach=reach)
+    screen at the end. lead = a colour that opens a few frames before B does, in layers"""
+    return Seam('iris', dur, _iris, ease=lambda v: v ** 2.2, x=C.W / 2 if x is None else x, y=C.H / 2 if y is None else y,
+                shape=shape, ring=ring, ring_w=ring_w, reach=reach, lead=lead)
 
 
 def _smear(pat, dx, dy, length):
@@ -412,7 +436,7 @@ def _match(ctx, k, A, B, t, u, a, b, push):
         put(ctx, pat, alpha, dx=px - q[0], dy=py - q[1], s=s, cx=q[0], cy=q[1], base=base)
 
     lay(A, a, 1.0, True)
-    lay(B, b, C.smooth(C.lin(u, 0.25, 0.75)))
+    lay(B, b, C.smooth(C.lin(u, 0.36, 0.64)))                # the shapes are on each other by now: a short mix
 
 
 def match(a, b, dur=0.6, push=0.04):
@@ -422,21 +446,46 @@ def match(a, b, dur=0.6, push=0.04):
     return Seam('match', dur, _match, a=a, b=b, push=push)
 
 
-def _push(ctx, k, A, B, t, u, x, y, depth, col):
-    ka = C.in_cubic(C.clamp(u / 0.6))
-    kb = C.out_cubic(C.clamp((u - 0.4) / 0.6))
-    put(ctx, A, 1.0, s=1 + depth * ka, cx=x, cy=y, base=True)
-    if u > 0.4:
-        put(ctx, B, C.smooth(C.lin(u, 0.4, 0.6)), s=1 + depth * 0.35 * (1 - kb), cx=C.W / 2, cy=C.H / 2)
+def _hole(ctx, x, y, r, soft):
+    """a mask that is open in a circle of radius r about (x, y), with a soft rim `soft` px wide outside it"""
+    g = cairo.RadialGradient(x, y, max(0.0, r), x, y, max(0.0, r) + soft)
+    g.add_color_stop_rgba(0, 0, 0, 0, 1)
+    g.add_color_stop_rgba(0.5, 0, 0, 0, 0.5)
+    g.add_color_stop_rgba(1, 0, 0, 0, 0)
+    return g
+
+
+def _push(ctx, k, A, B, t, u, x, y, depth, col, secs):
+    def near(v):                                         # how close the camera has come to the point of A
+        return 1 + depth * 3.2 * C.clamp(v) ** 2.6
+
+    def far(v):                                          # B, seen through it, settling as the camera arrives
+        return 1 + depth * 0.35 * (1 - C.out_cubic(C.lin(v, 0.25, 1.0)))
+
+    R = _reach(x, y)
+    _avg(ctx, [lambda v=v: put(ctx, A, 1.0, s=near(v), cx=x, cy=y, base=True)
+               for v in _smooth_speed(lambda v: near(v) * R, u, secs)])
+    open_ = C.lin(u, 0.18, 0.86)                         # the point opens like a doorway one walks through
+    if open_ > 0:
+        r = R * 1.02 * open_ ** 2.4
+        soft = 24 + 0.35 * r
+        if open_ >= 1:
+            put(ctx, B, s=far(u), base=True)
+        else:
+            ctx.push_group()
+            _avg(ctx, [lambda v=v: put(ctx, B, s=far(v), base=True) for v in _smooth_speed(lambda v: far(v) * R, u, secs, 3)])
+            ctx.pop_group_to_source()
+            ctx.mask(_hole(ctx, x, y, r - soft * 0.3 * (1 - open_), soft * C.smooth(C.clamp(open_ * 4))))
     if col is not None:
         _puffs(ctx, t, math.sin(math.pi * u) ** 2 * 0.85, col, 21)
 
 
 def push(dur=0.7, x=None, y=None, depth=1.6, col=None):
-    """push through: the camera rushes into a point of A (a window, a screen, a cloud) and lands in B. col adds a
-    bank of cloud or spray of that colour to push through"""
+    """push through: the camera rushes into a point of A (a window, a screen, a cloud), the point opens like a doorway
+    and the camera lands in B. The two are never laid over each other. col adds a bank of cloud or spray of that colour
+    to push through"""
     return Seam('push', dur, _push, ease=lambda v: v, x=C.W / 2 if x is None else x, y=C.H / 2 if y is None else y,
-                depth=depth, col=col)
+                depth=depth, col=col, secs=dur)
 
 
 def _lum_mask(B, u, soft=0.18):
@@ -481,8 +530,9 @@ def _page(ctx, k, A, B, t, u, back, slant, from_right):
     # the fold: a line that sweeps across the screen; the turned flap is A's part past the fold, mirrored over it
     W, H = C.W, C.H
     reach = W * (1 + abs(slant)) + 60
-    xf = C.mix(W + 40, -reach + W, k) if from_right else C.mix(-40, reach, k)
     sl = slant * H
+    out = abs(sl) / 2 + 12                                  # a leaning fold starts wholly outside the screen
+    xf = C.mix(W + out, -reach + W, k) if from_right else C.mix(-out, reach, k)
 
     def fold_x(y):
         return xf + sl * (y / H - 0.5)
@@ -661,6 +711,7 @@ def _doors(ctx, k, A, B, t, u, vertical, close, edge, edge_w):
     put(ctx, B if not close else A, base=True)
     half = (C.H if vertical else C.W) / 2
     off = (half + edge_w) * kk
+    full_w = max(edge_w, 1e-6)
     moving = A if not close else B
     for sgn in (-1, 1):
         ctx.save(); ctx.new_path()
@@ -673,6 +724,7 @@ def _doors(ctx, k, A, B, t, u, vertical, close, edge, edge_w):
         ctx.restore()
         if edge is not None and 0 < kk < 1:
             c = _col(edge)
+            edge_w = full_w * C.smooth(C.clamp(off / (2.0 * full_w)))      # the rim comes out as the doors part
             if vertical:
                 C.rect(ctx, 0, half + sgn * off - (edge_w if sgn > 0 else 0), C.W, edge_w, c)
             else:
@@ -697,18 +749,38 @@ def _turned(ctx, pat, a, rot, s, base=False):
     ctx.restore()
 
 
-def _spin(ctx, k, A, B, t, u, turn, zoom):
-    cover = lambda r: abs(math.cos(r)) + (C.W / C.H) * abs(math.sin(r))      # the scale that hides the corners at angle r
-    ra = turn * C.in_cubic(u)
-    rb = -turn * (1 - C.out_cubic(u))
-    _turned(ctx, A, 1.0, ra, max(cover(ra), 1 + zoom * C.in_cubic(u)), base=True)
-    _turned(ctx, B, C.smooth(C.lin(u, 0.3, 0.7)), rb, max(cover(rb), 1 + zoom * (1 - C.out_cubic(u))))
+def _spin(ctx, k, A, B, t, u, turn, zoom, secs):
+    cover = lambda r: abs(math.cos(r)) + (max(C.W, C.H) / min(C.W, C.H)) * abs(math.sin(r))      # hides the corners at angle r
+
+    def go(v):                                           # A winds up and is fastest at the cut
+        return C.clamp(v / 0.56) ** 2.6
+
+    def come(v):                                         # B comes out of the turn and settles
+        return (1 - C.clamp((v - 0.44) / 0.56)) ** 2.6
+
+    def a_at(v):
+        r = turn * go(v)
+        return lambda: _turned(ctx, A, 1.0, r, max(cover(r), 1 + zoom * go(v)), base=True)
+
+    def b_at(v):
+        r = -turn * come(v)
+        return lambda: _turned(ctx, B, 1.0, r, max(cover(r), 1 + zoom * come(v)), base=True)
+
+    R = math.hypot(C.W, C.H) / 2
+    mix = C.smooth(C.lin(u, 0.44, 0.56))                 # the swap happens while both are a blur
+    if mix < 1:
+        _avg(ctx, [a_at(v) for v in _smooth_speed(lambda v: go(v) * turn * R, u, secs, 7)])
+    if mix > 0:
+        ctx.push_group()
+        _avg(ctx, [b_at(v) for v in _smooth_speed(lambda v: come(v) * turn * R, u, secs, 7)])
+        ctx.pop_group_to_source(); ctx.paint_with_alpha(mix)
 
 
 def spin(dur=0.6, turn=0.5, zoom=0.5):
     """the picture twists away and the next one untwists into place (turn in radians, kept small): a dizzy cut, a
-    plot twist, "meanwhile". Both pictures are scaled just enough that no corner shows"""
-    return Seam('spin', dur, _spin, ease=lambda v: v, turn=turn, zoom=zoom)
+    plot twist, "meanwhile". Both are fastest at the cut and smeared there, and are scaled just enough that no corner
+    shows"""
+    return Seam('spin', dur, _spin, ease=lambda v: v, turn=turn, zoom=zoom, secs=dur)
 
 
 def _panels(ctx, k, A, B, t, u, cols, angle, lag):
@@ -884,7 +956,8 @@ def _demo_film():
              ('iris star', iris(x=1300, y=430, shape=lambda ctx, x, y, r: C.star_path(ctx, x, y, r, r * 0.5), reach=2.1)),
              ('whip', whip()), ('push', push(x=1300, y=430, col='paper')), ('mist', veil('mist')),
              ('smoke', veil('smoke')), ('snow', veil('snow')), ('flash', flash()), ('leak', leak()),
-             ('wind', wind()), ('match', match((1300, 430), (640, 430))), ('paint', paint()), ('page', page()),
+             ('wind', wind()), ('match', match((640, 430), (1300, 430)))      # this seam goes from B to A
+             , ('paint', paint()), ('page', page()),
              ('slide', slide(gap=60, col='ink')), ('blinds', blinds()), ('clock', clock(x=1300, y=430)), ('tiles', tiles()),
              ('dots', dots()), ('doors', doors(edge='ink')), ('spin', spin()), ('panels', panels()), ('glitch', glitch())]
     shots, seams, t = [], {}, 0.0
@@ -896,9 +969,83 @@ def _demo_film():
     return types.SimpleNamespace(DUR=t, SHOTS=shots, SEAMS=seams, _dir='.')
 
 
+# ---------- the check: python -m motionkit.transitions --check ----------
+MIXES = ('dissolve', 'leak', 'mist', 'smoke', 'snow', 'flash', 'paint')      # these lay one picture over the other, or hide both, by design
+
+
+def _seam_frame(sm, pics, u, k=0.25):
+    """the seam at its progress u over two still pictures: (h, w, 4) float32"""
+    w, h = int(C.W * k), int(C.H * k)
+    out = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    ctx = cairo.Context(out)
+    ctx.scale(k, k)
+    pats = []
+    for s in pics:
+        p = cairo.SurfacePattern(s)
+        p.set_matrix(cairo.Matrix(k, 0, 0, k, 0, 0))
+        pats.append(p)
+    t0, _ = sm.window(5.0)
+    sm.draw(ctx, t0 + u * sm.dur, 5.0, *pats)
+    out.flush()
+    return np.ndarray((h, w, 4), np.uint8, out.get_data()).astype(np.float32)
+
+
+def check_one(name, sm, k=0.25):
+    """what is wrong with one seam between two still pictures: [problem, ...]. It starts as A and ends as B (no jump at
+    either end), it never shows the bare canvas, and unless it is a mix by design the two pictures are laid over each
+    other in no more than a fifth of the screen, except for a moment at the cut"""
+    w, h = int(C.W * k), int(C.H * k)
+    pics = []
+    for tone in ((0.1, 0.2, 0.9), (0.95, 0.75, 0.1)):    # flat apart, so any mix of the two is seen for what it is
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        c = cairo.Context(s)
+        c.set_source_rgb(*tone); c.paint(); s.flush()
+        pics.append(s)
+    a, b = (np.ndarray((h, w, 4), np.uint8, s.get_data()).astype(np.float32)[..., :3] for s in pics)
+    bad = []
+    for u, want, word in ((0.0005, a, 'starts'), (0.9995, b, 'ends')):
+        off = np.abs(_seam_frame(sm, pics, u, k)[..., :3] - want).mean(axis=2)
+        q = 10
+        worst = off[:h // q * q, :w // q * q].reshape(h // q, q, w // q, q).mean(axis=(1, 3)).max()
+        if worst > 12:
+            bad.append(f'{name}: {word} with a jump of {worst:.0f} grey levels')
+    mixed = []
+    axis = b[0, 0] - a[0, 0]
+    for i in range(1, 24):
+        f = _seam_frame(sm, pics, i / 24, k)
+        if f[..., 3].min() < 250:
+            bad.append(f'{name}: lets the bare canvas through at {i / 24:.0%}')
+            break
+        at = ((f[..., :3] - a[0, 0]) @ axis) / (axis @ axis)          # 0 = A, 1 = B, between = both at once
+        away = np.linalg.norm(f[..., :3] - a[0, 0] - at[..., None] * axis, axis=2)
+        mixed.append(float(((at > 0.2) & (at < 0.8) & (away < 25)).mean()))
+    if name.split()[0] not in MIXES and sum(m > 0.2 for m in mixed) > 5:
+        bad.append(f'{name}: the two pictures lie over each other for {sum(m > 0.2 for m in mixed) / 24:.0%} of the seam')
+    return bad
+
+
+def check_all(verbose=True):
+    """check_one on every seam of the demo film, after a planted fault (a plain dissolve that calls itself a push, and a
+    seam that jumps at its start). Returns the problems, as lines"""
+    m = _demo_film()
+    bad = []
+    jump = Seam('jump', 0.5, lambda ctx, k, A, B, t, u: put(ctx, B, base=True))
+    if not check_one('push', dissolve()) or not check_one('jump', jump):
+        bad.append('transitions: the check does not see its own planted faults')
+    n = 0
+    for sm in list(m.SEAMS.values()) + [push(), iris(lead='accent'), blinds(vertical=True), doors(close=True), doors(vertical=True, edge='ink'), clock(ccw=True)]:
+        n += 1
+        bad += check_one(sm.kind, sm)
+    if verbose:
+        print('\n'.join('  ' + b for b in bad) + ('\n' if bad else '') + f'transitions: {n} seams, {len(bad)} problem{"" if len(bad) == 1 else "s"}')
+    return bad
+
+
 if __name__ == '__main__':
     import sys
     from . import render
+    if '--check' in sys.argv:
+        sys.exit(1 if check_all() else 0)
     m = _demo_film()
     render._film = m
     m.SHOTS = sorted(m.SHOTS, key=lambda s: s[0])
