@@ -793,7 +793,7 @@ nav button.on{border-color:var(--acc);background:#2a2618}
 nav small{display:block;color:var(--mut);font-size:12px}
 canvas{width:100%;height:auto;border-radius:12px;background:#000;display:block}
 .bar{display:flex;gap:10px;align-items:center;margin-top:8px}
-.bar button{background:var(--acc);border:0;border-radius:8px;padding:7px 14px;font-weight:700;cursor:pointer}
+.bar button:disabled{opacity:.4;cursor:default}.bar button{background:var(--acc);border:0;border-radius:8px;padding:7px 14px;font-weight:700;cursor:pointer}
 .bar input{flex:1}#note{color:var(--mut);margin-top:8px;white-space:pre-wrap}
 </style></head><body>
 <header><h1>__TITLE__</h1><p>Every frame is vector paths drawn live in your browser; the sound is the clock.</p></header>
@@ -811,21 +811,27 @@ async function unpack(d){                      // rig.pack(): gzip, written as l
   const b=Uint8Array.from(atob(d.gz),c=>c.charCodeAt(0));
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
-let cur=null,audio=null,playing=false,t0=0,start=0,dur=1,SC=1,asked=-1;
+let cur=null,audio=null,playing=false,t0=0,start=0,dur=1,SC=1,asked=-1,seen=0;
+const sound=new Audio();sound.preload='auto';      // the only one there is, so two clips can never be heard at once
+function stop(){if(playing)t0=now();playing=false;sound.pause();playB.textContent='Play';}
+sound.onended=()=>{if(audio){stop();t0=dur;}};
+setInterval(()=>{if(playing&&performance.now()-seen>1500)stop();},500);      // no picture is being drawn (the page is hidden or closed): no sound either
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+addEventListener('pagehide',stop);
 async function pick(i){
-  if(audio){audio.pause();}
-  playing=false;playB.textContent='Play';asked=i;
+  stop();asked=i;playB.disabled=true;             // nothing plays until the clip that was asked for is here
   const c=CLIPS[i];
   if(typeof c.data==='string'){
     note.textContent='loading...';
     try{const r=await fetch(c.data);if(!r.ok)throw new Error(r.status);c.data=await unpack(await r.json());}
-    catch(e){if(asked===i)note.textContent='This clip did not load ('+e.message+'). Pick it again to retry.';return;}
+    catch(e){if(asked===i){playB.disabled=!cur;note.textContent='This clip did not load ('+e.message+'). Pick it again to retry.';}return;}
     if(asked!==i)return;                       // another clip was picked while this one loaded
   }
   cur=c;
   const d=cur.data;SC=Math.min(Math.max((cv.clientWidth||d.w)*(window.devicePixelRatio||1)/d.w,1),3);
   cv.width=Math.round(d.w*SC);cv.height=Math.round(d.h*SC);dur=d.frames.length/d.fps;
-  audio=cur.audio?new Audio(cur.audio):null;if(audio){audio.preload='auto';audio.onended=()=>{playing=false;playB.textContent='Play';};}
+  stop();playB.disabled=false;audio=cur.audio?sound:null;
+  if(audio)sound.src=cur.audio;else sound.removeAttribute('src');
   [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;
   playB.style.visibility=seek.style.visibility=tm.style.visibility=cur.grid?'hidden':'visible';
   if(cur.grid)paint(Math.floor(d.frames.length/2));else draw(0);
@@ -878,11 +884,11 @@ cv.addEventListener('pointermove',e=>{if(!cur||!cur.grid)return;const r=cv.getBo
   const i=Math.max(0,Math.min(g[0]-1,Math.floor((e.clientX-r.left)/r.width*g[0])));
   const j=Math.max(0,Math.min(g[1]-1,Math.floor((e.clientY-r.top)/r.height*g[1])));paint(j*g[0]+i);});
 function now(){return playing?(audio?audio.currentTime:t0+(performance.now()-start)/1000):t0;}
-function loop(){if(!playing)return;let t=now();if(t>=dur){if(cur.loop&&!audio){t0=0;start=performance.now();t=0;}else{t=dur;playing=false;playB.textContent='Play';}}draw(t);
+function loop(){if(!playing)return;let t=now();if(t>=dur){if(cur.loop&&!audio){t0=0;start=performance.now();t=0;}else{stop();t0=t=dur;}}seen=performance.now();draw(t);
   if(playing)requestAnimationFrame(loop);}
-playB.onclick=()=>{if(!cur||cur.grid)return;if(playing){t0=now();playing=false;if(audio)audio.pause();playB.textContent='Play';return;}
-  if(t0>=dur-0.05)t0=0;playing=true;playB.textContent='Pause';
-  if(audio){audio.currentTime=t0;audio.play();}else{start=performance.now();}requestAnimationFrame(loop);};
+playB.onclick=()=>{if(!cur||cur.grid)return;if(playing){stop();draw(t0);return;}
+  if(t0>=dur-0.05)t0=0;playing=true;seen=performance.now();playB.textContent='Pause';
+  if(audio){audio.currentTime=t0;audio.play().catch(()=>stop());}else{start=performance.now();}requestAnimationFrame(loop);};
 seek.oninput=()=>{if(!cur)return;t0=seek.value/1000*dur;if(audio)audio.currentTime=t0;start=performance.now();if(!playing)draw(t0);};
 CLIPS.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML=c.name+'<small>'+(c.sub||'')+'</small>';
   b.onclick=()=>pick(i);list.appendChild(b);});
@@ -932,6 +938,8 @@ def check():
     f = Follow(lambda t: 10.0 * t, freq=3, t0=1.0)
     if f.at(-2.0) != f.at(1.0):
         probs.append('follow: it moves before it starts')
+    if _PLAYER.count('new Audio(') != 1:
+        probs.append('player: more than one sound can be made, so one can be left playing when another clip is picked')
     rc = RecordCanvas(dict(x=(0, 0, 0, 1)))
     egg, bent, told = ellipse(40, 20, 60, 30), smooth_closed([(0, 0), (50, -20), (90, 40), (10, 70)]), []
     for k in range(12):                                      # a recording gives back every outline where it was, and writes a moved one once
