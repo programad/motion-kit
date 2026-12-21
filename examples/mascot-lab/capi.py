@@ -334,11 +334,14 @@ class Capi:
 
 def main():
     """the review sheets: the mascot whole, its drawing (every path and point), and the poses"""
+    import argparse
     import cairo
     import numpy as np
     from motionkit import rig
     from lab_util import palette
-    out = sys.argv[1] if len(sys.argv) > 1 else 'out/capi'
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument('out', nargs='?', default='out/capi', help='where the sheets go: <out>.png and so on')
+    out = ap.parse_args().out
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     pal = palette()
 

@@ -91,12 +91,17 @@ YAWS = (0, 35, 70, 90, 135, 180, 225, 270, 325)
 
 def main():
     """the review sheets, one set per group: standing, every side, every expression, the standard poses"""
+    import argparse
     import cairo
     from motionkit import rig, drawn
-    out = sys.argv[1] if len(sys.argv) > 1 else 'out/crew'
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument('out', nargs='?', default='out/crew', help='where the sheets go: <out>-<group>-standing.png and so on')
+    ap.add_argument('--zoo', action='store_true', help='the animals of zoo.py instead of the crew')
+    a = ap.parse_args()
+    out = a.out
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     CREW, GROUPS = globals()['CREW'], globals()['GROUPS']
-    if '--zoo' in sys.argv:
+    if a.zoo:
         import zoo
         CREW, GROUPS = zoo.CAST, zoo.GROUPS
 

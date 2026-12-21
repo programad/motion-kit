@@ -158,8 +158,12 @@ def poses(design, out):
 
 
 if __name__ == '__main__':
-    prefix = sys.argv[1] if len(sys.argv) > 1 else 'out/cast'
-    only = sys.argv[2].split(',') if len(sys.argv) > 2 else list(CAST)
+    import argparse
+    ap = argparse.ArgumentParser(description='the review sheets: angles, feelings and poses of each character')
+    ap.add_argument('out', nargs='?', default='out/cast', help='where the sheets go: <out>-<name>-angles.png and so on')
+    ap.add_argument('only', nargs='?', help='some characters, with commas')
+    a = ap.parse_args()
+    prefix, only = a.out, a.only.split(',') if a.only else list(CAST)
     for name in only:
         print(angles(CAST[name], f'{prefix}-{name}-angles.png'))
         print(feelings(CAST[name], f'{prefix}-{name}-feelings.png'))

@@ -7,7 +7,8 @@ space). Each one faces any direction: the owl is round, so its drawing slides ro
 turn changes, as keys (`owl_resolve`); the bee (bee.py) and the snail (snail.py) are long, so their parts have a place in
 space and are redrawn for each direction. Origin: the middle of the feet on the ground, y up is negative.
 
-    python examples/mascot-lab/critters.py out/critters        # the review sheets
+    python examples/mascot-lab/critters.py out/critters        # the checks and the review sheets
+    python examples/mascot-lab/critters.py --check             # only the checks
 """
 import math
 import os
@@ -156,6 +157,8 @@ def owl():
         a.add(nm, pen([(cx - 11, -96, 6), (cx - 2, -96, 3), (cx - 3, -16, 3), (cx - 9, -16, 6)]), 'owl_beak_dark', a=0.45)
 
     a.skin(F, 20)
+    a.skin(F, 20, group='tuft_l')
+    a.skin(F, 20, group='tuft_r')
 
     # ---- body and head: one mass (an owl has no neck to see), tufts on the head's corners. Each outline is a cage
     # with no straight side; its side keys are the same owl seen in profile
@@ -165,12 +168,13 @@ def owl():
     tl_a, tr_a = [(-150, -482, 10), (-180, -580, 7), (-70, -520, 14)], [(150, -486, 10), (174, -588, 7), (66, -524, 14)]
     tl_b, tr_b = [(-140, -498, 5), (-168, -562, 4), (-96, -518, 7)], [(140, -502, 5), (164, -570, 4), (92, -522, 7)]
     # a tuft seen from the other side leans the other way: its 'turn' key is its mirror image, and half of it stands upright
-    a.add('tuft_l', pen(tl_a), F, skin='only',
+    a.add('tuft_l', pen(tl_a), F, skin='only', group='tuft_l',
           keys={'flat': pen([(-150, -482, 10), (-208, -534, 7), (-70, -520, 14)]), 'tuft_l_turn': _other_side(tl_a, -118)})
-    a.add('tuft_r', pen(tr_a), F, skin='only',
+    a.add('tuft_r', pen(tr_a), F, skin='only', group='tuft_r',
           keys={'flat': pen([(150, -486, 10), (206, -540, 7), (66, -524, 14)]), 'tuft_r_turn': _other_side(tr_a, 118)})
-    a.add('head', _cage(OWL_FRONT_HEAD), F, name='head', skin='only',
-          keys={'hside_r': _cage(OWL_SIDE_HEAD), 'hside_l': _cage(_left(OWL_FRONT_HEAD, OWL_SIDE_HEAD))})
+    for g in ('skin', 'tuft_l', 'tuft_r'):                           # each tuft grows out of the head, never out of the other tuft
+        a.add('head', _cage(OWL_FRONT_HEAD), F, name='head', skin='only', group=g,
+              keys={'hside_r': _cage(OWL_SIDE_HEAD), 'hside_l': _cage(_left(OWL_FRONT_HEAD, OWL_SIDE_HEAD))})
     a.add('tuft_l', pen(tl_b), 'owl_wing', a=0.9,
           keys={'flat': pen([(-140, -498, 5), (-192, -530, 4), (-96, -518, 7)]), 'tuft_l_turn': _other_side(tl_b, -118)})
     a.add('tuft_r', pen(tr_b), 'owl_wing', a=0.9,
@@ -559,6 +563,8 @@ def owl_resolve(p):
             _add(p, nm, dx=38.0 * math.copysign(ramp(abs(out), 0.72, 1.0), out))
     _add(p, 'beak', dx=40.0 * sh * ramp(-math.cos(math.radians(hd)), 0.05, 0.4))      # the beak goes behind the edge too
     p = sphere(p, hd, OWL_TUFTS, 150.0)
+    for nm in OWL_TUFTS:                                          # swept back, away from the face: from the side they lie one before the other
+        _add(p, nm, rot=-17.0 * sh * abs(sh), sy=0.0)
     k = dict(p.get('keys', {}))
     k['tuft_l_turn'] = k['tuft_r_turn'] = 0.5 - 0.5 * math.cos(math.radians(hd))     # upright in profile, mirrored from behind
     # the side drawings: the outline of the body and of the head, the beak in profile, the toes along the ground
@@ -1134,16 +1140,23 @@ RESOLVE = dict(owl=owl_resolve, bee=bee.resolve, snail=snail.resolve)
 
 
 def main():
-    """the review sheets: each critter whole and in its poses"""
+    """the review sheets: each critter whole, in its poses and from every direction (--check: only the checks)"""
+    import argparse
     import cairo
     from motionkit import rig
     from lab_util import palette
-    out = sys.argv[1] if len(sys.argv) > 1 else 'out/critters'
-    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument('out', nargs='?', default='out/critters', help='where the sheets go: <out>-<name>.png and so on')
+    ap.add_argument('--check', action='store_true', help='run the checks and draw nothing')
+    a = ap.parse_args()
+    out = a.out
     pal = palette()
     bad = check(pal)
     print('\n'.join(bad) if bad else 'critters: every pose, look, dance, travel and idle frame is one piece, each one is alive enough, '
           'and each is drawn right (round, beak out, feet under, stalks rooted, layers in order) from every side')
+    if a.check:
+        sys.exit(1 if bad else 0)
+    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     for name, (art, rest, poses, follow, alive) in CAST.items():
         names = list(poses)
         s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 330 * len(names), 440)
@@ -1161,7 +1174,19 @@ def main():
         c.paint()
         Critter(name, lambda t: rest, life=False).draw(rig.CairoCanvas(c, pal), 9.0, 380, 720, 1.15)
         s.write_to_png(f'{out}-{name}.png')
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 380 * 4, 400 * 3)
+        c = cairo.Context(s)
+        c.set_source_rgb(*pal['bg'][:3])
+        c.paint()
+        cv = rig.CairoCanvas(c, pal)
+        for i in range(12):
+            p = face(name, rest, 30.0 * i, 0.0)
+            Critter(name, lambda t, p=p: p, life=False).draw(cv, 9.0, 190 + 380 * (i % 4), 380 + 400 * (i // 4), 0.55)
+            cv.text(f'{30 * i} degrees', 14 + 380 * (i % 4), 28 + 400 * (i // 4), 18, 'muted', 'l')
+        s.write_to_png(f'{out}-{name}-directions.png')
         print(name, art.count())
+    if bad:
+        sys.exit(1)
 
 
 if __name__ == '__main__':
