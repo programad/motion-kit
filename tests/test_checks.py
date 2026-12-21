@@ -1,0 +1,57 @@
+"""The checks before a render: what they find is the same on one core and on many, and every finding names its own time."""
+import contextlib, io, os, tempfile, unittest
+
+from motionkit import render
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAULTY = """
+from motionkit import core as C, look, style
+S = style.load({brand!r})
+DUR = 12.0
+def still(ctx, t):
+    look.backdrop(ctx, 0)
+    look.title(ctx, 'PAST THE EDGE', C.W - 100, 600, 170, 'primary')
+def bare(ctx, t):
+    if 6.0 <= t < 6.2:
+        raise ValueError('broken here')
+    ctx.set_source_rgb(1, 1, 1); ctx.rectangle(0, 0, C.W - 300 - 40 * t, C.H); ctx.fill()
+    look.title(ctx, 'A \u2603' if t > 9 else 'A', 600, 600, 170, 'primary')
+SHOTS = [(0.0, 5.0, still), (5.0, DUR, bare)]
+"""
+
+
+class Checks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.path = os.path.join(cls.dir.name, 'film.py')
+        with open(cls.path, 'w') as f:
+            f.write(FAULTY.format(brand=os.path.join(ROOT, 'examples', 'blank', 'brand.json')))
+        cls.film = render.load(cls.path)
+        cls.said = {}
+        for jobs in (1, 3):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                render.run_checks(cls.path, cls.film, jobs=jobs)
+            cls.said[jobs] = out.getvalue()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def test_the_number_of_cores_changes_nothing(self):
+        self.assertEqual(self.said[1], self.said[3])
+        for lines in (render.check_motion(self.film), render.check_edges(self.film)):     # and in this process
+            self.assertTrue(lines)
+            self.assertIn('\n'.join(lines), self.said[3])
+
+    def test_findings(self):
+        for part in ('0.00s to 4.75s', '6.00s  the frame cannot be drawn: ValueError: broken here', 'bare canvas at the', "'PAST THE EDGE'"):
+            self.assertIn(part, self.said[3])
+
+    def test_a_missing_letter_is_named_where_it_shows(self):
+        line = next(ln for ln in self.said[3].splitlines() if 'no glyph' in ln)
+        self.assertAlmostEqual(float(line.split('s')[0]), 9.0, delta=0.1)
+
+
+if __name__ == '__main__':
+    unittest.main()

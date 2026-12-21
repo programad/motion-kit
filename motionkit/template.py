@@ -47,6 +47,8 @@ def coerce(field, v):
     """a value as its field's kind (a CSV gives every value as text)"""
     kind = field.get('type', 'text')
     if kind == 'int':
+        if isinstance(v, float) and v.is_integer():          # 1200.0, as a spreadsheet's JSON may write it
+            return int(v)
         return int(str(v).replace(',', '').replace('_', '').strip())
     return '' if v is None else str(v).strip()
 
@@ -102,6 +104,9 @@ def fill(sp, row, base='.'):
         v = row.get(k)
         if v is None or str(v).strip() == '':
             v = f.get('default', '')
+        if v is None or str(v).strip() == '':
+            out[k] = None if f.get('type') == 'int' else ''       # an optional field with no default, left empty
+            continue
         v = coerce(f, v)
         if f.get('type') in FILES and v and not os.path.isabs(v):
             v = os.path.abspath(os.path.join(base, v))
@@ -123,7 +128,7 @@ def apply_brand(values, folder='.'):
     """every colour field that names a brand colour ("brand": "customer") sets it on the current brand"""
     from . import core, style
     for k, f in spec(folder)['fields'].items():
-        if f.get('type') == 'color' and f.get('brand'):
+        if f.get('type') == 'color' and f.get('brand') and values[k]:       # an optional colour left empty keeps the brand's
             c = core.hexc(values[k])
             style.CURRENT.colors[f['brand']] = c
             setattr(style.CURRENT, f['brand'], c)

@@ -79,6 +79,9 @@ def main():
         bad = template.problems(sp, r, base)
         full = template.fill(sp, r, base) if not bad else None
         jobs.append((i, name, full, bad))
+    if not jobs:
+        known = ', '.join(slug(r.get(key) or f'version-{i}') for i, r in enumerate(data, 1))
+        sys.exit(f'no row is called "{a.only}"; the rows are: {known}' if a.only and data else f'{a.data}: no rows')
     names = [n for _, n, _, _ in jobs]
     dup = {n for n in names if names.count(n) > 1}
     bad_rows = [(i, n, b + ([f'two rows make the file name "{n}"'] if n in dup else [])) for i, n, _, b in jobs]

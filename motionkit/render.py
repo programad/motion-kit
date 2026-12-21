@@ -272,15 +272,47 @@ def _moving(a, b, gh=9, gw=16, thr=10):
     return float((cells > thr).mean())
 
 
-def check_motion(m, step=0.25, scale=0.25):
+def _motion_part(args):
+    """a stretch of the motion check, in a worker: [(t, share of the picture that moved since the time before it (None
+    for the first), or the error that stopped the frame)]. The stretches overlap by one time"""
+    path, times, scale = args
+    if _film is None:
+        load(path)
+    out, prev = [], None
+    for t in times:
+        t = float(t)
+        try:
+            raw = frame(t, scale, finish=False)
+            _finish_frame(_film, raw.copy(), t)
+        except Exception as e:
+            out.append((t, f'{type(e).__name__}: {e}')); prev = None
+            continue
+        out.append((t, None if prev is None else _moving(prev, raw)))
+        prev = raw
+    return out
+
+
+def _stretches(times, n, overlap=0):
+    """times cut into about n runs of neighbours, each starting `overlap` times before its own first"""
+    parts = [p for p in np.array_split(np.arange(len(times)), max(1, min(n, len(times)))) if len(p)]
+    return [[times[i] for i in range(max(0, p[0] - overlap), p[-1] + 1)] for p in parts]
+
+
+def check_motion(m, step=0.25, scale=0.25, run=None):
     """Two checks on one quick pass of small frames, every `step` seconds:
     - the smoke test: every sampled frame is drawn AND finished by post(), so a crash shows before a long render;
     - dead air: no stretch longer than STILL_MAX where less than STILL_SHARE of the screen moves (the picture before
       post(), so grain does not count as motion). A hold that is meant (a deadpan beat, the end card) is listed in
-      the film's HOLDS = [(t0, t1, 'why')]."""
+      the film's HOLDS = [(t0, t1, 'why')].
+    run(fn, parts) maps a function over parts of the work, on the workers of run_checks"""
     holds = getattr(m, 'HOLDS', [])
     bad, prev, run0 = [], None, None
-    times = list(np.arange(0, m.DUR, step)) + [m.DUR - 1e-3]
+    times = [float(t) for t in np.arange(0, m.DUR, step)] + [m.DUR - 1e-3]
+    seen = {}
+    for part in (run or _here)(_motion_part, [(None, ts, scale) for ts in _stretches(times, 24 if run else 1, 1)]):
+        for t, moved in part:
+            if seen.get(t) is None:                      # the first time of a stretch is measured by the stretch before it
+                seen[t] = moved
 
     def close(t_end):
         if run0 is not None and t_end - run0 > STILL_MAX + 1e-6:
@@ -289,21 +321,23 @@ def check_motion(m, step=0.25, scale=0.25):
                            f'motion (motionkit.amb), or list it in HOLDS with a reason')
 
     for t in times:
-        t = float(t)
-        try:
-            raw = frame(t, scale, finish=False)
-            _finish_frame(m, raw.copy(), t)
-        except Exception as e:
-            bad.append(f'  {t:7.2f}s  the frame cannot be drawn: {type(e).__name__}: {e}')
+        moved = seen[t]
+        if isinstance(moved, str):
+            bad.append(f'  {t:7.2f}s  the frame cannot be drawn: {moved}')
             prev = None; continue
-        if prev is not None:
-            if _moving(prev[1], raw) < STILL_SHARE:
-                run0 = prev[0] if run0 is None else run0
+        if prev is not None and moved is not None:
+            if moved < STILL_SHARE:
+                run0 = prev if run0 is None else run0
             else:
-                close(prev[0]); run0 = None
-        prev = (t, raw)
+                close(prev); run0 = None
+        prev = t
     close(times[-1])
     return bad
+
+
+def _here(fn, parts):
+    """run the parts of a check one after the other, in this process"""
+    return [fn(p) for p in parts]
 
 
 def _faults(log, cam_still, safe):
@@ -339,6 +373,7 @@ def check_safe(m, times):
     known = set()
     for t in times:
         t = float(t)
+        C.MISSING.clear()                           # what an earlier check drew is not a finding at this time
         try:
             log = measure(t)
         except Exception as e:                      # the dry pass: name the frame that cannot be drawn
@@ -382,23 +417,45 @@ def _safe_part(args):
     return check_safe(_film, times)
 
 
+def _solo(args):
+    """one check that is not split, in a worker: its (heading, finding lines)"""
+    path, name = args
+    if _film is None:
+        load(path)
+    from . import transitions, expect, craft
+    m = _film
+    if name in craft.CHECKS:                                # the last words hold, no words ride a seam (craft.py)
+        return craft.run(m, [name], via=sys.modules[__name__])[0]
+    return name, {'hook': lambda: check_hook(m), 'cuts': lambda: check_cuts(m), 'cues': lambda: check_cues(m), 'audio': lambda: check_audio(m),
+                  'seams': lambda: transitions.check(m, m._seams), 'wants': lambda: expect.check(m, measure)}[name]()
+
+
 def run_checks(path, m, every=None, jobs=None, quiet=False):
-    """all the checks (hook, cuts, sound cues, every frame drawn and inside the screen); returns the number of findings"""
+    """all the checks (hook, cuts, sound cues, every frame drawn and inside the screen), on every core; returns the
+    number of findings"""
     n = 0
-    from . import transitions, expect
-    hook, cuts, cues, motion = check_hook(m), check_cuts(m), check_cues(m), check_motion(m)
-    audio = check_audio(m)
-    seams, edges, wants = transitions.check(m, m._seams), check_edges(m), expect.check(m, measure)
-    from . import craft                                     # the last words hold, no words ride a seam (craft.py)
-    crafted = craft.run(m, craft.LANDED, via=sys.modules[__name__])
+    from . import craft
+    times = np.arange(0, m.DUR, every or 1.0 / C.FPS)
+    jobs = max(1, jobs or os.cpu_count() or 1)
+    with mp.get_context('fork').Pool(jobs) as pool:
+        # the slow ones first, all of them at once: the workers take the next part of whichever is left
+        names = ['wants', *craft.LANDED, 'hook', 'cuts', 'cues', 'audio', 'seams']
+        solo = [pool.apply_async(_solo, ((path, name),)) for name in names]
+        safe = [pool.apply_async(_safe_part, ((path, part),)) for part in _stretches(times, 6 * jobs)]
+
+        def spread(fn, parts):
+            return pool.map(fn, [(path, *p[1:]) for p in parts], chunksize=1)
+
+        motion, edges = check_motion(m, run=spread), check_edges(m, run=spread)
+        found = [r.get() for r in solo]
+        res = [r.get() for r in safe]
+    crafted = found[1:1 + len(craft.LANDED)]
+    found = dict(found[:1] + found[1 + len(craft.LANDED):])
+    hook, cuts, cues, audio, seams, wants = (found[k] for k in ('hook', 'cuts', 'cues', 'audio', 'seams', 'wants'))
     for name, lines in (('HOOK CHECK', hook), ('CUT CHECK', cuts), ('CUE CHECK', cues), ('AUDIO CHECK', audio), ('MOTION CHECK', motion),
                         ('SEAM CHECK', seams), ('EDGE CHECK', edges), ('EXPECT CHECK', wants), *crafted):
         if lines:
             n += len(lines); print(name); print('\n'.join(lines))
-    times = np.arange(0, m.DUR, every or 1.0 / C.FPS)
-    jobs = max(1, min(jobs or os.cpu_count() or 1, len(times) // 30 or 1))
-    with mp.get_context('fork').Pool(jobs) as pool:
-        res = pool.map(_safe_part, [(path, part) for part in np.array_split(times, jobs)])
     bad, seen = [], set()
     for b in sorted((x for r in res for x in r), key=lambda x: x[0]):
         key = (b[1], b[2]) if str(b[2]).startswith('no glyph') else (b[1], b[2], int(b[0]))
@@ -419,7 +476,25 @@ def run_checks(path, m, every=None, jobs=None, quiet=False):
     return n
 
 
-def check_edges(m, scale=0.125, band=3):
+def _edges_part(args):
+    """a stretch of the edge check, in a worker: [(t, the sides where bare canvas shows, the first bare row)]"""
+    path, times, scale, band = args
+    if _film is None:
+        load(path)
+    out = []
+    for t in times:
+        try:
+            a = frame(t, scale, finish=False)[..., 3]
+        except Exception:
+            continue                                # the motion check names a frame that cannot be drawn
+        if a.min() < 250:
+            sides = [n for n, e in (('top', a[:band]), ('bottom', a[-band:]), ('left', a[:, :band]), ('right', a[:, -band:]))
+                     if e.min() < 250]
+            out.append((t, sides, int(np.where(a.min(axis=1) < 250)[0][0])))
+    return out
+
+
+def check_edges(m, scale=0.125, band=3, run=None):
     """No bare canvas: the picture never shows the empty canvas, at the edge past a layer that is too small for a
     camera move or a seam, or inside it where two shapes only touch (a hairline seam). Checked on small frames
     (before post()) every 1/15 s while the camera moves, punches, shakes or a seam runs, and every half second
@@ -436,24 +511,15 @@ def check_edges(m, scale=0.125, band=3):
                 times.add(round(float(t), 4))
     times.update(np.arange(0, m.DUR, 0.5).round(4))
     bad, last = [], -9.0
-    for t in sorted(times):
-        if t >= m.DUR:
-            continue
-        try:
-            a = frame(t, scale, finish=False)[..., 3]
-        except Exception:
-            continue                                # the motion check names a frame that cannot be drawn
-        if a.min() >= 250:
-            continue
-        sides = [n for n, e in (('top', a[:band]), ('bottom', a[-band:]), ('left', a[:, :band]), ('right', a[:, -band:]))
-                 if e.min() < 250]
+    times = sorted(float(t) for t in times if t < m.DUR)
+    parts = (run or _here)(_edges_part, [(None, ts, scale, band) for ts in _stretches(times, 48 if run else 1)])
+    for t, sides, row in (x for p in parts for x in p):
         if t - last > 0.5:
             if sides:
                 bad.append(f'  {t:7.2f}s  bare canvas at the {", ".join(sides)} edge: paint the layer wider than the '
                            f'move (look.backdrop paints the whole screen), or shorten the move')
             else:
-                ys = np.where(a.min(axis=1) < 250)[0]
-                bad.append(f'  {t:7.2f}s  the bare canvas shows through inside the picture near y={int(ys[0] / scale)}: '
+                bad.append(f'  {t:7.2f}s  the bare canvas shows through inside the picture near y={int(row / scale)}: '
                            f'two shapes that only touch leave a hairline; run the one behind under the other')
         last = t
     return bad

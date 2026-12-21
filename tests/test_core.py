@@ -1,10 +1,13 @@
 """Drawing helpers, the brand, the camera, the storyboard and the small tools."""
-import json, os, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 
 import cairo
 import numpy as np
 
-from motionkit import batch, camera, core as C, data, expect, look, lyrics, storyboard, style, timing, transitions, widgets
+from motionkit import (batch, camera, core as C, data, depth, expect, look, lyrics, storyboard, style, template, timing, transitions,
+                       widgets)
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def picture(w=400, h=300):
@@ -173,6 +176,60 @@ class Batch(unittest.TestCase):
         self.assertEqual(batch.slug('João & Conceição'), 'joao-conceicao')
         self.assertEqual(batch.slug('Moss & Mallow'), 'moss-mallow')
         self.assertEqual(batch.slug('日本'), 'version')
+
+    def test_no_row_of_that_name_is_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'template.json'), 'w') as f:
+                json.dump({'file_name': 'name', 'fields': {'name': {'type': 'text', 'default': 'Sam'}}}, f)
+            with open(os.path.join(d, 'rows.csv'), 'w') as f:
+                f.write('name\nAnn\nBob\n')
+            r = subprocess.run([sys.executable, '-m', 'motionkit.batch', os.path.join(d, 'film.py'), os.path.join(d, 'rows.csv'),
+                                '--only', 'carl', '--check'], cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('the rows are: ann, bob', r.stderr)
+
+
+class Template(unittest.TestCase):
+    def test_values(self):
+        sp = {'fields': {'n': {'type': 'int', 'default': 5}, 'extra': {'type': 'int', 'optional': True},
+                         'color': {'type': 'color', 'optional': True, 'brand': 'accent'}}}
+        self.assertEqual(template.problems(sp, {'n': 1200.0}), [])
+        self.assertEqual(template.fill(sp, {'n': 1200.0}), {'n': 1200, 'extra': None, 'color': ''})
+        self.assertTrue(template.problems(sp, {'n': 1200.5}))
+
+    def test_an_empty_colour_keeps_the_brand_one(self):
+        style.load(os.path.join(ROOT, 'examples', 'blank', 'brand.json'))
+        before = style.CURRENT.colors['accent']
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'template.json'), 'w') as f:
+                json.dump({'fields': {'color': {'type': 'color', 'optional': True, 'brand': 'accent'}}}, f)
+            template.apply_brand(template.fill(template.spec(d), {}), d)
+        self.assertEqual(style.CURRENT.colors['accent'], before)
+
+
+class Depth(unittest.TestCase):
+    def test_a_layer_knows_its_own_enlargement(self):
+        cam = camera.Camera()
+        cam.key(0, 2.0, C.W / 2, C.H / 2)
+        keep = C.CAMERA, C.RS, C.T, C.ZOOM
+        C.CAMERA, C.RS, C.T, C.ZOOM = cam, 1.0, 1.0, 2.0
+        try:
+            ctx, _ = picture()
+            with depth.layer(ctx, 0.5):
+                far = C.ZOOM
+            self.assertTrue(1.0 < far < 2.0, far)
+            self.assertEqual(C.ZOOM, 2.0)
+        finally:
+            C.CAMERA, C.RS, C.T, C.ZOOM = keep
+
+
+class Help(unittest.TestCase):
+    def test_a_tool_without_options_says_what_it_does(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run([sys.executable, '-m', 'motionkit.timing', '--help'], cwd=d, capture_output=True, text=True,
+                               env={**os.environ, 'PYTHONPATH': ROOT})
+            self.assertEqual((r.returncode, os.listdir(d)), (0, []))
+            self.assertGreater(len(r.stdout), 100)
 
 
 if __name__ == '__main__':

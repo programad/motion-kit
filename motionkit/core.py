@@ -503,18 +503,21 @@ class VFont:
         self.upm = self.f['head'].unitsPerEm
         self.cap = getattr(self.f['OS/2'], 'sCapHeight', 0) or int(self.upm * 0.7)
         self.cache = {}
+        self.gaps = set()       # the characters asked for that the font does not have
 
     def glyph(self, ch):
         """(outline, advance width) of one character"""
         if ch not in self.cache:
             name = self.cmap.get(ord(ch))
             if name is None and not ch.isspace():
-                MISSING.add((ch, os.path.basename(self.path)))     # drawn as '?': the check reports it
+                self.gaps.add(ch)
             name = name or self.cmap.get(ord('?')) or '.notdef'
             pen = DecomposingRecordingPen(self.gs)
             g = self.gs[name]
             g.draw(pen)
             self.cache[ch] = (pen.value, g.width)
+        if ch in self.gaps:                                 # drawn as '?', every time: the check reports it where it shows
+            MISSING.add((ch, os.path.basename(self.path)))
         return self.cache[ch]
 
     def width(self, s, size, track=0.0):

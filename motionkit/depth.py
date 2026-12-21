@@ -35,14 +35,17 @@ def _col(c):
 @contextmanager
 def layer(ctx, p):
     """draw inside at depth p: the camera moves this layer p times as much as the subject (needs the film's CAM)"""
-    cam = C.CAMERA
+    cam, zoom = C.CAMERA, C.ZOOM
     ctx.save()
     if cam is not None and p != 1.0:
         ctx.set_matrix(cairo.Matrix(C.RS, 0, 0, C.RS, 0, 0))
         cam.apply(ctx, C.T, p)
+        m = ctx.get_matrix()
+        C.ZOOM = max(1e-6, abs(m.xx * m.yy - m.xy * m.yx) ** 0.5) / C.RS        # this layer's own enlargement
     try:
         yield
     finally:
+        C.ZOOM = zoom
         ctx.restore()
 
 
