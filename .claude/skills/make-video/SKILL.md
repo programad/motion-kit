@@ -31,11 +31,15 @@ final render, which is made only after they approve a preview.
    put it, recommending a new folder here, and run
    `git clone --depth 1 https://github.com/programad/motion-kit`. Work inside it from then on.
 2. Read `CLAUDE.md` and `docs/RULES.md`. They are the rules of every film.
-3. Check: `python3 --version` (3.10 or newer), `ffmpeg -version`, `python3 -c "import cairo, numpy, fontTools"`.
-   If a Python package is missing, offer `pip install -r requirements.txt` (recommended inside a virtual
-   environment). If ffmpeg or cairo is missing, give the one command for their system (README, Quick start) and
-   wait for them to run it.
-4. Prove it works: `python -m motionkit.render examples/blank/film.py --check`.
+3. Check: `python3 --version` (3.10 or newer) and `ffmpeg -version`. If ffmpeg or cairo is missing, give the one
+   command for their system (README, Quick start) and wait for them to run it.
+4. The Python packages live in the kit's own `.venv`. If that folder is missing, offer to make it (recommended):
+   `python3 -m venv .venv`, then `.venv/bin/python -m pip install -r requirements.txt`. Check it with
+   `.venv/bin/python -c "import cairo, numpy, fontTools, shapely"`.
+   Where this file says `python`, run `.venv/bin/python`: turning the environment on in one command does not always
+   last until your next one. In a command you give the person, start with `source .venv/bin/activate`.
+5. Prove it works: `python -m motionkit.render examples/blank/film.py --check`. If that fails,
+   `python tools/check_all.py --quick` says which part is broken.
 
 ## 1. The kind of video
 

@@ -63,14 +63,33 @@ Commands for each: [docs/AUDIO.md](docs/AUDIO.md).
 
 ## Quick start
 
-```bash
-# macOS:          brew install cairo pkg-config ffmpeg
-# Debian/Ubuntu:  sudo apt install libcairo2-dev pkg-config python3-dev ffmpeg
-pip install -r requirements.txt
+Set it up once:
 
+```bash
+# 1. The programs it needs
+# macOS:          brew install python cairo pkg-config ffmpeg
+# Debian/Ubuntu:  sudo apt install git python3-venv python3-dev build-essential libcairo2-dev pkg-config ffmpeg
+
+# 2. The kit, and its Python packages in a folder of their own
+git clone https://github.com/programad/motion-kit
+cd motion-kit
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+# 3. Prove it works (a minute or two)
+python tools/check_all.py --quick
+```
+
+In every new terminal, run `cd motion-kit` and `source .venv/bin/activate` first. Until you do, `python` may be missing or may
+not find the packages.
+
+Then try the example promo:
+
+```bash
 python -m motionkit.render examples/kerfuffle/promo.py --sheet out/sheet.png     # look first: one frame per shot
 python -m motionkit.render examples/kerfuffle/promo.py --check                   # the checks alone
-python -m motionkit.live examples/kerfuffle/promo.py                             # watch it live: http://localhost:8765/
+python -m motionkit.live examples/kerfuffle/promo.py                             # watch it live: http://localhost:8765/ (Ctrl+C stops it)
 python -m motionkit.render examples/kerfuffle/promo.py --out out/promo.mp4 --max-mb 28
 ```
 
@@ -111,7 +130,7 @@ grows, three ideas per line), and a reviewer that did not write the film scores 
 contact sheet ([docs/REVIEW.md](docs/REVIEW.md)). [docs/craft-example.md](docs/craft-example.md) shows the whole
 path on one invented song.
 
-**In a clone of this repo**: open Claude Code in the folder and type `/make-video`.
+**In a clone of this repo**: do the [Quick start](#quick-start) set-up, open Claude Code in the folder and type `/make-video`.
 
 **With another agent** (Codex, a chat assistant with a shell, any coding agent): open it in a clone and say:
 
@@ -119,8 +138,8 @@ path on one invented song.
 Read AGENTS.md, then follow .claude/skills/make-video/SKILL.md step by step to make a video with me.
 ```
 
-**In any folder**: install it once as a plugin, then type `/motionkit:make-video`. If the kit is not in the folder,
-the skill offers to clone it.
+**In any folder**: type these two lines in Claude Code once to install it as a plugin, then type `/motionkit:make-video`. If
+the kit is not in the folder, the skill offers to clone it and set it up.
 
 ```text
 /plugin marketplace add programad/motion-kit
@@ -1056,7 +1075,8 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | Path | What it is |
 |---|---|
 | `motionkit/` | the engine: drawing, type, brand tokens, camera, acting, ambient motion, depth, people, moving lyrics, timing, beats, checks, renderer, live preview, catalog, templates and batches |
-| `tests/` | the engine's own tests: `python -m unittest discover tests` (seconds, nothing to install) |
+| `tools/check_all.py` | every check of the kit in one command: `python tools/check_all.py`; `--quick` for the ones that take seconds, `--list` for the names |
+| `tests/` | the engine's own tests: `python -m unittest discover tests` (`check_all.py` runs them too) |
 | `motionkit/steady.py` | plays every effect, lettering, move, transition, line and drawing manner of the kit frame by frame and says what pops: `python -m motionkit.steady` (or one of them: `python -m motionkit.steady vfx`) |
 | [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
 | [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |

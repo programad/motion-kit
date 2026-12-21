@@ -47,6 +47,7 @@ def tables(gen):
 
 
 def varuint(b, i):
+    """(value, next position) of the variable-length whole number at b[i]"""
     r = s = 0
     while True:
         c = b[i]
@@ -130,6 +131,7 @@ def artboards(objs):
 
 
 def main():
+    """the command line: print each artboard, its parts and what its animations key"""
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     tkey, pname, ftype = tables(sys.argv[1])

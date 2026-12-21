@@ -7,7 +7,8 @@ description: Make an animated mascot or character for a kids' story or an educat
 
 A mascot here is a **spec**, not a drawing job: a short dict that picks a preset for every part of the body.
 `motionkit.presets` builds the drawing (100 or more shapes), `motionkit.character` gives every build the same
-contract, so the same acting, lip sync and travel move any of them. Read `docs/RULES.md` (Characters) first.
+contract, so the same acting, lip sync and travel move any of them. If the kit is not set up yet, do step 0 of
+`../make-video/SKILL.md` first (clone, `.venv`, packages). Then read `docs/RULES.md` (Characters).
 The worked example is `examples/mascot-lab/crew.py` (six mascots and three vehicles) and its clips in
 `examples/mascot-lab/lab.py` (`crew_act`, `crew_talk`, `crew_go`).
 

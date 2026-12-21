@@ -51,6 +51,17 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Next: hands are no longer traced while a film is only measured (day-reel's `--check`: over 15 min before, 5.5 min now);
   drawing their pixels still costs 3 to 5 s a frame in a hug or round a mug (told the people thread).
 
+## 2026-12-21 18:56 BRT · Claude Code on the owner's Mac, Opus 5.6 · One command for every check, and set-up steps that work
+- New `tools/check_all.py`: every check of the kit in one command (`--quick` for the ones that take seconds, `--only`,
+  `--list`). It names what is missing on the computer first, and skips `lips` when `espeak-ng` is not installed.
+- README Quick start and step 0 of the make-video skill: the clone and a `.venv`. The old
+  `pip install -r requirements.txt` fails on a Mac with Homebrew's Python, and `python` may not exist outside the `.venv`.
+- `motionkit.catalog --no-films` leaves out `films/`; two descriptions added in `tools/rive_anatomy.py`. No drawing code
+  changed. The four mascot research commits made on the owner's Mac on 19 December are pushed with this.
+- Stands: the whole set took 16 minutes on a busy Mac, half of it `robots` and `together`; `--quick` took under a minute.
+  A new module with its own checks needs a line in `CHECKS` in `tools/check_all.py`.
+- Next: nothing from this pass.
+
 ## 2026-12-21 00:15 BRT · Claude Code cloud helper, Opus 5.5 · Housekeeping: unused imports
 - Removed six unused imports in the engine (b4f7104): `data`, `kinetic`, `lips`, `lyrics`, `presets`, `preview`.
   No film, example, scene, style or check changed; every motionkit module imports and the presets audit passes.

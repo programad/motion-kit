@@ -3,6 +3,7 @@
     python -m motionkit.catalog                 # everything, file by file
     python -m motionkit.catalog star            # only what matches every word given (name, file or description)
     python -m motionkit.catalog --missing       # public functions that have no description yet
+    python -m motionkit.catalog --no-films      # leave out films/, which git ignores and stays on your computer
 
 It reads the code and imports nothing: every public function and class of motionkit/ and of the files beside each
 film (cast.py, props.py ...), with the first line of its docstring. A film file (one that sets SHOTS) is left
@@ -61,10 +62,14 @@ def main():
     ap = argparse.ArgumentParser(description='what the kit can already draw and do')
     ap.add_argument('words', nargs='*', help='show only what matches every one of these words')
     ap.add_argument('--missing', action='store_true', help='list public functions without a description')
+    ap.add_argument('--no-films', action='store_true', help='leave out films/, which git ignores and stays on your computer')
     a = ap.parse_args()
     words = [w.lower() for w in a.words]
     n = bare = 0
+    films = os.path.join(ROOT, 'films') + os.sep
     for p in files():
+        if a.no_films and p.startswith(films):
+            continue
         es = entries(p)
         if not es:
             continue

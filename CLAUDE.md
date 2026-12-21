@@ -53,7 +53,9 @@ scene variety, effects) before you write a film.
 - Every commit carries a no-reply identity, never a person's name or email. In a new clone, before the first
   commit: `git config user.name Claude && git config user.email noreply@anthropic.com && git config core.hooksPath .githooks`
   (the hook stops a commit with a personal address).
-- Before every push: `python3 tools/check_history.py` must say clean.
+- Before every push: `python3 tools/check_history.py` must say clean. After a change to `motionkit/`, `styles/` or
+  `scenes/`, run `python tools/check_all.py` too: it is every check of the kit in one command (`--quick` for the ones
+  that take seconds).
 - A file that exists only on someone's computer reaches this clone without a commit from that computer (a shared
   folder, an upload), and is committed here. If there is no such way, ask first.
 
