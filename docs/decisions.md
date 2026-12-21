@@ -28,6 +28,19 @@ Calls made for the owner, with the options that were not taken, so any of them c
   left alone: their films are approved, the error is under one frame, and new maps would move every cut.
 - **Not taken:** making them again (it would change approved films).
 
+### Every check runs on every core at once
+- **Chosen:** `--check` puts all its checks in one pool of processes, split by stretch of film where a check draws many
+  frames, and prints the findings in the same order as before. On a film with broken things in it the findings were the
+  same as from the old one-by-one run. It counts, because a check that takes ten minutes gets skipped.
+- **Not taken:** fewer frames per check (it would find less); threads (cairo and the kit's state are per process).
+
+### A shared random generator is checked by reading the code
+- **Chosen:** `tests/test_random.py` reads the kit and the scenes for a number drawn after an item may be skipped. It
+  found the bug in the sparks, puffs, confetti, splash and flying papers; the few places where the skip never changes
+  during a film are named in the test with the reason.
+- **Not taken:** one generator per item everywhere (it would change how every approved film looks); a check on the drawn
+  frames (a spark that jumps looks like a spark that is new).
+
 ### An empty branch is named, not failed
 - **Chosen:** `tools/check_history.py` lists a branch that holds nothing beyond `main` and passes. A cloud session's harness
   makes one on its own and cannot delete it, so the check failed on every push and was read past. A branch with one commit of its own still fails.

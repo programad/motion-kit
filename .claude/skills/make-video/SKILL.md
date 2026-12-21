@@ -195,7 +195,7 @@ have had goes in `kit-notes.md` as you go.
 
 **Second review**: the reviewer gets the words, the contact sheet, the seam sheet and the pace report
 (`docs/REVIEW.md`), same bar. Fix what it finds, especially every consistency finding. Then show the person the
-sheet with the score.
+sheet with the score, as short, wide pictures (add `--parts` to `--sheet`): nobody can read one tall picture in a chat.
 
 Between places, design the seams: a change of scene sits on a bar line and gets a transition that belongs to the
 story (`motionkit/transitions.py`: brush, iris, whip, push, mist, flash, leak, wind, match, paint, page, dissolve, wipe, panels, slide, blinds, clock, tiles,

@@ -17,6 +17,9 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A shape that moves keeps its hand-drawn line.** The wobble of a hand-drawn brand is seeded with `core.grip(x, y)`,
   which changes slowly with the place; a seed rounded from the place gave a moving card a new outline every 7 px, up to
   30 times a second. **check** (`tests/`)
+- **Draw every random number of an item before the item can be skipped.** Sparks, confetti and papers share one seeded
+  generator; a number drawn after `continue` is not drawn when an item dies, so every later item gets another size or
+  height and jumps for one frame. Take all of an item's numbers first, then decide to skip it. **check** (`tests/`)
 - **A big thing that slides in is eased once and takes its time**: a panel, a page or a side bar that crosses a
   third of the screen eases over at least 0.45 s, and the drawing code uses the film's eased k as given (a second
   ease bunched `comic.panel`'s slide into four frames, which the render's forensics flag as a jump). Anything that
@@ -1475,6 +1478,13 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   (`motionkit/expect.py`), so `--check` proves it again after every change. Tag what has no words with
   `core.log_box`. `python -m motionkit.expect film.py` lists the tags. **check**
 - **Look before you render**: the cast sheet, then a strip of frames per shot, then the whole contact sheet.
+- **A new widget is looked at in three kinds of brand**: a flat one, a neon one on black, and one with ink outlines. A
+  shape that is only filled, or only stroked, can vanish in one of them: the metal bow of the padlock did not show in
+  any brand until it was looked at (21 Dec). `python -m motionkit.widgets --check` finds a crash or a box out of
+  place, never a missing part.
+- **A sheet for a person is several short, wide pictures**, one subject each, never one tall one (owner, 14 Dec: a chat
+  shows a picture as wide as the screen and does not zoom into a tall one). `--sheet out/sheet.png --parts` cuts a
+  film's sheet between its rows; `python -m motionkit.sheets out/any.png` cuts any other sheet of the kit.
 - **One change at a time**, and compare before and after with the same frames.
 - **Every remark becomes a rule here or a check in code**, in the same change as the fix. A fix that lives only in
   one film comes back.

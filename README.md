@@ -608,7 +608,8 @@ SEAMS = {T.bar_near(8.0): tr.iris(x=960, y=260),       # the red beacon opens on
 
 During a seam both shots keep moving, each under its own camera, and lyrics and captions are drawn after it. The
 check stops a seam that is off its bar line or one that shows bare canvas at an edge, and
-`--seams out/seams.png` draws five frames across every seam. [examples/seams](examples/seams/film.py) joins eleven
+`--seams out/seams.png` draws five frames across every seam (add `--parts` to a sheet to get short, wide pictures
+that can be read in a chat or on a phone). [examples/seams](examples/seams/film.py) joins eleven
 places with ten of them, each named on screen:
 
 ![Every seam of the Seams demo: before, a quarter, the middle, three quarters, after](docs/img/seams.jpg)

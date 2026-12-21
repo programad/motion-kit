@@ -31,7 +31,7 @@ A film is one Python file that defines:
 import argparse, importlib.util, json, math, multiprocessing as mp, os, shutil, subprocess, sys, tempfile, time
 import numpy as np
 import cairo
-from . import core as C
+from . import core as C, sheets
 
 _film = None
 EDGE = 6            # px: nothing that logs itself may come closer to the screen edge than this, ever
@@ -775,6 +775,7 @@ def main():
     ap.add_argument('--frames', help='times in seconds, comma separated: saved as PNGs, or tiled when --sheet is given')
     ap.add_argument('--cols', type=int, default=5, help='columns of the contact sheet')
     ap.add_argument('--tw', type=int, default=480, help='width of one picture on the contact sheet')
+    ap.add_argument('--parts', action='store_true', help='cut a tall --sheet or --seams into short, wide pictures to send to a person')
     ap.add_argument('--png', default='out/frame', help='prefix for --frames')
     ap.add_argument('--out', help='render to this .mp4')
     ap.add_argument('--scale', type=float, default=1.0, help='0.5 renders at half size (a quick look)')
@@ -789,11 +790,14 @@ def main():
         ap.error(f'--out {a.out}: the film is an .mp4 file')
     path = os.path.abspath(a.film)
     m = load(path)
+
+    def pieces(p):
+        return sheets.split(p) if a.parts else [p]
     times = [float(v) for v in a.frames.split(',')] if a.frames else None
     if a.seams:
-        print(seam_sheet(m, a.seams))
+        print(*pieces(seam_sheet(m, a.seams)), sep='\n')
     if a.sheet:
-        print(sheet(m, a.sheet, a.cols, a.tw, times=times))
+        print(*pieces(sheet(m, a.sheet, a.cols, a.tw, times=times)), sep='\n')
     elif a.frames:
         os.makedirs(os.path.dirname(os.path.abspath(a.png)), exist_ok=True)
         for t in times:
