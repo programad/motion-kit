@@ -515,10 +515,23 @@ class Art:
         Q = apply(P, self._bent(it['part'], pose, np.array(Q)))
         return [(q[0], q[1], r) for q, r in zip(Q, R)], sc
 
+    def _hidden(self, names):
+        """the parts a pose hides: those it names and everything that hangs from them (a hidden head takes its eyes along)"""
+        if not names:
+            return ()
+        out = set()
+        for n in self.parts:
+            q = n
+            while q is not None and q not in names:
+                q = self.parts[q]['parent']
+            if q is not None:
+                out.add(n)
+        return out
+
     def draw(self, cv, pose, x=0.0, y=0.0, s=1.0, only=None):
         """paint the character in a pose with its feet origin at (x, y), scaled by s"""
         W = self.solve(pose, x, y, s)
-        hide = pose.get('hide', ())
+        hide = self._hidden(pose.get('hide', ()))
         wear = pose.get('wear', self.wear)
         self._core = self._core_g = self._outside = None
         self._covers = {}
@@ -738,6 +751,8 @@ def check():
     s = art._shape(art.names['a'], {'keys': {'k': 0.5}}, art.solve({}))
     assert np.allclose(s.pts, (a.pts + b.pts) / 2)
     assert art.count()['shapes'] == 2
+    art.part('eye', 'head')
+    assert art._hidden(('head',)) == {'head', 'eye'}, art._hidden(('head',))
     rest = dict(yaw=10.0)
     act([(0.0, rest), (1.0, dict(yaw=20.0))], 0.2)['yaw'] = 99.0     # a caller writes to the pose it got
     assert rest['yaw'] == 10.0, 'act handed out the plan\'s own pose'

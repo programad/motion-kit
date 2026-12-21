@@ -420,7 +420,8 @@ class Follow:
 
     def at(self, t):
         """the value at t (simulated from the start at the fixed step, cached)"""
-        n = max(int((t - self.t0) / self.dt), 0)
+        t = max(t, self.t0)                                    # before it starts it stands where it starts
+        n = int((t - self.t0) / self.dt)
         while len(self._x) <= n + 1:
             x = self._x[-1]
             tt = self.t0 + (len(self._x) - 1) * self.dt
@@ -500,13 +501,17 @@ class States:
     def at(self, t):
         """(pose, state name) at t: the current state, cross-faded from the one before during `fade`"""
         i = max([j for j, (t0, _) in enumerate(self.plan) if t0 <= t] or [0])
+        return self._mixed(i, t), self.plan[i][1]
+
+    def _mixed(self, i, t):
+        """state i at t; while it fades in, what it fades from is the state before it AS IT IS THEN (which may itself
+        still be fading in), so two changes close together do not jump"""
         t0, name = self.plan[i]
         cur = self.states[name](max(t - t0, 0.0), t)
         if i == 0 or t - t0 >= self.fade:
-            return cur, name
-        pt0, pname = self.plan[i - 1]
-        prev = self.states[pname](t - pt0, t)
-        return mix([prev, cur], [1 - smooth((t - t0) / self.fade), smooth((t - t0) / self.fade)]), name
+            return cur
+        k = smooth((t - t0) / self.fade)
+        return mix([self._mixed(i - 1, t), cur], [1 - k, k])
 
 
 # ---------------------------------------------------------------- canvases
@@ -726,13 +731,21 @@ const CLIPS=__CLIPS__;
 const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 const list=document.getElementById('list'),seek=document.getElementById('seek'),tm=document.getElementById('time');
 const playB=document.getElementById('play'),note=document.getElementById('note'),guides=document.getElementById('guides');
-guides.onchange=()=>{if(!playing){if(cur.grid)paint(lastN);else draw(now());}};
-let cur=null,paths=null,audio=null,playing=false,t0=0,start=0,dur=1;
+guides.onchange=()=>{if(cur&&!playing){if(cur.grid)paint(lastN);else draw(now());}};
+let cur=null,audio=null,playing=false,t0=0,start=0,dur=1,SC=1,asked=-1;
 async function pick(i){
   if(audio){audio.pause();}
-  playing=false;playB.textContent='Play';
-  cur=CLIPS[i];if(typeof cur.data==='string'){note.textContent='loading...';cur.data=await (await fetch(cur.data)).json();}
-  const d=cur.data;cv.width=d.w;cv.height=d.h;dur=d.frames.length/d.fps;
+  playing=false;playB.textContent='Play';asked=i;
+  const c=CLIPS[i];
+  if(typeof c.data==='string'){
+    note.textContent='loading...';
+    try{const r=await fetch(c.data);if(!r.ok)throw new Error(r.status);c.data=await r.json();}
+    catch(e){if(asked===i)note.textContent='This clip did not load ('+e.message+'). Pick it again to retry.';return;}
+    if(asked!==i)return;                       // another clip was picked while this one loaded
+  }
+  cur=c;
+  const d=cur.data;SC=Math.min(Math.max((cv.clientWidth||d.w)*(window.devicePixelRatio||1)/d.w,1),3);
+  cv.width=Math.round(d.w*SC);cv.height=Math.round(d.h*SC);dur=d.frames.length/d.fps;
   audio=cur.audio?new Audio(cur.audio):null;if(audio){audio.preload='auto';audio.onended=()=>{playing=false;playB.textContent='Play';};}
   [...list.children].forEach((b,j)=>b.classList.toggle('on',j===i));note.textContent=cur.note||'';t0=0;
   playB.style.visibility=seek.style.visibility=tm.style.visibility=cur.grid?'hidden':'visible';
@@ -759,7 +772,7 @@ function mk(s){
 }
 function paint(n){
   const d=cur.data;lastN=n;
-  cx.setTransform(1,0,0,1,0,0);cx.fillStyle=d.bg;cx.fillRect(0,0,d.w,d.h);
+  cx.setTransform(SC,0,0,SC,0,0);cx.fillStyle=d.bg;cx.fillRect(0,0,d.w,d.h);
   let skip=false;
   for(const op of d.frames[n]){
     if(op[0]==='G'){skip=!guides.checked;continue;}
@@ -784,10 +797,10 @@ cv.addEventListener('pointermove',e=>{if(!cur||!cur.grid)return;const r=cv.getBo
 function now(){return playing?(audio?audio.currentTime:t0+(performance.now()-start)/1000):t0;}
 function loop(){if(!playing)return;let t=now();if(t>=dur){if(cur.loop&&!audio){t0=0;start=performance.now();t=0;}else{t=dur;playing=false;playB.textContent='Play';}}draw(t);
   if(playing)requestAnimationFrame(loop);}
-playB.onclick=()=>{if(cur.grid)return;if(playing){t0=now();playing=false;if(audio)audio.pause();playB.textContent='Play';return;}
+playB.onclick=()=>{if(!cur||cur.grid)return;if(playing){t0=now();playing=false;if(audio)audio.pause();playB.textContent='Play';return;}
   if(t0>=dur-0.05)t0=0;playing=true;playB.textContent='Pause';
   if(audio){audio.currentTime=t0;audio.play();}else{start=performance.now();}requestAnimationFrame(loop);};
-seek.oninput=()=>{t0=seek.value/1000*dur;if(audio)audio.currentTime=t0;start=performance.now();if(!playing)draw(t0);};
+seek.oninput=()=>{if(!cur)return;t0=seek.value/1000*dur;if(audio)audio.currentTime=t0;start=performance.now();if(!playing)draw(t0);};
 CLIPS.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML=c.name+'<small>'+(c.sub||'')+'</small>';
   b.onclick=()=>pick(i);list.appendChild(b);});
 pick(0);
@@ -829,6 +842,13 @@ def check():
     vs = [st.at(1 + i / 100)[0]['v'] for i in range(50)]
     if max(abs(x - y) for x, y in zip(vs, vs[1:])) > 0.06 or vs[-1] != 1.0:
         probs.append('states: a change pops instead of cross-fading')
+    st = States({'a': lambda tl, t: {'v': 0.0}, 'b': lambda tl, t: {'v': 1.0}}, [(0, 'a'), (1, 'b'), (1.1, 'a')], fade=0.4)
+    vs = [st.at(1 + i / 100)[0]['v'] for i in range(60)]
+    if max(abs(x - y) for x, y in zip(vs, vs[1:])) > 0.06:
+        probs.append('states: a change that interrupts a cross-fade jumps')
+    f = Follow(lambda t: 10.0 * t, freq=3, t0=1.0)
+    if f.at(-2.0) != f.at(1.0):
+        probs.append('follow: it moves before it starts')
     return probs
 
 

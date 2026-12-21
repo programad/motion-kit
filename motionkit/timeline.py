@@ -210,7 +210,7 @@ class Show:
 
     def play(self, layer, clip, at=0.0, fade=0.25, speed=1.0, weight=1.0, clock=None):
         """from `at` on, this layer plays `clip` (None: nothing), faded in over `fade` seconds from what it played
-        before. clock(t) -> seconds inside the clip replaces the wall clock (a dance locked to the beats)."""
+        before (from nothing if it is the layer's first clip; a clip that plays from 0 is there from the first frame). clock(t) -> seconds inside the clip replaces the wall clock (a dance locked to the beats)."""
         self.layers.setdefault(layer, []).append((at, clip, fade, speed, weight, clock))
         self.layers[layer].sort(key=lambda c: c[0])
         return self
@@ -228,9 +228,10 @@ class Show:
             cur = clip.at(clock(t) if clock else (t - at) * speed)
             if weight != 1.0:
                 cur = _lerp({}, cur, weight)
-        if i == 0 or fade <= 0.0 or t - at >= fade:
+        if fade <= 0.0 or t - at >= fade or (i == 0 and at <= 0.0):     # what plays from the start is there from the start
             return cur
-        return _lerp(self._cue(cues, i - 1, t), cur, ease('ease', (t - at) / fade))
+        before = self._cue(cues, i - 1, t) if i else {}                 # the first clip of a layer fades in from nothing
+        return _lerp(before, cur, ease('ease', (t - at) / fade))
 
     def layer(self, name, t):
         """what one layer adds at t"""
@@ -384,6 +385,11 @@ def check():
     a, b = s.at(0.99)['body']['dy'], s.at(1.01)['body']['dy']
     if abs(a - b) > 0.5 or abs(s.at(1.5).get('body', {}).get('dy', 0.0)) > 1e-9:
         bad.append('a crossfade jumps or does not finish')
+    late = Show().play('dance', c, at=1.0, fade=0.4)
+    if abs(late.at(1.001)['body']['dy']) > 0.05 or abs(late.at(1.4)['body']['dy'] - c.at(0.4)['body']['dy']) > 1e-9:
+        bad.append('the first clip on a layer jumps in instead of fading in')
+    if abs(Show().play('base', c).at(0.0)['head']['rot'] - c.at(0.0)['head']['rot']) > 1e-9:
+        bad.append('a clip that plays from the start is not there on the first frame')
     bl = blink()
     v = [bl.at(f / 60)['keys']['blink'] for f in range(bl.frames + 1)]
     if max(v) != 1.0 or min(v) > -0.05 or abs(v[-1]) > 1e-9 or sum(1 for x in v if x >= 0.999) < 8:

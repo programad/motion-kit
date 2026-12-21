@@ -16,10 +16,12 @@ walks or rolls it, and `audit` says what a drawing still lacks.
 
     python -m motionkit.character        # self-test
 """
+import bisect
 import math
 
 import numpy as np
 
+from . import timeline
 from .drawn import Art, blend, oval, pen, squircle
 from .rig import Follow, smooth
 
@@ -182,11 +184,14 @@ class Actor:
     def __init__(self, ch, pose_fn, blinks=True):
         self.ch, self.fn, self.blinks = ch, pose_fn, blinks
         self.lag = {n: Follow(self._swing, freq=f, zeta=0.35) for n, g, f in ch.trail}
+        ev = ch.blink_every                                          # the kit's blink (timeline.blink) at uneven gaps, its own per mascot
+        self._lid, self._lids = timeline.blink(), timeline.blink_times(900.0, sum(map(ord, ch.name)), gap=(0.6 * ev, 1.75 * ev))
 
     def _swing(self, t):
-        p = self.fn(t)
+        p, st = self.fn(t), self.ch.stiff                            # what is stiff swings its loose parts as little as it turns
         b = p.get('body', {})
-        return b.get('rot', 0.0) + b.get('bend', 0.0) + p.get('head', {}).get('rot', 0.0) + 0.15 * b.get('dx', 0.0)
+        return ((b.get('rot', 0.0) + b.get('bend', 0.0)) * st.get('body', 1.0) + p.get('head', {}).get('rot', 0.0) * st.get('head', 1.0)
+                + 0.15 * b.get('dx', 0.0))
 
     def pose(self, t):
         """the pose at t: breath, blinks, trailing parts, hands kept on what they hold"""
@@ -198,12 +203,10 @@ class Actor:
         keys = dict(p.get('keys', {}))
         keys['breath'] = keys.get('breath', 0.0) + 0.5 + 0.5 * math.sin(t * 2.1)
         if self.blinks:
-            ev = ch.blink_every
-            for k in range(int(t / ev) + 2):
-                tb = 1.3 + k * ev + 0.6 * math.sin(k * 12.9)
-                u = (t - tb) / 0.28
-                if 0.0 < u < 1.0:
-                    keys['blink'] = max(keys.get('blink', 0.0), smooth(min(u / 0.4, 1.0)) * (1.0 - smooth(max(u - 0.5, 0.0) / 0.5)))
+            i = bisect.bisect_right(self._lids, t) - 1
+            if i >= 0 and t - self._lids[i] < self._lid.seconds():
+                v = self._lid.value('keys.blink', (t - self._lids[i]) * self._lid.fps)
+                keys['blink'] = max(keys.get('blink', 0.0), v) if v > 0.0 else keys.get('blink', 0.0) + v
         p['keys'] = {k: min(max(v, -0.2), 1.25) for k, v in keys.items()}
         if 'head' in A.parts:
             _add(p, 'head', dy=-2.0 * math.sin(t * 2.1 - 0.6))

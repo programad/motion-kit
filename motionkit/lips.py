@@ -85,7 +85,8 @@ def ipa(word, lang='en-us'):
     exe = shutil.which('espeak-ng') or shutil.which('espeak')
     if not exe:
         return ''
-    r = subprocess.run([exe, '-q', '-v', lang, '--ipa', word], capture_output=True, text=True)
+    # '--' and a closed stdin: a word such as "-se" is a word, not options that leave espeak waiting for input for ever
+    r = subprocess.run([exe, '-q', '-v', lang, '--ipa', '--', word], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     return r.stdout.strip()
 
 
@@ -219,7 +220,7 @@ def envelope(audio, t0=0.0, t1=None, hop=0.01, band=(250, 3800)):
     m = len(x) // n
     rms = np.sqrt((x[:m * n].reshape(m, n) ** 2).mean(1) + 1e-12)
     db = 20 * np.log10(rms)
-    hi = np.percentile(db, 95)
+    hi = max(np.percentile(db, 95), -50.0) if m else 0.0   # silence is silent: it is not its own loudest moment
     env = np.clip((db - (hi - 30)) / 30, 0, 1)
     return t0 + np.arange(m) * hop, env
 
@@ -287,6 +288,8 @@ def check():
         probs.append(f"phones('goat') reads {phones('goat')}: expected g-oh-oo-t")
     if 'F' not in [s for s, *_ in phones('chave', 'pt-br')]:
         probs.append("phones('chave', 'pt-br') misses the rounded sh")
+    if [s for s, *_ in phones('-se', 'pt-br')] != [s for s, *_ in phones('se', 'pt-br')]:
+        probs.append("phones('-se', 'pt-br') is not read as the word 'se'")
     words = [('my', 0.0, 0.3), ('mom', 0.4, 0.9), ('baby', 1.0, 1.8), ('papa', 2.4, 3.6)]
     L = Lips(from_words(words))
     for s in L.segs:
