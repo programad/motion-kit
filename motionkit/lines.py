@@ -116,9 +116,15 @@ def point(ctx, path_fn, k):
     return last
 
 
-def _strokes(ctx, parts, col, lw):
+def _strokes(ctx, parts, col, lw, of=None):
+    """stroke the parts. of = the length of the whole they are cut from: a line that has only just begun is thin, so its round
+    end never appears at once as a dot as wide as the pen"""
     for pts in parts:
-        C.line(ctx, pts, col, lw)
+        w = lw
+        if of is not None:
+            L = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts, pts[1:]))
+            w = lw * min(1.0, L / max(1e-6, min(2.5 * lw, of)))
+        C.line(ctx, pts, col, w)
 
 
 def draw_on(ctx, path_fn, k, col='ink', lw=8, k0=0.0, each=False):
@@ -126,7 +132,9 @@ def draw_on(ctx, path_fn, k, col='ink', lw=8, k0=0.0, each=False):
     (a comet); each=True draws every stroke of the path at once instead of one after the other"""
     if k <= 0.0005:
         return
-    _strokes(ctx, _cut(flat(path_fn, ctx), k0, k, each), _col(col), lw)
+    subs = flat(path_fn, ctx)
+    segs, total = _lengths(subs)
+    _strokes(ctx, _cut(subs, k0, k, each), _col(col), lw, min([sum(x) for x in segs if sum(x) > 0] or [total]))
 
 
 def write_on(ctx, s, x, y, size, k, col='ink', lw=None, fname='display', align='c', fill_from=0.6, track=0.0):
@@ -142,11 +150,12 @@ def write_on(ctx, s, x, y, size, k, col='ink', lw=None, fname='display', align='
         return
     x0 = min(p[0] for sub in subs for p in sub); x1 = max(p[0] for sub in subs for p in sub)
     kd = C.lin(k, 0.0, 0.8)
-    if k < 1:
+    pen = lw * (1 - C.smooth(C.lin(k, 0.78, 1.0)))         # the pen's line thins away as the letters fill
+    if pen > 0.05:
         for sub in subs:                                 # each contour starts when the pen reaches it
             late = 0.45 * (min(p[0] for p in sub) - x0) / max(1.0, x1 - x0)
             kk = C.smooth(C.lin(kd, late, late + 0.55))
-            _strokes(ctx, _cut([sub], 0.0, kk), c, lw)
+            _strokes(ctx, _cut([sub], 0.0, kk), c, pen, _lengths([sub])[1])
     f = C.smooth(C.lin(k, fill_from, 1.0))
     if f > 0.004:
         ctx.new_path(); path()
@@ -178,9 +187,9 @@ def arrow(ctx, a, b, k, col='ink', lw=10, bend=0.0, head=None, both=False, dash=
     back = _cut([p], 0.0, max(0.0, 1 - head * 0.7 * hk / max(L, 1e-6)))       # the shaft stops inside the head
     if back:
         if dash:
-            ctx.save(); ctx.set_dash(list(dash)); _strokes(ctx, back, c, lw); ctx.restore()
+            ctx.save(); ctx.set_dash(list(dash)); _strokes(ctx, back, c, lw, math.dist(a, b)); ctx.restore()
         else:
-            _strokes(ctx, back, c, lw)
+            _strokes(ctx, back, c, lw, math.dist(a, b))
 
     def tip(q, r):
         ang = math.atan2(q[1] - r[1], q[0] - r[0])
@@ -241,7 +250,7 @@ def callout(ctx, at, to, k, text=None, col='ink', lw=5, size=30, fname='text', s
     ring = C.lin(k, 0.0, 0.5)
     if 0 < ring < 1:
         ctx.new_path(); ctx.arc(at[0], at[1], lw * (2 + 6 * C.out_cubic(ring)), 0, C.TAU)
-        C.stroke(ctx, C.alpha(c, (1 - ring)), lw * 0.6)
+        C.stroke(ctx, C.alpha(c, (1 - ring) * C.smooth(ring / 0.15) if ring < 0.15 else 1 - ring), lw * 0.6)
     tw = C.text_w(text, size, fname) if text else 0
     run = max(shelf, tw)
     draw_on(ctx, lambda: (ctx.move_to(*at), ctx.line_to(*to), ctx.line_to(to[0] + side * run, to[1])), C.smooth(C.lin(k, 0.1, 0.7)), c, lw)
@@ -395,3 +404,40 @@ def pulse(ctx, path_fn, t, col='accent', n=3, speed=0.35, r=9, tail=0.08, core='
                 px, py = segs[-1][-1]
                 C.circle(ctx, px, py, r, C.alpha(c, a * edge))
                 C.circle(ctx, px, py, r * 0.5, C.alpha(cc, a * edge))
+
+
+def cases():
+    """[(name, draw(ctx, t))] of every mark in this file, drawing itself from 1 s to 3.5 s (slowly: a pen that crosses the picture
+    in a few frames is quick, not a pop)"""
+    W, H = C.W, C.H
+    x, y, u = W / 2, H / 2, min(W, H)
+    a, b = (x - u * 0.35, y + u * 0.2), (x + u * 0.35, y - u * 0.2)
+    k = lambda t: C.smooth(C.lin(t, 1.0, 3.5))
+    ring = lambda ctx: lambda: C.rrect(ctx, x - u * 0.35, y - u * 0.2, u * 0.7, u * 0.4, 40)
+    return [('draw_on', lambda ctx, t: draw_on(ctx, ring(ctx), k(t), 'accent', 24)),
+            ('draw_on, a comet', lambda ctx, t: draw_on(ctx, ring(ctx), k(t), 'accent', 24, k0=C.smooth(C.lin(t, 1.5, 4.0)))),
+            ('write_on', lambda ctx, t: write_on(ctx, 'AÇÃO', x, y, u * 0.2, k(t), 'accent', lw=14)),
+            ('arrow', lambda ctx, t: arrow(ctx, a, b, k(t), 'accent', 22, bend=0.3)),
+            ('arrow both', lambda ctx, t: arrow(ctx, a, b, k(t), 'accent', 22, both=True)),
+            ('connector', lambda ctx, t: connector(ctx, a, b, k(t), 'elbow', 'accent', 16)),
+            ('connector head', lambda ctx, t: connector(ctx, a, b, k(t), 'curve', 'accent', 16, arrow_head=True)),
+            ('callout', lambda ctx, t: callout(ctx, a, (x, y), k(t), 'aqui', 'accent', 14, 60)),
+            ('circle_it', lambda ctx, t: circle_it(ctx, x, y, u * 0.3, u * 0.16, k(t), lw=22)),
+            ('underline', lambda ctx, t: underline(ctx, a[0], b[0], y, k(t), lw=22)),
+            ('cross_out', lambda ctx, t: cross_out(ctx, a[0], b[1], b[0] - a[0], a[1] - b[1], k(t), lw=24)),
+            ('tick', lambda ctx, t: tick(ctx, x, y, u * 0.3, k(t))),
+            ('bracket', lambda ctx, t: bracket(ctx, x, b[1], a[1], k(t), 'accent', 18, 60)),
+            ('hatch', lambda ctx, t: hatch(ctx, ring(ctx), (x - u * 0.35, y - u * 0.2, u * 0.7, u * 0.4), k(t), lw=16, gap=36)),
+            ('pulse', lambda ctx, t: pulse(ctx, ring(ctx), t, r=26))]
+
+
+def check(verbose=True):
+    """every mark comes on by degrees: no dot as wide as the pen in one frame, no outline that goes at the end. Returns the problems, as lines"""
+    from . import steady
+    return steady.check_cases('lines', cases(), t1=4.2, quick=('hatch',), verbose=verbose)
+
+
+if __name__ == '__main__':
+    import os, sys
+    style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
+    sys.exit(1 if check() else 0)

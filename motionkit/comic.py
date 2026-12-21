@@ -396,7 +396,7 @@ def caption(ctx, s, x, y, w, h, fill='accent', col='ink', size=44, k=1.0, fname=
     if k <= 0.002:
         return
     e = C.out_cubic(C.clamp(k))
-    look.block(ctx, lambda: ctx.rectangle(x, y, w * e, h), fill)
+    C.group(ctx, lambda: look.block(ctx, lambda: ctx.rectangle(x, y, w * e, h), fill), C.clamp(e / 0.25))   # its line is not there before it
     if e > 0.85:
         say(ctx, s, (x + 10, y + 6, w - 20, h - 12), size, col, fname, k=(e - 0.85) / 0.15 * 0.7 + 0.3, tag='caption')
 
@@ -469,3 +469,29 @@ def inked(ctx, box, draw, width=6.0, col='ink', inner=0.0, _grow=0):
     ctx.save(); ctx.identity_matrix()
     ctx.set_source_surface(surf, dx0, dy0); ctx.paint()
     ctx.restore()
+
+
+def cases():
+    """[(name, draw(ctx, t))] of what comes on in this look, from 1 s to 2 s"""
+    W, H = C.W, C.H
+    k = lambda t: C.lin(t, 1.0, 2.0)
+    q = layout('2h', slant=40)[0]
+    box = lambda ctx: C.rect(ctx, 0, 0, W, H, _c('accent'))
+    return [(f'panel from {f}', lambda ctx, t, f=f: panel(ctx, q, lambda: box(ctx), C.smooth(k(t)), f)) for f in ('left', 'top', 'grow')] + [
+            ('sfx', lambda ctx, t: sfx(ctx, 'VAZÃO!', W / 2, H / 2, H * 0.2, k(t), burst='primary', t=t)),
+            ('balloon', lambda ctx, t: balloon(ctx, W * 0.3, H * 0.3, W * 0.4, H * 0.3, (W * 0.3, H * 0.8), k=k(t), t=t)),
+            ('shout', lambda ctx, t: balloon(ctx, W * 0.3, H * 0.3, W * 0.4, H * 0.3, (W * 0.3, H * 0.8), 'shout', k=k(t), t=t)),
+            ('caption', lambda ctx, t: caption(ctx, 'mais tarde', W * 0.3, H * 0.3, W * 0.4, H * 0.12, k=k(t)))]
+
+
+def check(verbose=True):
+    """panels, letters, balloons and captions come on by degrees. Returns the problems, as lines"""
+    from . import steady
+    return steady.check_cases('comic', cases(), verbose=verbose)
+
+
+if __name__ == '__main__':
+    import os, sys
+    from . import style
+    style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
+    sys.exit(1 if check() else 0)

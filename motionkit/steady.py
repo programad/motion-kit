@@ -2,7 +2,7 @@
 is reported with its second and its place. The checks of the effects, the words, the seams, the styles and the scenes
 all ask here, so "nothing pops" (docs/RULES.md, Motion) is measured the same way everywhere.
 
-    python -m motionkit.steady                      # everything: vfx, kinetic, moves, transitions, manners
+    python -m motionkit.steady                      # everything: vfx, kinetic, moves, transitions, lines, neon, comic, manners
     python -m motionkit.steady vfx kinetic          # only these
     python -m motionkit.steady --selftest           # the checks find the faults they are for
 
@@ -144,7 +144,39 @@ def _dilate(c):
 
 
 # ---------- every module's own check, in one run ----------
-MODULES = ('vfx', 'kinetic', 'moves', 'transitions', 'manners')
+_PLAYED = None      # the job a worker process does (it is copied into the workers, not sent: a drawing cannot be sent)
+
+
+def _play(i):
+    """what one case does wrong: the job of a worker process"""
+    name, cases, t0, t1, pad, quick = _PLAYED
+    what, fn = cases[i]
+    bad = [f'{name} {what}: at {t:.2f} s a piece at ({x:.0f}, {y:.0f}) turns up or goes in one frame, {share:.0%} of its size'
+           for t, x, y, share in blobs(fn, t0, t1, pad=pad)[:1]]
+    if what not in quick:
+        bad += [f'{name} {what}: at {t:.2f} s the picture jumps at ({x:.0f}, {y:.0f}) by {much:.0f} levels' for t, x, y, much in steps(fn, t0, t1)[:1]]
+    return bad
+
+
+def check_cases(name, cases, t0=0.6, t1=2.8, pad=300, quick=(), verbose=True):
+    """play every (name, draw(ctx, t)) of a module and report the pieces that turn up or go in one frame, and the places
+    where one frame changes far more than those around it (a band cut out of a sun, a line that leaves a word), as lines.
+    quick: the cases that cross the picture in a frame or two on purpose, asked only the first question"""
+    import multiprocessing, os
+    global _PLAYED
+    _PLAYED = (name, cases, t0, t1, pad, quick)
+    n = min(4, os.cpu_count() or 1, len(cases))
+    if n > 1 and 'fork' in multiprocessing.get_all_start_methods():
+        with multiprocessing.get_context('fork').Pool(n) as pool:
+            bad = sum(pool.map(_play, range(len(cases)), 1), [])
+    else:
+        bad = sum(map(_play, range(len(cases))), [])
+    if verbose:
+        print('\n'.join('  ' + b for b in bad) + ('\n' if bad else '') + f'{name}: {len(cases)} things played, {len(bad)} problem{"" if len(bad) == 1 else "s"}')
+    return bad
+
+
+MODULES = ('vfx', 'kinetic', 'moves', 'transitions', 'lines', 'neon', 'comic', 'manners')
 
 
 def selftest():

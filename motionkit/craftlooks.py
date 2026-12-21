@@ -279,15 +279,17 @@ def editorial_chart(ctx, box, series, source, k, max_value, ink, quiet, highligh
         along = pos-j
         tip = (C.mix(p[0], q[0], along), C.mix(p[1], q[1], along))
         if progress > 0:
-            C.line(ctx, pts[:j+1]+[tip], col, 6 if i == len(series)-1 else 3)
-            C.circle(ctx, *tip, 7 if i == len(series)-1 else 4, col)
-        if progress >= 1:
-            endpoints.append((tip[1], name, values[-1], col))
+            grown = min(1, progress/.06)                        # the pen comes down, it is not there at once
+            C.line(ctx, pts[:j+1]+[tip], col, (6 if i == len(series)-1 else 3)*grown)
+            C.circle(ctx, *tip, (7 if i == len(series)-1 else 4)*grown, col)
+        # Every label has its place from the start: the last one fades in as its line arrives and moves none of the others.
+        endpoints.append((pts[-1][1], name, values[-1], col, C.smooth(C.lin(progress, .88, 1))))
     ordered = sorted(endpoints, key=lambda e: e[0])
     last = y-34
-    for i, (yy, name, value, col) in enumerate(ordered):
+    for i, (yy, name, value, col, shown) in enumerate(ordered):
         label = min(y+h-34*(len(ordered)-1-i), max(last+34, yy))
-        C.line(ctx, [(x+cw+6, yy), (x+cw+26, label)], col, 1.5)
-        C.text(ctx, f'{name} {value:g}', x+cw+34, label+8, 24, ink, align='l')
+        if shown > .004:
+            C.line(ctx, [(x+cw+6, yy), (x+cw+26, label)], C.alpha(col, shown), 1.5)
+            C.text(ctx, f'{name} {value:g}', x+cw+34, label+8, 24, C.alpha(ink, shown), align='l')
         last = label
     C.text(ctx, 'SOURCE: '+source, x, y+h+58, 21, ink, 'mono', align='l')

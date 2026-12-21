@@ -112,7 +112,7 @@ def sun_gaps(ctx, x, y, r, t, col, dial=0.0, cuts=7):
     span = rr * 1.05
     ph = (t * 0.12) % 1.0
     with C.clip(ctx, lambda: ctx.arc(x, y, rr, 0, C.TAU)):
-        for i in range(cuts + 1):
+        for i in range(-1, cuts + 1):          # a new band rises from under the sun's edge, never appears on it
             k = (i + ph) / cuts
             yy = y + rr - k * span
             if yy < y - rr * 0.05:
@@ -170,9 +170,11 @@ def grid(ctx, horizon, t=0.0, speed=1.0, col='primary', floor='ink', vx=None, ro
             yy = horizon + f / (z * 2.2)
             if yy > bottom:
                 continue
-            if end is not None and (yy - horizon) / (bottom - horizon) < 1 - end:
-                continue
             k = min(1.0, (yy - horizon) / 260) if fade else 1.0
+            if end is not None:                 # a row comes over the edge of the world by degrees
+                k *= C.clamp(((yy - horizon) / (bottom - horizon) - (1 - end)) / 0.03)
+                if k <= 0:
+                    continue
             w = 1.2 + 4 * (yy - horizon) / (C.H - horizon)
             line(ctx, lambda yy=yy: (ctx.move_to(-600, yy), ctx.line_to(C.W + 600, yy)), c, w, glow=1.1, a=a * k * 0.85)
         # columns: from the vanishing point out
@@ -207,8 +209,9 @@ def road(ctx, horizon, t=0.0, speed=1.0, vx=None, width=900, col='secondary', da
             if za <= 0.05:
                 continue
             ya, yb = horizon + f / (za * 2.2), horizon + f / (zb * 2.2)
-            if ya < y0 or yb > bottom:
+            if ya <= y0 or yb > bottom:
                 continue
+            yb = max(yb, y0)                    # a dash comes over the road's far end little by little
             wa, wb = at(ya) * 0.025 + 1, at(yb) * 0.025 + 1
             C.poly(ctx, [(vx - wa, ya), (vx + wa, ya), (vx + wb, yb), (vx - wb, yb)])
             C.fill(ctx, _c(dash))
@@ -277,7 +280,7 @@ def tube_text(ctx, s, x, y, size, col='secondary', fname='neon', align='c', a=1.
     k = a
     if flicker > 0:
         n = C.noise1(t * 9.0, seed=len(s))
-        k *= 1 - flicker * (0.7 if n > 0.62 else 0.0)
+        k *= 1 - flicker * 0.7 * C.smooth(C.lin(n, 0.45, 0.8))      # it sags and comes back over a few frames
     path = lambda: C.text_path(ctx, s, x, y, size, fname, align)
     line(ctx, path, col, max(1.5, size * 0.03), glow=2.6, core=0.5, a=k)
     w = C.text_w(s, size, fname)
@@ -295,4 +298,29 @@ def scan_reveal(ctx, draw, k, x, y, w, h, col='secondary'):
     with C.bleed():                     # words cut by the moving edge are the effect, not a spill: checked once whole
         with C.clip(ctx, lambda: ctx.rectangle(x - 4000, y - 4000, w + 8000, yy - y + 4000)):
             draw()
-    line(ctx, lambda: (ctx.move_to(x, yy), ctx.line_to(x + w, yy)), col, 4, glow=3.0)
+    line(ctx, lambda: (ctx.move_to(x, yy), ctx.line_to(x + w, yy)), col, 4, glow=3.0,
+         a=C.smooth(C.clamp(min(k, 1 - k) / 0.08)))
+
+
+def cases():
+    """[(name, draw(ctx, t))] of what moves in this look, played on its own"""
+    W, H = C.W, C.H
+    hz = H * 0.55
+    k = lambda t: C.smooth(C.lin(t, 1.0, 2.0))
+    return [('the sun as a new band comes', lambda ctx, t: sun(ctx, W / 2, H * 0.5, H * 0.36, t + 6.8, halo_a=0, gap=(0, 0, 0, 1))),
+            ('the edge of the world', lambda ctx, t: grid(ctx, hz, t, 0.6, floor=(0, 0, 0, 0), end=0.8, fade=False)),
+            ('road', lambda ctx, t: road(ctx, hz, t, 0.6, top=hz + H * 0.12)),
+            ('tube_text', lambda ctx, t: tube_text(ctx, 'AÇÃO', W / 2, H * 0.55, H * 0.2, flicker=1.0, t=t)),
+            ('scan_reveal', lambda ctx, t: scan_reveal(ctx, lambda: None, k(t), W * 0.2, H * 0.2, W * 0.6, H * 0.6))]
+
+
+def check(verbose=True):
+    """the bands of the sun, the rows of the floor, the dashes of the road and the buzz of a tube all come and go by degrees. Returns the problems, as lines"""
+    from . import steady
+    return steady.check_cases('neon', cases(), verbose=verbose)
+
+
+if __name__ == '__main__':
+    import os, sys
+    style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
+    sys.exit(1 if check() else 0)
