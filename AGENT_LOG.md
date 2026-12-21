@@ -24,14 +24,15 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - `--check` runs every check on every core and names a missing letter where it shows. `--help` works on every tool.
 - Drawing: speedometer arc and red zone, padlock shackle, key, mug handle, ticket, checkout, map trail, neon mountains
   that jumped back on wrapping, card outlines that changed while moving.
-- New: `tests/` (54 tests, 12 s: `python -m unittest discover tests`), `motionkit/sheets.py` and `--parts` (short, wide
+- New: `tests/` (63 tests, 15 s: `python -m unittest discover tests`), `motionkit/sheets.py` and `--parts` (short, wide
   review pictures), a craft check RANDOM for random numbers drawn after a skip (issue #21; the styles thread fixed the
   effects and scenes).
 - Checked: `--check` on every example film gives 0 findings (one needed a shorter fade: vfx-reel), and the self-checks
   of framing, props, vehicles, transitions, widgets and robots. Stills only: nothing was watched or listened to.
 - Stands: files rendered before today keep the old colours until rendered again. The two approved beat maps (One User,
   Kerfuffle) were left as they are. #40 (pops in approved films) and #33 wait on the owner; #21 can be closed.
-- Next: `hands` costs 4 to 6 s a frame for a hand round a mug (told the people thread).
+- Next: hands are no longer traced while a film is only measured (day-reel's `--check`: over 15 min before, 5.5 min now);
+  drawing their pixels still costs 3 to 5 s a frame in a hug or round a mug (told the people thread).
 
 ## 2026-12-21 00:15 BRT · Claude Code cloud helper, Opus 5.5 · Housekeeping: unused imports
 - Removed six unused imports in the engine (b4f7104): `data`, `kinetic`, `lips`, `lyrics`, `presets`, `preview`.
