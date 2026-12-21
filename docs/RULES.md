@@ -705,7 +705,8 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   to a character of your own. **check** (`idle_report`)
 - **A change of pose runs through the body, part after part.** `figure.act_at(style, [(0, 'stand'), (1.2, 'wave')], t)`:
   the head goes first, then the trunk and the legs, the upper arm, the forearm and the hand, a few frames apart; an
-  arm in the air draws back a touch, goes a little past and settles; an arm that lands on the body or on a thing lands
+  arm in the air draws back a touch, goes a little past and settles, and the trunk and the head give with it (over to
+  the other side before the hand leaves, back as it settles: under a still trunk the arm is a crank); an arm that lands on the body or on a thing lands
   softly; an arm on a long way goes round by the side, never through the chest or the face. A plain `blend()` moves
   every joint in step and stops them all on one frame, which reads as a machine: keep it for mixing two poses by a
   number. **check** (`act_report`: no part jumps, no hand crosses the face, no joint past its limit, no arm through
@@ -730,7 +731,9 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   show one lens and the arm to the ear, a beard wraps the jaw. `figure.head_outline` and the `side=` drawings blend
   in with the turn. **check** (`face_drawing_report`)
 - **Nothing on a head is see-through in a turn.** An eye, a lens, a brow or a mouth gets narrower and goes behind the
-  edge; it never fades while it is still in view. Hair that comes into view from behind (hanging hair, a ponytail, a
+  edge; it never fades while it is still in view. The far eye and its brow go out over the face's edge as they narrow
+  (`eye_x`): drawn thinner and thinner in place they ended as a scratch inside the cheek. The far lens of a pair of
+  glasses stands out past the nose, narrow and solid, until it is gone. Hair that comes into view from behind (hanging hair, a ponytail, a
   bun) comes round the head's edge (`back_clip`), it does not appear over the face like a ghost. An eye is there in
   every frame until the turn hides it, a shut one too. A hat's brim lies over the hair, with no line of hair above it.
   Look at a new hairstyle or hat at every 15 degrees, all the way round, at four times its size. **check**
@@ -1106,7 +1109,8 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   order. **check**
 - **The order of two people's parts comes from depth** (`together.paint`), never from drawing one person and then
   the other. A touching hand is a traced 3D hand and costs about half a second a frame: review a touch on a strip
-  of frames, not on a full preview.
+  of frames, not on a full preview. A pair's plan is worked out once in each process: a dance turn takes 4 to 30 s
+  before its first frame, so do not read a wait there as a hang.
 - **A face the lens sees stays readable.** A forearm, a hand or a held thing covers at most a quarter of a face,
   except for a sweep of 3 frames or less, and while a face is turned to the lens the better seen of the two shows at
   least 40% (`together.face_facts`, checked at views 0 and ±35). A hug through a camera move that crosses view 12

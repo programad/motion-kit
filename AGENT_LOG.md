@@ -2,6 +2,23 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 19:25 BRT · Claude Code cloud thread, Opus 5.6 · People: side drawing, living bodies, pen grip, people in every look
+- Owner asked for a bug-fix and technique pass over the whole kit in four parallel threads; this one owned
+  `figure.py`, `hands.py`, `workdesk.py`, `speech.py` and `together.py`. Rules are in docs/RULES.md.
+- Heads: a drawing of their own from the side (nose, lips and chin stand out, the mouth sits at the front edge), nothing
+  see-through in a turn, long hair comes round the head's edge from behind, the far eye leaves over the face's edge.
+- Life: `idle` (breath, blinks, looks), `act_at` (a change of pose runs head, trunk, arm, forearm, hand; the trunk gives
+  with a big arm), `blend` exact at both ends; lips close on m, b, p and lead the sound.
+- Hands: the pen is held the way people write; a held thing draws 2 to 3 times faster, the same picture to the byte.
+- People take the brand's drawing manner by themselves (`person`, `lie`, the desk, pairs); people on the floor were not
+  drawn at all in styled looks.
+- Speed: a dance turn is planned in 4 to 28 s (was 22 to 125 s), the same plan; the desk and pair checks run side by side.
+- Checked: `motionkit.figure` (all parts), `workdesk --check`, `together` (24 moves), `speech`, `moves`, `animals`, `cloth`,
+  `light`, `framing`, `robots`, `styled --check-only`, `tests/`: 0 failures. The contact sheets of the 17 example films
+  with people were compared with the kit of before. Stills and strips only: motion was not watched at speed.
+- Stands: waiting for the owner's verdict on the before and after pictures. Next: long hair still takes two inks in some
+  styled looks (told the styles thread); a walk with follow-through in the arms and hair.
+
 ## 2026-12-21 19:05 BRT · Claude Code cloud thread, Opus 5.6 · Mascot round 20: a front and a back for every animal, engine faults, a lighter live page
 - Asked: improve the kit with what was learned and fix its bugs; this thread had the mascots. Rules in docs/RULES.md
   (improvement pass), notes in docs/MASCOT-RIG.md (round 20).
