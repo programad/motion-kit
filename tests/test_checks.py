@@ -20,6 +20,46 @@ SHOTS = [(0.0, 5.0, still), (5.0, DUR, bare)]
 """
 
 
+FLICKER = """
+from motionkit import core as C, look, style
+S = style.load({brand!r})
+DUR = 4.0
+def shot(ctx, t):
+    ctx.set_source_rgb(1, 1, 1); ctx.rectangle(0, 0, C.W, C.H); ctx.fill()
+    ctx.set_source_rgb(0, 0, 0); ctx.rectangle(200 + 60 * t, 700, 300, 200); ctx.fill()
+    k = {k}
+    ctx.rectangle(1200, 200, 400 * k, 300); ctx.fill()
+SHOTS = [(0.0, DUR, shot)]
+FORENSICS = {meant}
+"""
+
+
+class Drawn(unittest.TestCase):
+    """forensics --draw: a film is read from its code, before any render"""
+
+    def found(self, k, meant=(), **kw):
+        from motionkit import forensics
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'film.py')
+            with open(path, 'w') as f:
+                f.write(FLICKER.format(brand=os.path.join(ROOT, 'examples', 'blank', 'brand.json'), k=k, meant=list(meant)))
+            with contextlib.redirect_stdout(io.StringIO()):
+                return forensics.check(None, render.load(path), **kw)
+
+    def test_one_frame_change_is_found_at_its_time(self):
+        found = self.found('1 if t >= 2.0 else 0')
+        self.assertEqual({kind for _, kind, _ in found} - {'jump'}, {'pop'})
+        self.assertTrue(all(abs(t - 2.0) < 0.05 for t, *_ in found), found)
+
+    def test_the_same_thing_swelling_in_is_clean(self):
+        self.assertEqual(self.found('max(0, C.swell(C.lin(t, 1.5, 2.0)))'), [])
+
+    def test_a_meant_one_is_left_out_unless_all_are_asked_for(self):
+        meant = [(1.9, 2.1, 'on purpose')]
+        self.assertEqual(self.found('1 if t >= 2.0 else 0', meant), [])
+        self.assertTrue(self.found('1 if t >= 2.0 else 0', meant, listed=True))
+
+
 class Checks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

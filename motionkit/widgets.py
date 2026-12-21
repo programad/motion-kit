@@ -187,10 +187,11 @@ def mug(ctx, x, y, h, fill='paper', t=0.0, steam=0.0, saucer=False, coffee=None,
     C.log_box(ctx, x - w / 2 - left, y - h, w + left + right, h, tag or 'mug')
 
 
-def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display', align='c', commas_=True, tag='ticker'):
+def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display', align='c', commas_=True, tag='ticker', title=False):
     """A counter whose digits roll to the new value: fixed-width digit slots, each digit that changes slides up out of
     its slot as the new one slides in (k 0..1 eases the roll). value / prev: the numbers after and before; x, y: the
-    anchor (align 'c', 'l' or 'r'), y the baseline; size the cap height. A number never changes in one frame."""
+    anchor (align 'c', 'l' or 'r'), y the baseline; size the cap height. A number never changes in one frame.
+    title: the digits are drawn like look.title, with the brand's outline and hard shadow."""
     s = S()
     col = s.col(fill)
     new = commas(value) if commas_ else str(int(round(value)))
@@ -205,29 +206,36 @@ def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display'
     total = sum(slots)
     x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
     e = C.inout(C.clamp(k))
-    h = size * 1.45                                       # a digit travels out of its window, which is one digit tall
-    with C.clip(ctx, lambda: ctx.rectangle(x0 - 4, y - size * 1.18, total + 8, size * 1.36)):
+    h = size * 1.45                                       # a digit travels out of its window (one digit, and room for the comma)
+    edge = size * 0.25 if title else 4                    # room for the shadow
+
+    def put(ch, cx, cy, a=1.0):
+        if title:
+            C.group(ctx, lambda: look.title(ctx, ch, cx, cy, size, fill, fname), a)
+        else:
+            C.text(ctx, ch, cx, cy, size, C.alpha(col, a), fname, 'c')
+    with C.clip(ctx, lambda: ctx.rectangle(x0 - edge, y - size * 1.18, total + 2 * edge, size * 1.5 + edge - 4)):
         cx = x0
         for i, (a, b) in enumerate(zip(old, new)):
             w = slots[i]
             if a == b:
                 if b.strip():
-                    C.text(ctx, b, cx + w / 2, y, size, col, fname, 'c')
+                    put(b, cx + w / 2, y)
             else:
                 ee = C.clamp(e * 1.15 - 0.15 * (width - 1 - i) / max(1, width))    # the last digits roll first
                 if a.strip() and ee < 1:
-                    C.text(ctx, a, cx + w / 2, y - h * ee, size, C.alpha(col, 1 - ee), fname, 'c')
+                    put(a, cx + w / 2, y - h * ee, C.clamp(1 - 1.35 * ee))       # gone before it meets the edge of its window
                 if b.strip() and ee > 0:
-                    C.text(ctx, b, cx + w / 2, y + h * (1 - ee), size, C.alpha(col, ee), fname, 'c')
+                    put(b, cx + w / 2, y + h * (1 - ee), ee)
             cx += w
     C.log_box(ctx, x0, y - size, total, size, tag)
 
 
 def count(ctx, value, t, x, y, size, fill='ink', fname='display', align='c', suffix='', step=0.2, roll=0.12,
-          commas_=True, tag='count'):
+          commas_=True, tag='count', title=False):
     """A number that climbs (3% to 100%, 3 to 3.000 requests): value(t) is read every `step` seconds and each new
     reading rolls in over `roll` seconds like ticker(), so it reads between rolls and no digit pops in one frame.
-    x, y: the anchor (align 'c', 'l' or 'r') and baseline; suffix ('%', '/s') is set after the number."""
+    x, y: the anchor (align 'c', 'l' or 'r') and baseline; suffix ('%', '/s') is set after the number; title as ticker()."""
     s = S()
     t0 = math.floor(t / step) * step
     cur, prev = int(round(value(t0))), int(round(value(t0 - step)))
@@ -240,9 +248,9 @@ def count(ctx, value, t, x, y, size, fill='ink', fname='display', align='c', suf
     sw = C.text_w(suffix, size, fname) + size * 0.05 if suffix else 0.0
     total = nw + sw
     x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
-    ticker(ctx, cur, x0 + nw, y, size, k=k, prev=prev, fill=fill, fname=fname, align='r', commas_=commas_, tag=tag)
+    ticker(ctx, cur, x0 + nw, y, size, k=k, prev=prev, fill=fill, fname=fname, align='r', commas_=commas_, tag=tag, title=title)
     if suffix:
-        C.text(ctx, suffix, x0 + total, y, size, s.col(fill), fname, 'r')
+        (look.title if title else C.text)(ctx, suffix, x0 + total, y, size, fill if title else s.col(fill), fname, 'r')
 
 
 def anchor(ctx, x, y):

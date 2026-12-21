@@ -864,9 +864,11 @@ def b5(ctx, t):
     LY['b5'].draw(ctx, t)
 hit(on('called', 94), 0.55, 0.25, 0.3, 'whoosh', 0.08)
 
-# the nine that answer: (start on the hill, where it ends on the street, coat, when it sets off)
-HERD = [(-190, 290, 1), (60, 520, 2), (-120, 1490, 3), (150, 1645, 4), (-40, 630, 5), (220, 1310, 6), (-250, 405, 7),
-        (110, 1570, 8), (10, 1400, 9)]
+# the nine that answer, in the order they set off: (start on the hill, where it ends on the street, its row there: 2 is
+# nearest, coat). On each side the nearest place is taken first, so a goat never has to walk through one that already
+# stands, and none jumps in front of another in one frame
+HERD = [(-40, 630, 1, 5), (60, 520, 1, 2), (10, 1400, 2, 9), (220, 1310, 2, 6), (-250, 405, 0, 7), (-120, 1490, 2, 3),
+        (-190, 290, 0, 1), (110, 1570, 1, 8), (150, 1645, 0, 4)]
 HERD_T0, HERD_STEP, HERD_RUN = 97.2, 0.36, 2.3
 
 
@@ -882,14 +884,14 @@ def herd(ctx, t, front):
     as it slows, and stops. Far goats are drawn behind the car; from the kerb on a goat is in front of it, and it
     changes layer by a 0.3 s dissolve, so nothing jumps in front of the car in one frame. Nearest goat last."""
     out = []
-    for i, (hx, tx, ci) in enumerate(HERD):
+    for i, (hx, tx, row, ci) in enumerate(HERD):
         ti = HERD_T0 + i * HERD_STEP
         k = lin(t, ti, ti + HERD_RUN)
         if k <= 0:
             continue
         e = inout(k)
         x0, y0 = 1260 + hx, green_top(1260 + hx) + 14
-        y1 = 866 + 15 * (i % 3)
+        y1 = 866 + 15 * row
         x = mix(x0, tx, e); y = max(mix(y0, y1, e ** 1.5), green_top(x) + 14)
         s = mix(46, GOAT_S, clamp((y - 330) / (y1 - 330)) ** 1.2)
         going, rest = (1 if tx > x0 else -1), (1 if tx < CAR_X else -1)
@@ -898,10 +900,10 @@ def herd(ctx, t, front):
         near = smooth(lin(y, 745, 840))
         if (front and near <= 0) or (not front and near >= 1):
             continue
-        out.append((y, i, x, s, look, k, e, ci, going, near))
-    for y, i, x, s, look, k, e, ci, going, near in sorted(out):
+        out.append((y, -i, x, s, look, k, e, ci, going, near))
+    for y, _, x, s, look, k, e, ci, going, near in sorted(out):
         def one():
-            C.billy(ctx, x, y, s, t, look=look, stride=1 - smooth(lin(k, 0.86, 1.0)), col=C.COATS[ci], seed=i * 1.7,
+            C.billy(ctx, x, y, s, t, look=look, stride=1 - smooth(lin(k, 0.86, 1.0)), col=C.COATS[ci], seed=(ci - 1) * 1.7,
                     chew=0.6 * smooth(lin(k, 0.95, 1.0)), lid=None, tag='goat' if k >= 1 else 'running goat')
         if not front:
             for j in range(3):          # dust behind the hooves
@@ -1249,11 +1251,3 @@ def post(fr, t):
     fr = fx.flash(fr, fl)
     fr = fx.vignette(fr, 0.18)
     return fx.grain(fr, t, BRAND.grain)
-
-# Found by the first forensics pass on the rendered file (10 Dec 2026): a goat's head at 101.7 s and the end of the hill wipe at 125.2 s. The film was approved as it is,
-# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
-KNOWN = 'found by the first forensics pass, left as approved'
-FORENSICS = [
-    (101.52, 101.82, KNOWN),
-    (125.02, 125.32, KNOWN),
-]

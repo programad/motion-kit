@@ -84,6 +84,11 @@ def out_back(x, s=1.9):
     """overshoots a little, then settles: the default for things that arrive"""
     x = clamp(x) - 1; return 1 + x * x * ((s + 1) * x + s)
 
+def swell(x, s=1.2):
+    """gathers speed, overshoots a little, settles: for anything big that appears. out_back covers half its way in one
+    frame, and a card that fills a sixth of the screen then flickers in; give this one 0.5 s, 0.7 s for a third"""
+    x = clamp(x) ** 1.4 - 1; return 1 + x * x * ((s + 1) * x + s)
+
 def out_elastic(x):
     """easing: springs past the end and rings. Use it rarely"""
     x = clamp(x)

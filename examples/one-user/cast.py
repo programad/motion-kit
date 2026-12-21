@@ -22,14 +22,15 @@ def flat(ctx, path_fn, col):
 
 def person(ctx, x, y, s=1.0, who='founder', expr='neutral', t=0.0, look_at=(0.0, 0.0), hands=(), tilt=0.0, talk=0.0, seed=0, logo=False, tag=None):
     """A bust: shoulders, head, face. x, y = the middle of its lower edge; 430 px tall at s = 1.
-    hands: up to two (dx, dy) points, from the middle of the chest, where a hand is. tilt leans the head."""
+    hands: up to two (dx, dy) points, from the middle of the chest, where a hand is. tilt leans the head.
+    expr: an expression, or a plan [(t0, name), ...] whose changes are eased (faces.expr_at)."""
     body, hair = WHO[who]
     sway = 0.012 * C.wob(t, 0.23, seed * 1.7)                       # a slow side-to-side life, never a bounce
     with C.at(ctx, x, y, scale=s, rot=sway):
         def sil():
             C.rrect(ctx, -160, -235, 320, 300, 112)
             ctx.new_sub_path(); ctx.arc(0, -330, 95, 0, C.TAU)
-        with C.clip(ctx, lambda: ctx.rectangle(-400, -700, 800, 700)):
+        with C.clip(ctx, lambda: ctx.rectangle(-400, -700, 800, 740)):  # a little past the lower edge: a hop never lifts it off its frame
             look.block(ctx, sil, body)                              # one shadow for the whole figure
             if who == 'founder':                                    # the hood, behind the head
                 flat(ctx, lambda: ctx.arc(0, -318, 122, 0, C.TAU), C.shade(S.col(body), -0.22))
@@ -59,7 +60,7 @@ def person(ctx, x, y, s=1.0, who='founder', expr='neutral', t=0.0, look_at=(0.0,
             else:                                                   # hair at the sides only
                 for sx in (-1, 1):
                     flat(ctx, lambda sx=sx: C.oval(ctx, sx * 92, -14, 22, 40), hair)
-            faces.face(ctx, 0, 6, 96, expr, t, seed, look_at, talk=talk)
+            faces.acting(ctx, 0, 6, 96, expr, t, seed=seed, look_at=look_at, talk=talk)
             if who == 'mom':                                        # glasses
                 for sx in (-1, 1):
                     look.ink(ctx, lambda sx=sx: ctx.arc(sx * 35, -4, 26, 0, C.TAU), lw=6)
@@ -84,41 +85,50 @@ def avatar(ctx, x, y, r, who='founder', expr='happy', t=0.0, col='night'):
 AI_FACES = ('neutral', 'happy', 'thinking', 'deadpan', 'awake', 'love', 'alarm')
 
 def ai(ctx, x, y, s=1.0, expr='neutral', t=0.0, tag='ai', glow=0.0):
-    """The cofounder lives in the laptop: two eyes and a mouth of light. x, y = the middle of the laptop's base; 250 px tall at s = 1."""
+    """The cofounder lives in the laptop: two eyes and a mouth of light. x, y = the middle of the laptop's base; 250 px tall at s = 1.
+    expr: one of AI_FACES, or a plan [(t0, name), ...] whose changes are eased."""
     with C.at(ctx, x, y, scale=s):
         look.block(ctx, lambda: (C.rrect(ctx, -170, -250, 340, 226, 20), C.poly(ctx, [(-150, -30), (150, -30), (200, 0), (-200, 0)])), 'muted')
         flat(ctx, lambda: C.rrect(ctx, -170, -250, 340, 226, 20), 'paper')
         flat(ctx, lambda: C.rrect(ctx, -154, -234, 308, 194, 10), C.mixc(S.col('night'), S.col('secondary'), 0.10 + 0.12 * glow))
         flat(ctx, lambda: C.rrect(ctx, -60, -18, 120, 8, 4), C.shade(S.col('muted'), -0.25))
         C.log_box(ctx, -170, -250, 340, 250, tag)
-        col = S.col('primary') if expr in ('love', 'alarm') else S.col('secondary')
-        cy = -146
-        bl = faces.blink(t, 5, 4.1)
-        for sx in (-1, 1):
-            ex = sx * 64
-            if expr == 'happy':
-                C.line(ctx, [(ex - 26, cy + 4), (ex, cy - 22), (ex + 26, cy + 4)], col, 14)
-            elif expr == 'deadpan':
-                flat(ctx, lambda ex=ex: C.rrect(ctx, ex - 30, cy - 7, 60, 14, 7), col)
-            elif expr == 'love':
-                flat(ctx, lambda ex=ex: C.heart_path(ctx, ex, cy - 4, 30), col)
-            elif expr == 'thinking':
-                flat(ctx, lambda ex=ex: C.rrect(ctx, ex - 22 + 12, cy - 40, 44, 58 * bl + 6, 14), col)
-            elif expr in ('awake', 'alarm'):
-                flat(ctx, lambda ex=ex: ctx.arc(ex, cy - 6, 34, 0, C.TAU), col)
-                flat(ctx, lambda ex=ex: ctx.arc(ex, cy - 6, 13, 0, C.TAU), 'night')
-            else:
-                flat(ctx, lambda ex=ex: C.rrect(ctx, ex - 22, cy - 34 * bl, 44, 62 * bl + 6, 14), col)
-        my = -80
-        if expr in ('happy', 'love'):
-            C.line(ctx, [(-34, my - 8), (-14, my + 8), (14, my + 8), (34, my - 8)], col, 11)
+        a, b, k = faces.expr_at(expr, t)
+        if a != b:
+            C.group(ctx, lambda: ai_face(ctx, a, t), 1 - k)
+        C.group(ctx, lambda: ai_face(ctx, b, t), k)
+
+
+def ai_face(ctx, expr, t):
+    """the light on the laptop's screen: two eyes and a mouth"""
+    col = S.col('primary') if expr in ('love', 'alarm') else S.col('secondary')
+    cy = -146
+    bl = faces.blink(t, 5, 4.1)
+    for sx in (-1, 1):
+        ex = sx * 64
+        if expr == 'happy':
+            C.line(ctx, [(ex - 26, cy + 4), (ex, cy - 22), (ex + 26, cy + 4)], col, 14)
+        elif expr == 'deadpan':
+            flat(ctx, lambda ex=ex: C.rrect(ctx, ex - 30, cy - 7, 60, 14, 7), col)
+        elif expr == 'love':
+            flat(ctx, lambda ex=ex: C.heart_path(ctx, ex, cy - 4, 30), col)
         elif expr == 'thinking':
-            for i in range(3):                                      # three dots that take turns
-                C.circle(ctx, -36 + i * 36, my, 7 + 5 * max(0.0, C.wob(t, 1.3, -i * 1.3)), col)
-        elif expr == 'alarm':
-            flat(ctx, lambda: C.oval(ctx, 0, my, 20, 16), col)
+            flat(ctx, lambda ex=ex: C.rrect(ctx, ex - 22 + 12, cy - 40, 44, 58 * bl + 6, 14), col)
+        elif expr in ('awake', 'alarm'):
+            flat(ctx, lambda ex=ex: ctx.arc(ex, cy - 6, 34, 0, C.TAU), col)
+            flat(ctx, lambda ex=ex: ctx.arc(ex, cy - 6, 13, 0, C.TAU), 'night')
         else:
-            C.line(ctx, [(-30, my), (30, my)], col, 11)
+            flat(ctx, lambda ex=ex: C.rrect(ctx, ex - 22, cy - 34 * bl, 44, 62 * bl + 6, 14), col)
+    my = -80
+    if expr in ('happy', 'love'):
+        C.line(ctx, [(-34, my - 8), (-14, my + 8), (14, my + 8), (34, my - 8)], col, 11)
+    elif expr == 'thinking':
+        for i in range(3):                                      # three dots that take turns
+            C.circle(ctx, -36 + i * 36, my, 7 + 5 * max(0.0, C.wob(t, 1.3, -i * 1.3)), col)
+    elif expr == 'alarm':
+        flat(ctx, lambda: C.oval(ctx, 0, my, 20, 16), col)
+    else:
+        C.line(ctx, [(-30, my), (30, my)], col, 11)
 
 
 def agent(ctx, x, y, r, t=0.0, col='soft', seed=0):
@@ -166,7 +176,8 @@ def flame(ctx, x, y, s, t=0.0, seed=0):
 
 
 def post(ctx, x, y, w, h, who='founder', handle='@founder', text=None, likes='0', t=0.0, expr='happy', tag='post', liked=0.0, body=None):
-    """a post on a made-up social feed: a face, a handle, the words, a heart with a count. body(x, y, w, h) draws the middle instead of text."""
+    """a post on a made-up social feed: a face, a handle, the words, a heart with a count. body(x, y, w, h) draws the middle instead of text.
+    likes: the count, or (before, after, k) while it changes."""
     look.card(ctx, x, y, w, h, 'paper', tag=tag)
     r = min(h * 0.16, 62)
     avatar(ctx, x + 44 + r, y + 40 + r, r, who, expr, t)
@@ -179,7 +190,9 @@ def post(ctx, x, y, w, h, who='founder', handle='@founder', text=None, likes='0'
         C.text_lines(ctx, text, bx, by, bw, bh, 64, S.ink, 'display', 'l', pad=0.1)
     hy = y + h - 52
     heart(ctx, x + 74, hy - 8, 20 * (1 + 0.25 * liked), 'primary' if liked else 'muted')
-    C.text(ctx, likes, x + 108, hy + 10, 30, S.ink, 'display', 'l')
+    for words, a in ((likes, 1.0),) if isinstance(likes, str) else ((likes[0], 1 - likes[2]), (likes[1], likes[2])):
+        if a > 0:
+            C.text(ctx, words, x + 108, hy + 10, 30, C.alpha(S.ink, C.smooth(a)), 'display', 'l')
 
 
 def course(ctx, x, y, w, h, title, price='$499'):

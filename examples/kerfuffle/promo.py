@@ -63,13 +63,13 @@ def lurkers(ctx, t, rows, cols, r, x0, y0, dx, dy, drift=0.0, dim=1.0):
 # ---------- 1. the hook: 4,000 members, all asleep ----------
 def hook(ctx, t):
     look.backdrop(ctx, t)
-    lurkers(ctx, t, 5, 9, 76, 60, 96, 232, 222, drift=120 + t * 46)
+    lurkers(ctx, t, 5, 10, 76, 60, 96, 232, 222, drift=120 + t * 46)
     look.card(ctx, 470, 300, 980, 480, 'paper', 44, 'count')
     C.text_box(ctx, 'YOUR COMMUNITY HAS', 470, 330, 980, 90, 30, S.muted, 'text')
-    n = C.mix(3200, 4000, C.out_cubic(C.lin(t, -1.2, at('4,000') + 0.75)))
     hit = at('4,000') + 0.75
+    late = (hit - 0.12) % 0.2                              # the digits roll every 0.2 s, and the last roll ends on the hit
     with C.at(ctx, 960, 540, scale=1 + 0.06 * C.spring(t, hit, 3.0, 6.0)):
-        look.title(ctx, W.commas(n), 0, 78, 156, 'primary')
+        W.count(ctx, lambda u: C.mix(3200, 4000, C.out_cubic(C.lin(u + late, -1.2, hit - 0.12))), t - late, 0, 78, 156, 'primary', title=True)
     k = C.land(t, at('members') + 0.12, 0.3)
     if k > 0.01:
         with C.at(ctx, 960, 706, scale=k):
@@ -79,7 +79,7 @@ def hook(ctx, t):
 # ---------- 2. three of them talk ----------
 def three(ctx, t):
     look.backdrop(ctx, t)
-    lurkers(ctx, t, 5, 9, 76, 60, 96, 232, 222, drift=120 + t * 46, dim=0.22)
+    lurkers(ctx, t, 5, 10, 76, 60, 96, 232, 222, drift=120 + t * 46, dim=0.22)
     n = C.mix(4000, 3, C.out_cubic(C.lin(t, c1 - 0.1, at('3 of them') + 0.35)))
     w, h = C.pill_size('TALKING: 4,000', 46, 'display')
     look.card(ctx, 960 - w / 2, 110 - h / 2 + 20, w, h, 'ink', h / 2, 'talking')
@@ -149,7 +149,7 @@ def alone(ctx, t):
             W.chat_row(ctx, bx + 36, by + 36 + i * 150, bw - 72, 'You  ·  11 months ago' if i == 0 else 'You', msg, k=k, h=128,
                        avatar=lambda c, ax, ay, ar, ex=ex, i=i: member(c, ax, ay, ar, 'secondary', ex, t, seed=i, kind='you'), tag=f'row{i}')
     TALK.draw(ctx, t)
-    blip(ctx, 1440, 990, 1.2, 'worried' if t < at('themselves') else 'sad', t, look_at=(-1, -0.2))
+    blip(ctx, 1440, 990, 1.2, [(0, 'worried'), (at('themselves'), 'sad')], t, look_at=(-1, -0.2))
 
 
 # ---------- 5. Lurker Thaw ----------
@@ -162,9 +162,7 @@ def thaw(ctx, t):
     cast.lamp(ctx, 420, 930, on, t, h=560)
     hi = at('hi')
     awake = C.lin(t, at('one of them'), at('one of them') + 0.4)
-    ex = 'happy' if t > hi else 'surprised' if awake > 0.5 else 'sleepy'
-    col = C.mixc(C.mixc(S.muted, S.paper, 0.45), S.sky, C.smooth(awake))
-    member(ctx, cx, cy, r, col, ex, t, seed=5, asleep=awake < 0.5, online=None if awake < 0.5 else True, tag='lurker')
+    member(ctx, cx, cy, r, 'sky', [(0, 'surprised'), (hi, 'happy')], t, seed=5, asleep=1 - C.smooth(awake), online=True, tag='lurker')
     cast.ice_cube(ctx, cx, cy, r, melt)
     ty = at('types')
     if ty <= t < hi:                                         # typing: three dots that swell in turn
@@ -178,7 +176,7 @@ def thaw(ctx, t):
         with C.at(ctx, cx + 110, cy - 190, scale=C.out_back(k) * (1 + 0.05 * C.spring(t, hi + 0.3))):
             look.bubble(ctx, -20, -250, 330, 220, 'accent', 'bl', r=70, tag='hi')
             look.title(ctx, 'hi', 145, -92, 120, 'paper')
-    blip(ctx, 1600, 960, 1.05, 'joy' if t > hi else 'happy', t, wave=C.lin(t, hi, hi + 0.3), look_at=(-1, -0.3))
+    blip(ctx, 1600, 960, 1.05, [(0, 'happy'), (hi, 'joy')], t, wave=C.lin(t, hi, hi + 0.3), look_at=(-1, -0.3))
 
 
 # ---------- 6. Tumbleweed Alerts ----------
@@ -203,7 +201,7 @@ def tumble(ctx, t):
     if k > 0.01:
         with C.at(ctx, 1540, 500, scale=k * (1 + 0.05 * C.spring(t, m + 0.1)), rot=-0.04):
             W.stat(ctx, -260, -125, 520, 250, 'quiet for', '11 MONTHS', 'accent', 'ink')
-    blip(ctx, 1540, 1000, 0.92, 'deadpan' if t > m else 'surprised' if t > q else 'neutral', t, look_at=(-1, 0) if t < m else (0, 0))
+    blip(ctx, 1540, 1000, 0.92, [(0, 'neutral'), (q, 'surprised'), (m, 'deadpan')], t, look_at=(-1, 0) if t < m else (0, 0))
 
 CAM.punch(at('11 months') + 0.1, 0.04)
 
@@ -221,7 +219,7 @@ def detect(ctx, t):
     scan = C.inout(C.lin(t, at('finds') - 0.2, found))
     for i, x in enumerate(xs):
         if i == gi:
-            gary(ctx, x, y, r, 'proud' if t > at('badge') else 'joy', t, online=True, talk=0.6 * max(0, C.wob(t, 3.0)) if at('replies') < t < at('and gives') else 0)
+            gary(ctx, x, y, r, [(0, 'joy'), (at('badge'), 'proud')], t, online=True, talk=0.6 * max(0, C.wob(t, 3.0)) if at('replies') < t < at('and gives') else 0)
         else:
             member(ctx, x, y, r, asleep=True, t=t, seed=i + 3)
     sx = C.mix(xs[0], xs[gi], scan)
@@ -268,10 +266,12 @@ def results(ctx, t):
     if k1 > 0.01:
         h1 = max(full / 41, 16) * k1
         look.block(ctx, lambda: C.rrect(ctx, x0, base - h1, bw, h1, 6), 'secondary')
-        C.text_box(ctx, '1', x0, base - h1 - 96, bw, 80, 64, S.ink, 'display')
-        C.text_box(ctx, 'BEFORE', x0, base + 14, bw, 56, 26, S.ink, 'text')
+        shown = C.alpha(S.ink, C.smooth(k1))
+        C.text_box(ctx, '1', x0, base - h1 - 96, bw, 80, 64, shown, 'display')
+        C.text_box(ctx, 'BEFORE', x0, base + 14, bw, 56, 26, shown, 'text')
     a0 = at('41')
-    k2 = C.out_cubic(C.lin(t, a0 - 0.15, a0 + 0.7))
+    k2 = C.out_cubic(C.lin(t, a0 - 0.15, a0 + 0.7) ** 1.4)
+    named = C.smooth(C.lin(t, a0 - 0.15, a0 + 0.15))           # its number and its name come in with it
     if k2 > 0.001:
         x1 = x0 + 370
         h2 = full * k2
@@ -285,11 +285,11 @@ def results(ctx, t):
             look.ink(ctx, lambda: C.rrect(ctx, x1, base - h2, bw, h2, 10))
             with C.at(ctx, x1 + bw / 2, base - gh / 2, scale=C.out_back(gk)):
                 gary(ctx, 0, 0, 84, 'joy', t)
-        C.text_box(ctx, f'{int(round(C.mix(1, 41, k2)))}', x1, base - h2 - 106, bw, 90, 72, S.ink, 'display')
-        C.text_box(ctx, 'AFTER', x1, base + 14, bw, 56, 26, S.ink, 'text')
+        C.text_box(ctx, f'{int(round(C.mix(1, 41, k2)))}', x1, base - h2 - 106, bw, 90, 72, C.alpha(S.ink, named), 'display')
+        C.text_box(ctx, 'AFTER', x1, base + 14, bw, 56, 26, C.alpha(S.ink, named), 'text')
         g = at('Gary', 3)
         say(ctx, '39 of these', x1 - 10, base - 250, 30, C.lin(t, g - 0.1, g + 0.2), 'accent', 'br')
-    blip(ctx, 250, 1000, 0.95, 'deadpan' if t > at('39') else 'joy', t, wave=0 if t > at('39') else C.lin(t, up, up + 0.3), look_at=(1, -0.4))
+    blip(ctx, 250, 1000, 0.95, [(0, 'joy'), (at('39'), 'deadpan')], t, wave=0 if t > at('39') else C.lin(t, up, up + 0.3), look_at=(1, -0.4))
 
 
 # ---------- 9. the small print ----------
@@ -299,7 +299,7 @@ def small_print(ctx, t):
         look.card(ctx, -620, -230, 1240, 460, 'paper', 20, 'fine')
         look.label(ctx, 'THE SMALL PRINT', -570, -150, 22, 'muted', 'mono', 'l')
         C.rect(ctx, -570, -124, 1140, 4, S.muted)
-        said = sum(1 for w in T.find('Kerfuffle cannot make people like you') if w.t0 <= t + 0.05)
+        said = [C.smooth(C.lin(t, w.t0 - 0.12, w.t0 + 0.08)) for w in T.find('Kerfuffle cannot make people like you')]     # each word darkens as it is said
         lines = [['*', 'KERFUFFLE', 'CANNOT', 'MAKE'], ['PEOPLE', 'LIKE', 'YOU.']]
         size = min(62, C.fit_size(' '.join(lines[0]), 1040, 62, 'display'))
         n = 0
@@ -307,9 +307,10 @@ def small_print(ctx, t):
             full = ' '.join(ws)
             x0, y0 = -C.text_w(full, size, 'display') / 2, -10 + i * size * 1.7
             C.text(ctx, full, x0, y0, size, C.alpha(S.muted, 0.28), 'display', 'l')       # the whole line, faint: nothing shifts
-            k = sum(1 for j, w in enumerate(ws) if w == '*' or n + j - (1 if i == 0 else 0) < said)
-            if k:
-                C.text(ctx, ' '.join(ws[:k]), x0, y0, size, S.ink, 'display', 'l')            # the words said so far, on top
+            for j, w in enumerate(ws):                                                    # the words said so far, on top
+                k = 1.0 if w == '*' else said[n + j - (1 if i == 0 else 0)]
+                if k > 0:
+                    C.text(ctx, w, x0 + C.text_w(' '.join(ws[:j] + ['']), size, 'display'), y0, size, C.alpha(S.ink, k), 'display', 'l')
             n += len(ws) - (1 if i == 0 else 0)
     blip(ctx, 1560, 1010, 0.9, 'smug', t, look_at=(-1, -0.5))
 
@@ -353,7 +354,7 @@ def effects(ctx, t):
             C.text_box(ctx, '# pets', -250, 150, 500, 100, 44, S.ink, 'display')
             for side in (-1, 1):                              # a member with cat ears
                 look.block(ctx, lambda side=side: C.poly(ctx, [(side * 100, -150), (side * 92, -230), (side * 28, -166)]), 'primary', shadow=False)
-            member(ctx, 0, -70, 104, 'primary', 'love' if eat > 0.5 else 'happy', t, seed=9, tag='cat')
+            member(ctx, 0, -70, 104, 'primary', [(0, 'happy'), ((sw + at('everything', 2) + 0.5) / 2, 'love')], t, seed=9, tag='cat')
             for side in (-1, 1):                              # whiskers
                 for j in (-1, 1):
                     look.ink(ctx, lambda side=side, j=j: (ctx.move_to(side * 60, -30 + j * 8), ctx.line_to(side * 128, -30 + j * 26)), lw=5)
@@ -407,17 +408,3 @@ SFX_DB = -15
 
 def post(fr, t):
     return fx.grain(fr, t, S.grain)
-
-# Found by the first forensics pass on the rendered file (10 Dec 2026): the counter's last digits, expressions and a bar label that swap in one frame, karaoke words that darken in one frame. The film was approved as it is,
-# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
-KNOWN = 'found by the first forensics pass, left as approved'
-FORENSICS = [
-    (0.58, 0.88, KNOWN),
-    (1.32, 1.62, KNOWN),
-    (1.68, 1.98, KNOWN),
-    (18.78, 19.08, KNOWN),
-    (19.88, 20.18, KNOWN),
-    (37.32, 37.62, KNOWN),
-    (40.85, 41.15, KNOWN),
-    (41.35, 42.25, KNOWN),
-]

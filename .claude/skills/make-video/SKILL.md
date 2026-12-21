@@ -224,6 +224,10 @@ phone), make a quick MP4 of the same thing, `python -m motionkit.preview films/<
 and send the file itself. A preview is never the delivery. Do not render the master until they approve the film in
 the preview.
 
+**Before any preview**, `python -m motionkit.forensics --draw films/<slug>/film.py --strip out/found.png` finds what
+appears, vanishes or jumps in one frame, straight from the code, in a minute or two. Fix each one; list only what is
+meant.
+
 **Then the master, once.** Before the render, go through `docs/CRAFT.md`, section 6, at full size. Then
 `python -m motionkit.render films/<slug>/film.py --out out/<slug>.mp4 --max-mb 28`, only when every check
 passes. After the render the forensics check the file itself (pops, jumps, frozen stretches, dips, and the sound

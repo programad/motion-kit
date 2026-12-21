@@ -42,6 +42,23 @@ Calls made for the owner, with the options that were not taken, so any of them c
 - **Not taken:** one generator per item everywhere (it would change how every approved film looks); a check on the drawn
   frames (a spark that jumps looks like a spark that is new).
 
+### The flickers in four approved films are fixed, not listed
+- The first file check (10 Dec) found one-frame changes in Kerfuffle, One User, the goat film and Thank you, and each
+  film listed them as known. The owner chose to have them fixed, with a preview of each film before any new render.
+- **Chosen:** the same pictures and the same timing, with the changes eased: faces follow a plan, cards and bubbles
+  swell in and still land on their word, counters roll. Two were real faults: the "hill wipe" of the goat film was
+  grass drawn hundreds of times too big for eleven frames (a division by the depth still in sight), and the wall of
+  sleeping members in Kerfuffle was too narrow to wrap out of sight. The goats now set off in another order and end
+  in the same places. The lists are gone; One User keeps two entries, for what is meant.
+- **Not taken:** wider thresholds (they would hide the same faults in the next film); fading the goats through each
+  other (see-through bodies in the middle of the picture).
+
+### The file check can run without a file
+- **Chosen:** `forensics --draw film.py` draws the frames at half size and makes them as small as the decoded ones. On
+  the goat film it names the same moments as the rendered file.
+- **Not taken:** quarter size, which is faster, but a shake or a tilt in `post()` then moves by whole pixels and
+  reads as 17 jumps that are not in the film.
+
 ### An empty branch is named, not failed
 - **Chosen:** `tools/check_history.py` lists a branch that holds nothing beyond `main` and passes. A cloud session's harness
   makes one on its own and cannot delete it, so the check failed on every push and was read past. A branch with one commit of its own still fails.
@@ -78,11 +95,9 @@ Calls made for the owner, with the options that were not taken, so any of them c
   new Seams pass; a fast puck and a leaping blob no longer count as pops (they arrive from the next cell).
 - **Found and fixed:** in the shared scenes, city lights, sticky notes, mugs, red code lines and notifications that
   switched in one frame, and a terminal log that jumped a whole line at a time (late-night desk, terminal, phone).
-- **Found and left for a later round** (listed in each film's `FORENSICS` with this reason, so a re-render is not
-  blocked, and tracked in an issue): the Kerfuffle promo (expressions that swap in one frame, a bar label, karaoke
+- **Found and left for a later round** (fixed on 21 Dec, see above): the Kerfuffle promo (expressions that swap in one frame, a bar label, karaoke
   words that darken in one frame, the last digits of the counter), One User (small jumps and pops in the later
-  verses) and the goat film (a goat's head at 101.7 s, the end of the hill wipe at 125.2 s). These films were
-  approved as they are; changing them is the owner's call.
+  verses) and the goat film (a goat's head at 101.7 s, the end of the hill wipe at 125.2 s).
 - **Not taken:** stopping the render itself (the file is written, then the delivery stops: the frames cost minutes);
   a perceptual model (slow, and the grid finds what a viewer sees at phone size).
 

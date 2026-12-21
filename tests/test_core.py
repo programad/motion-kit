@@ -75,6 +75,15 @@ class Numbers(unittest.TestCase):
         self.steady(lambda ctx, k: widgets.ticker(ctx, 1000, 350, 120, 80, k=k, prev=999, fill=self.INK))
         self.steady(lambda ctx, k: data.odometer(ctx, 998.5 + 2 * k, 350, 120, 80, self.INK, align='l', min_digits=4, tight=True))
 
+    def test_a_comma_keeps_its_tail(self):
+        style.load(os.path.join(ROOT, 'examples', 'one-user', 'brand.json'))       # a font whose comma hangs low
+        def lowest(draw):
+            ctx, pixels = picture(700, 300)
+            draw(ctx)
+            return np.nonzero(pixels()[..., 3].any(axis=1))[0].max()
+        self.assertEqual(lowest(lambda ctx: widgets.ticker(ctx, 1000, 350, 200, 120, fill=self.INK)),
+                         lowest(lambda ctx: C.text(ctx, ',', 350, 200, 120, self.INK, 'display')))
+
     def test_a_count_comes_to_rest_on_whole_digits(self):
         for sep in (',', '.'):
             draw = lambda v, fn: columns(lambda ctx: fn(ctx, v))
@@ -133,6 +142,14 @@ class Gauge(unittest.TestCase):
         lit = np.abs(shots[1] - shots[0]).max(axis=2) > 60
         self.assertGreater(lit[:200].sum(), 500)                 # over the top, from the first tick to the middle one
         self.assertLess(lit[330:].sum(), 20)                     # and nothing under the hub
+
+
+class Swell(unittest.TestCase):
+    def test_a_big_thing_never_covers_a_third_of_its_way_in_a_frame(self):
+        k = [C.swell(i / 15) for i in range(16)]                       # half a second
+        self.assertLess(max(b - a for a, b in zip(k, k[1:])), 0.2)
+        self.assertAlmostEqual(k[0], 0.0); self.assertAlmostEqual(k[-1], 1.0)
+        self.assertTrue(1.0 < max(k) < 1.1)
 
 
 class Lock(unittest.TestCase):

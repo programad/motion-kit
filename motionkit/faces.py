@@ -119,7 +119,10 @@ SWAP = 0.2          # seconds an expression change takes: the old face fades int
 
 
 def expr_at(plan, t):
-    """[(t0, name), ...] -> (name before, name after, k 0..1) at t: the change at each t0 is eased over SWAP s"""
+    """[(t0, name), ...] -> (name before, name after, k 0..1) at t: the change at each t0 is eased over SWAP s. One
+    name instead of a plan is that face all the time"""
+    if isinstance(plan, str):
+        return plan, plan, 1.0
     plan = sorted(plan)
     cur = plan[0][1]
     for t0, name in plan[1:]:
@@ -133,7 +136,7 @@ def expr_at(plan, t):
 
 def acting(ctx, cx, cy, r, plan, t, **kw):
     """face() that follows a plan of expressions [(t0, name), ...], each change eased over SWAP seconds (a cross-fade,
-    so a face never swaps in one frame); kw as face()"""
+    so a face never swaps in one frame), or one name; kw as face()"""
     a, b, k = expr_at(plan, t)
     if a == b or k >= 0.999:
         face(ctx, cx, cy, r, b, t, **kw); return

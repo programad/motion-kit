@@ -15,7 +15,8 @@ S = style.load(os.path.join(HERE, 'brand.json'))
 # ---------- Blip, the mascot: a speech bubble on two feet ----------
 def blip(ctx, x, y, s=1.0, expr='happy', t=0.0, wave=0.0, lean=0.0, squash=0.0, look_at=(0, 0), talk=0.0, color='primary', tag='blip'):
     """x, y: the ground point between the feet. s=1: 250 px tall. wave 0..1 lifts the right arm.
-    lean: radians. squash: + is flatter and wider (a landing), - is taller."""
+    lean: radians. squash: + is flatter and wider (a landing), - is taller. expr: a face, or a plan [(t0, name), ...]
+    whose changes are eased (faces.acting), here and in member()."""
     sway = 0.02 * C.wob(t, 0.35, 1.0)                       # alive at rest: a slow side-to-side sway, never a bob
     with C.at(ctx, x, y, scale=s, rot=lean + sway):
         C.soft_shadow(ctx, 0, 4, 120, 16, 0.18)
@@ -30,15 +31,16 @@ def blip(ctx, x, y, s=1.0, expr='happy', t=0.0, wave=0.0, lean=0.0, squash=0.0, 
                 C.rrect(ctx, -122, -186, 244, 186, 74)
                 C.poly(ctx, [(-106, -36), (-58, -8), (-132, 26)])                   # the bubble's tail
             look.block(ctx, body, color)
-            faces.face(ctx, 0, -100, 84, expr, t, seed=1, look_at=look_at, talk=talk)
+            faces.acting(ctx, 0, -100, 84, expr, t, seed=1, look_at=look_at, talk=talk)
         C.log_box(ctx, -125, -252, 250, 252, tag)
 
 
 # ---------- members: profile tiles with a face ----------
 def member(ctx, x, y, r, color='secondary', expr='neutral', t=0.0, seed=0, kind=None, online=None, asleep=False, look_at=(0, 0), tag=None, talk=0.0):
     """x, y: the centre. r: half the tile. kind: None, 'gary', 'bot' or 'you'. online: True / False puts a status dot.
-    asleep: a lurker, grey, with a floating z."""
-    col = C.mixc(S.muted, S.paper, 0.45) if asleep else S.col(color)
+    asleep: a lurker, grey, with a floating z; a number between 1 and 0 while it wakes up."""
+    asleep = float(asleep)
+    col = C.mixc(S.col(color), C.mixc(S.muted, S.paper, 0.45), asleep)
     with C.at(ctx, x, y, rot=0.03 * C.wob(t, 0.3, seed * 1.7)):
         if kind == 'bot':
             look.ink(ctx, lambda: (ctx.move_to(0, -r), ctx.line_to(0, -r * 1.42)), lw=7)
@@ -47,8 +49,10 @@ def member(ctx, x, y, r, color='secondary', expr='neutral', t=0.0, seed=0, kind=
             look.block(ctx, lambda: (ctx.move_to(-r * 0.5, -r * 0.92), ctx.curve_to(-r * 0.4, -r * 1.45, r * 0.1, -r * 1.5, r * 0.05, -r * 1.05),
                                      ctx.curve_to(r * 0.3, -r * 1.4, r * 0.65, -r * 1.25, r * 0.5, -r * 0.92), ctx.close_path()), 'ink', shadow=False)
         look.block(ctx, lambda: C.rrect(ctx, -r, -r, 2 * r, 2 * r, r * 0.46), col)
-        e = 'sleepy' if asleep else expr
-        faces.face(ctx, 0, r * 0.04 if kind != 'gary' else -r * 0.04, r * 0.92, e, t, seed=seed + 2, look_at=look_at, blinks=not asleep, talk=talk)
+        for e, a in (('sleepy', asleep), (expr, 1 - asleep)):
+            if a > 0.001:
+                C.group(ctx, lambda: faces.acting(ctx, 0, r * 0.04 if kind != 'gary' else -r * 0.04, r * 0.92, e, t, seed=seed + 2, look_at=look_at,
+                                                  blinks=not asleep, talk=talk), a)
         if kind == 'gary':                                   # round glasses and a moustache
             gy = -r * 0.13
             for side in (-1, 1):
@@ -68,12 +72,12 @@ def member(ctx, x, y, r, color='secondary', expr='neutral', t=0.0, seed=0, kind=
             look.block(ctx, lambda: C.poly(ctx, [(-r * 0.42, -r * 0.96), (-r * 0.5, -r * 1.42), (-r * 0.2, -r * 1.18), (0, -r * 1.52),
                                                  (r * 0.2, -r * 1.18), (r * 0.5, -r * 1.42), (r * 0.42, -r * 0.96)]), 'accent', shadow=False)
         if online is not None:
-            look.block(ctx, lambda: ctx.arc(r * 0.82, r * 0.82, r * 0.2, 0, C.TAU), 'secondary' if online else 'muted', shadow=False, lw=5)
+            C.group(ctx, lambda: look.block(ctx, lambda: ctx.arc(r * 0.82, r * 0.82, r * 0.2, 0, C.TAU), 'secondary' if online else 'muted', shadow=False, lw=5), 1 - asleep)
         if asleep:
             for i in range(2):
                 k = (t * 0.45 + i * 0.5) % 1.0
                 C.group(ctx, lambda i=i, k=k: C.text(ctx, 'z', r * (0.8 + 0.5 * k), -r * (0.9 + 0.9 * k), r * (0.2 + 0.14 * k), S.muted, 'display'),
-                        math.sin(math.pi * k))
+                        asleep * math.sin(math.pi * k))
         C.log_box(ctx, -r, -r, 2 * r, 2 * r, tag or kind or 'member')
 
 

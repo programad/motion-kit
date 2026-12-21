@@ -520,9 +520,14 @@ def cloud(ctx, x, y, s, col=WHITE, drift=0.0):
             ctx.new_path(); ctx.arc(x + lx * u, y + ly * u, lr * u, 0, 2 * math.pi); ctx.fill()
 
 
+MEADOW_MIN = 300                    # px: the shallowest field a tuft is sized for
+
+
 def meadow(ctx, y, t=0.0, col=hexc('7BE07B'), seed=4):
     """grass from the line y down to the bottom of the picture: a far hill, a near field that deepens toward the
-    viewer, tufts and a few flowers. It is ground, so it runs off the sides on purpose (drawn under bleed())."""
+    viewer, tufts and a few flowers. It is ground, so it runs off the sides on purpose (drawn under bleed()). A meadow
+    that rises into the picture (y near or below the bottom) comes up as one sheet: its field keeps a depth of its own,
+    because a tuft sized by the strip still in sight grows taller than the picture."""
     import random as _r
     with bleed():
         far = mixc(col, hexc('BFF6C8'), 0.45)
@@ -532,9 +537,9 @@ def meadow(ctx, y, t=0.0, col=hexc('7BE07B'), seed=4):
         ctx.new_path(); ctx.move_to(-40, y + 26)
         ctx.curve_to(W * 0.3, y - 8, W * 0.6, y + 44, W + 40, y + 4); ctx.line_to(W + 40, H + 40); ctx.line_to(-40, H + 40); ctx.close_path()
         ctx.set_source(lgrad(0, y, 0, H, [(0, tone(col, 0.1)), (1, tone(col, -0.22))])); ctx.fill()
-        rng = _r.Random(seed)
+        rng = _r.Random(seed); deep = max(MEADOW_MIN, H - y)
         for i in range(46):
-            gx = rng.uniform(0, W); gy = rng.uniform(y + 50, H - 10); k = 0.6 + 0.9 * (gy - y) / max(1.0, H - y)
+            gx = rng.uniform(0, W); gy = rng.uniform(y + 50, y + deep - 10); k = 0.6 + 0.9 * (gy - y) / deep
             sw = 3 * math.sin(t * 1.3 + i)
             for j in (-1, 0, 1):
                 strand(ctx, [(gx + j * 7 * k, gy), (gx + j * 13 * k + sw, gy - (20 + 6 * (j == 0)) * k)], 4.5 * k, tone(col, -0.28 if j else -0.16))

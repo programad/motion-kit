@@ -1036,7 +1036,17 @@ python -m motionkit.craft --selftest                      # each check catches i
 one frame (a **pop**), a **jump** of the whole picture, a **frozen** stretch, a brightness **dip**, and the sound
 more than 20 ms off the song at the start or the end. Cuts, seams, camera punches and shakes and the film's `HOLDS`
 are skipped; a meant finding goes in `FORENSICS = [(t0, t1, 'why')]`. `--strip out/found.png` crops each finding
-at full size: before, on it, after. Every delivered file opens from black over 0.5 s and closes to black over 1.5 s, picture
+at full size: before, on it, after.
+
+You don't have to render first: `--draw` reads the same thing straight from the code, with the frames drawn at half
+size. A three-minute film takes about two minutes on four cores. Run it before you show anyone a preview.
+
+```bash
+python -m motionkit.forensics --draw film.py --strip out/found.png   # before any render (picture only, 16:9 films)
+python -m motionkit.forensics --draw film.py --all                   # the findings the film lists as meant, too
+```
+
+Every delivered file opens from black over 0.5 s and closes to black over 1.5 s, picture
 and sound together; `FADES = (in, out)` in a film changes the lengths and `FADES = None` leaves them out. The render adds them
 after the checks and the forensics, so frame 1 is still checked as the hook. Its first run found pops in four of the shared scenes (lights, notes and mugs
 switching on in one frame, a log that jumped a line at a time); they are fixed.

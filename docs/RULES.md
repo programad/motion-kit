@@ -68,8 +68,23 @@ broken; the others are for whoever writes the film (you, or Claude).
   scene eases each item in over its own stretch of the dial, never `int(n * dial)` items at once); a face changes
   expression over 0.2 s (`faces.acting`, `figure.expr_at`); a number rolls (`widgets.ticker`). A finding that is
   meant goes in `FORENSICS` with a reason. **check**
+- **Look for pops before the preview, not after the render**: `python -m motionkit.forensics --draw film.py` draws the
+  film small and finds them in a minute or two. A finding on an approved film is fixed in the code, never listed as
+  "known": `FORENSICS` is only for what is meant (a camera flash, a card that turns edge-on), with the reason.
+- **A big thing swells in** (`core.swell`): a card, a speech bubble or a person covers half its way in one frame with
+  `out_back` over 0.3 s, and on a sixth of the screen that is a flicker. Give it `swell` over 0.5 s, 0.7 s for a third
+  of the screen, start a bubble at half its size while it fades in, and end it on the word it belongs to.
+- **An overshoot never lifts a figure off its frame**: a bust that hops up in a photo or a window is drawn a little past
+  its lower edge, or a strip of background flashes under it.
+- **Things that wrap wrap outside the picture**: a wall that scrolls round is at least one tile wider than the screen
+  and the tile, or its last column appears in one frame at the edge.
+- **Ground that rises comes up as one sheet**: size a tuft by the field's own depth, never by the strip still in sight,
+  which is near zero as it enters (grass taller than the picture covered a whole film for eleven frames).
+- **A crowd that arrives fills its nearest places first**, so nobody walks through someone who already stands, and
+  the order in which they are drawn never changes while they overlap.
 - **The pops the file check found most often**, and their fix: a pose switched by name on a time test
-  (`'cheer' if t > x else 'stand'`) jumps, so change pose with `figure.act_at`; a screen face that shows a
+  (`'cheer' if t > x else 'stand'`) jumps, so change pose with `figure.act_at`; a face switched the same way takes a
+  plan (`faces.acting(ctx, ..., [(0, 'happy'), (hit, 'joy')], t)`); a karaoke word darkens over 0.2 s; a screen face that shows a
   picture (a sum, a map) cross-fades into it over 0.3 s instead of swapping; things set on a table or a shelf land
   one after another, each eased down from above, never all at once.
 - **A hit has a contact** (`Track.contact`): a wind-up, a strike on the hit frame, a rebound; the light or the wave

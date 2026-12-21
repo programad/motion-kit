@@ -48,12 +48,16 @@ def bg(ctx, t, col='bg'):
     base = S.col(col)
     look.backdrop(ctx, t, col, tint=C.mixc(base, S.soft, 0.10 + 0.12 * T.pulse(t)))
 
-def pop(ctx, x, y, k, fn, rot=0.0, scale=1.0):
-    """draw fn() around x, y, growing in as k goes 0..1"""
+def pop(ctx, x, y, k, fn, rot=0.0, scale=1.0, curve=C.out_back):
+    """draw fn() around x, y, growing in as k goes 0..1 (a big thing: curve=C.swell, over 0.5 s)"""
     if k <= 0.01:
         return
-    with C.at(ctx, x, y, scale=scale * C.out_back(C.clamp(k)), rot=rot):
+    with C.at(ctx, x, y, scale=scale * max(0.01, curve(C.clamp(k))), rot=rot):
         C.group(ctx, fn, min(1.0, k * 3))
+
+def bubble_in(k):
+    """the scale and the strength of a speech bubble as k goes 0..1: it swells from half its size, over half a second"""
+    return dict(scale=0.5 + 0.5 * C.swell(k)), C.smooth(k * 1.4)
 
 def sparkle(ctx, x, y, r, k, col='accent'):
     pop(ctx, x, y, k, lambda: flat(ctx, lambda: C.star_path(ctx, 0, 0, r, r * 0.36, 4), col), rot=0.3 * (1 - k))
@@ -110,7 +114,7 @@ def built(ctx, t):
     k = C.lin(t, cut[1], cut[2])
     mins = int(C.mix(9 * 60, 47 * 60 + 59, k))                 # Saturday 09:00 to Sunday 23:59
     look.pill(ctx, ('SAT ' if mins < 1440 else 'SUN ') + f'{mins // 60 % 24:02d}:{mins % 60:02d}', 330, 350, 54, 'ink', 'accent', 'mono')
-    person(ctx, 800, 1130, 1.7, 'founder', 'happy' if t < at('caffeine') else 'shock', t, look_at=(0.8, 0.3),
+    person(ctx, 800, 1130, 1.7, 'founder', [(0, 'happy'), (at('caffeine'), 'shock')], t, look_at=(0.8, 0.3),
            hands=((-70 + 10 * C.wob(t, 2.6), -150), (86 + 10 * C.wob(t, 2.6, 2.0), -150)))
     desk(ctx, 900)
     ai(ctx, 1380, 902, 1.5, 'happy', t, glow=T.pulse(t))
@@ -166,13 +170,13 @@ B3 = L(3, (130, 790, 860, 240), 5, None, rows=2, enter='rise', accent={'fame'})
 
 def posted(ctx, t):
     bg(ctx, t)
-    pk = C.land(t, cut[3] + 0.4, 0.3)
+    pk = C.land(t, cut[3] + 0.5, 0.5, C.swell)
     if pk > 0.01:
         with C.at(ctx, 560, 480, scale=0.6 + 0.4 * pk):
-            C.group(ctx, lambda: (post_card(ctx, -430, -250, 860, 500, likes='0', t=t, body=lambda *a: None), tape(ctx, 250, -250, 170)), min(1.0, pk * 3))
+            C.group(ctx, lambda: (post_card(ctx, -430, -250, 860, 500, likes='0', t=t, body=lambda *a: None), tape(ctx, 250, -250, 170)), C.smooth(pk))
     w = at('waited')
     fast = C.lin(t, w, w + 0.5)
-    person(ctx, 1440, 1080, 1.6, 'founder', 'happy' if t < w else 'neutral' if t < at('fame') else 'worried', t, look_at=(-1, -0.2), hands=((-60, -120), (70, -120)))
+    person(ctx, 1440, 1080, 1.6, 'founder', [(0, 'happy'), (w, 'neutral'), (at('fame'), 'worried')], t, look_at=(-1, -0.2), hands=((-60, -120), (70, -120)))
     with C.at(ctx, 1440, 1080 - 120 * 1.6 - 60):                # the phone he keeps checking
         look.block(ctx, lambda: C.rrect(ctx, -60, -100, 120, 200, 18), 'ink', shadow_k=0.5)
         flat(ctx, lambda: C.rrect(ctx, -50, -90, 100, 180, 12), 'secondary')
@@ -201,8 +205,8 @@ def liked(ctx, t):
             x, sp, t0, s = r.uniform(40, 1880), r.uniform(260, 520), cut[4] + r.uniform(0, 4.2), r.uniform(18, 46)
             if t > t0:
                 heart(ctx, x + 30 * C.wob(t, 0.5, i), 1140 - (t - t0) * sp, s, ('primary', 'soft', 'paper')[i % 3], 0.3 * C.wob(t, 0.4, i))
-    n = 10000 * C.out_cubic(C.lin(t, at('Ten') - 0.2, at('liked') + 0.3))
-    big_number(ctx, 130, 320, 800, 400, 'LIKES', W.commas(n), 'primary')
+    big_number(ctx, 130, 320, 800, 400, 'LIKES', '', 'primary')
+    W.count(ctx, lambda u: 10000 * C.out_cubic(C.lin(u, at('Ten') - 0.2, at('liked') + 0.3)), t, 530, 626, C.fit_size('10,000', 720, 230, 'display'), 'primary')
     for i in range(9):                                        # the founders who liked it
         kk = C.out_back(C.lin(t, f0 + i * 0.07, f0 + 0.35 + i * 0.07))
         x = 150 + i * 203
@@ -274,8 +278,8 @@ def receipt(ctx, x, y, w, h, t, note_k):
 
 def pays_a(ctx, t):
     bg(ctx, t)
-    person(ctx, 430, 1080, 1.7, 'mom', 'joy' if t > at('recipes') else 'happy', t, look_at=(0.8, 0))
-    k = C.out_cubic(C.lin(t, at('pays') - 0.3, at('pays') + 0.05))
+    person(ctx, 430, 1080, 1.7, 'mom', [(0, 'happy'), (at('recipes'), 'joy')], t, look_at=(0.8, 0))
+    k = C.out_cubic(C.lin(t, cut[7] - 0.15, at('pays') + 0.05))    # already on its way in at the cut
     with C.at(ctx, 960 + (1 - k) * 1100, 320, rot=-0.02):
         receipt(ctx, 0, 0, 800, 430, t, C.lin(t, at('thinks'), at('thinks') + 0.4))
     A7.draw(ctx, t); B7.draw(ctx, t)
@@ -310,7 +314,7 @@ def stuff_a(ctx, t):
                     person(ctx, 0, 150, 1.0, 'founder', 'proud', t, logo=True)
             C.text_box(ctx, name, -250, 120, 500, 90, 46, S.ink, 'display')
             look.pill(ctx, sub, 0, 248, 28, 'accent', 'ink', 'text', shadow=False)
-        pop(ctx, x + 250, 660, C.lin(t, hit - 0.05, hit + 0.25), card, rot=(-0.03, 0.02, -0.02)[i])
+        pop(ctx, x + 250, 660, C.lin(t, hit - 0.25, hit + 0.25), card, rot=(-0.03, 0.02, -0.02)[i], curve=C.swell)
     A8.draw(ctx, t)
 
 
@@ -322,8 +326,8 @@ def mom_a1(ctx, t):
     bg(ctx, t)
     with C.bleed():
         look.block(ctx, lambda: C.rrect(ctx, 630, 110, 660, 1100, 330), 'night')
-    hi = C.lin(t, MOM1 - 0.1, MOM1 + 0.25)
-    person(ctx, 960, 1080, 1.95, 'mom', 'joy' if t > MOM1 else 'happy', t, hands=((160 + 14 * C.wob(t, 1.1), -345),) if hi > 0.5 else ())
+    hi = C.out_back(C.lin(t, MOM1 - 0.15, MOM1 + 0.25))        # she lifts her hand and waves
+    person(ctx, 960, 1080, 1.95, 'mom', [(0, 'happy'), (MOM1, 'joy')], t, hands=((C.mix(128, 160, hi) + 14 * hi * C.wob(t, 1.1), C.mix(60, -345, hi)),) if hi > 0 else ())
     look.pill(ctx, 'USER #1', 960, 960, 40, 'accent', 'ink', 'display')
     for i, (hx, hy, hs) in enumerate(((640, 250, 34), (1300, 200, 46), (700, 640, 26), (1260, 700, 30))):
         pop(ctx, hx, hy, C.lin(t, MOM1 + i * 0.08, MOM1 + 0.3 + i * 0.08), lambda hs=hs: heart(ctx, 0, 0, hs))
@@ -338,7 +342,7 @@ MOM2 = at('mom', 2)
 
 def mom_a2(ctx, t):
     bg(ctx, t)
-    person(ctx, 400, 1080, 1.5, 'founder', 'happy' if t < MOM2 else 'proud', t, look_at=(1, -0.3), hands=((230, -250),))
+    person(ctx, 400, 1080, 1.5, 'founder', [(0, 'happy'), (MOM2, 'proud')], t, look_at=(1, -0.3), hands=((230, -250),))
     cx, cy, r = 1400, 520, 290
     k = C.inout(C.lin(t, at('one', 1, 48.0) - 0.2, at('user', 1, 49.0) + 0.6))       # the pie fills up: it is all one slice
     look.block(ctx, lambda: ctx.arc(cx, cy, r, 0, C.TAU), 'night')
@@ -428,12 +432,13 @@ C13 = L(13, (660, 620, 470, 280), 8, None, rows=3, enter='drop', accent={'quite'
 def asked(ctx, t):
     bg(ctx, t, 'night')
     q, th = at("Who's"), at('It thought')
-    person(ctx, 400, 1080, 1.5, 'founder', 'happy' if t < th else 'neutral', t, look_at=(1, 0), talk=0.7 * max(0.0, C.wob(t, 3.1)) if q < t < th - 0.6 else 0.0)
-    k = C.lin(t, q - 0.25, q)
+    person(ctx, 400, 1080, 1.5, 'founder', [(0, 'happy'), (th, 'neutral')], t, look_at=(1, 0), talk=0.7 * max(0.0, C.wob(t, 3.1)) if q < t < th - 0.6 else 0.0)
+    k = C.lin(t, q - 0.5, q)
     if k > 0.01:
-        with C.at(ctx, 540, 560, scale=C.out_back(k)):
-            look.bubble(ctx, 0, -310, 630, 300, 'paper', 'bl', r=60, tag='question')
-    ai(ctx, 1480, 940, 1.7, 'neutral' if t < th else 'thinking', t)
+        size, a = bubble_in(k)
+        with C.at(ctx, 540, 560, **size):
+            C.group(ctx, lambda: look.bubble(ctx, 0, -310, 630, 300, 'paper', 'bl', r=60, tag='question'), a)
+    ai(ctx, 1480, 940, 1.7, [(0, 'neutral'), (th, 'thinking')], t)
     if t >= th:
         pk = C.lin(t, th, th + 0.3)
         C.group(ctx, lambda: (W.progress(ctx, 1240, 962, 480, 28, 0.02 + 0.07 * C.lin(t, th, cut[14]), 'secondary', 'paper'),
@@ -476,7 +481,7 @@ def chart(ctx, t):
             flat(ctx, lambda: ctx.arc(0, 10, 170, 0, C.TAU), 'primary')
             if sm > 0.01:
                 def her():
-                    faces.face(ctx, 0, 16, 170, 'joy' if t > at('smile') else 'happy', t, 3)
+                    faces.acting(ctx, 0, 16, 170, [(0, 'happy'), (at('smile'), 'joy')], t, seed=3)
                     for sx in (-1, 1):
                         look.ink(ctx, lambda sx=sx: ctx.arc(sx * 62, -2, 46, 0, C.TAU), lw=9)
                     C.line(ctx, [(-16, -6), (16, -6)], S.ink, 9)
@@ -490,16 +495,18 @@ B15 = L(15, (1040, 395, 720, 220), 5, None, rows=[2, 2, 1], enter='slam', style=
 def pre(ctx, t):
     bg(ctx, t, 'night')
     a, b = at('I said'), at('it said')
-    person(ctx, 380, 1080, 1.45, 'founder', 'proud' if t < b else 'worried' if t < at('pre-user') else 'shock', t, look_at=(1, 0.2), talk=0.7 * max(0.0, C.wob(t, 3.0)) if a < t < b - 0.3 else 0.0)
-    ai(ctx, 1500, 1000, 1.5, 'neutral' if t < b else 'deadpan', t)
-    k = C.lin(t, a - 0.25, a)
+    person(ctx, 380, 1080, 1.45, 'founder', [(0, 'proud'), (b, 'worried'), (at('pre-user'), 'shock')], t, look_at=(1, 0.2), talk=0.7 * max(0.0, C.wob(t, 3.0)) if a < t < b - 0.3 else 0.0)
+    ai(ctx, 1500, 1000, 1.5, [(0, 'neutral'), (b, 'deadpan')], t)
+    k = C.lin(t, a - 0.5, a)
     if k > 0.01:
-        with C.at(ctx, 300, 430, scale=C.out_back(k)):
-            look.bubble(ctx, 0, -340, 700, 330, 'paper', 'bl', r=60, tag='said')
-    k = C.lin(t, b - 0.25, b)
+        size, al = bubble_in(k)
+        with C.at(ctx, 300, 430, **size):
+            C.group(ctx, lambda: look.bubble(ctx, 0, -340, 700, 330, 'paper', 'bl', r=60, tag='said'), al)
+    k = C.lin(t, b - 0.5, b)
     if k > 0.01:
-        with C.at(ctx, 1800, 635, scale=C.out_back(k)):
-            look.bubble(ctx, -800, -260, 800, 260, 'paper', 'br', r=60, tag='no')
+        size, al = bubble_in(k)
+        with C.at(ctx, 1800, 635, **size):
+            C.group(ctx, lambda: look.bubble(ctx, -800, -260, 800, 260, 'paper', 'br', r=60, tag='no'), al)
     A15.draw(ctx, t); B15.draw(ctx, t)
 
 
@@ -508,7 +515,7 @@ B16 = L(16, (580, 500, 960, 250), 6, None, rows=2, enter='pop', style='plain', f
 
 def comment(ctx, t):
     bg(ctx, t)
-    k = C.land(t, cut[16] + 0.4, 0.3)
+    k = C.land(t, cut[16] + 0.7, 0.7, C.swell)
     if k > 0.01:
         with C.at(ctx, 960, 560, scale=0.7 + 0.3 * k):
             def card():
@@ -519,8 +526,8 @@ def comment(ctx, t):
                 C.text(ctx, 'commented just now', -388, -100, 26, S.muted, 'text-medium', 'l')
                 heart(ctx, -640, 215, 20)
                 C.text(ctx, '1 like (also Mom)', -604, 228, 26, S.muted, 'text', 'l')
-            C.group(ctx, card, min(1.0, k * 3))
-    person(ctx, 1700, 1080, 0.9, 'founder', 'worried' if t < at('computer') else 'deadpan', t, look_at=(-1, -0.4))
+            C.group(ctx, card, C.smooth(k))
+    person(ctx, 1700, 1080, 0.9, 'founder', [(0, 'worried'), (at('computer'), 'deadpan')], t, look_at=(-1, -0.4))
     A16.draw(ctx, t); B16.draw(ctx, t)
 
 
@@ -569,7 +576,7 @@ def pays_b(ctx, t):
                 C.text(ctx, '+$9.00', 880, y + 52, 34, S.col('primary'), 'display', 'r')
             with C.at(ctx, (1 - k) * -60, 0):
                 C.group(ctx, row, min(1.0, k * 2))
-    person(ctx, 1430, 1080, 1.35, 'mom', 'joy' if t > at('recipes', 2) else 'happy', t, look_at=(-0.8, 0.2), hands=((-190, -120),))
+    person(ctx, 1430, 1080, 1.35, 'mom', [(0, 'happy'), (at('recipes', 2), 'joy')], t, look_at=(-0.8, 0.2), hands=((-190, -120),))
     A18.draw(ctx, t); B18.draw(ctx, t)
 
 
@@ -603,7 +610,7 @@ def mom_b1(ctx, t):
     k = C.land(t, hit, 0.3)
     if k > 0.01:
         with C.at(ctx, 420, 475, scale=k):
-            avatar(ctx, 0, 0, 62, 'mom', 'joy' if t > m else 'happy', t)
+            avatar(ctx, 0, 0, 62, 'mom', [(0, 'happy'), (m, 'joy')], t)
         C.group(ctx, lambda: C.text(ctx, 'MOM', 520, 504, 64, S.ink, 'display', 'l'), min(1.0, k * 2))
     ck = C.lin(t, m - 0.3, m)
     if ck > 0.01:                                             # her crown comes down on the word
@@ -618,9 +625,9 @@ B21 = L(21, (110, 300, 300, 560), 4, None, rows=4, enter='left', accent={'mom'})
 def mom_b2(ctx, t):
     bg(ctx, t)
     m = at('mom', 1, cut[21])
-    person(ctx, 760, 1080, 1.6, 'founder', 'happy' if t < m else 'proud', t, look_at=(0.6, 0))
+    person(ctx, 760, 1080, 1.6, 'founder', [(0, 'happy'), (m, 'proud')], t, look_at=(0.6, 0))
     pat = 26 * C.wob(t, 0.9)
-    person(ctx, 1370, 1080, 1.6, 'mom', 'joy' if t > m else 'happy', t, look_at=(-1, 0), hands=((-330 + pat, -345),))
+    person(ctx, 1370, 1080, 1.6, 'mom', [(0, 'happy'), (m, 'joy')], t, look_at=(-1, 0), hands=((-330 + pat, -345),))
     k = C.land(t, m, 0.3)
     if k > 0.01:
         with C.at(ctx, 1060, 330, scale=k * (1 + 0.06 * C.spring(t, m))):
@@ -705,16 +712,17 @@ BRO = at('Bro')
 
 def back(ctx, t):
     bg(ctx, t)
-    pk = C.land(t, cut[25] + 0.4, 0.3)
+    pk = C.land(t, cut[25] + 0.6, 0.6, C.swell)
     if pk > 0.01:
         lk = C.lin(t, at('back', 1, cut[25]) + 0.3, at('back', 1, cut[25]) + 0.6)
         with C.at(ctx, 530, 530, scale=0.6 + 0.4 * pk):
-            C.group(ctx, lambda: (post_card(ctx, -420, -290, 840, 580, likes='1 (Mom)' if lk > 0.5 else '0', t=t, expr='joy', liked=lk, body=lambda *a: None), tape(ctx, 0, -290, 170)), min(1.0, pk * 3))
-    ai(ctx, 1430, 1000, 1.7, 'neutral' if t < BRO else 'deadpan', t)
-    k = C.lin(t, BRO - 0.25, BRO)
+            C.group(ctx, lambda: (post_card(ctx, -420, -290, 840, 580, likes=('0', '1 (Mom)', lk), t=t, expr='joy', liked=lk, body=lambda *a: None), tape(ctx, 0, -290, 170)), C.smooth(pk))
+    ai(ctx, 1430, 1000, 1.7, [(0, 'neutral'), (BRO, 'deadpan')], t)
+    k = C.lin(t, BRO - 0.5, BRO)
     if k > 0.01:
-        with C.at(ctx, 1760, 550, scale=C.out_back(k)):
-            look.bubble(ctx, -700, -320, 700, 300, 'paper', 'br', r=70, tag='bro')
+        size, a = bubble_in(k)
+        with C.at(ctx, 1760, 550, **size):
+            C.group(ctx, lambda: look.bubble(ctx, -700, -320, 700, 300, 'paper', 'br', r=70, tag='bro'), a)
     A25.draw(ctx, t); P25.draw(ctx, t); C25.draw(ctx, t); N25.draw(ctx, t)
 
 CAM.punch(BRO, 0.03)
@@ -740,12 +748,12 @@ def night(ctx, t):
     big_number(ctx, 1250, 90, 500, 350, 'TOTAL USERS', '1')
     wake = C.inout(C.lin(t, BUZZ + 0.3, BUZZ + 0.8))
     with C.bleed():
-        person(ctx, 800, 1120, 1.45, 'founder', 'sleepy' if wake < 0.5 else 'shock', t, tilt=0.32 * (1 - wake), look_at=(1, -0.6))
+        person(ctx, 800, 1120, 1.45, 'founder', [(0, 'sleepy'), (BUZZ + 0.55, 'shock')], t, tilt=0.32 * (1 - wake), look_at=(1, -0.6))
     for i in range(3):
         ph = (t * 0.45 + i / 3) % 1.0
         C.group(ctx, lambda: C.text(ctx, 'z', 1020 + ph * 90, 650 - ph * 150, 30 + ph * 34, S.paper, 'hand'), math.sin(math.pi * ph) * (1 - wake))
     desk(ctx, 850)
-    ai(ctx, 1500, 852, 1.3, 'neutral' if t < BUZZ else 'alarm', t, glow=1.0 if t > BUZZ else 0.0)
+    ai(ctx, 1500, 852, 1.3, [(0, 'neutral'), (BUZZ, 'alarm')], t, glow=C.smooth(C.lin(t, BUZZ, BUZZ + 0.25)))
     cup(ctx, 1160, 850, 0.9, t, steam=False)
     W.toast(ctx, 'NEW SIGNUP!', 1025, 330, 44, 'accent', 'ink', 'primary', C.lin(t, BUZZ, BUZZ + 0.35))
 
@@ -774,12 +782,12 @@ def dad(ctx, t):
     bg(ctx, t)
     k = C.out_cubic(C.lin(t, cut[27] - 0.2, at('Dad') + 0.25))
     with C.bleed():
-        person(ctx, 1560 + (1 - k) * 700, 1080, 1.65, 'dad', 'proud' if t < HUND else 'joy', t, look_at=(-1, 0), hands=((-170, -200),))
+        person(ctx, 1560 + (1 - k) * 700, 1080, 1.65, 'dad', [(0, 'proud'), (HUND, 'joy')], t, look_at=(-1, 0), hands=((-170, -200),))
     with C.at(ctx, 1560 + (1 - k) * 700 - 170 * 1.65, 1080 - 200 * 1.65 - 90):    # his phone: done
         look.block(ctx, lambda: C.rrect(ctx, -62, -104, 124, 208, 18), 'ink', shadow_k=0.5)
         flat(ctx, lambda: C.rrect(ctx, -52, -94, 104, 188, 12), 'secondary')
         C.line(ctx, [(-24, 4), (-6, 24), (28, -22)], S.ink, 12)
-    f = C.inout(C.lin(t, SIGN - 0.15, SIGN + 0.15))             # the counter turns over
+    f = C.smooth(C.lin(t, SIGN - 0.3, SIGN + 0.3))              # the counter turns over
     with C.at(ctx, 420, 560, sx=1.0, sy=max(abs(1 - 2 * f), 0.02)):
         big_number(ctx, -290, -260, 580, 520, 'TOTAL USERS', '1' if f < 0.5 else '2', 'primary')
     stamp(ctx, '+100%', 985, 470, 80, HUND, t, rot=-0.1, fill='accent', col='ink')
@@ -829,16 +837,16 @@ def frames(ctx, t, who_l, who_r, kl, kr, expr='joy'):
             look.block(ctx, lambda x=x: C.rrect(ctx, x - 260, 300, 520, 900, 40), 'night')
             if k > 0.01:
                 with C.clip(ctx, lambda x=x: C.rrect(ctx, x - 260, 300, 520, 900, 40)):
-                    person(ctx, x, 1080 + (1 - C.out_back(k)) * 700, 1.45, who, expr, t)
+                    person(ctx, x, 1080 + (1 - C.swell(k)) * 700, 1.45, who, expr, t)
         C.text_box(ctx, 'USER 1' if who == 'mom' else 'USER 2', x - 260, 310, 520, 70, 26, S.muted, 'mono')
 
 def two_a(ctx, t):
     bg(ctx, t)
-    frames(ctx, t, 'dad', 'mom', C.lin(t, DAD1 - 0.3, DAD1), C.lin(t, MOMX - 0.3, MOMX))
-    k = C.lin(t, TWO - 0.3, TWO)
+    frames(ctx, t, 'dad', 'mom', C.lin(t, DAD1 - 0.5, DAD1), C.lin(t, MOMX - 0.5, MOMX))
+    k = C.lin(t, TWO - 0.5, TWO)
     if k > 0.01:
-        with C.at(ctx, 960, 510, scale=(2.0 - C.out_cubic(k)) * (1 + 0.04 * C.spring(t, TWO))):
-            C.group(ctx, lambda: big_number(ctx, -220, -230, 440, 460, 'TOTAL USERS', '2', 'primary'), min(1.0, k * 2.5))
+        with C.at(ctx, 960, 510, scale=(1.3 - 0.3 * C.inout(k)) * (1 + 0.04 * C.spring(t, TWO))):
+            C.group(ctx, lambda: big_number(ctx, -220, -230, 440, 460, 'TOTAL USERS', '2', 'primary'), C.smooth(k))
     A29.draw(ctx, t); B29.draw(ctx, t)
 
 CAM.punch(TWO, 0.05)
@@ -856,11 +864,11 @@ def photo(ctx, t):
         tape(ctx, 0, -440, 200)
         with C.clip(ctx, lambda: ctx.rectangle(-450, -390, 900, 640)):
             C.rect(ctx, -450, -390, 900, 640, S.col('night'))
-            kd, km = C.out_back(C.lin(t, DAD2 - 0.3, DAD2)), C.out_back(C.lin(t, MOM7 - 0.3, MOM7))
-            happy = t > MOM7
-            person(ctx, -285, 250 + (1 - km) * 800, 1.22, 'mom', 'joy' if happy else 'happy', t, look_at=(0.5, 0))
+            kd, km = C.swell(C.lin(t, DAD2 - 0.5, DAD2)), C.swell(C.lin(t, MOM7 - 0.5, MOM7))
+            mood = [(0, 'happy'), (MOM7, 'joy')]
+            person(ctx, -285, 250 + (1 - km) * 800, 1.22, 'mom', mood, t, look_at=(0.5, 0))
             person(ctx, 285, 250 + (1 - kd) * 800, 1.22, 'dad', 'proud', t, look_at=(-0.5, 0))
-            person(ctx, 0, 300, 1.42, 'founder', 'joy' if happy else 'happy', t, logo=True)
+            person(ctx, 0, 300, 1.42, 'founder', mood, t, logo=True)
         C.text_box(ctx, 'the whole user base', -450, 270, 900, 150, 60, S.ink, 'hand')
     A30.draw(ctx, t); B30.draw(ctx, t)
 
@@ -875,10 +883,10 @@ V32 = L(32, (450, 640, 400, 190), 2, 4, rows=1, enter='grow', style='plain', fil
 N32 = L(32, (900, 640, 600, 190), 4, None, rows=2, enter='pop', style='plain', fill='ink', fname='hand', upper=False)
 FIVE, CALL = at('five'), at('call')
 
-def review_card(ctx, t, stars):
+def review_card(ctx, t, stars, mood='joy'):
     look.card(ctx, 380, 260, 1160, 600, 'paper', tag='review')
     tape(ctx, 960, 260, 200)
-    avatar(ctx, 520, 390, 92, 'mom', 'happy' if stars < 5 else 'joy', t)
+    avatar(ctx, 520, 390, 92, 'mom', mood, t)
     C.text(ctx, 'Mom', 650, 386, 58, S.ink, 'display', 'l')
     look.pill(ctx, 'VERIFIED USER', 790, 448, 24, 'secondary', 'ink', 'mono', shadow=False)
     W.stars(ctx, 960, 560, 52, 5, 5, C.mixc(S.paper, S.muted, 0.35))        # five empty places
@@ -886,18 +894,18 @@ def review_card(ctx, t, stars):
 
 def review(ctx, t):
     bg(ctx, t)
-    k = C.land(t, cut[31] + 0.4, 0.3)
+    k = C.land(t, cut[31] + 0.35, 0.7, C.swell)               # half there at the cut: no dark gap after the photo
     if k > 0.01:
         with C.at(ctx, 960, 560, scale=0.7 + 0.3 * k):
             ctx.translate(-960, -560)
-            C.group(ctx, lambda: review_card(ctx, t, 5 * C.lin(t, FIVE, at('stars') + 0.55)), min(1.0, k * 3))
+            C.group(ctx, lambda: review_card(ctx, t, 5 * C.lin(t, FIVE, at('stars') + 0.55), [(0, 'happy'), (at('stars') + 0.55, 'joy')]), C.smooth(k))
     A31.draw(ctx, t); B31.draw(ctx, t)
 
 def call(ctx, t):
     bg(ctx, t)
     review_card(ctx, t, 5)
     ringing(ctx, t, 1688, 620, 0.78)
-    person(ctx, 235, 1080, 0.9, 'founder', 'happy' if t < CALL else 'shock', t, look_at=(1, -0.5))
+    person(ctx, 235, 1080, 0.9, 'founder', [(0, 'happy'), (CALL, 'shock')], t, look_at=(1, -0.5))
     A32.draw(ctx, t); V32.draw(ctx, t); N32.draw(ctx, t)
 
 def ringing(ctx, t, x, y, s):
@@ -948,42 +956,8 @@ def post(fr, t):
     fr = fx.grain(fr, t, S.grain)
     if FLASH - 0.08 <= t < FLASH + 0.6:                        # the camera flash of the family photo
         fr = fx.flash(fr, 0.75 * (C.lin(t, FLASH - 0.08, FLASH) if t < FLASH else 1 - C.out_cubic(C.lin(t, FLASH, FLASH + 0.6))))
-    if t > DUR - 1.2:                                          # the picture leaves with the music
-        fr = fx.flash(fr, C.smooth(C.lin(t, DUR - 1.2, DUR - 0.1)), (0, 0, 0))
     return fr
 
-# Found by the first forensics pass on the rendered file (10 Dec 2026): jumps on the beat pulses of the backdrop, and small one-frame changes in the verses. The film was approved as it is,
-# so these are listed rather than changed; fixing them is a later round (docs/decisions.md, Forensics thresholds).
-KNOWN = 'found by the first forensics pass, left as approved'
-FORENSICS = [
-    (10.12, 10.42, KNOWN),
-    (16.12, 16.42, KNOWN),
-    (22.45, 22.75, KNOWN),
-    (22.85, 23.15, KNOWN),
-    (23.72, 24.02, KNOWN),
-    (24.22, 24.52, KNOWN),
-    (39.32, 39.62, KNOWN),
-    (40.02, 40.32, KNOWN),
-    (40.72, 41.02, KNOWN),
-    (65.72, 66.02, KNOWN),
-    (67.52, 67.82, KNOWN),
-    (75.08, 75.38, KNOWN),
-    (77.92, 78.45, KNOWN),
-    (79.72, 80.02, KNOWN),
-    (81.08, 81.38, KNOWN),
-    (99.62, 99.92, KNOWN),
-    (99.95, 100.25, KNOWN),
-    (105.28, 105.58, KNOWN),
-    (122.98, 123.28, KNOWN),
-    (125.32, 125.62, KNOWN),
-    (127.65, 127.95, KNOWN),
-    (135.78, 136.08, KNOWN),
-    (139.02, 139.32, KNOWN),
-    (142.45, 142.75, KNOWN),
-    (149.85, 150.15, KNOWN),
-    (152.35, 152.65, KNOWN),
-    (152.98, 153.28, KNOWN),
-    (158.75, 159.05, KNOWN),
-    (161.35, 161.65, KNOWN),
-    (170.85, 171.15, KNOWN),
-]
+
+FORENSICS = [(SIGN - 0.2, SIGN + 0.2, 'the counter card turns over: edge on, the dark wall shows for a moment'),
+             (FLASH - 0.1, FLASH + 0.35, 'the camera flash of the family photo')]

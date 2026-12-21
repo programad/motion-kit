@@ -136,6 +136,7 @@ class Block:
                 elif way == 'slam':
                     sc = 1 + (1 - C.out_cubic(k)) * 1.3
                     rot = (1 - C.out_cubic(k)) * 0.12 * (1 if i % 2 else -1)
+                    a = C.smooth(k * 1.5)                      # it comes in twice its size: any faster and a big word flashes
                 elif way == 'drop':
                     dy = -(1 - e) * s * 1.2
                 elif way == 'rise':

@@ -4,6 +4,9 @@ still lines up with the song.
     python -m motionkit.forensics out/film.mp4 --film film.py     # the picture and the sound, against the film
     python -m motionkit.forensics out/film.mp4                    # the picture only (cuts are guessed)
     python -m motionkit.forensics out/film.mp4 --film film.py --strip out/found.png   # and a sheet of each finding
+    python -m motionkit.forensics --draw film.py [--all] [--strip out/found.png]      # before any render: the picture
+                                                              # drawn at half size, in a minute or two; --all: listed
+                                                              # findings too
 
 The renderer runs it after every `--out`. It decodes the film small (160x90, grey), compares every frame with its
 neighbours in a 16 x 9 grid of cells, and reports with their times:
@@ -21,7 +24,7 @@ and the film's HOLDS are skipped. A finding that is meant (a smash cut to black,
 a hit) is listed in the film's `FORENSICS = [(t0, t1, 'why')]`. Every number here was set on the kit's own films:
 docs/decisions.md.
 """
-import argparse, os, subprocess, sys, tempfile
+import argparse, multiprocessing as mp, os, subprocess, sys, tempfile
 import numpy as np
 
 W, H, GW, GH = 160, 90, 16, 9
@@ -44,6 +47,29 @@ def decode(path):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-vf', f'scale={W}:{H}:flags=area,format=gray',
                           '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.uint8).reshape(-1, H, W), fps
+
+
+def _drawn_part(args):
+    """frames a to b of a film, drawn k times the size of a decoded one and made as small and grey, in a worker"""
+    from . import core as C, render
+    a, b, k = args
+    out = np.empty((b - a, H, W), np.uint8)
+    for i in range(a, b):
+        fr = render.frame(i / C.FPS, k * W / C.W)[..., :3].reshape(H, k, W, k, 3).mean(axis=(1, 3), dtype=np.float32)
+        out[i - a] = (16 + fr @ np.float32((0.0722, 0.7152, 0.2126)) * 219 / 255 + 0.5).astype(np.uint8)
+    return out
+
+
+def drawn(m, k=6, jobs=None):
+    """the frames of a loaded film as decode() gives them, drawn from the code: no render needed. A 16:9 film only.
+    k: drawn k times their size, 6 is half of 1080p (at a quarter, a shake or a tilt in post() moves by whole pixels
+    that are big enough to look like jumps)"""
+    from . import core as C
+    if C.W * 9 != C.H * 16:
+        raise SystemExit('--draw reads 16:9 films only: check the rendered file of this one')
+    n = int(round(m.DUR * C.FPS))
+    with mp.get_context('fork').Pool(jobs or os.cpu_count() or 1) as pool:
+        return np.concatenate(pool.map(_drawn_part, [(a, min(n, a + 30), k) for a in range(0, n, 30)], chunksize=1)), float(C.FPS)
 
 
 def _cells(d):
@@ -239,10 +265,11 @@ def sound(path, m):
     return out
 
 
-def check(path, m=None, quiet=False):
+def check(path, m=None, quiet=False, listed=False):
     """every finding on a rendered film: [(t, kind, why)], printed. m: the loaded film (render.load), for its cuts,
-    seams, HOLDS, FORENSICS and song"""
-    frames, fps = decode(path)
+    seams, HOLDS, FORENSICS and song. path None: the film is drawn small instead of read from a file (no sound).
+    listed: report the findings the film lists in FORENSICS too"""
+    frames, fps = decode(path) if path else drawn(m)
     cuts, windows, holds = [], [], []
     if m is not None:
         seams = getattr(m, '_seams', [])
@@ -253,13 +280,14 @@ def check(path, m=None, quiet=False):
         # a hit is meant to jolt: a camera punch or shake (and the flash that comes with it) is not a finding
         windows += [(pt - 0.1, pt + 0.2) for pt, *_ in getattr(cam, 'punches', [])]
         windows += [(st - 0.05, st + 0.2) for st, *_ in getattr(cam, 'shakes', [])]
-        windows += [(s[0], s[1]) for s in seams] + [(a, b) for a, b, *_ in getattr(m, 'FORENSICS', [])]
+        windows += [(s[0], s[1]) for s in seams]
+        windows += [] if listed else [(a, b) for a, b, *_ in getattr(m, 'FORENSICS', [])]
         holds = [(a, b) for a, b, *_ in getattr(m, 'HOLDS', [])]
     found = picture(frames, fps, cuts, windows, holds)
-    if m is not None:
+    if m is not None and path:
         found += sound(path, m)
     if found or not quiet:
-        print(f'FORENSICS {os.path.basename(path)}: {len(frames)} frames, {len(found)} finding{"" if len(found) == 1 else "s"}')
+        print(f'FORENSICS {os.path.basename(path or m._dir)}: {len(frames)} frames, {len(found)} finding{"" if len(found) == 1 else "s"}')
         for t, kind, why in found[:80]:
             print(f'  {t:7.2f}s  {kind:7s} {why}')
         if len(found) > 80:
@@ -268,7 +296,10 @@ def check(path, m=None, quiet=False):
 
 
 def _grab(path, t):
-    """one frame of the film at t as an (h, w, 3) uint8 RGB array"""
+    """one frame of the film at t as an (h, w, 3) uint8 RGB array (path None: drawn from the loaded film)"""
+    if path is None:
+        from . import core as C, render
+        return render.frame(max(0.0, np.ceil(t * C.FPS - 1e-3) / C.FPS), 0.5)[..., 2::-1]
     w, h = (int(v) for v in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
                                             'stream=width,height', '-of', 'csv=p=0', path], capture_output=True,
                                            text=True, check=True).stdout.strip().split(','))
@@ -281,7 +312,7 @@ def strip(path, found, out, fps=30.0):
     """the review sheet of the findings: per finding, the frame before, the frame of it and the frame after, at full
     size, cropped round the place it names (the whole frame for a jump, a dip or a sync finding)"""
     import cairo, re
-    rows = [f for f in found if f[1] != 'sync'][:24]
+    rows = [f for f in found if f[1] != 'sync'][:60]
     if not rows:
         return None
     cw, ch, pad, lab = 420, 236, 10, 40
@@ -315,15 +346,19 @@ def strip(path, found, out, fps=30.0):
 def main():
     """the command line: check one rendered film"""
     ap = argparse.ArgumentParser(description='check a rendered film: pops, jumps, freezes, dips and sound sync')
-    ap.add_argument('video')
+    ap.add_argument('video', nargs='?', help='the rendered film')
+    ap.add_argument('--draw', metavar='FILM', help='check a film.py before it is rendered: its frames are drawn small')
+    ap.add_argument('--all', action='store_true', help='report the findings listed in the film\'s FORENSICS too')
     ap.add_argument('--strip', help='write a review sheet of the findings (before, at, after, cropped) to this PNG')
     ap.add_argument('--film', help='the film.py it was rendered from (its cuts, seams, HOLDS, FORENSICS and song)')
     a = ap.parse_args()
+    if bool(a.video) == bool(a.draw):
+        ap.error('give a rendered video, or --draw film.py')
     m = None
-    if a.film:
+    if a.film or a.draw:
         from . import render
-        m = render.load(a.film)
-    found = check(a.video, m)
+        m = render.load(a.draw or a.film)
+    found = check(a.video, m, listed=a.all)
     if a.strip and found:
         print(strip(a.video, found, a.strip))
     sys.exit(1 if found else 0)
