@@ -279,12 +279,15 @@ def picture(ctx, x, y, w, h, kind='hills', frame=None):
     return {'inside': b}
 
 
-def window(ctx, x, y, w, h, night=0.0, t=0.0, curtains='soft', blind=0.0):
+def window(ctx, x, y, w, h, night=0.0, t=0.0, curtains='soft', blind=0.0, outside=False, lit=0.0):
     """A window on an inside wall, centred on (x, y): the sky of the hour behind glazing bars (clouds by day, stars
     and a moon as night goes to 1), a sill, curtains that breathe (None for none), a blind that comes down with blind
-    0..1. Returns anchors: glass (box), sill (x, y, w)."""
+    0..1. outside=True is the same window seen from the street: no sky in it, the room's curtains behind the glass, the
+    pane pale by day and warm as `lit` goes to 1. Returns anchors: glass (box), sill (x, y, w)."""
     s = look.S()
     n = C.clamp(night)
+    if outside:
+        return _window_out(ctx, x, y, w, h, n, curtains, blind, C.clamp(lit), t)
     b = (x - w / 2, y - h / 2, w, h)
     frame = C.mixc(s.paper, s.muted, 0.12)
     look.block(ctx, lambda: C.rrect(ctx, b[0] - w * 0.04, b[1] - w * 0.04, w * 1.08, h + w * 0.08, w * 0.02), frame, shadow=False)
@@ -296,8 +299,7 @@ def window(ctx, x, y, w, h, night=0.0, t=0.0, curtains='soft', blind=0.0):
             sx, sy = b[0] + r.random() * w, b[1] + r.random() * h * 0.8
             tw = 0.6 + 0.4 * C.wob(t, 0.5, i)
             C.circle(ctx, sx, sy, w * 0.008, C.alpha(s.paper, n * tw))
-        C.circle(ctx, b[0] + w * 0.74, b[1] + h * 0.26, w * 0.07, C.alpha(s.paper, n))
-        C.circle(ctx, b[0] + w * 0.71, b[1] + h * 0.24, w * 0.06, C.alpha(sky, n))
+        amb.crescent(ctx, b[0] + w * 0.74, b[1] + h * 0.26, w * 0.07, C.alpha(s.paper, n))
         for i in range(2):                                    # two clouds drifting, gone by night
             cx = b[0] + ((t * w * 0.012 * (1 + i * 0.6) + w * (0.2 + 0.55 * i)) % (w * 1.5)) - w * 0.25
             cy = b[1] + h * (0.25 + 0.3 * i)
@@ -323,6 +325,42 @@ def window(ctx, x, y, w, h, night=0.0, t=0.0, curtains='soft', blind=0.0):
             for q in (0.02, 0.07):
                 C.line(ctx, [(ex + sgn * w * q, b[1] - w * 0.06), (ex + sgn * w * q + sway * 0.5, b[1] + h + w * 0.1)], C.alpha(s.ink, 0.08), w * 0.008)
     return {'glass': b, 'sill': (b[0] - w * 0.08, b[1] + h + w * 0.03, w * 1.16)}
+
+
+def _window_out(ctx, x, y, w, h, n, curtains, blind, lit, t):
+    """a house's window from the street: the frame, the dim or lit room, its curtains and blind behind the glass, a
+    reflection by day, the bars, the sill"""
+    s = look.S()
+    b = (x - w / 2, y - h / 2, w, h)
+    dark = lambda c: C.mixc(c, C.mixc(_tone('night'), s.ink, 0.35), 0.4 * n)
+    frame = dark(C.mixc(s.paper, s.muted, 0.12))
+    warm = C.mixc(s.accent, s.paper, 0.45)
+    look.block(ctx, lambda: C.rrect(ctx, b[0] - w * 0.05, b[1] - w * 0.05, w * 1.1, h + w * 0.1, w * 0.02), frame, shadow=False)
+    room = C.mixc(C.mixc(C.mixc(_tone('sky'), s.ink, 0.45), _tone('night'), 0.5 * n), warm, lit * (0.94 + 0.06 * C.wob(t, 0.3)))
+    with C.clip(ctx, lambda: ctx.rectangle(*b)):
+        C.rect(ctx, *b, room)
+        if curtains:
+            cc = C.mixc(C.mixc(s.col(curtains), room, 0.35 - 0.2 * lit), warm, 0.25 * lit)
+            for sgn in (-1, 1):
+                ex, sway = x + sgn * w * 0.5, w * 0.008 * C.wob(t, 0.2, sgn)
+                ctx.new_path(); ctx.move_to(ex + sgn * 2, b[1]); ctx.line_to(ex - sgn * w * 0.24, b[1])
+                ctx.curve_to(ex - sgn * w * 0.25, b[1] + h * 0.45, ex - sgn * w * 0.1 + sway, b[1] + h * 0.6, ex - sgn * w * 0.13 + sway, b[1] + h)
+                ctx.line_to(ex + sgn * 2, b[1] + h); ctx.close_path(); C.fill(ctx, cc)
+                for q in (0.05, 0.11):
+                    C.line(ctx, [(ex - sgn * w * q, b[1]), (ex - sgn * w * q + sway * 0.5, b[1] + h)], C.alpha(s.ink, 0.1), w * 0.01)
+        if blind > 0.01:
+            bh = h * C.clamp(blind)
+            C.rect(ctx, b[0], b[1], w, bh, C.mixc(C.mixc(s.paper, s.muted, 0.25), room, 0.25))
+            for i in range(int(bh / (h * 0.06)) + 1):
+                C.rect(ctx, b[0], b[1] + i * h * 0.06, w, h * 0.008, C.alpha(s.ink, 0.12))
+        a = 0.2 * (1 - lit) * (1 - 0.8 * n)                      # the sky's reflection on the glass
+        for u0, u1 in ((0.12, 0.42), (0.52, 0.62)):
+            C.poly(ctx, [(b[0] + w * u0, b[1] + h), (b[0] + w * (u0 + 0.4), b[1]), (b[0] + w * (u1 + 0.4), b[1]), (b[0] + w * u1, b[1] + h)])
+            C.fill(ctx, C.alpha(s.paper, a))
+    C.rect(ctx, x - w * 0.018, b[1], w * 0.036, h, frame)
+    C.rect(ctx, b[0], y - w * 0.018, w, w * 0.036, frame)
+    C.rect(ctx, b[0] - w * 0.09, b[1] + h + w * 0.04, w * 1.18, w * 0.05, dark(C.mixc(s.paper, s.muted, 0.3)), w * 0.01)
+    return {'glass': b, 'sill': (b[0] - w * 0.09, b[1] + h + w * 0.04, w * 1.18)}
 
 
 def rug(ctx, x, y, w, h, col='soft', trim='paper'):

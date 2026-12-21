@@ -7,7 +7,7 @@ first box: x, y, w), label (box), mailbox, person_h. Options: door (0..1 opens t
 """
 import math
 from motionkit import core as C, look, amb, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow, come
+from motionkit.scenes import tone, hour, fit, landscape, glow, come
 
 STANDINS = {'visitor': 'stand'}
 
@@ -59,14 +59,16 @@ def back(ctx, t, dial=0.0, **o):
     A = layout()
     e = _eve(dial)
     gy, ph = A['ground'], A['person_h']
-    sky = C.mixc(C.mixc(tone('sky'), C.mixc(s.primary, s.soft, 0.5), 0.6 * e), s.ink, 0.3 * e)
+    top, bot = hour(0.72 * e)
+    sky = C.mixc(top, bot, 0.4)                                # what stands far off takes the sky's colour
     with C.bleed():
-        C.rect(ctx, -300, -300, W + 600, H + 600, sky)
+        ctx.set_source(C.lgrad(0, 0, 0, gy, [(0, top), (1, bot)]))
+        ctx.rectangle(-300, -300, W + 600, H + 600); ctx.fill()
     amb.clouds(ctx, t, n=3, seed=5, col=C.mixc(s.paper, sky, 0.25 + 0.3 * e), y=(H * 0.05, H * 0.3), size=(H * 0.1, H * 0.18))
     with C.bleed():
         B.skyline(ctx, -200, A['wall_x0'] + 50, gy, ph * 0.9, seed=9, col=C.mixc(sky, s.ink, 0.2), lit=e, t=t, gap=0.3)
-        B.fence(ctx, -200, A['wall_x0'] + 20, gy, ph * 0.36, col=C.mixc(s.paper, s.muted, 0.15))
-        B.tree(ctx, *A['tree'], ph * 1.5, 'round', t=t, seed=1, shadow=False)
+        B.fence(ctx, -200, A['wall_x0'] + 20, gy, ph * 0.36, col=C.mixc(s.paper, s.muted, 0.15), lit=e)
+        B.tree(ctx, *A['tree'], ph * 1.5, 'round', t=t, seed=1, shadow=False, lit=e)
         # the ground: lawn, then the path that runs to the camera
         C.rect(ctx, -300, gy, W + 600, H - gy + 300, C.mixc(tone('plant'), s.ink, 0.1 + 0.3 * e))
         dxm = A['doorx']
@@ -75,28 +77,27 @@ def back(ctx, t, dial=0.0, **o):
         C.fill(ctx, C.mixc(C.mixc(tone('floor'), s.paper, 0.3), s.ink, 0.25 * e))
         # the wall, from its corner to past the right edge, with a plinth and the eave's shade
         wx0 = A['wall_x0']
-        wall = C.mixc(s.col(o.get('wall_col', 'paper')), s.ink, 0.04 + 0.22 * e)
+        wall = B.at_night(C.mixc(s.col(o.get('wall_col', 'paper')), s.ink, 0.04), e, 0.42)
         C.rect(ctx, wx0, -300, W - wx0 + 300, gy + 300, wall)
         ctx.set_source(C.lgrad(0, 0, 0, H * 0.3, [(0, C.alpha(s.ink, 0.22)), (1, C.alpha(s.ink, 0.0))]))
         ctx.rectangle(wx0, -300, W - wx0 + 300, H * 0.3 + 300); ctx.fill()
         C.rect(ctx, wx0, gy - ph * 0.1, W - wx0 + 300, ph * 0.1, C.mixc(wall, s.ink, 0.25))
         C.rect(ctx, wx0 - ph * 0.02, -300, ph * 0.05, gy + 300, C.mixc(wall, s.ink, 0.18))            # the corner's downpipe
     wx, wy, ww, wh = A['win']
-    props.window(ctx, wx, wy, ww, wh, night=0.0, t=t, curtains='soft')
-    if e > 0.01:
-        C.rect(ctx, wx - ww / 2, wy - wh / 2, ww, wh, C.alpha(C.mixc(s.accent, s.paper, 0.45), 0.6 * e))
+    props.window(ctx, wx, wy, ww, wh, night=e, t=t, curtains='soft', outside=True, lit=e)
+    glow(ctx, wx, wy, ww * 1.1, C.mixc(s.accent, s.paper, 0.45), 0.22 * e)
     # the steps, the frame, the hall, the door leaf
     dx, dy, dw, dh = A['door']
     sh = A['step_h']
     for i, k in enumerate((3.0, 2.6)):
         st = lambda i=i, k=k: C.rrect(ctx, dx + dw / 2 - dw * k / 2, gy - sh * (i + 1), dw * k, sh + 2, sh * 0.15)
         look.block(ctx, st, C.mixc(C.mixc(s.paper, s.muted, 0.35), s.ink, 0.1 * i + 0.2 * e), shadow=False)
-    look.block(ctx, lambda: C.rrect(ctx, dx - dw * 0.09, dy - dw * 0.09, dw * 1.18, dh + dw * 0.09, dw * 0.04), C.mixc(s.paper, s.muted, 0.15), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, dx - dw * 0.09, dy - dw * 0.09, dw * 1.18, dh + dw * 0.09, dw * 0.04), B.at_night(C.mixc(s.paper, s.muted, 0.15), e, 0.3), shadow=False)
     op = C.smooth(C.clamp(o.get('door', 0.0)))
     hall = C.mixc(C.mixc(s.ink, wall, 0.25), C.mixc(s.accent, s.paper, 0.45), 0.55 * max(op, 0.0) * (0.5 + 0.5 * e))
     C.rect(ctx, dx, dy, dw, dh, hall)
     leaf = dw * (1 - 0.82 * op)
-    dc = C.mixc(s.col(o.get('door_col', 'primary')), s.ink, 0.2 * e)
+    dc = B.at_night(o.get('door_col', 'primary'), e, 0.3)          # the porch lamp is on it
     C.rect(ctx, dx, dy, leaf, dh, dc)
     for (py0, ph0) in ((0.06, 0.36), (0.48, 0.44)):
         C.rect(ctx, dx + leaf * 0.14, dy + dh * py0, leaf * 0.72, dh * ph0, C.alpha(s.ink, 0.12), leaf * 0.05)
@@ -123,7 +124,8 @@ def front(ctx, t, dial=0.0, **o):
     d = C.clamp(dial)
     ph = A['person_h']
     px, py, pw = A['parcel']
-    props.parcel(ctx, px, py, pw)
+    card = B.at_night(C.mixc(tone('wood'), look.S().paper, 0.38), _eve(dial), 0.3)
+    props.parcel(ctx, px, py, pw, col=card)
     if d <= 0.01:
         return
     # rows of boxes from the bottom of the frame up, each arriving after the one under it, to the right of the visitor
@@ -143,4 +145,4 @@ def front(ctx, t, dial=0.0, **o):
                 by = H * 1.02 - j * bw * 0.72
                 if k > 0.01:
                     with C.grow_from(ctx, bx, by, k):
-                        props.parcel(ctx, bx, by, bw * 0.98, hgt + bw * 0.04, rot=jit * 0.5, label=(i + j) % 3 == 0, shadow=False)
+                        props.parcel(ctx, bx, by, bw * 0.98, hgt + bw * 0.04, col=card, rot=jit * 0.5, label=(i + j) % 3 == 0, shadow=False)

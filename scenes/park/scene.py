@@ -163,8 +163,7 @@ def back(ctx, t, dial=0.0, **o):
     if cloud < 0.99:                                          # the tree's shade on the lawn while the sun is out
         with C.bleed():
             ctx.new_path(); C.oval(ctx, tx - ph * 0.2, ty + ph * 0.05, ph * 0.9, ph * 0.07); C.fill(ctx, C.alpha(s.ink, 0.12 * (1 - cloud)))
-    wind = 0.3 + 2.2 * cloud * (1 - 0.4 * rain)
-    B.tree(ctx, tx, ty, G['tree_h'], 'round', col='secondary', t=t * wind, seed=5, shadow=False)
+    B.tree(ctx, tx, ty, G['tree_h'], 'round', col='secondary', t=t, wind=1.0 + 1.6 * cloud * (1 - 0.4 * rain), seed=5, shadow=False, lit=0.7 * dusk)
     lamp = B.street_lamp(ctx, G['lamp_x'], yf + ph * 0.02, ph * 1.3, lit=C.clamp((dusk - 0.55) / 0.2), t=t, arm=1)
     _bench(ctx, A, s, rain)
     _litter_bin(ctx, G['bin'], yf + ph * 0.01, ph, s)

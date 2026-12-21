@@ -122,6 +122,18 @@ def clouds(ctx, t, n=4, seed=1, col='paper', y=(120, 380), size=(140, 260), spee
             cloud(ctx, cx, cy, s, c, seed * 31 + i, t)
 
 
+def crescent(ctx, x, y, r, col='paper', full=0.35, tilt=-0.35):
+    """a crescent moon cut as one shape (full 0 a sliver .. 1 a whole disc), so it can fade in over any sky: a disc covered by
+    a second one in the sky's colour shows as a grey ball while it fades"""
+    b = 1 - 2 * C.clamp(full)                                      # the inner edge: a half ellipse, bulging in or out
+    with C.at(ctx, x, y, rot=tilt):
+        ctx.new_path(); ctx.arc(0, 0, r, -math.pi / 2, math.pi / 2)
+        ctx.save(); ctx.scale(b if abs(b) > 1e-3 else 1e-3, 1)
+        (ctx.arc_negative if b > 0 else ctx.arc)(0, 0, r, math.pi / 2, -math.pi / 2 if b > 0 else 1.5 * math.pi)
+        ctx.restore(); ctx.close_path()
+        C.fill(ctx, _col(col))
+
+
 def grass(ctx, t, x0, x1, y, n=60, h=(40, 90), seed=1, col='secondary', wind=0.22, lw=7):
     """blades rooted on a line from x0 to x1 at y; the tips sway in a gust that travels along the row"""
     r = C.rnd(seed * 191 + 13)

@@ -173,10 +173,12 @@ def day(k, horizon=None, cx=None, rx=None, ry=None, r=None):
     s = style.CURRENT
     sky_, ngt = _col('sky'), _col('night')
     N = (C.mixc(ngt, s.ink, 0.55), C.mixc(ngt, s.primary, 0.22))
-    DAWN = (C.mixc(C.mixc(sky_, s.primary, 0.35), ngt, 0.25), C.mixc(_col('dawn'), s.paper, 0.2))
+    from .scenes import deep_sky
+    DAWN = (C.mixc(deep_sky(0.4), ngt, 0.25), C.mixc(_col('dawn'), s.paper, 0.2))
     NOON = (C.mixc(sky_, ngt, 0.2), C.mixc(sky_, s.paper, 0.45))
     DUSK = (C.mixc(C.mixc(ngt, s.primary, 0.45), _col('dusk'), 0.18), _col('dusk'))
-    top, bottom = _keys(((0.0, N), (0.18, N), (0.26, DAWN), (0.37, NOON), (0.63, NOON), (0.745, DUSK), (0.83, N), (1.0, N)), k)
+    GOLD = (C.mixc(deep_sky(0.5), ngt, 0.1), C.mixc(_col('dawn'), s.paper, 0.15))     # noon straight to dusk would pass through grey
+    top, bottom = _keys(((0.0, N), (0.18, N), (0.26, DAWN), (0.37, NOON), (0.62, NOON), (0.69, GOLD), (0.75, DUSK), (0.83, N), (1.0, N)), k)
     if es >= 0:
         lk = C.smooth(es / 0.22)
         col = C.mixc(C.mixc(_col('dusk'), _col('sun'), 0.35), C.mixc(_col('sun'), s.paper, 0.35), C.smooth(es / 0.55))

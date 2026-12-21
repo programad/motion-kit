@@ -24,24 +24,32 @@ def _warm():
     return C.mixc(s.accent, s.paper, 0.45)
 
 
-def _pane(ctx, x, y, w, h, lit=0.0, on=1.0, r=None, bars=True, t=0.0, seed=0):
-    """one window: a frame, glass that is sky by day and warm when lit and on, glazing bars, a sill"""
+def at_night(col, lit, k=0.5):
+    """a colour as it looks outdoors at that hour: itself by day (lit 0), sunk toward the night's own colour by night (lit 1),
+    so what glows is the lamps and the windows and not the walls. k is how deep it sinks"""
     s = look.S()
-    day = C.mixc(_tone('sky'), s.ink, 0.25)
+    c = s.col(col)
+    return C.mixc(c, C.mixc(_tone('night'), s.ink, 0.35), k * C.clamp(lit))
+
+
+def _pane(ctx, x, y, w, h, lit=0.0, on=1.0, r=None, bars=True, t=0.0, seed=0):
+    """one window: a frame, glass that is the sky of the hour, or warm when lit and on, glazing bars, a sill"""
+    s = look.S()
+    day = at_night(C.mixc(_tone('sky'), s.ink, 0.25), lit, 0.72)
     k = C.clamp(lit) * on * (0.92 + 0.08 * C.wob(t, 0.23, seed))
     glass = C.mixc(day, _warm(), k)
     r = w * 0.08 if r is None else r
-    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.07, y - w * 0.07, w * 1.14, h + w * 0.14, r * 1.4), C.mixc(s.paper, s.muted, 0.12), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, x - w * 0.07, y - w * 0.07, w * 1.14, h + w * 0.14, r * 1.4), at_night(C.mixc(s.paper, s.muted, 0.12), lit), shadow=False)
     C.rect(ctx, x, y, w, h, glass, r)
-    if k < 0.5:                                               # a pale reflection by day
+    if k < 0.5 and lit < 0.99:                                # a pale reflection by day
         with C.clip(ctx, lambda: C.rrect(ctx, x, y, w, h, r)):
             C.poly(ctx, [(x + w * 0.1, y + h), (x + w * 0.5, y), (x + w * 0.72, y), (x + w * 0.32, y + h)])
-            C.fill(ctx, C.alpha(s.paper, 0.16 * (1 - 2 * k)))
+            C.fill(ctx, C.alpha(s.paper, 0.16 * (1 - 2 * k) * (1 - C.clamp(lit))))
     if bars:
-        frame = C.mixc(s.paper, s.muted, 0.12)
+        frame = at_night(C.mixc(s.paper, s.muted, 0.12), lit)
         C.rect(ctx, x + w / 2 - w * 0.025, y, w * 0.05, h, frame)
         C.rect(ctx, x, y + h * 0.5 - w * 0.025, w, w * 0.05, frame)
-    C.rect(ctx, x - w * 0.12, y + h + w * 0.05, w * 1.24, w * 0.08, C.mixc(s.paper, s.muted, 0.3), w * 0.02)
+    C.rect(ctx, x - w * 0.12, y + h + w * 0.05, w * 1.24, w * 0.08, at_night(C.mixc(s.paper, s.muted, 0.3), lit), w * 0.02)
     return k
 
 
@@ -54,23 +62,23 @@ def house(ctx, x, y, w, col='paper', roof='primary', door='accent', lit=0.0, doo
           flip=False, shadow=True):
     """A small house on the ground at (x, y), w wide: a gabled roof with eaves, a door with a step and a porch lamp,
     two windows, a chimney with slow smoke. Make w about 3.3 times a person's height so the door clears them. lit 0..1 turns the windows and the lamp on; door_open 0..1 swings the door
-    and shows the lit hall. flip puts the door on the other side. Returns anchors: door (box), step (where a visitor
+    and shows the lit hall. By night the walls and the roof sink into the dark round their lights. flip puts the door on the other side. Returns anchors: door (box), step (where a visitor
     stands), windows [(box)], peak, chimney, lamp, wall (box)."""
     s = look.S()
     f = -1 if flip else 1
     h = w * 0.5                                               # the wall's height
     wall = (x - w / 2, y - h, w, h)
-    wc = s.col(col)
+    wc = at_night(col, lit)
     if shadow:
         C.soft_shadow(ctx, x, y, w * 0.62, w * 0.03, 0.22)
-    rc = s.col(roof)
+    rc = at_night(roof, lit)
     peak = (x, y - h - w * 0.36)
     if chimney:
         cx = x - f * w * 0.27
         ch = (cx - w * 0.045, y - h - w * 0.3, w * 0.09, w * 0.3)
         for i in range(3):                                    # smoke: three soft puffs rising and thinning, each on its own clock
             p = (t * 0.22 + i / 3) % 1.0
-            C.circle(ctx, cx + w * 0.05 * math.sin(p * 4 + i) + w * 0.06 * p, ch[1] - w * 0.03 - p * w * 0.24, w * (0.03 + 0.035 * p), C.alpha(s.paper, 0.5 * (1 - p) * C.clamp(p * 6)))
+            C.circle(ctx, cx + w * 0.05 * math.sin(p * 4 + i) + w * 0.06 * p, ch[1] - w * 0.03 - p * w * 0.24, w * (0.03 + 0.035 * p), C.alpha(at_night('paper', lit), 0.5 * (1 - p) * C.clamp(p * 6)))
         look.block(ctx, lambda: C.rrect(ctx, *ch, w * 0.008), C.mixc(wc, s.ink, 0.3), shadow=False)
         C.rect(ctx, ch[0] - w * 0.012, ch[1], ch[2] + w * 0.024, w * 0.03, C.mixc(wc, s.ink, 0.45), w * 0.008)
     look.block(ctx, lambda: C.rrect(ctx, wall[0], wall[1] - 2, wall[2], wall[3] + 2, 0), wc, shadow=False)
@@ -89,9 +97,9 @@ def house(ctx, x, y, w, col='paper', roof='primary', door='accent', lit=0.0, doo
     dw, dh = w * 0.17, w * 0.33
     dx = x + f * w * 0.2 - dw / 2
     dbox = (dx, y - dh, dw, dh)
-    dc = s.col(door)
+    dc = at_night(door, lit, 0.35)      # the porch lamp is on it
     op = C.smooth(C.clamp(door_open))
-    look.block(ctx, lambda: C.rrect(ctx, dx - w * 0.015, y - dh - w * 0.015, dw + w * 0.03, dh + w * 0.015, w * 0.012), C.mixc(s.paper, s.muted, 0.12), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, dx - w * 0.015, y - dh - w * 0.015, dw + w * 0.03, dh + w * 0.015, w * 0.012), at_night(C.mixc(s.paper, s.muted, 0.12), lit, 0.35), shadow=False)
     C.rect(ctx, dx, y - dh, dw, dh, C.mixc(C.mixc(s.ink, wc, 0.2), _warm(), 0.75 * max(op, 0.0)))      # the hall behind it
     leaf = dw * (1 - 0.8 * op)
     C.rect(ctx, dx, y - dh, leaf, dh, dc)
@@ -99,7 +107,7 @@ def house(ctx, x, y, w, col='paper', roof='primary', door='accent', lit=0.0, doo
     C.rect(ctx, dx + leaf * 0.16, y - dh + dh * 0.5, leaf * 0.68, dh * 0.4, C.alpha(s.ink, 0.12), leaf * 0.06)
     C.circle(ctx, dx + leaf * 0.86, y - dh * 0.48, w * 0.008, _tone('metal'))
     step = (dx - w * 0.03, y - w * 0.022, dw + w * 0.06, w * 0.022)
-    C.rect(ctx, *step, C.mixc(s.paper, s.muted, 0.4), w * 0.004)
+    C.rect(ctx, *step, at_night(C.mixc(s.paper, s.muted, 0.4), lit), w * 0.004)
     lamp = (dx + dw + w * 0.045 if f > 0 else dx - w * 0.045, y - dh * 0.86)
     C.rect(ctx, lamp[0] - w * 0.012, lamp[1] - w * 0.02, w * 0.024, w * 0.04, C.mixc(C.mixc(s.ink, s.muted, 0.3), _warm(), C.clamp(lit)), w * 0.006)
     # two windows on the other side of the wall
@@ -125,19 +133,19 @@ def shop(ctx, x, y, w, col='soft', awning='primary', person_h=None, lit=0.0, str
     ph = person_h or w * 0.62
     clear = ph * 1.14                                         # the awning's lowest edge: the head plus a hand
     h = clear + w * 0.34
-    wc = s.col(col)
+    wc = at_night(col, lit)
     if shadow:
         C.soft_shadow(ctx, x, y, w * 0.6, w * 0.03, 0.22)
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y - h, w, h, w * 0.01), wc, shadow=False)
     C.rect(ctx, x - w / 2 - w * 0.015, y - h - w * 0.02, w * 1.03, w * 0.045, C.mixc(wc, s.ink, 0.3), w * 0.008)   # the cornice
     C.rect(ctx, x - w / 2, y - w * 0.07, w, w * 0.07, C.mixc(wc, s.ink, 0.28))                                     # the stall riser
     sign = (x - w * 0.42, y - h + w * 0.05, w * 0.84, w * 0.14)
-    look.block(ctx, lambda: C.rrect(ctx, *sign, w * 0.015), s.paper, shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, *sign, w * 0.015), at_night('paper', lit, 0.2), shadow=False)
     k = C.clamp(lit) * (0.94 + 0.06 * C.wob(t, 0.3))
-    glass = C.mixc(C.mixc(_tone('sky'), s.ink, 0.25), _warm(), k)
+    glass = C.mixc(at_night(C.mixc(_tone('sky'), s.ink, 0.25), lit, 0.72), _warm(), k)
     win = (x - w * 0.43, y - clear + w * 0.02, w * 0.52, clear - w * 0.11)
     door = (x + w * 0.17, y - clear + w * 0.02, w * 0.24, clear - w * 0.02)
-    frame = C.mixc(s.paper, s.muted, 0.12)
+    frame = at_night(C.mixc(s.paper, s.muted, 0.12), lit)
     for b in (win, door):
         look.block(ctx, lambda b=b: C.rrect(ctx, b[0] - w * 0.014, b[1] - w * 0.014, b[2] + w * 0.028, b[3] + w * (0.028 if b is win else 0.014), w * 0.012 if b is win else 0), frame, shadow=False)
         C.rect(ctx, *b, glass, w * 0.006)
@@ -148,7 +156,7 @@ def shop(ctx, x, y, w, col='soft', awning='primary', person_h=None, lit=0.0, str
     C.rect(ctx, door[0], y - w * 0.05, door[2], w * 0.05, frame)                                        # the door's kick plate
     C.rect(ctx, door[0] + w * 0.02, y - clear * 0.52, w * 0.012, clear * 0.16, _tone('metal'), w * 0.006)
     # the awning: a sloped canopy with a scalloped valance, its lowest point at `clear`
-    ac = s.col(awning)
+    ac, white = at_night(awning, lit, 0.4), at_night('paper', lit, 0.4)
     ay0, ay1 = y - clear - w * 0.13, y - clear - w * 0.035
     ax0, ax1 = x - w * 0.5, x + w * 0.5
     out = w * 0.03
@@ -161,12 +169,12 @@ def shop(ctx, x, y, w, col='soft', awning='primary', person_h=None, lit=0.0, str
                 a0, a1 = i / n, (i + 1) / n
                 C.poly(ctx, [(ax0 + (ax1 - ax0) * a0, ay0), (ax0 + (ax1 - ax0) * a1, ay0),
                              (ax0 - out + (ax1 - ax0 + 2 * out) * a1, ay1), (ax0 - out + (ax1 - ax0 + 2 * out) * a0, ay1)])
-                C.fill(ctx, C.alpha(s.paper, 0.85))
+                C.fill(ctx, C.alpha(white, 0.85))
     sw = (ax1 - ax0 + 2 * out) / n
     for i in range(n):                                        # the valance's scallops, swaying a little
         sx = ax0 - out + sw * i
         dy = w * 0.004 * C.wob(t, 0.35, i)
-        colr = C.mixc(ac, s.ink, 0.12) if (i % 2 or not stripes) else C.mixc(s.paper, s.ink, 0.1)
+        colr = C.mixc(ac, s.ink, 0.12) if (i % 2 or not stripes) else C.mixc(white, s.ink, 0.1)
         ctx.new_path(); ctx.move_to(sx, ay1 - 1); ctx.line_to(sx + sw, ay1 - 1)
         ctx.line_to(sx + sw, ay1 + w * 0.012); ctx.curve_to(sx + sw, ay1 + w * 0.04 + dy, sx, ay1 + w * 0.04 + dy, sx, ay1 + w * 0.012)
         ctx.close_path(); C.fill(ctx, colr)
@@ -182,7 +190,7 @@ def apartment(ctx, x, y, w, h, col='soft', floors=5, cols=4, lit=0.0, frac=0.6, 
     share of flats with the light on (chosen by seed, each flickering on its own clock). Returns anchors: door (box),
     step, windows [(box)], roof (y), wall (box)."""
     s = look.S()
-    wc = s.col(col)
+    wc = at_night(col, lit)
     if shadow:
         C.soft_shadow(ctx, x, y, w * 0.6, w * 0.035, 0.22)
     x0 = x - w / 2
@@ -213,12 +221,12 @@ def apartment(ctx, x, y, w, h, col='soft', floors=5, cols=4, lit=0.0, frac=0.6, 
                     C.line(ctx, [(b[0] - ww * 0.14 + ww * 1.28 * q / 4, by + fh * 0.04), (b[0] - ww * 0.14 + ww * 1.28 * q / 4, by + fh * 0.17)], C.alpha(s.ink, 0.16), cw * 0.012)
     dw, dh = w * 0.2, base * 0.72
     door = (x - dw / 2, y - dh, dw, dh)
-    look.block(ctx, lambda: C.rrect(ctx, door[0] - w * 0.012, door[1] - w * 0.012, dw + w * 0.024, dh + w * 0.012, w * 0.01), C.mixc(s.paper, s.muted, 0.12), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, door[0] - w * 0.012, door[1] - w * 0.012, dw + w * 0.024, dh + w * 0.012, w * 0.01), at_night(C.mixc(s.paper, s.muted, 0.12), lit), shadow=False)
     C.rect(ctx, *door, C.mixc(C.mixc(_tone('sky'), s.ink, 0.3), _warm(), 0.8 * C.clamp(lit)))
-    C.rect(ctx, x - w * 0.004, door[1], w * 0.008, dh, C.mixc(s.paper, s.muted, 0.12))
+    C.rect(ctx, x - w * 0.004, door[1], w * 0.008, dh, at_night(C.mixc(s.paper, s.muted, 0.12), lit))
     look.block(ctx, lambda: C.rrect(ctx, x - dw * 0.8, door[1] - w * 0.045, dw * 1.6, w * 0.03, w * 0.008), C.mixc(wc, s.ink, 0.35), shadow=False)
     C.rect(ctx, x0, y - w * 0.03, w, w * 0.03, C.mixc(wc, s.ink, 0.28))
-    C.rect(ctx, door[0] - w * 0.02, y - w * 0.02, dw + w * 0.04, w * 0.02, C.mixc(s.paper, s.muted, 0.4))
+    C.rect(ctx, door[0] - w * 0.02, y - w * 0.02, dw + w * 0.04, w * 0.02, at_night(C.mixc(s.paper, s.muted, 0.4), lit))
     return {'door': door, 'step': (x, y), 'windows': wins, 'roof': y - h, 'wall': (x0, y - h, w, h)}
 
 
@@ -227,7 +235,7 @@ def tower(ctx, x, y, w, h, col='primary', lit=0.0, frac=0.5, seed=2, t=0.0, mast
     a lobby with a revolving-door bay, a crown, a mast with a slow red beacon. lit 0..1 is the night; frac the share of
     lit panes (by seed). Returns anchors: lobby (box), step, sign (a blank band over the lobby), roof (y), beacon."""
     s = look.S()
-    bc = C.mixc(s.col(col), s.ink, 0.25)
+    bc = at_night(C.mixc(s.col(col), s.ink, 0.25), lit)
     if shadow:
         C.soft_shadow(ctx, x, y, w * 0.6, w * 0.04, 0.22)
     x0 = x - w / 2
@@ -243,7 +251,7 @@ def tower(ctx, x, y, w, h, col='primary', lit=0.0, frac=0.5, seed=2, t=0.0, mast
     n = max(3, int(round(w / (h / 14))))
     rows = max(4, int((h - lob) / (w / n * 1.25)))
     pw, ph_ = (w * 0.9) / n, (h - lob - w * 0.06) / rows
-    day = C.mixc(_tone('sky'), bc, 0.35)
+    day = at_night(C.mixc(_tone('sky'), bc, 0.35), lit, 0.6)
     for r in range(rows):
         for c in range(n):
             i = r * n + c
@@ -298,20 +306,20 @@ def skyline(ctx, x0, x1, base, h, seed=1, col=None, lit=0.0, frac=0.35, t=0.0, g
             i += 1
 
 
-def tree(ctx, x, y, h, kind='round', col='secondary', t=0.0, seed=0, shadow=True):
+def tree(ctx, x, y, h, kind='round', col='secondary', t=0.0, seed=0, shadow=True, lit=0.0, wind=1.0):
     """A tree on the ground at (x, y), h tall, swaying slowly from its base. kind: 'round' (a street tree), 'pine',
-    'palm' (a tall bare trunk with fronds), 'bush' (no trunk)."""
+    'palm' (a tall bare trunk with fronds), 'bush' (no trunk). lit 0..1 is the night: the leaves go dark. wind
+    (1 calm .. 3 a gale) widens the sway and gusts through it; change it as freely as you like, the clock stays t."""
     s = look.S()
-    leaf = s.col(col)
-    trunk = _tone('wood')
-    sway = 0.02 * C.wob(t, 0.16, seed)
+    leaf = at_night(col, lit)
+    trunk = at_night(_tone('wood'), lit)
+    sway = 0.02 * C.wob(t, 0.16, seed) * (0.6 + 0.4 * wind) + 0.011 * max(0.0, wind - 1) * (C.wob(t, 0.41, seed + 3) - 0.6)
     if shadow:
         C.soft_shadow(ctx, x, y, h * 0.28, h * 0.025, 0.2)
     with C.at(ctx, x, y, rot=sway):
         if kind == 'bush':
             for dx, dy, r in ((-0.5, -0.32, 0.36), (0.45, -0.3, 0.34), (0, -0.5, 0.5)):
                 look.block(ctx, lambda dx=dx, dy=dy, r=r: ctx.arc(dx * h, dy * h, r * h, 0, C.TAU), C.mixc(leaf, s.ink, 0.1 if dx else 0.0), shadow=False)
-            C.rect(ctx, -h * 0.8, -h * 0.02, h * 1.6, h * 0.04, C.alpha(s.ink, 0.0))
             return
         if kind == 'palm':
             ctx.new_path(); ctx.move_to(-h * 0.035, 0); ctx.curve_to(-h * 0.02, -h * 0.4, h * 0.03, -h * 0.6, h * 0.05, -h * 0.84)
@@ -327,7 +335,7 @@ def tree(ctx, x, y, h, kind='round', col='secondary', t=0.0, seed=0, shadow=True
                 ctx.close_path(); C.fill(ctx, C.mixc(leaf, s.ink, 0.07 * (i % 3)))
             C.circle(ctx, h * 0.07, -h * 0.84, h * 0.035, C.mixc(trunk, s.ink, 0.2))
             return
-        C.rect(ctx, -h * 0.035, -h * 0.45, h * 0.07, h * 0.45, trunk, h * 0.01)
+        C.rect(ctx, -h * 0.035, -h * 0.62, h * 0.07, h * 0.62, trunk, h * 0.01)      # well up into the crown, so no sky shows between them
         if kind == 'pine':
             for i in range(3):
                 yy = -h * (0.22 + 0.24 * i)
@@ -337,7 +345,7 @@ def tree(ctx, x, y, h, kind='round', col='secondary', t=0.0, seed=0, shadow=True
             for dx, dy, r, d in ((-0.16, -0.58, 0.2, 0.1), (0.16, -0.6, 0.2, 0.06), (0, -0.74, 0.26, 0.0)):
                 look.block(ctx, lambda dx=dx, dy=dy, r=r: ctx.arc(dx * h, dy * h, r * h, 0, C.TAU), C.mixc(leaf, s.ink, d), shadow=False)
             ctx.new_path(); ctx.arc(0, -h * 0.74, h * 0.2, math.pi * 1.1, math.pi * 1.6)
-            C.stroke(ctx, C.alpha(s.paper, 0.18), h * 0.02)
+            C.stroke(ctx, C.alpha(s.paper, 0.18 * (1 - 0.7 * C.clamp(lit))), h * 0.02)
 
 
 def street_lamp(ctx, x, y, h, lit=0.0, t=0.0, arm=1, shadow=True):
@@ -443,30 +451,30 @@ def bus_stop(ctx, x, y, h, col='primary', lit=0.0, t=0.0, shadow=True):
     x0 = x - w / 2
     if shadow:
         C.soft_shadow(ctx, x, y, w * 0.6, h * 0.03, 0.22)
-    C.rect(ctx, x0 + w * 0.04, y - h * 0.88, w * 0.72, h * 0.8, C.alpha(C.mixc(_tone('sky'), s.paper, 0.5), 0.35), h * 0.01)   # the glass back
+    C.rect(ctx, x0 + w * 0.04, y - h * 0.88, w * 0.72, h * 0.8, C.alpha(C.mixc(_tone('sky'), s.paper, 0.5), 0.35 - 0.2 * C.clamp(lit)), h * 0.01)   # the glass back
     for q in (0.04, 0.4, 0.76):
         C.line(ctx, [(x0 + w * q, y), (x0 + w * q, y - h * 0.95)], metal, h * 0.022)
     poster = (x0 + w * 0.79, y - h * 0.84, w * 0.19, h * 0.66)
+    C.line(ctx, [(poster[0] + poster[2] / 2, y), (poster[0] + poster[2] / 2, poster[1] + poster[3])], metal, h * 0.022)
     look.block(ctx, lambda: C.rrect(ctx, poster[0] - h * 0.015, poster[1] - h * 0.015, poster[2] + h * 0.03, poster[3] + h * 0.03, h * 0.012), metal, shadow=False)
     C.rect(ctx, *poster, C.mixc(s.paper, _warm(), 0.5 * C.clamp(lit)))
-    C.line(ctx, [(poster[0] + poster[2] / 2, y), (poster[0] + poster[2] / 2, poster[1] + poster[3])], metal, h * 0.022)
-    look.block(ctx, lambda: C.rrect(ctx, x0 - w * 0.03, y - h, w * 1.06, h * 0.07, h * 0.02), s.col(col), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, x0 - w * 0.03, y - h, w * 1.06, h * 0.07, h * 0.02), at_night(col, lit), shadow=False)
     seat = (x0 + w * 0.4, y - h * 0.27)
-    look.block(ctx, lambda: C.rrect(ctx, x0 + w * 0.1, seat[1], w * 0.6, h * 0.04, h * 0.012), _tone('wood'), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, x0 + w * 0.1, seat[1], w * 0.6, h * 0.04, h * 0.012), at_night(_tone('wood'), lit), shadow=False)
     for q in (0.16, 0.64):
         C.line(ctx, [(x0 + w * q, seat[1] + h * 0.04), (x0 + w * q, y)], metal, h * 0.018)
     fx = x0 - w * 0.16
     C.line(ctx, [(fx, y), (fx, y - h * 1.12)], metal, h * 0.02)
     flag = (fx - h * 0.09, y - h * 1.22, h * 0.18, h * 0.18)
-    look.block(ctx, lambda: C.rrect(ctx, *flag, h * 0.025), s.col(col), shadow=False)
+    look.block(ctx, lambda: C.rrect(ctx, *flag, h * 0.025), at_night(col, lit, 0.3), shadow=False)
     return {'poster': poster, 'flag': (flag[0] + h * 0.02, flag[1] + h * 0.02, h * 0.14, h * 0.14), 'seat': seat, 'wait': (x0 - w * 0.02, y)}
 
 
-def bench(ctx, x, y, w, col=None, shadow=True):
-    """A park bench on the ground at (x, y), w wide: slatted seat and back on two iron legs. Returns anchors: seat
+def bench(ctx, x, y, w, col=None, shadow=True, lit=0.0):
+    """A park bench on the ground at (x, y), w wide: slatted seat and back on two iron legs (lit 0..1: darker by night). Returns anchors: seat
     (x, y of the seat's top, where hips go), back (y of the back's top)."""
     s = look.S()
-    wood = _tone('wood') if col is None else s.col(col)
+    wood = at_night(_tone('wood') if col is None else col, lit)
     metal = C.mixc(s.ink, s.muted, 0.35)
     if shadow:
         C.soft_shadow(ctx, x, y, w * 0.6, w * 0.04, 0.22)
@@ -480,11 +488,11 @@ def bench(ctx, x, y, w, col=None, shadow=True):
     return {'seat': (x, sy), 'back': sy - w * 0.28}
 
 
-def fence(ctx, x0, x1, y, h, col='paper', kind='picket', gap=None):
+def fence(ctx, x0, x1, y, h, col='paper', kind='picket', gap=None, lit=0.0):
     """A fence along the ground from x0 to x1 at y, h tall. kind: 'picket' (pointed boards on two rails), 'rail' (posts
-    and two rails), 'wall' (a low wall with a coping)."""
+    and two rails), 'wall' (a low wall with a coping). lit 0..1: darker by night."""
     s = look.S()
-    fc = s.col(col)
+    fc = at_night(col, lit)
     if kind == 'wall':
         look.block(ctx, lambda: ctx.rectangle(x0, y - h, x1 - x0, h), fc, shadow=False)
         C.rect(ctx, x0 - h * 0.04, y - h - h * 0.08, x1 - x0 + h * 0.08, h * 0.12, C.mixc(fc, s.ink, 0.25), h * 0.03)
@@ -578,10 +586,10 @@ def _sheet_film(brand=None):
             ground(ctx, n)
             ry = gy + H * 0.04
             road(ctx, ry, H * 0.14, scroll=t * 200, crossing=W * 0.5)
-            tree(ctx, W * 0.08, gy, PH * 1.5, 'round', t=t)
-            tree(ctx, W * 0.17, gy, PH * 1.7, 'pine', t=t, seed=2)
-            tree(ctx, W * 0.27, gy, PH * 2.0, 'palm', t=t, seed=3)
-            tree(ctx, W * 0.36, gy, PH * 0.4, 'bush', t=t, seed=4)
+            tree(ctx, W * 0.08, gy, PH * 1.5, 'round', t=t, lit=n)
+            tree(ctx, W * 0.17, gy, PH * 1.7, 'pine', t=t, seed=2, lit=n)
+            tree(ctx, W * 0.27, gy, PH * 2.0, 'palm', t=t, seed=3, lit=n)
+            tree(ctx, W * 0.36, gy, PH * 0.4, 'bush', t=t, seed=4, lit=n)
             street_lamp(ctx, W * 0.43, gy, PH * 2.0, lit=n, t=t)
             traffic_light(ctx, W * 0.58, gy, PH * 1.5, 'green' if not n else 'red', t=t)
             for i, sh in enumerate(('round', 'tri', 'diamond', 'stop', 'board')):

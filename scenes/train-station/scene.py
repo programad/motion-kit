@@ -125,7 +125,7 @@ def back(ctx, t, dial=0.0, **o):
         C.rect(ctx, px - ph * 0.045, G['can'], ph * 0.09, edge + ph * 0.13 - G['can'], C.mixc(tone('metal'), tone('night'), 0.3 * n), ph * 0.01)
         C.rect(ctx, px - ph * 0.07, edge + ph * 0.09, ph * 0.14, ph * 0.05, C.mixc(tone('metal'), s.ink, 0.3), ph * 0.01)
     bx, by = G['bench']
-    buildings.bench(ctx, bx, by, ph * 0.9)
+    buildings.bench(ctx, bx, by, ph * 0.9, lit=0.6 * n)
     props.bin(ctx, bx + ph * 0.75, by, ph * 0.36)
     if o.get('crowd', True):
         spots = (0.72, 0.9, 0.61, 0.82, 0.385, 0.2, 0.96, 0.55, 0.05, 0.68)

@@ -7,7 +7,7 @@ Anchors: car (x, y, length), driver, roof, hood, horizon, road (y of its far edg
 """
 import math
 from motionkit import core as C, look, amb, vehicles, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, hour, fit, landscape, glow
 
 STANDINS = {}
 SHEET = {'medium': {'place': 'town'}, 'close': {'place': 'city'}}     # the sheet shows the other two places
@@ -84,11 +84,11 @@ def back(ctx, t, dial=0.0, **o):
     place = o.get('place', 'country')
     dist = _dist(t, o)
     ry, hz, ph = A['road'], A['horizon'], A['person_h']
-    sky = C.mixc(C.mixc(tone('sky'), C.mixc(s.accent, s.primary, 0.25), 0.45 * dusk), C.mixc(tone('night'), s.ink, 0.45), n)
+    top, bot = hour(d)
+    sky = C.mixc(top, bot, 0.4)                                # what stands far off takes the sky's colour
     with C.bleed():
-        C.rect(ctx, -300, -300, W + 600, H + 600, sky)
-        ctx.set_source(C.lgrad(0, hz - H * 0.35, 0, hz, [(0, C.alpha(s.accent, 0.0)), (1, C.alpha(C.mixc(s.accent, s.paper, 0.4), 0.6 * dusk + 0.15 * (1 - n)))]))
-        ctx.rectangle(-300, hz - H * 0.35, W + 600, H * 0.35); ctx.fill()
+        ctx.set_source(C.lgrad(0, 0, 0, hz, [(0, top), (1, bot)]))
+        ctx.rectangle(-300, -300, W + 600, H + 600); ctx.fill()
         # the sun sinks as the day goes, the moon and stars come out
         sx = W * 0.72
         sy = hz - H * 0.36 + H * 0.4 * C.smooth(C.clamp(d / 0.6))
@@ -96,8 +96,7 @@ def back(ctx, t, dial=0.0, **o):
         r = C.rnd(5)
         for i in range(40):
             C.circle(ctx, r.random() * W, r.random() * hz * 0.9, r.uniform(1.5, 3.5), C.alpha(s.paper, n * (0.5 + 0.5 * C.wob(t, 0.4, i))))
-        C.circle(ctx, W * 0.2, H * 0.14, H * 0.045, C.alpha(s.paper, n))
-        C.circle(ctx, W * 0.2 + H * 0.02, H * 0.13, H * 0.04, C.alpha(sky, n))
+        amb.crescent(ctx, W * 0.2, H * 0.14, H * 0.045, C.alpha(s.paper, n))
     amb.clouds(ctx, t, n=4, seed=8, col=C.mixc(s.paper, sky, 0.2 + 0.5 * n), y=(H * 0.05, hz * 0.6), size=(H * 0.08, H * 0.16))
     land = C.mixc(C.mixc(tone('plant'), s.ink, 0.1), C.mixc(tone('night'), s.ink, 0.3), 0.7 * n)
     with C.bleed():
@@ -125,11 +124,11 @@ def back(ctx, t, dial=0.0, **o):
             pick = {'country': ('tree', 'pine', 'house', 'tree', 'none', 'pine'), 'town': ('house', 'tree', 'shop', 'house', 'apartment', 'tree'),
                     'city': ('apartment', 'tower', 'shop', 'apartment', 'tree', 'tower')}[place][int(k * 6) % 6]
             if pick == 'tree':
-                B.tree(ctx, x, base, mh * (1.5 + 0.6 * _h(i, 3)), 'round', t=t, seed=i, shadow=False)
-                B.tree(ctx, x + mh * 1.3, base, mh * (1.1 + 0.5 * _h(i, 4)), 'round', col=C.mixc(tone('plant'), s.ink, 0.12), t=t, seed=i + 1, shadow=False)
+                B.tree(ctx, x, base, mh * (1.5 + 0.6 * _h(i, 3)), 'round', t=t, seed=i, shadow=False, lit=n)
+                B.tree(ctx, x + mh * 1.3, base, mh * (1.1 + 0.5 * _h(i, 4)), 'round', col=C.mixc(tone('plant'), s.ink, 0.12), t=t, seed=i + 1, shadow=False, lit=n)
             elif pick == 'pine':
                 for q in range(3):
-                    B.tree(ctx, x + q * mh * 0.8, base, mh * (1.5 + 0.7 * _h(i, q)), 'pine', t=t, seed=i + q, shadow=False)
+                    B.tree(ctx, x + q * mh * 0.8, base, mh * (1.5 + 0.7 * _h(i, q)), 'pine', t=t, seed=i + q, shadow=False, lit=n)
             elif pick == 'house':
                 B.house(ctx, x, base, mh * 3.0, col=('paper', 'soft', 'accent')[i % 3], roof=('primary', 'secondary', 'muted')[i % 3],
                         door=('accent', 'primary', 'paper')[i % 3], lit=n, flip=i % 2 == 0, t=t + i, shadow=False)
@@ -148,7 +147,7 @@ def back(ctx, t, dial=0.0, **o):
             elif i % 2 == 1:
                 B.street_lamp(ctx, x, vy, ph * 2.3, lit=n, t=t + i, arm=1, shadow=False)
             else:
-                B.tree(ctx, x, vy, ph * (0.5 if place != 'country' else 1.9), 'bush' if place != 'country' else 'round', t=t, seed=i, shadow=False)
+                B.tree(ctx, x, vy, ph * (0.5 if place != 'country' else 1.9), 'bush' if place != 'country' else 'round', t=t, seed=i, shadow=False, lit=n)
         # the road, two lanes, its dashes running with the distance
         rh = (A['car'][1] - ry) * 1.16
         R = B.road(ctx, ry, rh, scroll=dist, kerb=False)
@@ -164,13 +163,13 @@ def back(ctx, t, dial=0.0, **o):
             a = C.smooth(C.clamp((d - 0.15 - 0.75 * (int(_h(i, 7) * 10) + 0.5) / 10) * 40))
             if a > 0.01:
                 kind = vehicles.KINDS[i % 5]
-                col = ('secondary', 'soft', 'paper', 'accent', 'muted')[i % 5]
+                col = B.at_night(('secondary', 'soft', 'paper', 'accent', 'muted')[i % 5], n, 0.4)
                 C.group(ctx, lambda x=x, kind=kind, col=col, i=i: vehicles.car(ctx, x, fy, L * 0.86, kind, col, roll=dist + t * 380, facing=-1, lights=n, shadow=False), a)
     # the car: the wheels keep the road, the body rides the bumps
     if o.get('car', True):
         moving = C.clamp(o.get('moving', 1.0))          # 0 when the film has stopped the car: the body rests
         lift = L * 0.006 * moving * (C.noise1(dist / (L * 0.9), 3) + 1)
-        vehicles.car(ctx, cx, cy, L, o.get('car_kind', 'hatch'), o.get('car_col', 'primary'), roll=dist, facing=1,
+        vehicles.car(ctx, cx, cy, L, o.get('car_kind', 'hatch'), B.at_night(o.get('car_col', 'primary'), n, 0.3), roll=dist, facing=1,
                      driver=o.get('driver', True), lights=n, lift=lift, pitch=0.004 * moving * C.noise1(dist / (L * 1.3), 9))
 
 

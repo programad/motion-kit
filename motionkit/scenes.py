@@ -82,6 +82,21 @@ def deep_sky(k):
     return (*colorsys.hls_to_rgb(h0, l0 * (1 - 0.5 * k), s0), *sky[3:])
 
 
+def hour(h):
+    """(top, bottom): the sky's two colours as the day goes, h 0 day, 1/3 the golden hour, 2/3 dusk, 1 night. Blue mixed straight
+    with orange is grey, so the evening goes by way of gold; paint them as one gradient down to the horizon"""
+    s = _style.CURRENT
+    night = tone('night')
+    keys = ((deep_sky(0.25), C.mixc(tone('sky'), s.paper, 0.4)),
+            (deep_sky(0.5), C.mixc(s.accent, s.paper, 0.4)),
+            (C.mixc(C.mixc(night, s.primary, 0.45), s.soft, 0.12), C.mixc(C.mixc(s.accent, tone('alarm'), 0.3), s.paper, 0.1)),
+            (C.mixc(night, s.ink, 0.5), C.mixc(night, s.primary, 0.22)))
+    q = C.clamp(h) * 3
+    i = min(2, int(q))
+    k = C.smooth(q - i)
+    return tuple(C.mixc(a, b, k) for a, b in zip(keys[i], keys[i + 1]))
+
+
 def landscape():
     """is the screen wider than tall (lay a scene out for 16:9) or not (for 9:16)?"""
     return C.W >= C.H

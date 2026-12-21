@@ -8,7 +8,7 @@ car_layer='back' (the parked car goes behind the cast instead of in front), door
 """
 import math
 from motionkit import core as C, look, amb, vehicles, buildings as B
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, hour, fit, landscape
 
 STANDINS = {'walker': 'stand'}
 
@@ -59,7 +59,7 @@ def _car(ctx, t, dial, o):
     A = layout()
     cx, cy, L = A['car']
     if o.get('car', True):
-        vehicles.car(ctx, cx, cy, L, o.get('car_kind', 'hatch'), o.get('car_col', 'primary'), driver=None,
+        vehicles.car(ctx, cx, cy, L, o.get('car_kind', 'hatch'), B.at_night(o.get('car_col', 'primary'), _dusk(dial), 0.35), driver=None,
                      lights=0.0, brake=0.0)
 
 
@@ -70,22 +70,21 @@ def back(ctx, t, dial=0.0, **o):
     A = layout()
     d = _dusk(dial)
     gy = A['ground']
-    sky0 = tone('sky')
-    sky = C.mixc(C.mixc(sky0, C.mixc(s.primary, s.soft, 0.5), 0.6 * d), s.ink, 0.3 * d)
+    top, bot = hour(0.72 * d)
+    sky = C.mixc(top, bot, 0.4)                                # what stands far off takes the sky's colour
     with C.bleed():
-        C.rect(ctx, -300, -300, W + 600, gy + 320, sky)
-        ctx.set_source(C.lgrad(0, gy - H * 0.4, 0, gy, [(0, C.alpha(s.accent, 0.0)), (1, C.alpha(C.mixc(s.accent, s.paper, 0.3), 0.55 * d))]))
-        ctx.rectangle(-300, gy - H * 0.4, W + 600, H * 0.4); ctx.fill()
+        ctx.set_source(C.lgrad(0, 0, 0, gy, [(0, top), (1, bot)]))
+        ctx.rectangle(-300, -300, W + 600, gy + 320); ctx.fill()
     amb.clouds(ctx, t, n=4, seed=3, col=C.mixc(s.paper, sky, 0.25 + 0.3 * d), y=(H * 0.06, H * 0.28), size=(H * 0.1, H * 0.2))
     B.skyline(ctx, -200, W + 200, gy, A['person_h'] * 1.9, seed=6, col=C.mixc(sky, s.ink, 0.22), lit=d * 0.9, frac=0.3, t=t, gap=0.3)
     with C.bleed():
         nx, ny, nw = A['next']
         B.house(ctx, nx, ny, nw, col='soft', roof='secondary', door='primary', lit=d, flip=True, t=t + 3, shadow=False)
-        B.fence(ctx, -200, W + 200, gy, A['person_h'] * 0.42, col=C.mixc(s.paper, s.muted, 0.15))
-        B.tree(ctx, *A['tree'], A['person_h'] * 2.1, 'round', t=t, seed=2, shadow=False)
+        B.fence(ctx, -200, W + 200, gy, A['person_h'] * 0.42, col=C.mixc(s.paper, s.muted, 0.15), lit=d)
+        B.tree(ctx, *A['tree'], A['person_h'] * 2.1, 'round', t=t, seed=2, shadow=False, lit=d)
         hx, hy, hw = A['home']
         B.house(ctx, hx, hy, hw, col='paper', roof='primary', door='accent', lit=d, door_open=o.get('door', 0.0), t=t, shadow=False)
-        B.tree(ctx, hx - hw * 0.62, gy, A['person_h'] * 0.5, 'bush', t=t, seed=5, shadow=False)
+        B.tree(ctx, hx - hw * 0.62, gy, A['person_h'] * 0.5, 'bush', t=t, seed=5, shadow=False, lit=d)
         # the pavement, with its slabs, down to the kerb
         ry = A['road']
         pave = C.mixc(C.mixc(tone('floor'), s.paper, 0.3), s.ink, 0.3 * d)
@@ -134,4 +133,4 @@ def front(ctx, t, dial=0.0, **o):
                 arrive = C.out_cubic(C.clamp(j * 1.6 - k * 0.12))
                 x = x - (1 - arrive) * (W + jl * 2) * 0.0 + (1 - arrive) * (-(W * 1.2 + jl * 2))
                 br = 0.5 + 0.5 * math.sin(t * 0.7 + k * 0.9)
-                vehicles.car(ctx, x, jy, jl, kinds[k % 6], cols[k % 6], roll=creep, driver=True, brake=d * br, shadow=False)
+                vehicles.car(ctx, x, jy, jl, kinds[k % 6], B.at_night(cols[k % 6], d, 0.4), roll=creep, driver=True, brake=d * br, shadow=False)

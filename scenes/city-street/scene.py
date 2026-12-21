@@ -8,7 +8,7 @@ Anchors: walker, wait, seat, sign, window, poster, light, crossing, lobby, road 
 """
 import math
 from motionkit import core as C, look, amb, vehicles, buildings as B, props as P
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, hour, fit, landscape
 
 STANDINS = {'walker': 'stand', 'wait': 'stand'}
 SHEET = {'medium': {'bus': 0.88, 'riders': True}}      # the sheet shows the film's bus on its way to the stop
@@ -68,14 +68,13 @@ def back(ctx, t, dial=0.0, **o):
     A = layout()
     d = C.clamp(dial)
     n = _night(d)
-    dusk = C.smooth(C.clamp(d / 0.45)) * (1 - n)
     xs, ph, gy, ry = A['_']['x'], A['person_h'], A['ground'], A['road']
     pave, rh = A['_']['pave'], A['_']['rh']
-    sky = C.mixc(C.mixc(tone('sky'), C.mixc(s.accent, s.primary, 0.25), 0.45 * dusk), C.mixc(tone('night'), s.ink, 0.45), n)
+    top, bot = hour(d)
+    sky = C.mixc(top, bot, 0.4)                                # what stands far off takes the sky's colour
     with C.bleed():
-        C.rect(ctx, -300, -300, W + 600, H + 600, sky)
-        ctx.set_source(C.lgrad(0, gy - H * 0.5, 0, gy, [(0, C.alpha(s.accent, 0.0)), (1, C.alpha(C.mixc(s.accent, s.paper, 0.4), 0.55 * dusk + 0.12 * (1 - n)))]))
-        ctx.rectangle(-300, gy - H * 0.5, W + 600, H * 0.5); ctx.fill()
+        ctx.set_source(C.lgrad(0, 0, 0, gy * 0.8, [(0, top), (1, bot)]))
+        ctx.rectangle(-300, -300, W + 600, H + 600); ctx.fill()
         r = C.rnd(4)
         for i in range(36):
             C.circle(ctx, r.random() * W, r.random() * gy * 0.7, r.uniform(1.5, 3.2), C.alpha(s.paper, n * (0.5 + 0.5 * C.wob(t, 0.4, i))))
@@ -97,8 +96,8 @@ def back(ctx, t, dial=0.0, **o):
     with C.bleed():
         C.rect(ctx, -300, ry, W + 600, rh, C.alpha(s.ink, 0.3 * n))
         C.rect(ctx, -300, ry + rh, W + 600, H - ry - rh + 300, C.mixc(C.mixc(tone('floor'), s.paper, 0.3), s.ink, 0.25 + 0.4 * n))
-    B.tree(ctx, xs['tree'], gy + pave * 0.15, ph * 1.9, 'round', t=t, seed=2)
-    B.tree(ctx, xs['tree2'], gy + pave * 0.15, ph * 1.7, 'round', t=t, seed=5)
+    B.tree(ctx, xs['tree'], gy + pave * 0.15, ph * 1.9, 'round', t=t, seed=2, lit=n)
+    B.tree(ctx, xs['tree2'], gy + pave * 0.15, ph * 1.7, 'round', t=t, seed=5, lit=n)
     B.street_lamp(ctx, xs['lamp'], gy + pave * 0.25, ph * 2.5, lit=n, t=t, arm=1)
     B.bus_stop(ctx, xs['stop'], gy + pave * 0.3, ph * 1.35, col='primary', lit=n, t=t)
     P.bin(ctx, xs['bin'], gy + pave * 0.3, ph * 0.5)
@@ -118,12 +117,12 @@ def _lane(ctx, t, d, n, y, L, facing, speed, k, amount, big):
         if a <= 0.01:
             continue
         pick = int(_h(i, k + 3) * 10)
-        col = ('secondary', 'soft', 'paper', 'accent', 'muted', 'primary')[int(_h(i, k + 5) * 6) % 6]
+        col = B.at_night(('secondary', 'soft', 'paper', 'accent', 'muted', 'primary')[int(_h(i, k + 5) * 6) % 6], n, 0.4)
 
         def one(x=x, pick=pick, col=col):
             if pick == 0:
                 a_ = vehicles.motorbike(ctx, x, y, L * 0.5, col, roll=t * speed, facing=facing, lights=n, box=True, shadow=False)
-                vehicles.rider(ctx, a_, L * 0.5, 'accent', facing=facing)
+                vehicles.rider(ctx, a_, L * 0.5, B.at_night('accent', n, 0.4), facing=facing)
             elif pick == 2 and big:
                 vehicles.truck(ctx, x, y, L * 1.45, col, roll=t * speed, facing=facing, lights=n, shadow=False)
             else:
@@ -146,5 +145,5 @@ def front(ctx, t, dial=0.0, **o):
         else:
             BL = ph * 5.2
             bx = xs['stop'] + (1 - bus) * (C.W + BL)
-            vehicles.bus(ctx, bx, A['_']['far'], BL, 'secondary', roll=bx, facing=-1, lights=n, riders=o.get('riders'), shadow=False, side='street')
+            vehicles.bus(ctx, bx, A['_']['far'], BL, B.at_night('secondary', n, 0.35), roll=bx, facing=-1, lights=n, riders=o.get('riders'), shadow=False, side='street')
         _lane(ctx, t, d, n, A['_']['near'], L * 1.12, 1, 380.0, 2, amount, True)

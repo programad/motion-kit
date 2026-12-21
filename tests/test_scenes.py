@@ -1,7 +1,7 @@
 """Places: how things come and go with the dial, and the checks that watch it."""
 import colorsys, glob, os, types, unittest
 
-from motionkit import amb, core as C, extras, scenes, steady, style, vehicles, vfx
+from motionkit import amb, buildings, core as C, extras, scenes, steady, style, vehicles, vfx
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -64,6 +64,34 @@ class Sky(unittest.TestCase):
                     self.assertGreater(s1, s0 * 0.6, brand)
         finally:
             style.CURRENT = was
+
+    def test_the_evening_never_turns_grey(self):
+        """day straight to dusk is blue plus orange: grey. The horizon stays a colour all the way in a colourful look"""
+        was = style.CURRENT
+        try:
+            for name in ('flat-vector', 'vintage-print', 'paper-cutout'):
+                style.load(os.path.join(scenes.ROOT, 'styles', name, 'brand.json'))
+                for i in range(12, 34):                               # from the first gold to the end of dusk
+                    low = scenes.hour(i / 40)[1][:3]
+                    self.assertGreater(max(low) - min(low), 0.25, (name, i / 40))
+        finally:
+            style.CURRENT = was
+
+    def test_walls_sink_into_the_night_and_lit_windows_do_not(self):
+        at = {}
+        for lit in (0.0, 1.0):
+            box = {}
+            pic = steady.picture(lambda ctx, t: (C.rect(ctx, 0, 0, C.W, C.H, (0, 0, 0, 1)), box.update(buildings.house(ctx, 900, 900, 900, lit=lit, t=t, shadow=False))), 1.0, 1.0)
+            wx, wy, ww, wh = box['windows'][0]
+            at[lit] = (pic[880 - 60, 900 - 440].mean(), pic[int(wy + wh * 0.25), int(wx + ww * 0.25)].mean())
+        self.assertLess(at[1.0][0], 0.75 * at[0.0][0])                # the wall
+        self.assertGreater(at[1.0][1], at[1.0][0] + 25)               # the window glows against it
+        self.assertLess(at[0.0][1], at[0.0][0])                       # by day the glass is the darker
+
+    def test_a_moon_fades_in_as_one_shape(self):
+        pic = inked(lambda ctx, t: amb.crescent(ctx, 900, 500, 200, (1, 1, 1, 0.5)))
+        self.assertLess(pic[500, 760], 2)                             # nothing where the shadow side is
+        self.assertGreater(pic[480, 1060], 60)
 
     def test_a_cloud_stands_on_a_flat_base(self):
         for seed in range(1, 9):
