@@ -53,5 +53,26 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(float(line.split('s')[0]), 9.0, delta=0.1)
 
 
+class Measuring(unittest.TestCase):
+    def test_a_hand_is_not_traced_when_nobody_sees_it(self):
+        from motionkit import core as C, craft, figure, hands, workdesk
+
+        def holds(ctx, t):
+            rig = figure.person(ctx, 900, 900, 700)
+            workdesk.hold(ctx, rig, 'mug', 'R')
+            C.log_box(ctx, 800, 300, 200, 80, 'a sign')
+        craft._toy([(0, 1.0, holds)], 1.0)
+        traced, trace = [], hands._Grid.trace
+        hands._Grid.trace = lambda *a: traced.append(1) or trace(*a)
+        try:
+            boxes = render.measure(0.5)
+            self.assertEqual(traced, [])
+            render.frame(0.5, 0.1)
+            self.assertTrue(traced)
+        finally:
+            hands._Grid.trace = trace
+        self.assertIn('a sign', [b[4] for b in boxes])
+
+
 if __name__ == '__main__':
     unittest.main()

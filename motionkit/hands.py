@@ -808,6 +808,8 @@ class _Grid:
         """colour(hit, points, depth, pixel_ids) -> N x 4 straight colours; traced once per pixel, then S x S times
         in the pixels where the first pass changes from one neighbour to the next. Returns H x W x 4 premultiplied"""
         H_, W_, S = self.H, self.W, self.S
+        if C.LOG is not None:                               # the film is only being measured: nobody sees these pixels
+            return np.zeros((H_, W_, 4))
         py, px = np.mgrid[0:H_, 0:W_]
         px, py = px.ravel() + 0.5, py.ravel() + 0.5
         hit, Q, z = self.trace(self.rays(px, py), fields, eps)
