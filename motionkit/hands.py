@@ -81,11 +81,30 @@ def _rot(v, axis, deg):
 
 
 # -------------------------------------------------------------------------------------------------- shapes (SDFs)
+def _length(q):
+    """the length of each row of q (N x 3); np.linalg.norm does the same at three times the price"""
+    return np.sqrt(q[:, 0] * q[:, 0] + q[:, 1] * q[:, 1] + q[:, 2] * q[:, 2])
+
+
 def _seg_dist(P, a, b):
     """distance from points P (N x 3) to the segment a-b"""
     ab = b - a
-    t = np.clip(((P - a) @ ab) / max(float(ab @ ab), 1e-12), 0.0, 1.0)
-    return np.linalg.norm(P - (a + t[:, None] * ab), axis=1)
+    q = P - a
+    t = np.minimum(np.maximum((q @ ab) / max(float(ab @ ab), 1e-12), 0.0), 1.0)
+    return _length(q - t[:, None] * ab)
+
+
+def _segs_dist(P, A, B):
+    """distance from points P (N x 3) to each of the M segments A-B (M x 3 each): N x M. One product for them all: a
+    hand is fifteen bars and a mug's handle twelve, and one call for each bar was most of the time a held thing took"""
+    AB = B - A
+    L2 = np.maximum((AB * AB).sum(1), 1e-12)
+    o = A.mean(axis=0)                                # near the bars, so nothing is lost to rounding
+    P, A = P - o, A - o
+    h = P @ AB.T - (A * AB).sum(1)
+    t = np.minimum(np.maximum(h / L2, 0.0), 1.0)
+    d2 = (P * P).sum(1)[:, None] - 2 * (P @ A.T) + (A * A).sum(1) + t * (t * L2 - 2 * h)
+    return np.sqrt(np.maximum(d2, 0.0))
 
 
 class Capsule:
@@ -97,6 +116,10 @@ class Capsule:
     def sdf(self, P):
         """signed distance from each point of P (N x 3) to the surface: negative inside"""
         return _seg_dist(P, self.a, self.b) - self.r
+
+    def key(self, hd):
+        """the shape as a key in a hand's own frame, in hand lengths (Hand._remembered)"""
+        return 'capsule', hd._own(self.a), hd._own(self.b), round(self.r / hd.L, 5)
 
     def pts(self):
         """points spread over the shape (for bounds and contact tests)"""
@@ -113,10 +136,14 @@ class Cylinder:
         """signed distance from each point of P (N x 3) to the surface: negative inside"""
         q = P - self.base
         y = q @ self.axis
-        rad = np.linalg.norm(q - y[:, None] * self.axis, axis=1)
+        rad = _length(q - y[:, None] * self.axis)
         dx = rad - self.r
         dy = np.abs(y - self.h / 2) - self.h / 2
         return np.minimum(np.maximum(dx, dy), 0.0) + np.hypot(np.maximum(dx, 0), np.maximum(dy, 0))
+
+    def key(self, hd):
+        """the shape as a key in a hand's own frame, in hand lengths (Hand._remembered)"""
+        return 'cylinder', hd._own(self.base), hd._own(self.base + self.axis * self.h), round(self.r / hd.L, 5)
 
     def pts(self):
         """points spread over the shape (for bounds and contact tests)"""
@@ -134,10 +161,13 @@ class Box:
 
     def sdf(self, P):
         """signed distance from each point of P (N x 3) to the surface: negative inside"""
-        q = P - self.c
-        loc = np.stack([q @ a for a in self.ax], axis=1)
-        d = np.abs(loc) - (self.half - self.round)
-        return np.linalg.norm(np.maximum(d, 0), axis=1) + np.minimum(d.max(axis=1), 0) - self.round
+        d = np.abs((P - self.c) @ np.array(self.ax).T) - (self.half - self.round)
+        return _length(np.maximum(d, 0)) + np.minimum(d.max(axis=1), 0) - self.round
+
+    def key(self, hd):
+        """the shape as a key in a hand's own frame, in hand lengths (Hand._remembered)"""
+        return ('box', hd._own(self.c), tuple(hd._own(self.c + a * hd.L) for a in self.ax),
+                tuple(round(float(q) / hd.L, 5) for q in self.half), round(self.round / hd.L, 5))
 
     def pts(self):
         """points spread over the shape (for bounds and contact tests)"""
@@ -158,7 +188,12 @@ class Arc:
 
     def sdf(self, P):
         """signed distance from each point of P (N x 3) to the surface: negative inside"""
-        return np.min(np.stack([_seg_dist(P, a, b) for a, b in zip(self.p, self.p[1:])]), axis=0) - self.r
+        q = np.array(self.p)
+        return _segs_dist(P, q[:-1], q[1:]).min(axis=1) - self.r
+
+    def key(self, hd):
+        """the shape as a key in a hand's own frame, in hand lengths (Hand._remembered)"""
+        return 'arc', tuple(hd._own(q) for q in self.p), round(self.r / hd.L, 5)
 
     def pts(self):
         """points spread over the shape (for bounds and contact tests)"""
@@ -174,6 +209,10 @@ class Union:
     def sdf(self, P):
         """signed distance from each point of P (N x 3) to the surface: negative inside"""
         return np.min(np.stack([p.sdf(P) for p in self.parts]), axis=0)
+
+    def key(self, hd):
+        """the shape as a key in a hand's own frame, in hand lengths (Hand._remembered)"""
+        return 'union', tuple(p.key(hd) for p in self.parts)
 
     def pts(self):
         """points spread over the shape (for bounds and contact tests)"""
@@ -198,7 +237,7 @@ class Cone:
         L2 = max(float(ab @ ab), 1e-12)
         t0 = ((P - self.a) @ ab) / L2
         t = np.clip(t0, 0.0, 1.0)
-        d = np.linalg.norm(P - (self.a + t[:, None] * ab), axis=1) - (self.ra + (self.rb - self.ra) * t)
+        d = _length(P - (self.a + t[:, None] * ab)) - (self.ra + (self.rb - self.ra) * t)
         if self.flat_b:
             d = np.maximum(d, (t0 - 1.0) * math.sqrt(L2))
         return d
@@ -250,6 +289,26 @@ class Hand:
         self.splay = dict(SPLAY)
         self.contact = {}
         self.heel = PALM_BOX['d0']       # where the palm starts from the wrist (a rolled-over hand needs more wrist)
+        self._parts = None, None
+
+    def _state(self):
+        """what the hand does with its joints, whatever its place and size: a key"""
+        return (self.side, self.w, self.heel, tuple(self.th), tuple(self.splay[n] for n in ORDER),
+                tuple(tuple(self.f[n]) for n in ORDER))
+
+    def _own(self, q):
+        """a point in the hand's own frame, in hand lengths: (along the hand, toward the thumb, out of the palm)"""
+        q = (np.asarray(q, float) - self.W) / self.L
+        return tuple(round(float(q @ a), 5) for a in (self.d, self.t, self.n))
+
+    def _remembered(self, move, obj, *args):
+        """do a move of the grip (its name, the thing, the rest of its arguments) in the hand's own frame, once: the same
+        hand on the same thing closes the same way wherever the arm carries it, so a film solves a grip on its first
+        frame, and the grip can't change from a rounding while the arm moves"""
+        f, th, splay, contact = _solved(self._state(), None if obj is None else obj.key(self), move, args)
+        self.f = {n: list(a) for n, a in zip(ORDER, f)}
+        self.th, self.splay = list(th), dict(zip(ORDER, splay))
+        self.contact.update((n, list(c)) for n, c in contact)
 
     def set_frame(self, W, d, t):
         """the wrist point and the hand's own axes (t is made square to d)"""
@@ -321,6 +380,12 @@ class Hand:
 
     def parts(self):
         """every part as (group, Capsule or Box): group 'palm', 'thumb' or the finger's name"""
+        key = (self.W.tobytes(), self.d.tobytes(), self.t.tobytes(), self.L) + self._state()
+        if self._parts[0] != key:                    # a picture asks a hundred times for a hand that stands still
+            self._parts = key, self._make_parts()
+        return self._parts[1]
+
+    def _make_parts(self):
         out = [('palm', self.palm_box())]
         pts, rs = self.thumb()
         # the web between the thumb and the index finger: soft skin from the thumb's middle joint to the index's
@@ -348,13 +413,15 @@ class Hand:
         beside each other kept apart (so a hairline can tell them apart). groups=True also returns the group index
         (0 palm, 1 thumb, 2.. the fingers) of the nearest part"""
         parts = self.parts()
-        palm = _smin(parts[0][1].sdf(P), parts[1][1].sdf(P), 0.03 * self.L)      # the palm and the web
+        bars = [p for _, p in parts[1:-1]]                                         # the web, then thumb and fingers
+        D = _segs_dist(P, np.array([b.a for b in bars]), np.array([b.b for b in bars])) - np.array([b.r for b in bars])
+        palm = _smin(parts[0][1].sdf(P), D[:, 0], 0.03 * self.L)                 # the palm and the web
         palm = _smin(palm, parts[-1][1].sdf(P), 0.05 * self.L)                       # and the wrist
         k = 0.035 * self.L
         names = ['palm', 'thumb'] + list(ORDER)
         dist = [palm]
         for g in names[1:]:
-            segs = [p.sdf(P) for nm, p in parts if nm == g]
+            segs = [D[:, i] for i, (nm, _) in enumerate(parts[1:-1]) if nm == g]
             chain = segs[0]
             for s_ in segs[1:]:
                 chain = _smin(chain, s_, 0.012 * self.L)
@@ -371,9 +438,14 @@ class Hand:
         """Close each finger as a real hand closes: every joint bends a little at a time; when a phalanx touches the
         thing (or the palm), it and the joints before it stop, and the joints after it keep closing round the thing.
         Records each finger's touching phalanges in self.contact."""
+        self._remembered('_close', obj, tuple(names), step, tuple((n, tuple(a)) for n, a in (start or {}).items()),
+                         palm_stop, gap, fixed)
+
+    def _close(self, obj, names, step, start, palm_stop, gap, fixed):
+        start = dict(start)
         palm = self.palm_box() if palm_stop else None
         for nm in names:
-            ang = list(start[nm]) if start and nm in start else [0.0, 0.0, 0.0]
+            ang = list(start[nm]) if nm in start else [0.0, 0.0, 0.0]
             locked = [i < fixed for i in range(3)]
             touch = set()
             for _ in range(int(120 / step)):
@@ -414,7 +486,13 @@ class Hand:
     def fit(self, name, obj, splays=(0.0,), gap=0.004):
         """Find a finger a place clear of the thing when it cannot simply close onto it (a finger under a mug's
         handle): of every spread and curl, the most curled with the least spread that keeps it out of the thing and
-        the palm; the joints keep a real finger's coupling (end joint about 0.6 of the middle one)"""
+        the palm; the joints keep a real finger's coupling (end joint about 0.6 of the middle one). Returns False when
+        there is no such place"""
+        self.contact.pop(name, None)
+        self._remembered('_fit', obj, name, tuple(splays), gap)
+        return name in self.contact
+
+    def _fit(self, obj, name, splays, gap):
         best = None
         palm = self.palm_box()
         keep = self.splay[name]
@@ -433,12 +511,11 @@ class Hand:
                         best = (score, sp, ang, d)
         if best is None:
             self.splay[name] = keep
-            return False
+            return
         _, sp, ang, d = best
         self.splay[name] = sp
         self.f[name] = list(ang)
         self.contact[name] = [2] if d < 0.03 * self.L else []
-        return True
 
     def _thumb_bend(self, obj, abd, rad, step, gap, max_f2=None):
         """bend the thumb at (abd, rad) until a segment touches the thing: (f1, f2, touching segments) or None
@@ -485,6 +562,10 @@ class Hand:
         """The thumb finds its place as a hand does: of every way the thumb can turn out from the palm (opposition
         and spread, 10 degrees apart), it takes the one whose pad comes to rest on the thing, opposed to the
         fingers, nearest `target` (a point on the thing where this grip puts the thumb), then bends onto it."""
+        self._remembered('_close_thumb', obj, None if target is None else self._own(target), step, gap, tuple(abd_range),
+                         tuple(rad_range), weight, max_f2)
+
+    def _close_thumb(self, obj, target, step, gap, abd_range, rad_range, weight, max_f2):
         best = None
         for abd in range(abd_range[0], abd_range[1] + 1, 10):
             for rad in range(rad_range[0], rad_range[1] + 1, 10):
@@ -506,6 +587,42 @@ class Hand:
         _, abd, rad, f1, f2, touch = best
         self.th = [abd, rad, f1, f2]
         self.contact['thumb'] = sorted(touch)
+
+
+@functools.lru_cache(maxsize=4096)
+def _solved(state, thing, move, args):
+    """one move of a grip for a hand of length 1 with its wrist at the origin (Hand._remembered): the joints after it"""
+    side, w, heel, th, splay, f = state
+    hd = Hand((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), side, 1.0, w)
+    hd.heel, hd.th, hd.splay, hd.f = heel, list(th), dict(zip(ORDER, splay)), {n: list(a) for n, a in zip(ORDER, f)}
+    # the points in a key are (along, toward the thumb, out of the palm); this hand's palm faces -side
+    getattr(hd, move)(_thing(thing, side), *[_place(a, side) if move == '_close_thumb' and i == 0 else a
+                                             for i, a in enumerate(args)])
+    return (tuple(tuple(hd.f[n]) for n in ORDER), tuple(hd.th), tuple(hd.splay[n] for n in ORDER),
+            tuple((n, tuple(c)) for n, c in hd.contact.items()))
+
+
+def _place(q, side):
+    """a point of a key (Hand._own) in the frame of _solved's hand"""
+    return None if q is None else np.array((q[0], q[1], -side * q[2]))
+
+
+def _thing(key, side):
+    """the shape a key describes (the shapes' key()), in the frame of _solved's hand"""
+    if key is None:
+        return None
+    kind, *a = key
+    if kind == 'capsule':
+        return Capsule(_place(a[0], side), _place(a[1], side), a[2])
+    if kind == 'cylinder':
+        p, q = _place(a[0], side), _place(a[1], side)
+        return Cylinder(p, q - p, a[2], float(np.linalg.norm(q - p)))
+    if kind == 'box':
+        c = _place(a[0], side)
+        return Box(c, [_n(_place(q, side) - c) for q in a[1]], a[2], a[3])
+    if kind == 'arc':
+        return Arc([_place(q, side) for q in a[0]], a[1])
+    return Union(*[_thing(q, side) for q in a[0]])
 
 
 # -------------------------------------------------------------------------------------------------- named grips

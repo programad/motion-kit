@@ -1312,6 +1312,9 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   and a wrist bent past its range; `--check` proves it catches the 13 Dec frame (hand tilted up 40 degrees over
   level fingers) and four other broken hands. Review a new grip on `--grips` (five views, each with a 4x crop)
   before any film uses it. **check**
+- **A grip is solved once, in the hand's own frame.** `Hand.close`, `fit` and `close_thumb` remember what they found
+  for that hand on that thing, so a moving arm costs no new solving and the fingers can't change their grip from a
+  rounding on the way. A new shape in `motionkit.hands` needs a `key()` beside its `sdf()`.
 - **A held thing is cut by the body where the body is in front** (owner, 14 Dec: "some hands in front when should
   be behind, some mugs in front when should be behind, arm"): a held thing and its hand are drawn after the person,
   then every pixel is traced against the sleeve, both arms, the torso and the head (`workdesk.body_shapes`, a little
