@@ -19,6 +19,10 @@ shape, a blink, a squashed belly are drawn, not computed.
 
 The paint order is the order of `add` and never changes (docs/RULES.md). A pose is
 `{part: dict(dx, dy, rot, sx, sy)}` plus `keys: {name: 0..1}` and `hands: {limb: (x, y)}`.
+
+A shape, a pivot, a bend and an opacity may also be a FUNCTION of the pose instead of a drawing: a form that has a
+place in space (`motionkit.turn`: a ringed abdomen, a snail's house) and is redrawn for every direction the animal
+faces. A function that returns None paints nothing.
 """
 import math
 
@@ -334,9 +338,34 @@ class Art:
             self._covers[k] = to_shape(_box(x0 - m, y0 - m, x1 + m, y1 + m).difference(self._core_g.buffer(-0.45 * min(x1 - x0, y1 - y0) * k * k)))
         return self._covers[k]
 
+    def _at_rest(self, name, pose):
+        """a part's pivot as drawn (or as its function of the pose places it)"""
+        pv = self.parts[name]['pivot']
+        return pv(pose) if callable(pv) else pv
+
+    def _spine(self, part, pose):
+        """the base and the top of a bent part's spine"""
+        b = self.bends[part]
+        return tuple(np.array(v, float) for v in b(pose)) if callable(b) else b
+
+    @staticmethod
+    def _alpha(it, pose):
+        """a shape's own opacity, a number or a function of the pose"""
+        return it['a'](pose) if callable(it['a']) else it['a']
+
+    @staticmethod
+    def _live(it, pose, W):
+        """the shape as drawn, or as its function draws it for this pose (once per frame: it may clip many others)"""
+        if not callable(it['shape']):
+            return it['shape']
+        done = W.setdefault('@live', {})
+        if id(it) not in done:
+            done[id(it)] = it['shape'](pose)
+        return done[id(it)]
+
     def _pivot(self, name, pose):
         """a part's pivot where the yaw puts it"""
-        px, py = self.parts[name]['pivot']
+        px, py = self._at_rest(name, pose)
         on = self._on(name)
         if not on or self.surfs[on['surf']]['type'] != 'round':
             return px, py
@@ -344,15 +373,15 @@ class Art:
         return float(q[0, 0]), py
 
     def part(self, name, parent=None, pivot=(0.0, 0.0)):
-        """a layer that turns and scales about its pivot and follows its parent"""
+        """a layer that turns and scales about its pivot (a point, or a function of the pose) and follows its parent"""
         self.parts[name] = dict(parent=parent, pivot=pivot)
 
-    def bend(self, part, base, top):
+    def bend(self, part, base, top=None):
         """let a part curve instead of hinge: its shapes follow a spine from base to top that the pose bends
         (`{part: dict(bend=degrees)}`); its children ride the spine where their pivot is. This is what Rive's
         skinning does when every layer of a body is bound to the same bones: the body and all that is drawn on
-        it move as one."""
-        self.bends[part] = (np.array(base, float), np.array(top, float))
+        it move as one. `base` may be a function of the pose that gives both points."""
+        self.bends[part] = base if callable(base) else (np.array(base, float), np.array(top, float))
 
     def skin(self, colour, join=12.0, group='skin'):
         """here in the paint order, paint every shape and limb marked `skin=` as ONE outline in one colour, the
@@ -364,6 +393,7 @@ class Art:
         """paint a shape with its part (on = a mode of its part's surface for this shape alone, see `on`): keys = {key name: the same outline redrawn}, clip = the name of a shape it
         stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
         too) or 'only' (part of the skin only) or 'free' (part of the skin, joined with no filled corner: a tail), tag = worn only when the pose's `wear` names it,
+        shape and a may be functions of the pose (see the module's text); keys need a drawn shape,
         near = a second copy of a part on the BACK (wings, a house), painted only while its side faces the lens: then it is in front of the body"""
         it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
                   skin=skin, tag=tag, group=group, on=on, near=near)
@@ -398,7 +428,7 @@ class Art:
         A = math.radians(pose.get(part, {}).get('bend', 0.0)) if part in self.bends else 0.0
         if abs(A) < 1e-6:
             return pts
-        b, top = self.bends[part]
+        b, top = self._spine(part, pose)
         L = float(np.linalg.norm(top - b))
         ax = (top - b) / L
         nx = np.array([-ax[1], ax[0]])
@@ -416,7 +446,7 @@ class Art:
         A = math.radians(pose.get(part, {}).get('bend', 0.0)) if part in self.bends else 0.0
         if abs(A) < 1e-6:
             return np.eye(3)
-        b, top = self.bends[part]
+        b, top = self._spine(part, pose)
         L = float(np.linalg.norm(top - b))
         ax = (top - b) / L
         u = float((np.array(at, float) - b) @ ax / L)
@@ -451,7 +481,7 @@ class Art:
                     (ex, ey), _ = ik2(r0, (tx, ty), l['l1'], l['l2'], l['bend'])
                 ang = math.atan2(ty - ey, tx - ex) - math.pi / 2             # the hand art points down at rest
                 p = pose.get(name, {})
-                px, py = self.parts[name]['pivot']
+                px, py = self._at_rest(name, pose)
                 G = self._frame(l['part'], pose, (tx, ty))
                 M = P @ G @ mat(tx, ty, ang + math.radians(p.get('rot', 0.0)), p.get('sx', 1.0), p.get('sy', 1.0)) @ mat(-px, -py)
                 W[name] = M
@@ -470,7 +500,9 @@ class Art:
 
     def _seen(self, it, pose, W):
         """a shape in view space for a pose, and how visible the yaw leaves it (0..1)"""
-        s = it['shape']
+        s = self._live(it, pose, W)
+        if s is None:
+            return None, 0.0
         on, alpha = (self._on(it['part'], it) if self.surfs else None), 1.0
         box = bool(on) and self.surfs[on['surf']]['type'] == 'box'
         ks = pose.get('keys', {})
@@ -556,6 +588,8 @@ class Art:
                         arms.append(circles([((cx, cy), r) for cx, cy, r in C]))
                     else:
                         sh_, al_ = self._seen(o, pose, W)
+                        if sh_ is None:
+                            continue
                         on_ = self._on(o['part'], o) if self.surfs else None
                         if o['skin'] == 'free':                     # a tail beside the body: a gap that opens must open
                             if al_ > 0.02:                          # little by little, and a filled join opens all at once
@@ -569,6 +603,8 @@ class Art:
                         elif al_ > 0.02:                            # going out of sight: it sinks into the form, it does not vanish
                             c_ = sh_.pts.mean(axis=0)
                             core.append(geom(sh_.with_pts(c_ + (sh_.pts - c_) * al_)))
+                if not core and not arms and not free:
+                    continue
                 core_g = merge(core, it['join'] * s)
                 if it['group'] == 'skin':
                     self._core = to_shape(core_g)
@@ -610,8 +646,11 @@ class Art:
                     cv.unclip()
                 continue
             sh, vis = self._seen(it, pose, W)
-            a = it['a'] * vis
-            ba = it['a'] * getattr(self, '_wa', 1.0)                       # what its own turn leaves of it once it is behind
+            if sh is None:
+                continue
+            full = self._alpha(it, pose)
+            a = full * vis
+            ba = full * getattr(self, '_wa', 1.0)                       # what its own turn leaves of it once it is behind
             hl = self._hand_limb.get(it['part'])
             nr = self._near(hl, pose) if hl else 1.0                       # a hand goes behind the body with its arm
             if it.get('near'):                                             # what is on the back comes in FRONT of the body when the back
@@ -623,7 +662,7 @@ class Art:
             lon = getattr(self, '_lon', None)
             edge = getattr(self, '_edge', False)
             clips = [it['clip']] if isinstance(it['clip'], str) else list(it['clip'] or ())
-            behind = a < 0.99 * it['a'] and getattr(self, '_core_g', None) is not None and self._behind(it, pose)
+            behind = a < 0.99 * full and getattr(self, '_core_g', None) is not None and self._behind(it, pose)
             wipe = nr < 0.99 and getattr(self, '_core_g', None) is not None    # a hand goes behind the body with its arm
             stay = None                                                    # what is drawn ON a face stays inside the face: a mouth, an
             if lon and lon['mode'] == 'attach' and not it.get('skin'):     # eye or a brow never hangs in the air beside the head
@@ -639,16 +678,19 @@ class Art:
                 stay = self._core                                          # a mark pushed to the edge of a head narrower than its surface
             if a < 0.01 and not behind:
                 continue
+            inside = [self._shape(self.names[c], pose, W) for c in clips]
+            if any(q is None for q in inside):                             # inside something that is not there
+                continue
             if wipe:
                 cv.clip(self._cover(nr))
             if stay is not None:
                 clips = clips + [None]
                 cv.clip(stay)
-            for c in clips[:-1] if stay is not None else clips:
-                cv.clip(self._shape(self.names[c], pose, W))
+            for q in inside:
+                cv.clip(q)
             lw = it['stroke'] * math.sqrt(abs(np.linalg.det(W[it['part']][:2, :2]))) if it['stroke'] else 0.0
             if behind:                                                     # past the profile: the form covers it, the rest shows.
-                k = min(max(a / max(it['a'], 1e-6), 0.0), 1.0)             # It goes in behind the EDGE of the form (a wipe), it is
+                k = min(max(a / max(full, 1e-6), 0.0), 1.0)             # It goes in behind the EDGE of the form (a wipe), it is
                 cv.clip(self._cover(k))                                    # never seen through: no half-clear snout over a face
                 if ba >= 0.01:
                     if it['stroke']:
@@ -668,7 +710,7 @@ class Art:
 
     def count(self):
         """how much drawing there is: shapes, vertices-worth of points, parts, limbs"""
-        sh = [i for i in self.items if i['kind'] == 'shape']
+        sh = [dict(i, shape=self._live(i, {}, {}) or Shape([])) for i in self.items if i['kind'] == 'shape']
         return dict(shapes=len(sh), points=sum(i['shape'].ops.count('C') for i in sh), parts=len(self.parts),
                     limbs=len(self.limbs), keyed=sum(1 for i in sh if i['keys']))
 
@@ -751,6 +793,26 @@ def check():
     s = art._shape(art.names['a'], {'keys': {'k': 0.5}}, art.solve({}))
     assert np.allclose(s.pts, (a.pts + b.pts) / 2)
     assert art.count()['shapes'] == 2
+    seen = []
+    live = Art()
+    live.part('p', pivot=lambda q: (q.get('yaw', 0.0), 0.0))
+    live.add('p', lambda q: a if q.get('yaw') else None, 'x', name='way', a=lambda q: 0.5)
+    live.add('p', b, 'x', clip='way')
+
+    class Seen:
+        def fill(self, s, c, al):
+            seen.append(al)
+
+        def clip(self, s):
+            seen.append('clip')
+
+        def unclip(self):
+            pass
+    live.draw(Seen(), {'yaw': 10.0})
+    live.draw(Seen(), {})
+    assert seen == [0.5, 'clip', 1.0], seen                          # nothing at all when the live shape is not there
+    q = apply(live.solve({'yaw': 10.0, 'p': dict(rot=90)})['p'], np.array([[10.0, 0.0]]))[0]
+    assert np.allclose(q, (10.0, 0.0)), q
     art.part('eye', 'head')
     assert art._hidden(('head',)) == {'head', 'eye'}, art._hidden(('head',))
     rest = dict(yaw=10.0)
