@@ -15,7 +15,7 @@ belt (the middle of the belt, on it), till, window (box of the nearest window), 
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, arrive
 
 STANDINS = {'customer': ('stand', 1 / 1.05), 'cashier': ('seated', 1 / 1.6), 'shopper': ('stand', 1 / 2.6)}  # cashier: 1/1.55 in a tall frame
 SHEET = {'medium': {}}
@@ -125,10 +125,10 @@ def _day(d, o):
                 stock=1.0 - 0.82 * C.smooth(C.clamp((d - 0.08) / 0.8)),
                 busy=C.clamp(math.sin(math.pi * C.clamp((d - 0.12) / 0.72)) * 1.4) if o.get('crowd', True) else 0.0,
                 off=C.clamp((d - 0.9) / 0.1),
-                belt=1.0 - C.clamp((d - 0.93) * 40),
-                goods=C.clamp(math.sin(math.pi * C.clamp((d - 0.14) / 0.74)) * 1.6) if o.get('goods', True) else 0.0,
-                bag=C.clamp((d - 0.2) / 0.5) * (1 - C.clamp((d - 0.86) * 40)) if o.get('goods', True) else 0.0,
-                sign=C.clamp((d - 0.9) * 40), early=1.0 - C.clamp((d - 0.1) * 30))
+                belt=1.0 - come(d, 0.95),
+                goods=C.clamp(math.sin(math.pi * C.clamp((d - 0.1) / 0.8)) ** 2 * 1.8) if o.get('goods', True) else 0.0,
+                bag=C.clamp((d - 0.2) / 0.5) if o.get('goods', True) else 0.0, taken=come(d, 0.88),
+                boxes=[(0, 1.0), (1, 1.0)] + [(i + 2, 1 - come(d, 0.2 + 0.09 * (6 - i))) for i in range(7)], sign=come(d, 0.92), early=1.0 - come(d, 0.12, 0.1))
 
 
 def back(ctx, t, dial=0.0, **o):
@@ -151,8 +151,7 @@ def back(ctx, t, dial=0.0, **o):
     _shelves(ctx, P, s, t, S)
     _boards(ctx, P, s, t, S)
     _extras(ctx, P, s, t, S, d)
-    if S['sign'] > 0.5:
-        _wet_sign(ctx, P, s, 0.35, 3.2)
+    arrive(ctx, S['sign'], *P(0.35, 0, 3.2), lambda: _wet_sign(ctx, P, s, 0.35, 3.2))
     _pallet(ctx, P, s, S)
     _stool(ctx, P, s)
     _baskets(ctx, P, s, S)
@@ -237,14 +236,14 @@ def _lights(ctx, P, s, t, S):
     for X in (0.0, -2.4, 2.4):
         for i in range(9):
             Z = Z0 - 0.2 + i * 1.0
-            on = 1.0 if Z < Z1 - (Z1 - Z0 + 1) * S['off'] else 0.25
-            if X == 0.0 and i == 1 and S['off'] > 0.5:          # one tube left on over the aisle, failing
-                on = 1.0 if math.sin(t * 9.1) + math.sin(t * 5.3 + 1.0) > 0.4 else 0.25
+            on = C.smooth(C.clamp((Z1 - (Z1 - Z0 + 3) * S['off'] - Z) / 1.6 + 1))        # (a tube fades, it does not cut)
+            if X == 0.0 and i == 1:                             # one tube left on over the aisle, failing
+                on = max(on, C.smooth(C.clamp((math.sin(t * 5.1) + math.sin(t * 3.3 + 1.0)) * 1.2)) * C.clamp(S['off'] * 2 - 1))
             P.quad(ctx, [(X - 0.12, HC, Z), (X + 0.12, HC, Z), (X + 0.12, HC, Z + 0.6), (X - 0.12, HC, Z + 0.6)])
-            C.fill(ctx, C.mixc(s.paper, tone('glow'), 0.1) if on > 0.5 else C.mixc(s.paper, s.muted, 0.6))
-            if on > 0.5:
+            C.fill(ctx, C.mixc(C.mixc(s.paper, s.muted, 0.6), C.mixc(s.paper, tone('glow'), 0.1), on))
+            if on > 0.01:
                 x, y = P(X, HC - 0.05, Z + 0.3)
-                glow(ctx, x, y, P.k / Z * 0.5, s.paper, 0.18)
+                glow(ctx, x, y, P.k / Z * 0.5, s.paper, 0.18 * on)
 
 
 def _boards(ctx, P, s, t, S):
@@ -280,8 +279,9 @@ def _goods_on(ctx, P, s, X, face, z0, z1, yb, gap, stock, seed):
         gh = gap * (0.55 + 0.35 * r.random())
         if r.random() < 0.35:
             kind = r.randrange(6)
-        gone = r.random()
-        if gone < stock:
+        here = C.smooth(C.clamp((stock - r.random()) / 0.05))
+        if here > 0:
+            gh *= here                                        # sinking as it sells, never see-through
             col = C.mixc(pal[kind], s.ink, 0.06 * ((int(z * 37)) % 3))
             dep = 0.2
             near = [(X, yb, z), (X, yb + gh, z), (X - face * dep, yb + gh, z), (X - face * dep, yb, z)]
@@ -346,15 +346,16 @@ def _extras(ctx, P, s, t, S, d):
     tones_ = (C.mixc(s.muted, s.primary, 0.35), C.mixc(s.muted, s.accent, 0.35), C.mixc(s.muted, s.secondary, 0.35), s.muted)
     spots = []
     for i, (side, u, when) in enumerate(who):
-        a = S['early'] if when == 'early' else C.clamp(S['busy'] * 3 - i * 0.6)
+        a = S['early'] if when == 'early' else C.smooth(C.clamp(S['busy'] * 2 - i * 0.3))
         if a <= 0.01:
             continue
-        Z = Z0 + 0.6 + (u - Z0 - 0.6 + t * 0.06 * (1 + 0.2 * i)) % (Z1 - Z0 - 1.2)     # strolling away down the aisle
-        spots.append((Z, side, i, a))
+        way = (u - Z0 - 0.6 + t * 0.06 * (1 + 0.2 * i)) % (Z1 - Z0 - 1.2)                  # strolling away down the aisle
+        a *= C.smooth(C.clamp(way / 0.2)) * C.smooth(C.clamp((Z1 - Z0 - 1.2 - way) / 0.2))
+        spots.append((Z0 + 0.6 + way, side, i, a))
     if S['early'] > 0.01 and _crowd(S):                        # opening: someone in the shop's colours filling a shelf
         spots.append((4.2, 0.62, 'stock', S['early']))
-    if S['sign'] > 0.5 and _crowd(S):                          # closing: mopping the floor by the sign
-        spots.append((3.7, -0.05, 'mop', 1.0))
+    if S['sign'] > 0 and _crowd(S):                          # closing: mopping the floor by the sign
+        spots.append((3.7, -0.05, 'mop', S['sign']))
     for Z, side, i, a in sorted(spots, key=lambda q: -q[0]):
         if isinstance(i, str):
             x, y = P(side * 0.45 if i == 'mop' else side, 0, Z)
@@ -442,10 +443,11 @@ def _pallet(ctx, P, s, S):
     look.block(ctx, lambda: ctx.rectangle(x - k * 0.4, y - k * 0.08, k * 0.8, k * 0.08), C.mixc(tone('wood'), s.paper, 0.2), shadow=False)
     for i in range(3):
         C.rect(ctx, x - k * 0.36 + i * k * 0.33, y - k * 0.06, k * 0.06, k * 0.06, C.alpha(s.ink, 0.25))
-    left = 9 - int(round(7 * (1 - S['stock']) / 0.82))
     spots = [(-0.26, 0), (0.0, 0), (0.26, 0), (-0.13, 1), (0.13, 1), (-0.26, 1), (0.26, 1), (0.0, 2), (-0.13, 2)]
-    for i, (u, row) in enumerate(spots[:max(2, left)]):
-        props.carton(ctx, x + u * k, y - k * 0.08 - row * k * 0.18, k * 0.25, k * 0.18, col=None, tape=True, shadow=False)
+    for i, q in S['boxes']:
+        u, row = spots[i]
+        bx, by = x + u * k, y - k * 0.08 - row * k * 0.18
+        arrive(ctx, q, bx, by, lambda bx=bx, by=by: props.carton(ctx, bx, by, k * 0.25, k * 0.18, col=None, tape=True, shadow=False), drop=k * 0.1, small=0.9)
 
 
 def _baskets(ctx, P, s, S):
@@ -482,13 +484,13 @@ def front(ctx, t, dial=0.0, **o):
     bx1 = R['belt']                                             # the belt, from the end to the scanner
     belt = [(x0 + 0.04, ch + 0.005, zf + 0.04), (bx1, ch + 0.005, zf + 0.04), (bx1, ch + 0.005, zb - 0.04), (x0 + 0.04, ch + 0.005, zb - 0.04)]
     P.quad(ctx, belt); C.fill(ctx, C.mixc(s.ink, s.muted, 0.25))
-    run = t * 0.11 * S['belt']                               # (not a whole number of slats in 2.5 s)
-    with C.clip(ctx, lambda: P.quad(ctx, belt)):
-        for i in range(40):                                     # its slats, moving toward the till
-            X = x0 + ((i * 0.05 + run) % 2.0)
-            if X < bx1:
+    with C.clip(ctx, lambda: P.quad(ctx, belt)):               # its slats, moving toward the till, then standing (never
+        for i in range(80):                                     # t * how fast: they would fly back as it stops)
+            on = S['belt'] if i < 40 else 1 - S['belt']
+            X = x0 + ((i % 40 * 0.05 + (t * 0.11 if i < 40 else 0.0)) % 2.0)       # (not a whole number of slats in 2.5 s)
+            if X < bx1 and on > 0.01:
                 P.quad(ctx, [(X, ch + 0.006, zf), (X + 0.008, ch + 0.006, zf), (X + 0.008, ch + 0.006, zb), (X, ch + 0.006, zb)])
-                C.fill(ctx, C.alpha(s.paper, 0.22))
+                C.fill(ctx, C.alpha(s.paper, 0.22 * on))
     if S['goods'] > 0:
         _belt_goods(ctx, P, s, t, S, x0 + 0.08, bx1 - 0.06, (zf + zb) / 2, ch)
     P.quad(ctx, [(x0, 0, zf), (x0, ch, zf), (x1 + 2, ch, zf), (x1 + 2, 0, zf)]); C.fill(ctx, body)   # the front
@@ -509,11 +511,12 @@ def _belt_goods(ctx, P, s, t, S, xa, xb, z, ch):
     span = xb - xa
     n = 6
     for i in range(n):
-        u = ((t * 0.07 * S['belt'] + i / n) % 1.0)
-        if u > S['goods']:
+        u = ((t * 0.07 + i / n) % 1.0)
+        there = C.clamp((S['goods'] * 1.25 - u) / 0.25)
+        if there <= 0:
             continue
         X = xa + u * span
-        a = C.clamp(u / 0.06) * C.clamp((1 - u) / 0.06)
+        a = C.clamp(u / 0.06) * C.clamp((1 - u) / 0.06) * there
         kind = (i * 7) % 4
         w, h = (0.12, 0.08) if kind == 0 else (0.06, 0.16) if kind == 1 else (0.09, 0.11) if kind == 2 else (0.14, 0.05)
         p0, p1 = P(X - w / 2, ch + h, z), P(X + w / 2, ch, z)
@@ -536,9 +539,9 @@ def _till(ctx, P, s, t, S, R, ch, zf, zb):
     P.quad(ctx, [(sx - 0.1, ch + 0.004, sz - 0.12), (sx + 0.1, ch + 0.004, sz - 0.12), (sx + 0.1, ch + 0.004, sz + 0.12), (sx - 0.1, ch + 0.004, sz + 0.12)])
     C.fill(ctx, C.mixc(s.ink, tone('alarm'), 0.15))
     scan = 0.5 + 0.5 * math.sin(t * 5.0)                           # the red line flickers while it works
-    if S['belt'] > 0.5:
+    if S['belt'] > 0:
         P.quad(ctx, [(sx - 0.08, ch + 0.006, sz - 0.01), (sx + 0.08, ch + 0.006, sz - 0.01), (sx + 0.08, ch + 0.006, sz + 0.01), (sx - 0.08, ch + 0.006, sz + 0.01)])
-        C.fill(ctx, C.alpha(tone('alarm'), 0.5 + 0.4 * scan))
+        C.fill(ctx, C.alpha(tone('alarm'), (0.5 + 0.4 * scan) * S['belt']))
     xa, xb = R['screen']
     a, b = P(xa, ch + 0.4, zb - 0.06), P(xb, ch + 0.2, zb - 0.06)                  # the till's screen, turned to the cashier: its back
     pole = P((xa + xb) / 2, ch, zb - 0.06)
@@ -559,11 +562,15 @@ def _bagging(ctx, P, s, t, S, x, ch, zf, zb):
     a, b = P(x - 0.13, ch + 0.26, z), P(x + 0.13, ch, z)
     w, h = b[0] - a[0], b[1] - a[1]
     f = S['bag']
-    if f > 0.05:
+    here = come(f, 0.05, 0.1) * (1 - S['taken'])
+
+    def bag():
         pal = (s.secondary, s.accent, s.primary)
-        for i in range(3):                                         # what is in it, showing over the top
-            if f > 0.2 + 0.3 * i:
+        for i in range(3):                                         # what is in it, rising over the top as it is put in
+            k = come(f, (0.2, 0.46, 0.8)[i], 0.12)
+            if k > 0:
                 gx = a[0] + w * (0.25 + 0.25 * i)
-                C.rect(ctx, gx - w * 0.08, a[1] - h * (0.12 + 0.1 * (i % 2)), w * 0.16, h * 0.4, C.mixc(pal[i], s.paper, 0.1), w * 0.03)
+                C.rect(ctx, gx - w * 0.08, a[1] - h * (0.12 + 0.1 * (i % 2)) * k, w * 0.16, h * 0.4, C.mixc(pal[i], s.paper, 0.1), w * 0.03)
         look.block(ctx, lambda: C.rrect(ctx, a[0], a[1], w, h, w * 0.03), C.mixc(tone('wood'), s.paper, 0.45), shadow=False)
         C.rect(ctx, a[0], a[1], w, h * 0.1, C.alpha(s.ink, 0.06))
+    arrive(ctx, here, (a[0] + b[0]) / 2, b[1], bag, small=0.8)

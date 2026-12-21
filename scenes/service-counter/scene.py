@@ -60,8 +60,8 @@ def _queue(ctx, t, d, A, row):
     x0 = A['customer'][0]
     n = int((x0 + ph) / gap) + 1
     for i in range(1, n + 1) if row == 0 else range(n + 1, 2 * n + 2):
-        k = C.out_back(C.clamp(d * (2 * n + 2) * 1.08 - (i - 1) + 0.999)) if i > 1 else 1.0
-        if k <= 0.01:
+        k = C.smooth(C.clamp((d * (2 * n + 2) * 1.08 - (i - 1) + 0.999) / 1.4)) if i > 1 else 1.0
+        if k <= 0.004:
             continue
         sway = math.sin(t * 0.8 + i * 1.7) * 0.025
         tone_ = C.mixc(C.mixc((s.secondary, s.primary, s.accent, s.muted)[i % 4], s.muted, 0.55), tone('wall'), 0.15 + (0.4 if row else 0.0))
@@ -72,8 +72,8 @@ def _queue(ctx, t, d, A, row):
             x, y, h = -ph * 0.2 + j * gap * 0.8 + gap * 0.3, fl - ph * 0.07, ph * 0.8 * (0.94 + 0.08 * math.sin(i * 1.9))
             if x > x0 - gap * 0.6:
                 continue
-        with C.grow_from(ctx, x, y, k):
-            _person(ctx, x, y, h, tone_, sway)
+        x -= gap * 0.9 * (1 - k)                              # each steps in from the end of the line
+        C.group(ctx, lambda x=x, y=y, h=h, tone_=tone_, sway=sway: _person(ctx, x, y, h, tone_, sway), k)
 
 
 def back(ctx, t, dial=0.0, **o):

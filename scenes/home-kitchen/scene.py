@@ -16,7 +16,7 @@ sit(name, build, fitted=True)). Anchors: sink, kettle, door (feet), seat_l, seat
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, arrive
 
 STANDINS = {'sink': 'stand', 'seat_l': ('seated-r', 1.0), 'seat_r': ('seated-l', 1.0)}
 SHEET = {'medium': {}}
@@ -102,15 +102,15 @@ def _day(d, o):
     return dict(hours=hours, sun=sun, night=night, food=food,
                 boil=1.0 - C.clamp((d - 0.035) / 0.02),            # the kettle boils, then clicks off
                 steam=1.0 - C.clamp((d - 0.06) / 0.06),
-                pop=C.clamp((d - 0.045) / 0.015),                   # the toast pops
-                toast=1.0 - C.clamp((d - 0.07) * 200),              # the toast goes to the table
-                breakfast=1.0 - C.clamp((d - 0.2) * 200),           # breakfast cleared
-                dishes=C.clamp((d - 0.2) * 200) * (1.0 - C.clamp((d - 0.42) * 200)),  # in the rack to dry
-                shopping=C.clamp((d - 0.58) * 200),                 # the shopping comes in
-                bag=C.clamp((d - 0.58) * 200) * (1.0 - C.clamp((d - 0.7) * 200)),
+                pop=C.clamp((d - 0.03) / 0.04),                   # the toast pops
+                toast=1.0 - come(d, 0.085, 0.05),              # the toast goes to the table
+                breakfast=1.0 - come(d, 0.2),           # breakfast cleared
+                dishes=come(d, 0.24) * (1.0 - come(d, 0.42)),  # in the rack to dry
+                shopping=come(d, 0.64),                 # the shopping comes in
+                bag=come(d, 0.58) * (1.0 - come(d, 0.7)),
                 lamp=C.clamp(o.get('lamp', C.smooth(C.clamp((d - 0.84) / 0.06)))),
                 blind=0.45 * C.smooth(C.clamp((d - 0.88) / 0.08)),
-                supper=C.clamp((d - 0.9) * 200), mw=C.clamp((d - 0.86) * 200))
+                supper=come(d, 0.93), mw=come(d, 0.86))
 
 
 def _sky_tint(s, S):
@@ -319,19 +319,19 @@ def _on_counter(ctx, A, s, t, S):
         look.block(ctx, lambda: C.rrect(ctx, jx - ph * 0.026, top - jh, ph * 0.052, jh, ph * 0.01), C.alpha(C.mixc(s.paper, tone('glow'), 0.3), 0.9), shadow=False)
         C.rect(ctx, jx - ph * 0.022, top - jh * 0.62, ph * 0.044, jh * 0.58, C.mixc(s.col(col), s.paper, 0.3), ph * 0.006)
         C.rect(ctx, jx - ph * 0.028, top - jh - ph * 0.014, ph * 0.056, ph * 0.016, C.mixc(tone('wood'), s.ink, 0.1), ph * 0.004)
-    props.toaster(ctx, G['toast'], top, ph * 0.13, pop=S['pop'] if food else 0.0, heat=(1 - S['pop']) if food and S['toast'] else 0.0,
-                  brown=0.6, col='primary', toast=bool(food and S['toast'] > 0.5))
+    props.toaster(ctx, G['toast'], top, ph * 0.13, pop=S['pop'] if food else 0.0, heat=(1 - S['pop']) if food else 0.0,
+                  brown=0.6, col='primary', toast=S['toast'] if food else 0.0)
     props.kettle(ctx, G['kx'], top, ph * 0.2, steam=S['steam'] if food else 0.0, on=S['boil'] if food else 0.0,
                  boil=S['boil'] if food else 0.0, level=0.5, t=t, col='paper')
     wx = G['wx']
     rx = wx + ph * (0.36 if G['land'] else 0.3)
-    if food and S['dishes'] > 0.5:                                                # the breakfast things drying
-        _rack(ctx, rx, top, ph, s)
+    if food:                                                                      # the breakfast things drying
+        arrive(ctx, S['dishes'], rx, top, lambda: _rack(ctx, rx, top, ph, s))
     tp = props.tap(ctx, wx, top, ph * 0.3, run=0.0, t=t, basin=True)
     m = props.microwave(ctx, G['mw'], top, ph * (0.44 if G['land'] else 0.4), on=S['mw'] if food else 0.0, t=t, col='paper')
     if food and S['mw'] > 0:                                                      # supper turning in the light
         bx, by, bw, bh = m['inside']
-        glow(ctx, bx + bw / 2, by + bh / 2, bw * 0.9, C.mixc(s.accent, s.paper, 0.3), 0.35)
+        glow(ctx, bx + bw / 2, by + bh / 2, bw * 0.9, C.mixc(s.accent, s.paper, 0.3), 0.35 * S['mw'])
 
 
 def _rack(ctx, x, top, ph, s):
@@ -395,23 +395,29 @@ def front(ctx, t, dial=0.0, **o):
     props.table(ctx, tx, G['yf'], tw, ph * TABLE_H, col=C.mixc(tone('wood'), s.paper, 0.15))
     if not S['food']:
         return
-    if S['breakfast'] > 0.5:
-        for q in (-1, 1):
-            props.cup(ctx, tx + q * tw * 0.3, top, ph * 0.075, col='accent' if q < 0 else 'primary', steam=1.0 - C.clamp(d / 0.2), t=t)
-        if S['toast'] < 0.5:                                     # the toast, on its plate
-            _plate(ctx, tx, top, ph, s)
-            for i in range(2):
-                look.block(ctx, lambda: C.rrect(ctx, tx - ph * 0.05 + i * ph * 0.05, top - ph * 0.03 - ph * 0.012 * i, ph * 0.06, ph * 0.03, ph * 0.008),
-                           C.mixc(tone('wood'), s.accent, 0.5), shadow=False)
-    if S['shopping'] > 0.5 and S['supper'] < 0.5:                # the fruit bowl, full since the shopping came
-        _bowl(ctx, tx + tw * (0.05 if S['bag'] > 0.5 else 0.0), top, ph, s)
-    if S['bag'] > 0.5:
-        _bag(ctx, tx - tw * 0.3, top, ph, s)
-    if S['supper'] > 0.5:                                        # supper, laid for two, the pot between them
+    for q in (-1, 1):                                            # breakfast: a cup each
+        cx = tx + q * tw * 0.3
+        arrive(ctx, S['breakfast'], cx, top, lambda: props.cup(ctx, cx, top, ph * 0.075, col='accent' if q < 0 else 'primary',
+                                                               steam=1.0 - C.clamp(d / 0.2), t=t))
+
+    def toast():
+        """the toast, on its plate"""
+        _plate(ctx, tx, top, ph, s)
+        for i in range(2):
+            look.block(ctx, lambda: C.rrect(ctx, tx - ph * 0.05 + i * ph * 0.05, top - ph * 0.03 - ph * 0.012 * i, ph * 0.06, ph * 0.03, ph * 0.008),
+                       C.mixc(tone('wood'), s.accent, 0.5), shadow=False)
+    arrive(ctx, S['breakfast'] * (1 - S['toast']), tx, top, toast, drop=ph * 0.05)
+    bowl = tx + tw * 0.05 * S['bag']                             # the fruit bowl, full since the shopping came
+    arrive(ctx, S['shopping'] * (1 - S['supper']), bowl, top, lambda: _bowl(ctx, bowl, top, ph, s))
+    arrive(ctx, S['bag'], tx - tw * 0.3, top, lambda: _bag(ctx, tx - tw * 0.3, top, ph, s), drop=ph * 0.05)
+
+    def supper():
+        """supper, laid for two, the pot between them"""
         for q in (-1, 1):
             props.cup(ctx, tx + q * tw * 0.17, top, ph * 0.07, kind='glass', steam=0.0)
             _plate(ctx, tx + q * tw * 0.33, top, ph, s)
         _pot(ctx, tx, top, ph, s, t)
+    arrive(ctx, S['supper'], tx, top, supper, small=0.85)
 
 
 def _plate(ctx, x, top, ph, s):

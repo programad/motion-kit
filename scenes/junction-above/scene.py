@@ -110,7 +110,7 @@ def traffic(t, dial=0.0, **o):
     steps of the dial both are given, faded"""
     x = C.clamp(dial) * (LEVELS - 1)
     lo = min(int(math.floor(x)), LEVELS - 2)
-    w = C.smooth(C.clamp((x - lo - 0.44) / 0.12))
+    w = C.smooth(C.clamp((x - lo - 0.4) / 0.2))
     out = []
     for level, a in ((lo, 1 - w), (lo + 1, w)):
         if a <= 0.004:
@@ -221,7 +221,6 @@ def back(ctx, t, dial=0.0, **o):
         ctx.restore()
     for i in range(4):
         _roof(ctx, i, G[f'block_{i}'], n, t)
-    (ew, ns), _ = signals(t, **o)
     # the traffic: every lane queues at its light (vehicles.Lane); the beams first, under everything on the road
     if o.get('cars', True):
         cars = [(a, v) for a, v in traffic(t, d, **o) if -L * 3 < v['x'] < W + L * 3 and -L * 3 < v['y'] < H + L * 3]
@@ -229,17 +228,20 @@ def back(ctx, t, dial=0.0, **o):
             if n > 0.01:
                 C.group(ctx, lambda v=v: vehicles.top_beams(ctx, v, v['x'], v['y'], v['heading'], n), a)
         for a, v in cars:
-            brake = 1.0 if v['v'] < 1 or v['a'] < -L * 0.6 else 0.0
+            brake = max(C.clamp(1 - (v['v'] - 1) / (L * 0.4)), C.clamp((-v['a'] / L - 0.4) / 0.4))
             C.group(ctx, lambda v=v, brake=brake: vehicles.draw_top(ctx, v, v['x'], v['y'], v['heading'], n, brake, beams=False), a)
     # a signal on each arm, on the pavement by its stop line
     lamp = {'green': tone('ok'), 'amber': s.accent, 'red': tone('alarm')}
-    for k, sg, state in ((0, 1, ew), (0, -1, ew), (1, 1, ns), (1, -1, ns)):
+    turning = [signals(t - 0.04 * j, **o)[0] for j in range(6)]    # one lamp dies as the next lights: a fifth of a second
+    for k, sg in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        cols = [lamp[q[k]] for q in turning]
+        on = tuple(sum(c[j] for c in cols) / len(cols) for j in range(4))
         along, side = -sg * (stop + L * 0.02), sg * (rw / 2 + pv * 0.55)
         x, y = (cx + along, cy + side) if k == 0 else (cx - side, cy + along)
         C.circle(ctx, x + L * 0.03, y + L * 0.04, L * 0.15, C.alpha(s.ink, 0.25))
         look.block(ctx, lambda x=x, y=y: C.rrect(ctx, x - L * 0.15, y - L * 0.15, L * 0.3, L * 0.3, L * 0.08), C.mixc(s.ink, s.muted, 0.25), shadow=False)
-        C.circle(ctx, x, y, L * 0.09, lamp[state])
-        glow(ctx, x, y, L * (0.35 + 0.35 * n), lamp[state], 0.55 + 0.3 * n)
+        C.circle(ctx, x, y, L * 0.09, on)
+        glow(ctx, x, y, L * (0.35 + 0.35 * n), on, 0.55 + 0.3 * n)
     if n > 0.01:                                               # street lamps pool light on the corners
         for i in range(1, 5):
             x, y = A[f'corner_{i}']

@@ -12,7 +12,7 @@ Anchors: seat_l, seat_r, table (x, y of the middle of the table top), plate_l, p
 """
 import math
 from motionkit import core as C, look, amb, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, pieces, arrive
 
 STANDINS = {'seat_l': ('bust', 0.56), 'seat_r': ('bust', 0.56)}
 SHEET = {'close': {}}
@@ -70,8 +70,8 @@ def framings():
 
 
 def _gone(d, i, n, start=0.32, span=0.4):
-    """has diner i of n left at dial d? 0 or 1, each leaving at its own moment, switching fast"""
-    return C.clamp((d - (start + span * (i + 0.5) / n)) * 40 + 0.5)
+    """has diner i of n left at dial d? 0 or 1, each leaving at its own moment over a short stretch of the dial"""
+    return come(d, start + span * (i + 0.5) / n, 0.08)
 
 
 def _night(d):
@@ -207,32 +207,42 @@ def _cloth(ctx, x, top, yf, tw, h, s):
     look.block(ctx, lambda: C.rrect(ctx, x - tw / 2 - h * 0.01, top - h * 0.012, tw + h * 0.02, h * 0.024, h * 0.01), C.mixc(s.paper, tone('glow'), 0.08), shadow=False)
 
 
-def _plate(ctx, x, y, h, s, course, k=1.0):
-    """a plate on the table top at (x, y), seen nearly edge on: course 'set' (a folded napkin), 'main' (a dish that
-    steams), 'eaten' (crumbs and the cutlery crossed), 'dessert' (a slice of cake with a berry), 'done'"""
+def _plate(ctx, x, y, h, s, courses):
+    """a plate on the table top at (x, y), seen nearly edge on, and what is on it (_courses): 'set' (a folded napkin),
+    'main' (a dish that steams), 'eaten' (crumbs and the cutlery crossed), 'dessert' (a slice of cake with a berry),
+    'done' (a fork laid across)"""
     pw = h * 0.1
     C.rect(ctx, x - pw * 0.55, y - h * 0.008, pw * 1.1, h * 0.008, C.mixc(s.paper, s.muted, 0.25), h * 0.004)
     ctx.new_path(); C.oval(ctx, x, y - h * 0.01, pw, h * 0.012); C.fill(ctx, C.mixc(s.paper, tone('glow'), 0.1))
-    if course == 'set':
+    fork = max(1.5, h * 0.006)
+
+    def napkin():
         look.block(ctx, lambda: C.poly(ctx, [(x - pw * 0.35, y - h * 0.012), (x + pw * 0.35, y - h * 0.012), (x, y - h * 0.07)]),
                    C.mixc(s.secondary, s.paper, 0.3), shadow=False)
-    elif course == 'main':
+
+    def main():
         with C.at(ctx, x, y - h * 0.012):
-            C.group(ctx, lambda: (look.block(ctx, lambda: (ctx.new_path(), ctx.arc(0, 0, pw * 0.6, math.pi, 0)), C.mixc(s.accent, tone('wood'), 0.4), shadow=False),
-                                  C.circle(ctx, -pw * 0.25, -pw * 0.35, pw * 0.15, tone('plant')), C.circle(ctx, pw * 0.2, -pw * 0.4, pw * 0.12, tone('alarm'))), k)
-    elif course == 'eaten':
+            look.block(ctx, lambda: (ctx.new_path(), ctx.arc(0, 0, pw * 0.6, math.pi, 0)), C.mixc(s.accent, tone('wood'), 0.4), shadow=False)
+            C.circle(ctx, -pw * 0.25, -pw * 0.35, pw * 0.15, tone('plant')); C.circle(ctx, pw * 0.2, -pw * 0.4, pw * 0.12, tone('alarm'))
+
+    def eaten():
         for i in range(3):
             C.circle(ctx, x + pw * (-0.4 + 0.35 * i), y - h * 0.014, max(1.0, h * 0.004), C.mixc(s.accent, tone('wood'), 0.4))
-        C.line(ctx, [(x - pw * 0.6, y - h * 0.05), (x + pw * 0.5, y - h * 0.012)], tone('metal'), max(1.5, h * 0.006))
-        C.line(ctx, [(x - pw * 0.5, y - h * 0.012), (x + pw * 0.6, y - h * 0.05)], tone('metal'), max(1.5, h * 0.006))
-    elif course == 'dessert':
+        C.line(ctx, [(x - pw * 0.6, y - h * 0.05), (x + pw * 0.5, y - h * 0.012)], tone('metal'), fork)
+        C.line(ctx, [(x - pw * 0.5, y - h * 0.012), (x + pw * 0.6, y - h * 0.05)], tone('metal'), fork)
+
+    def dessert():
         with C.at(ctx, x, y - h * 0.012):
-            C.group(ctx, lambda: (look.block(ctx, lambda: C.poly(ctx, [(-pw * 0.5, 0), (pw * 0.45, 0), (pw * 0.45, -pw * 0.5), (-pw * 0.5, -pw * 0.2)]),
-                                             C.mixc(s.paper, s.accent, 0.35), shadow=False),
-                                  C.line(ctx, [(-pw * 0.5, -pw * 0.12), (pw * 0.45, -pw * 0.3)], C.mixc(s.primary, s.ink, 0.2), h * 0.01),
-                                  C.circle(ctx, pw * 0.25, -pw * 0.6, pw * 0.12, tone('alarm'))), k)
-    elif course == 'done':
-        C.line(ctx, [(x - pw * 0.1, y - h * 0.05), (x + pw * 0.6, y - h * 0.012)], tone('metal'), max(1.5, h * 0.006))
+            look.block(ctx, lambda: C.poly(ctx, [(-pw * 0.5, 0), (pw * 0.45, 0), (pw * 0.45, -pw * 0.5), (-pw * 0.5, -pw * 0.2)]),
+                       C.mixc(s.paper, s.accent, 0.35), shadow=False)
+            C.line(ctx, [(-pw * 0.5, -pw * 0.12), (pw * 0.45, -pw * 0.3)], C.mixc(s.primary, s.ink, 0.2), h * 0.01)
+            C.circle(ctx, pw * 0.25, -pw * 0.6, pw * 0.12, tone('alarm'))
+
+    def done():
+        C.line(ctx, [(x - pw * 0.1, y - h * 0.05), (x + pw * 0.6, y - h * 0.012)], tone('metal'), fork)
+    food = {'set': napkin, 'main': main, 'eaten': eaten, 'dessert': dessert, 'done': done}
+    for name, k in courses:
+        arrive(ctx, k, x, y, food[name], small=0.85)
 
 
 def _glass(ctx, x, y, h, s, level, red=True):
@@ -260,9 +270,9 @@ def _candle(ctx, x, y, h, s, t, left, seed=0):
     cw = h * 0.022
     look.block(ctx, lambda: C.rrect(ctx, x - cw * 1.6, y - h * 0.012, cw * 3.2, h * 0.012, h * 0.004), tone('metal'), shadow=False)
     C.rect(ctx, x - cw / 2, y - h * 0.012 - ch, cw, ch, C.mixc(s.paper, s.accent, 0.12), cw * 0.3)
-    for i in range(int(1 + 3 * (1 - left))):                  # drips that grow as it burns
+    for i, q in pieces(3, 0.3 + 0.7 * (1 - left)):            # drips that grow as it burns
         dx = (-0.3 + 0.3 * i) * cw
-        C.rect(ctx, x + dx - cw * 0.08, y - h * 0.012 - ch, cw * 0.16, ch * (0.2 + 0.12 * i), C.mixc(s.paper, s.accent, 0.2), cw * 0.08)
+        C.rect(ctx, x + dx - cw * 0.08, y - h * 0.012 - ch, cw * 0.16, ch * (0.2 + 0.12 * i) * q, C.mixc(s.paper, s.accent, 0.2), cw * 0.08)
     fy = y - h * 0.012 - ch
     f = _flicker(t, seed)
     fh = h * (0.032 + 0.012 * f)
@@ -299,28 +309,31 @@ def _back_table(ctx, A, s, t, d, x, yf, k, i, o):
     for q in (-1, 1):
         cx = x + q * h * 0.44
         j = i * 2 + (q + 1) // 2
-        if up < 0.5:
-            _chair(ctx, cx, yf, h, -q, chair, s)
-            if o.get('crowd', True) and _gone(d, j, 4) < 0.5:
-                hair = C.mixc(s.ink, (s.accent, tone('wood'), s.muted, s.ink)[j % 4], 0.3)
-                _diner(ctx, cx, yf - h * SEAT_H, h, -q, C.mixc(cols[(j + 1) % 4], s.ink, 0.15), hair, t, j)
+        C.group(ctx, lambda: _chair(ctx, cx, yf, h, -q, chair, s), C.clamp(2 - 2 * up))
+        if o.get('crowd', True):
+            hair = C.mixc(s.ink, (s.accent, tone('wood'), s.muted, s.ink)[j % 4], 0.3)
+            C.group(ctx, lambda: _diner(ctx, cx, yf - h * SEAT_H, h, -q, C.mixc(cols[(j + 1) % 4], s.ink, 0.15), hair, t, j), 1 - _gone(d, j, 4))
     _cloth(ctx, x, top, yf, tw, h, s)
-    if up >= 0.5:
-        for q in (-1, 1):
-            _chair_up(ctx, x + q * tw * 0.25, top, h, q, chair, s)
+    for q in (-1, 1):                                           # then the chairs go up, set down on the table from above
+        C.group(ctx, lambda: _chair_up(ctx, x + q * tw * 0.25, top - h * 0.12 * (1 - up), h, q, chair, s), C.clamp(2 * up - 1))
     _candle(ctx, x, top, h, s, t, 1.0 - 0.6 * d, seed=i + 3)
     if o.get('crowd', True):
         for q in (-1, 1):
-            if _gone(d, i * 2 + (q + 1) // 2, 4) < 0.5:
-                _glass(ctx, x + q * tw * 0.3, top, h, s, 0.5)
+            C.group(ctx, lambda: _glass(ctx, x + q * tw * 0.3, top, h, s, 0.5), 1 - _gone(d, i * 2 + (q + 1) // 2, 4))
 
 
-def _course(d):
-    """what is on the plates at dial d, and how far the arriving dish has popped in (0..1)"""
-    for a, b, name in ((0.0, 0.25, 'set'), (0.25, 0.55, 'main'), (0.55, 0.68, 'eaten'), (0.68, 0.85, 'dessert'), (0.85, 2.0, 'done')):
-        if d < b:
-            return name, C.out_back(C.clamp((d - a) / 0.03))
-    return 'done', 1.0
+COURSES = ((-1.0, 'set'), (0.25, 'main'), (0.55, 'eaten'), (0.68, 'dessert'), (0.85, 'done'))
+
+
+def _courses(d):
+    """[(what is on the plates, how far it is there 0..1)] at dial d: one course is cleared as the next is served"""
+    out = []
+    for i, (a, name) in enumerate(COURSES):
+        b = COURSES[i + 1][0] if i + 1 < len(COURSES) else 9.0
+        k = come(d, a + 0.03) * (1 - come(d, b))
+        if k > 0.004:
+            out.append((name, k))
+    return out
 
 
 def _wine(d):
@@ -352,22 +365,23 @@ def front(ctx, t, dial=0.0, **o):
     with C.clip(ctx, bottle):
         C.rect(ctx, bx - bw, top - bh * 0.62 * bot, bw * 2, bh, C.alpha(C.mixc(tone('alarm'), s.ink, 0.5), 0.6))
     C.rect(ctx, bx - bw * 0.8, top - bh * 0.45, bw * 1.6, bh * 0.18, C.mixc(s.paper, s.accent, 0.2), bw * 0.1)
-    course, k = _course(d) if o.get('food', True) else ('set', 1.0)
+    courses = _courses(d) if o.get('food', True) else [('set', 1.0)]
+    hot, done = dict(courses).get('main', 0.0), dict(courses).get('done', 0.0)
     for name, q in (('plate_l', -1), ('plate_r', 1)):
         px, py = A[name]
-        _plate(ctx, px, py, ph, s, course, k)
-        if course == 'main':                                    # steam off the hot dish
+        _plate(ctx, px, py, ph, s, courses)
+        if hot > 0:                                             # steam off the hot dish
             for j in range(2):
                 u = (t * 0.35 + j * 0.5 + (q + 1) * 0.13) % 1.0
                 C.line(ctx, [(px + ph * (0.01 * j - 0.005) + ph * 0.01 * math.sin(u * 7 + v * 2), py - ph * (0.06 + 0.12 * u) + ph * 0.02 * v) for v in (0, 1)],
-                       C.alpha(s.paper, 0.35 * math.sin(u * math.pi)), max(1.5, ph * 0.005))
+                       C.alpha(s.paper, 0.35 * hot * math.sin(u * math.pi)), max(1.5, ph * 0.005))
         _glass(ctx, px + q * ph * 0.1, py, ph, s, _wine(d))
-    if course == 'done' and o.get('food', True):                 # two coffees at the end
-        for q in (-1, 1):
-            props.cup(ctx, A['plate_l' if q < 0 else 'plate_r'][0] + q * ph * 0.06, top, ph * 0.04, col='paper', steam=0.6, t=t)
+    for q in (-1, 1):                                            # two coffees at the end
+        cx = A['plate_l' if q < 0 else 'plate_r'][0] + q * ph * 0.06
+        arrive(ctx, done, cx, top, lambda: props.cup(ctx, cx, top, ph * 0.04, col='paper', steam=0.6, t=t))
     _candle(ctx, tx, top, ph, s, t, 1.0 - 0.8 * d)
     if o.get('bill', True):
-        b = C.smooth(C.clamp((d - 0.9) / 0.04))
+        b = C.smooth(C.clamp((d - 0.89) / 0.07))
         if b > 0:                                              # the bill on its little dish, slid in from the waiter's side
             ox = tx + ph * 0.03 + ph * 0.25 * (1 - b)
             C.group(ctx, lambda: (C.rect(ctx, ox - ph * 0.04, top - ph * 0.008, ph * 0.08, ph * 0.008, C.mixc(s.ink, s.muted, 0.4), ph * 0.003),

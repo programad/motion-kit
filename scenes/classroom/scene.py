@@ -12,7 +12,7 @@ floor, person_h.
 """
 import math
 from motionkit import core as C, look, amb, props, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, pieces
 
 STANDINS = {'teacher': 'stand', 'pupil_1': ('bust', 0.7), 'pupil_2': ('bust', 0.7)}
 SHEET = {'medium': {'hand': 1.0}}
@@ -76,8 +76,8 @@ def framings():
 
 
 def _here(d, i, n, start=0.06, span=0.7):
-    """is pupil i of n in the room at dial d? 0 or 1, each arriving at its own moment and switching fast"""
-    return C.clamp((d - (start + span * (i + 0.5) / n)) * 40 + 0.5)
+    """is pupil i of n in the room at dial d? 0 or 1, each arriving at its own moment over a short stretch of the dial"""
+    return come(d, start + span * (i + 0.5) / n, 0.09)
 
 
 def _sun(d):
@@ -222,9 +222,8 @@ def _board(ctx, A, s, t, d, o):
             k = steps[2]
             cx, cy, r = x0 + cw * 0.22, by + bh * 0.72, bh * 0.16
             _chalk_path(ctx, [(cx + r * math.cos(a / 24 * C.TAU), cy + r * math.sin(a / 24 * C.TAU)) for a in range(25)], k, chalk, lw)
-            if k > 0.6:
-                for a in (0.0, 2.1, 4.0):
-                    C.line(ctx, [(cx, cy), (cx + r * math.cos(a), cy + r * math.sin(a))], chalk, lw)
+            for i, a in enumerate((0.0, 2.1, 4.0)):
+                _chalk_path(ctx, [(cx, cy), (cx + r * math.cos(a), cy + r * math.sin(a))], C.clamp((k - 0.55 - 0.12 * i) / 0.2), chalk, lw)
         if steps[3] > 0:                                     # three lines of working, no words: wavy strokes
             k = steps[3]
             for i in range(3):
@@ -237,9 +236,9 @@ def _board(ctx, A, s, t, d, o):
             arc = [(x0 + cw * (0.27 + 0.26 * u), by + bh * (0.07 - 0.06 * math.sin(u * math.pi))) for u in [i / 12 for i in range(13)]]
             col = C.alpha(C.mixc(s.secondary, s.paper, 0.3), 0.9)
             _chalk_path(ctx, arc, k, col, lw)
-            if k > 0.95:                                    # its head, once the line gets there
-                ex, ey = arc[-1]
-                C.line(ctx, [(ex - bh * 0.045, ey - bh * 0.02), (ex, ey), (ex - bh * 0.01, ey - bh * 0.05)], col, lw)
+            ex, ey = arc[-1]                                # its head, once the line gets there
+            for hx, hy in ((ex - bh * 0.045, ey - bh * 0.02), (ex - bh * 0.01, ey - bh * 0.05)):
+                _chalk_path(ctx, [(ex, ey), (hx, hy)], C.clamp((k - 0.8) / 0.2), col, lw)
         if steps[5] > 0:                                     # a box round the answer
             k = steps[5]
             _chalk_path(ctx, [(x0 + cw * 0.46, by + bh * 0.55), (x0 + cw * 0.98, by + bh * 0.55), (x0 + cw * 0.98, by + bh * 0.92), (x0 + cw * 0.46, by + bh * 0.92), (x0 + cw * 0.46, by + bh * 0.55)], k, C.alpha(s.accent, 0.8), lw)
@@ -275,8 +274,8 @@ def _teacher_desk(ctx, A, s, t, d):
     w, h = ph * 0.95, ph * 0.42
     props.desk(ctx, x, y, w, h)
     top = y - h
-    for i in range(int(2 + 8 * C.smooth(d))):                 # the exercise books handed in, one on another
-        C.rect(ctx, x - w * 0.36 + (i % 2) * ph * 0.006, top - ph * 0.016 * (i + 1), ph * 0.2, ph * 0.016,
+    for i, q in [(0, 1.0), (1, 1.0)] + [(i + 2, q) for i, q in pieces(8, C.smooth(d))]:    # the exercise books handed in,
+        C.rect(ctx, x - w * 0.36 + (i % 2) * ph * 0.006, top - ph * 0.016 * (i + q), ph * 0.2, ph * 0.016 * q,      # one on another
                C.mixc((s.primary, s.secondary, s.accent, s.soft)[i % 4], s.paper, 0.15), ph * 0.004)
     C.circle(ctx, x + w * 0.12, top - ph * 0.035, ph * 0.035, tone('alarm'))
     C.line(ctx, [(x + w * 0.12, top - ph * 0.07), (x + w * 0.13, top - ph * 0.09)], tone('wood'), ph * 0.008)
@@ -345,8 +344,7 @@ def _desk(ctx, x, yf, k, ph, s, t, d, seed):
         bw = h * (0.12 + 0.08 * op)
         C.poly(ctx, [(bx - bw, top - h * 0.035), (bx + bw, top - h * 0.035), (bx + bw * 1.04, top - h * 0.005), (bx - bw * 1.04, top - h * 0.005)])
         C.fill(ctx, C.mixc(s.paper, (s.primary, s.accent, s.secondary)[(seed + q) % 3], 0.15 * (1 - op)))
-        if op > 0.5:
-            C.line(ctx, [(bx, top - h * 0.035), (bx, top - h * 0.005)], C.alpha(s.ink, 0.25), h * 0.004)
+        C.line(ctx, [(bx, top - h * 0.035), (bx, top - h * 0.005)], C.alpha(s.ink, 0.25 * op), h * 0.004)
     return top
 
 
@@ -363,13 +361,13 @@ def _desk_row(ctx, A, s, t, d, k, yf, x, ri, di, j, n_all, o, cast=False):
         col = C.mixc(cols[(j + ri) % 4], s.muted, 0.35)
         chair = C.mixc(cols[(di + ri) % 4], s.paper, 0.1)
         if not cast:
-            if a < 0.5:
-                _chair_up(ctx, px, top - h * 0.05, k * 0.85, ph, s, chair)
-            else:
-                if o.get('crowd', True):
-                    hand = C.clamp(o.get('hand', 0.0)) if (ri == 0 and di == 1 and q == 1) else 0.0
-                    C.group(ctx, lambda px=px, col=col, hand=hand, j=j: _pupil(ctx, px, yf - h * SEAT_H, h * 0.92, col, t, j, hand), a * 2 - 1)
-                _chair_back(ctx, px, yf, k, ph, s, chair)
+            down = C.smooth(C.clamp(a * 2))                  # the chair comes down off the desk, then someone sits on it
+            C.group(ctx, lambda px=px, chair=chair: _chair_up(ctx, px, top - h * 0.05 - h * 0.12 * down, k * 0.85, ph, s, chair), 1 - down)
+            if o.get('crowd', True):
+                hand = C.clamp(o.get('hand', 0.0)) if (ri == 0 and di == 1 and q == 1) else 0.0
+                C.group(ctx, lambda px=px, col=col, hand=hand, j=j: _pupil(ctx, px, yf - h * SEAT_H, h * 0.92, col, t, j, hand),
+                        C.smooth(C.clamp(a * 2 - 1)))
+            C.group(ctx, lambda px=px, chair=chair: _chair_back(ctx, px, yf, k, ph, s, chair), down)
         j += 1
     return j
 

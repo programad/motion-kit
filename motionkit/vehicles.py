@@ -919,7 +919,7 @@ def plane(ctx, x, y, L, col='paper', tail='primary', facing=1, tilt=0.0, gear=0.
     look.block(ctx, lambda: _rpoly(ctx, wing, L * 0.01), C.mixc(body_col, s.ink, 0.12), shadow=False)
     C.poly(ctx, [P(-0.17, -0.1), P(-0.23, -0.1), P(-0.245, -0.128), P(-0.222, -0.128)]); C.fill(ctx, tc)
     if lights > 0.01:
-        k = C.smooth(C.clamp(math.sin(t * 2 * math.pi * 0.9) * 3)) * lights
+        k = C.smooth(C.clamp(0.2 + math.sin(t * 2 * math.pi * 0.7) * 1.2)) * lights
         _glow(ctx, *P(-0.03, 0.06), L * 0.05, _tone('alarm'), 0.8 * k)
         C.circle(ctx, *P(-0.03, 0.056), L * 0.006, C.alpha(_tone('alarm'), 0.3 + 0.7 * k))
         _glow(ctx, *P(-0.235, -0.115), L * 0.035, s.paper, 0.7 * (1 - k) * lights)

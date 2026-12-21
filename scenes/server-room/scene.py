@@ -62,10 +62,11 @@ def framings():
 def _led(dial, r, i, t):
     """the colour and brightness of one light: green, then amber, then red as the dial goes up"""
     v = r.random()
-    col = tone('ok') if v > dial * 1.15 else (look.S().accent if v > dial * 0.6 else tone('alarm'))
-    rate = r.uniform(0.6, 3.5) * (1 + 2 * dial)
-    on = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * rate * C.TAU + i))
-    return col, on
+    lit = [C.smooth(C.clamp((v - dial * k_) / 0.1 + 1)) for k_ in (0.6, 1.15)]
+    col = C.mixc(C.mixc(tone('alarm'), look.S().accent, lit[0]), tone('ok'), lit[1])
+    rate = r.uniform(0.6, 2.4)
+    calm, busy = (0.5 + 0.5 * math.sin(t * v_ * C.TAU + i) for v_ in (rate, rate * 2))     # two rates mixed: t * (a rate the
+    return col, 0.35 + 0.65 * C.mix(calm, busy, C.clamp(dial))                             # dial changes) would run wild
 
 
 def back(ctx, t, dial=0.0, **o):

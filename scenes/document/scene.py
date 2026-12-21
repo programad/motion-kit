@@ -20,7 +20,8 @@ from motionkit.scenes import tone, fit, landscape, glow
 STANDINS = {}
 SHEET = {'insert': {'signed': 1.0}}         # the sheet shows the signature once
 ROT = -0.12                                 # the stamp mark's tilt
-HIT = 0.8                                   # the dial at which the stamp lands
+HITS = (0.8,)                               # where something lands on purpose (the check lets it hit)
+HIT = HITS[0]                               # the dial at which the stamp lands
 SUN = (0.5, 0.86)                           # which way shadows fall: the light comes from the upper left
 
 

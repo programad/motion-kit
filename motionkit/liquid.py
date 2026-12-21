@@ -1806,11 +1806,10 @@ def fizz(ctx, t, fill, rate=16.0, size=(2.2, 5.5), seed=1, loop=4.0, cling=10, c
         rc = C.rnd(seed * 3 + 1)
         for i in range(cling):                                # bubbles that sit on the glass
             hu = rc.uniform(V.base / V.h + 0.03, 0.9)
-            side = rc.choice((-1, 1))
+            side, r = rc.choice((-1, 1)), rc.uniform(1.4, 2.8)
             px, py = fill.world([(side * (V.half(hu, True) - 3), -hu * V.h)], t)[0]
             sfy = fill.surface_y(t, px, S2)
             if sfy is not None and py > sfy + 4:
-                r = rc.uniform(1.4, 2.8)
                 ctx.new_path(); ctx.arc(px, py, r, 0, C.TAU); C.stroke(ctx, C.alpha(bc, 0.7), 1.0)
 
 

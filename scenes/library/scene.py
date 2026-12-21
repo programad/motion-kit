@@ -17,7 +17,7 @@ book_l, book_r (on the table top), shelf (feet), window (box), clock (the dial),
 import math
 import cairo
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, pieces
 
 SEAT_H = 0.2214                                          # the chairs' seat tops above the floor, in person heights (pop-sam's)
 TABLE_H = 0.42                                           # the table top above the floor
@@ -89,13 +89,13 @@ def _day(d, o):
     """the afternoon as numbers: sun (the beam's strength), red (how low and red), night (0..1), lamps (each lamp's
     switch), here (each extra reader still there), piles (how many books still out), ladder (along its rail)"""
     lam = o.get('lamps')
-    on = [C.clamp((d - t0) * 40) for t0 in (0.42, 0.55, 0.66, 0.78)]
+    on = [come(d, t0, 0.05) for t0 in (0.42, 0.55, 0.66, 0.79)]
     if lam is not None:
         on = [C.clamp(lam)] * 4
     return dict(sun=(1 - C.smooth(C.clamp((d - 0.5) / 0.3))), red=C.smooth(C.clamp(d / 0.7)),
                 night=C.smooth(C.clamp((d - 0.62) / 0.3)), lamps=on,
-                here=[(1 - C.clamp((d - 0.35) * 30)) * o.get('crowd', True), (1 - C.clamp((d - 0.6) * 30)) * o.get('crowd', True)],
-                piles=1 - C.smooth(C.clamp((d - 0.15) / 0.65)), ladder=C.smooth(C.clamp((d - 0.1) / 0.8)),
+                here=[(1 - come(d, 0.37, 0.08)) * o.get('crowd', True), (1 - come(d, 0.62, 0.08)) * o.get('crowd', True)],
+                piles=1 - C.smooth(C.clamp((d - 0.15) / 0.6)), ladder=C.smooth(C.clamp((d - 0.1) / 0.8)),
                 close=C.clamp((d - 0.9) / 0.08))
 
 
@@ -188,7 +188,7 @@ def _window(ctx, A, s, t, S):
         sx, sy = x + w * (0.25 + 0.5 * (1 - S['sun'])), y + h * (0.55 + 0.35 * S['red'])
         glow(ctx, sx, sy, w * 0.6, C.mixc(s.accent, s.paper, 0.4), 0.6 * S['sun'] * (1 - S['night']))
         C.circle(ctx, sx, sy, w * 0.07, C.alpha(C.mixc(s.paper, s.accent, 0.3 + 0.4 * S['red']), S['sun'] * (1 - S['night'])))
-        if S['night'] > 0.2:                                            # the moon, and the stars
+        if S['night'] > 0:                                              # the moon, and the stars
             C.circle(ctx, x + w * 0.7, y + h * 0.2, w * 0.05, C.alpha(s.paper, S['night']))
             rr = C.rnd(3)
             for i in range(12):
@@ -433,10 +433,10 @@ def front(ctx, t, dial=0.0, **o):
             with C.at(ctx, seats[name], tb + ph * 0.045, sy=0.32):
                 props.book(ctx, 0, 0, ph * 0.22, turn=(t * 0.08) % 1.0 if S['here'][0 if name == 'x1' else 1] > 0.5 else 0.0,
                            col='accent', seed=5)
-    n = int(round(5 * S['piles']))                                       # the piles at the ends, going back to the shelves
+    piles = pieces(5, S['piles'])                                        # the piles at the ends, going back to the shelves
     pal = (s.primary, s.accent, s.secondary, s.soft, s.muted)
     for side, x0 in ((-1, t0 + ph * 0.12), (1, t1 - ph * 0.12)):
-        for j in range(n):
-            y = tb + ph * 0.05 - ph * 0.03 * (j + 1)
+        for j, q in piles:
+            y = tb + ph * 0.05 - ph * 0.03 * (j + 1) - ph * 0.05 * (1 - q)
             dx = ph * 0.012 * math.sin(j * 1.9 + side)
-            look.block(ctx, lambda y=y, dx=dx, x0=x0, j=j: C.rrect(ctx, x0 - ph * 0.08 + dx, y, ph * 0.16, ph * 0.03, ph * 0.005), C.mixc(pal[(j + side) % 5], s.ink, 0.1), shadow=False)
+            C.group(ctx, lambda y=y, dx=dx, x0=x0, j=j: look.block(ctx, lambda: C.rrect(ctx, x0 - ph * 0.08 + dx, y, ph * 0.16, ph * 0.03, ph * 0.005), C.mixc(pal[(j + side) % 5], s.ink, 0.1), shadow=False), q)

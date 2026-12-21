@@ -90,9 +90,9 @@ def back(ctx, t, dial=0.0, **o):
         for i in range(n):
             lx_ = W * (0.08 + 0.84 * i / (n - 1))
             base = (i - (n - 1) / 2) * 0.16
-            ang = base * (0.3 + 1.0 * d) + math.sin(t * (0.5 + 0.9 * d) + i * 1.3) * (0.08 + 0.21 * d)
+            ang = base * (0.3 + 1.0 * d) + C.mix(math.sin(t * 0.5 + i * 1.3) * 0.08, math.sin(t * 1.4 + i * 1.3) * 0.29, d)     # two sweeps mixed: never t * (how fast)
             a = (0.1 if i == n // 2 else 0.0) * (1 - d) + d * (0.34 + 0.14 * math.sin(t * 2.2 + i * 2.1))
-            _beam(ctx, lx_, ry + ph * 0.1, ang, H * 0.95, ph * (0.5 + 0.35 * d), cols[i % 4] if d > 0.3 else s.paper, a)
+            _beam(ctx, lx_, ry + ph * 0.1, ang, H * 0.95, ph * (0.5 + 0.35 * d), C.mixc(s.paper, cols[i % 4], C.smooth(C.clamp((d - 0.25) / 0.2))), a)
             C.rect(ctx, lx_ - ph * 0.07, ry + ph * 0.02, ph * 0.14, ph * 0.12, C.mixc(s.ink, s.muted, 0.3), ph * 0.03)
             C.circle(ctx, lx_, ry + ph * 0.14, ph * 0.045, C.mixc(C.mixc(s.ink, s.muted, 0.4), cols[i % 4], C.clamp(a * 2.5)))
         # haze low over the stage, drifting
@@ -138,7 +138,7 @@ def front(ctx, t, dial=0.0, **o):
             xx = -hr * (1 + r.random())
             i = 0
             while xx < W + hr * 2:
-                bob = math.sin(t * (1.0 + 1.4 * d) + i * 1.9 + row) * hr * (0.03 + 0.1 * d)
+                bob = C.mix(math.sin(t + i * 1.9 + row) * 0.03, math.sin(t * 2.4 + i * 1.9 + row) * 0.13, d) * hr
                 C.circle(ctx, xx, hy + bob, hr, col)
                 look.block(ctx, lambda xx=xx, hy=hy, hr=hr, bob=bob: C.rrect(ctx, xx - hr * 1.5, hy + hr * 0.85 + bob, hr * 3, hr * 4, hr * 1.1), col, shadow=False)
                 if (i * 7 + row * 3) % 5 == 0:                                  # a phone held up, its screen toward the stage's light

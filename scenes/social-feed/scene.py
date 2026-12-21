@@ -7,7 +7,7 @@ the neighbouring posts. Anchors: column, post, avatar, avatar_r, name, text, med
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, pieces
 
 
 def layout():
@@ -98,14 +98,13 @@ def back(ctx, t, dial=0.0, media=True, scroll=0.0, **o):
         look.block(ctx, lambda: C.rrect(ctx, mx, my, mw, mh, s.radius * 0.6), C.mixc(s.paper, s.muted, 0.18), shadow=False, lw=4)
     _icons(ctx, A, dial, t)
     # hearts float up off the like button as the dial rises
-    n = int(18 * C.smooth(dial))
     lx, ly = A['likes']
     r = C.rnd(21)
-    for i in range(n):
+    for i, q in pieces(18, C.smooth(dial)):
         u = (t * r.uniform(0.25, 0.5) + r.random()) % 1.0
         hx = lx - pw * 0.05 + r.uniform(-pw * 0.08, pw * 0.08) + 20 * math.sin(u * 6 + i)
         hy = ly - u * ph * 0.7
-        a = math.sin(math.pi * u)
+        a = q * math.sin(math.pi * u)
         C.group(ctx, lambda hx=hx, hy=hy, i=i: look.block(ctx, lambda: _heart(ctx, hx, hy, 26 + (i % 3) * 8), tone('alarm'), shadow=False, lw=3), a)
     # the bell with its badge
     bx, by = A['bell']

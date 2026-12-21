@@ -102,8 +102,8 @@ def back(ctx, t, dial=0.0, **o):
             # the current line and the blinking cursor
             cx, cy = A['cursor']
             C.rect(ctx, ex, cy - lh * 0.1, ew, lh, C.alpha(s.paper, 0.05))
-            if (t * 1.6) % 1 < 0.6:
-                C.rect(ctx, cx, cy, 5, lh * 0.8, s.paper)
+            on = C.smooth(C.clamp(0.6 + 2.5 * math.sin(C.TAU * t * 1.6)))
+            C.rect(ctx, cx, cy, 5, lh * 0.8, C.alpha(s.paper, on))
         # terminal: a log that grows; red lines take over as the dial goes up
         tx, ty, tw, th = A['terminal']
         red = C.smooth(C.clamp(dial * 1.3))

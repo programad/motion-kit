@@ -360,7 +360,7 @@ def back(ctx, t, dial=0.0, events=EVENTS, **o):
             B.tree(ctx, v[0], v[1], v[2], kind=v[3], col=C.mixc(tone('plant'), s.ink, 0.12 + 0.1 * (v[4] % 3)), t=t, seed=v[4])
         elif what == 'pin':
             i, u, x, y, k = v
-            up = C.out_back(C.lin(d, u - 0.04, u - 0.01), 2.4)
+            up = C.out_back(C.smooth(C.lin(d, u - 0.1, u - 0.015)), 2.4)
             if up > 0.003:
                 col = s.col(_PINS[i % len(_PINS)])
                 hh = ph_ * k * up
@@ -377,8 +377,8 @@ def back(ctx, t, dial=0.0, events=EVENTS, **o):
         for i, u in enumerate(us):
             box = A[f'card_{i + 1}']
             hx, hy = A[f'pin_{i + 1}']
-            lk = C.smooth(C.lin(d, u - 0.035, u - 0.012))
-            ck = C.out_back(C.lin(d, u - 0.03, u + 0.005), 1.6)
+            lk = C.smooth(C.lin(d, u - 0.085, u - 0.025))
+            ck = C.out_back(C.smooth(C.lin(d, u - 0.09, u + 0.011)), 1.2)      # (opened in less of the dial, it is a pop)
             col = s.col(_PINS[i % len(_PINS)])
             if land:
                 tip = (box[0] + box[2] / 2 if abs(box[0] + box[2] / 2 - hx) < 2 else C.clamp(hx, box[0] + box[2] * 0.2, box[0] + box[2] * 0.8), box[1] + box[3])
@@ -388,8 +388,8 @@ def back(ctx, t, dial=0.0, events=EVENTS, **o):
                 ex_, ey_ = C.mix(hx, tip[0], lk), C.mix(hy, tip[1], lk)
                 C.line(ctx, [(hx, hy), (ex_, ey_)], C.alpha(s.paper, 0.85), max(2.0, U * 0.0035))
             _card(ctx, box, col if _PINS[i % len(_PINS)] != 'paper' else s.primary, ck, tip)
-            if ck > 0.5:
-                C.circle(ctx, tip[0], tip[1], U * 0.006, s.paper)
+            if ck > 0:
+                C.circle(ctx, tip[0], tip[1], U * 0.006 * C.clamp(ck), s.paper)
     # the near rise where the narrator stands
     gx, gy = A['guide']
     near = C.mixc(C.mixc(green, s.ink, 0.3), night, 0.3 * (1 - D))

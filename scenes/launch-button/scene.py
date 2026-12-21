@@ -115,9 +115,9 @@ def _trace(ctx, x, y, w, h, t, col, kind, seed, shake=0.0):
             v = C.clamp(0.25 + 0.5 * r.random() + 0.12 * math.sin(t * 0.9 + i * 1.9) + 0.2 * shake * math.sin(t * 8 + i * 2.2))
             cells = 6
             for j in range(cells):
-                lit = j < v * cells
+                lit = C.smooth(C.clamp((v * cells - j) * 1.5))
                 C.rect(ctx, x + w * (0.08 + 0.84 * i / n), y + h * (0.86 - 0.13 * j) - h * 0.09, w * 0.84 / n * 0.7, h * 0.09,
-                       C.alpha(col if lit else s.paper, 0.9 if lit else 0.08), 2)
+                       C.mixc(C.alpha(s.paper, 0.08), C.alpha(col, 0.9), lit), 2)
 
 
 def back(ctx, t, dial=0.0, **o):
@@ -176,7 +176,7 @@ def back(ctx, t, dial=0.0, **o):
                 C.rect(ctx, bx_ + bw * 0.08, yy, bw * 0.84, hh, C.mixc(dark, s.ink, 0.45), 3)
                 for k in range(3):
                     v = r.random()
-                    col = alarm if v < flash * 0.9 else (s.accent if v < cover * 0.6 else ok)
+                    col = C.mixc(C.mixc(ok, s.accent, C.smooth(C.clamp((cover * 0.6 - v) / 0.1))), alarm, C.smooth(C.clamp((flash * 0.9 - v) / 0.1)))
                     on = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * r.uniform(1.5, 4.0) + r.uniform(0, 6)))
                     C.circle(ctx, bx_ + bw * (0.16 + 0.1 * k), yy + hh / 2, max(hh * 0.2, 2.5), C.alpha(col, on))
                 C.rect(ctx, bx_ + bw * 0.5, yy + hh * 0.35, bw * 0.36, hh * 0.3, C.alpha(s.paper, 0.08), 2)
@@ -300,7 +300,7 @@ def front(ctx, t, dial=0.0, **o):
             C.rect(ctx, dx0 - wf * 0.15, yf + fh * 0.2, wf * 0.3, fh * 0.62, C.alpha(s.ink, 0.14), fh * 0.03)
             C.rect(ctx, dx0 - q * wf * 0.12 - fh * 0.012, yf + fh * 0.42, fh * 0.024, fh * 0.2, C.alpha(s.paper, 0.3), fh * 0.012)
             for k in range(5):
-                on = 0.3 + 0.7 * C.smooth(C.clamp(0.5 + 1.3 * math.sin(t * (1.1 + 0.4 * k) * (1 + 2 * flash) + k * 1.7 + q)))
+                on = C.mix(*(0.3 + 0.7 * C.smooth(C.clamp(0.5 + 1.3 * math.sin(t * (1.1 + 0.4 * k) * v + k * 1.7 + q))) for v in (1, 3)), C.clamp(flash))
                 C.circle(ctx, dx0 + (k - 2) * wf * 0.045, yf + fh * 0.11, fh * 0.022, C.alpha(mood, on))
         vw = wf * 0.2                                          # the vent under the button
         C.rect(ctx, cx - vw / 2, yf + fh * 0.2, vw, fh * 0.62, C.alpha(s.ink, 0.28), fh * 0.03)
@@ -334,8 +334,8 @@ def front(ctx, t, dial=0.0, **o):
     C.soft_shadow(ctx, x + w / 2, y + h * 1.14, w * 0.62, r * 0.14, 0.35)
     look.block(ctx, lambda: C.rrect(ctx, x - r * 0.14, y - r * 0.14, w + r * 0.28, h * 1.12 + r * 0.14, r * 0.12), dark, shadow=False)
     C.rect(ctx, x, y, w, h, C.mixc(C.mixc(tone('screen'), s.ink, 0.25), mood, 0.2 + 0.15 * flash * sweep), r * 0.06)
-    if (t * 1.2) % 1 < 0.55:                                   # a cursor waiting on the readout
-        C.rect(ctx, x + w * 0.1, y + h * 0.62, w * 0.09, h * 0.12, C.alpha(mood, 0.8))
+    C.rect(ctx, x + w * 0.1, y + h * 0.62, w * 0.09, h * 0.12,   # a cursor waiting on the readout
+           C.alpha(mood, 0.8 * C.smooth(C.clamp(0.6 + 2 * math.sin(C.TAU * t * 1.2)))))
     glow(ctx, x + w / 2, y + h / 2, w * 0.7, mood, 0.14)
     # ---- on the top, either side of the button: switches with their lamps, a key in its lock
     tx, tw, tn = G['toggles']

@@ -63,7 +63,7 @@ def _spaghetti(ctx, box, d, t):
             if k > 0.01:
                 bw_, bh_ = w * 0.11, h * 0.16
                 ctx.new_path(); C.rrect(ctx, nx - bw_ / 2, ny - bh_ / 2, bw_ * k, bh_, h * 0.02)
-                C.stroke(ctx, C.alpha(cols[i % 4], 0.9), lw)
+                C.stroke(ctx, C.alpha(cols[i % 4], 0.9 * C.clamp(k * 5)), lw)
         pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 2), (1, 3), (4, 0), (2, 4), (3, 0), (4, 1), (1, 4), (0, 3), (2, 0), (3, 1)]
         for j, (a, b) in enumerate(pairs):
             k = C.smooth(C.clamp(d * 9.5 - 1.8 - j * 0.55))
@@ -77,11 +77,12 @@ def _spaghetti(ctx, box, d, t):
                 u = q / 24 * k
                 pts.append(((1 - u) ** 2 * x0 + 2 * u * (1 - u) * mx + u * u * x1, (1 - u) ** 2 * y0 + 2 * u * (1 - u) * my + u * u * y1))
             C.line(ctx, pts, C.alpha(cols[(j + 1) % 4], 0.85), lw)
-            if k > 0.95:
+            tip = C.smooth(C.clamp((k - 0.8) / 0.18))
+            if tip > 0:
                 ex, ey = pts[-1]
                 ang = math.atan2(ey - pts[-3][1], ex - pts[-3][0])
                 for da in (2.6, -2.6):
-                    C.line(ctx, [(ex, ey), (ex + math.cos(ang + da) * w * 0.018, ey + math.sin(ang + da) * w * 0.018)], C.alpha(cols[(j + 1) % 4], 0.85), lw)
+                    C.line(ctx, [(ex, ey), (ex + math.cos(ang + da) * w * 0.018 * tip, ey + math.sin(ang + da) * w * 0.018 * tip)], C.alpha(cols[(j + 1) % 4], 0.85), lw)
 
 
 def back(ctx, t, dial=0.0, **o):

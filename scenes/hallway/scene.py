@@ -15,7 +15,7 @@ coat rack's two front hooks), mat (the middle of the doormat), mirror (box), flo
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, pieces, arrive
 
 SEAT_H = 0.2214                                         # the bench's seat top above the floor, in person heights (pop-sam's)
 STANDINS = {'hall': 'stand', 'bench': ('seated', 1.0)}
@@ -76,7 +76,7 @@ def framings():
 def _story(d, o):
     """the week, as numbers: here (1 before they leave), day (the light outside 0..1), post (how much has come),
     wilt, porch (the porch light), door, back (the suitcase home again)"""
-    here = 1.0 - C.clamp((d - 0.1) / 0.13)
+    here = 1.0 - C.clamp((d - 0.05) / 0.2)
     u = C.clamp((d - 0.26) / 0.6)                         # three days and nights
     day = 0.5 + 0.5 * math.cos(u * 3 * C.TAU) if 0 < u < 1 else 1.0
     day = day * (1 - C.smooth(C.clamp((d - 0.86) / 0.08))) + 0.0
@@ -84,14 +84,14 @@ def _story(d, o):
     wilt = C.smooth(C.clamp((d - 0.3) / 0.55))
     porch = C.smooth(C.clamp((d - 0.88) / 0.05))
     door = C.smooth(C.clamp((d - 0.92) / 0.07))
-    back = C.clamp((d - 0.96) * 40)
+    back = come(d, 0.965, 0.06)
     return dict(here=here, day=day, post=C.clamp(o.get('post', post)), wilt=wilt, porch=porch,
                 door=C.clamp(o.get('door', door)), back=back)
 
 
 def _gone(here, i, n):
-    """1 while thing i of n is still here, 0 once it has gone (they leave one by one)"""
-    return C.clamp((here - (i + 0.5) / n) * 40 + 0.5)
+    """1 while thing i of n is still here, 0 once it has gone (they leave one after the other, each over a moment)"""
+    return C.smooth(C.clamp((here - i * 0.7 / (n - 1)) / 0.3))
 
 
 def back(ctx, t, dial=0.0, **o):
@@ -124,8 +124,14 @@ def back(ctx, t, dial=0.0, **o):
     _sidelight(ctx, A, s, t, S)
     _runner(ctx, A, s, t, S)
     _keys(ctx, A, s, t, S)
-    props.coat_rack(ctx, G['rack'], fl + ph * 0.03, G['rh'], coat=('primary' if _gone(S['here'], 3, 6) > 0.5 else None),
-                    hat=('accent' if _gone(S['here'], 1, 6) > 0.5 else None), scarf=('secondary' if _gone(S['here'], 2, 6) > 0.5 else None), t=t)
+    worn = (('hat', 'accent', _gone(S['here'], 1, 6)), ('scarf', 'secondary', _gone(S['here'], 2, 6)), ('coat', 'primary', _gone(S['here'], 3, 6)))
+
+    def rack(least):
+        """the rack with every garment that is at least this much here"""
+        props.coat_rack(ctx, G['rack'], fl + ph * 0.03, G['rh'], t=t, **{n: (c if k >= least else None) for n, c, k in worn})
+    rack(0.996)
+    for k in sorted({k for _, _, k in worn if 0.004 < k < 0.996}, reverse=True):       # one being taken off its hook
+        C.group(ctx, lambda: rack(k), k)
     if G['cons'] is not None:
         _console(ctx, A, s, t, S)
     _umbrellas(ctx, A, s, t, S)
@@ -174,10 +180,14 @@ def _door(ctx, A, s, t, S):
         C.line(ctx, [(fan[0] + fan[2] / 2, fan[1] + fan[3]), (fan[0] + fan[2] * i / 4, fan[1])], C.mixc(s.paper, s.muted, 0.1), ph * 0.012)
     a = props.door(ctx, x, fl, dh, 0.75 * S['door'], col=C.mixc(s.primary, s.ink, 0.15), frame='paper',
                    beyond=lambda c, box: _outside(c, box, s, t, S), shadow=False)
-    if S['door'] < 0.01:                                 # the letterbox, at the middle of the shut door
-        lx, ly = x + dw * 0.02, fl - dh * 0.4
+    k = 1 - C.smooth(C.clamp(S['door'] / 0.4))
+    lx, ly = x + dw * 0.02, fl - dh * 0.4
+
+    def slot():
+        """the letterbox, at the middle of the shut door"""
         look.block(ctx, lambda: C.rrect(ctx, lx - dw * 0.2, ly - dh * 0.025, dw * 0.4, dh * 0.05, dh * 0.01), C.mixc(s.accent, tone('metal'), 0.4), shadow=False)
         C.rect(ctx, lx - dw * 0.15, ly - dh * 0.006, dw * 0.3, dh * 0.012, C.mixc(s.ink, s.accent, 0.3), dh * 0.004)
+    C.group(ctx, slot, k)
     return a
 
 
@@ -241,11 +251,9 @@ def _keys(ctx, A, s, t, S):
     ph, fl = A['person_h'], A['floor']
     kx, ky = A['keys']
     look.block(ctx, lambda: C.rrect(ctx, kx - ph * 0.08, ky - ph * 0.05, ph * 0.16, ph * 0.035, ph * 0.008), C.mixc(tone('wood'), s.paper, 0.15), shadow=False)
-    if _gone(S['here'], 0, 6) > 0.5:
-        props.keys(ctx, kx, ky, ph * 0.16, t=t, swing=0.0, col='accent')
-    else:
-        C.circle(ctx, kx, ky, ph * 0.008, tone('metal'))
-        C.line(ctx, [(kx, ky - ph * 0.01), (kx, ky + ph * 0.012), (kx + ph * 0.008, ky + ph * 0.008)], tone('metal'), ph * 0.006)
+    C.circle(ctx, kx, ky, ph * 0.008, tone('metal'))
+    C.line(ctx, [(kx, ky - ph * 0.01), (kx, ky + ph * 0.012), (kx + ph * 0.008, ky + ph * 0.008)], tone('metal'), ph * 0.006)
+    C.group(ctx, lambda: props.keys(ctx, kx, ky, ph * 0.16, t=t, swing=0.0, col='accent'), _gone(S['here'], 0, 6))
     sy = fl - ph * 0.66
     look.block(ctx, lambda: C.rrect(ctx, kx - ph * 0.035, sy - ph * 0.045, ph * 0.07, ph * 0.09, ph * 0.008), C.mixc(s.paper, s.muted, 0.1), shadow=False)
     C.rect(ctx, kx - ph * 0.012, sy - ph * 0.02, ph * 0.024, ph * 0.04, C.mixc(s.paper, s.muted, 0.3), ph * 0.005)
@@ -314,9 +322,9 @@ def _tulips(ctx, x, top, ph, s, t, S):
                                      ctx.curve_to(hs * 1.1, -hs * 0.6, hs * 0.6, 0, 0, 0), ctx.curve_to(-hs * 0.6, 0, -hs * 1.1, -hs * 0.6, -hs * (0.8 + open_), -hs * 1.8),
                                      ctx.close_path()), col, shadow=False)
             C.line(ctx, [(0, -hs * 0.2), (0, -hs * 1.4)], C.alpha(s.ink, 0.12), ph * 0.004)
-    for i in range(int(wilt * 7)):                        # fallen petals
-        px = x + ph * (0.09 * math.sin(i * 2.4) + 0.06 * (i % 3 - 1))
-        with C.at(ctx, px, top - ph * 0.004, rot=0.5 * math.sin(i * 1.3)):
+    for i, q in pieces(7, wilt):                          # fallen petals
+        px = x + ph * (0.09 * math.sin(i * 2.4) + 0.06 * (i % 3 - 1)) * q
+        with C.at(ctx, px, top - ph * 0.004 - ph * 0.26 * (1 - q), rot=0.5 * math.sin(i * 1.3) + 2 * (1 - q), scale=min(1.0, q * 3)):
             C.oval(ctx, 0, 0, ph * 0.02, ph * 0.007); C.fill(ctx, C.mixc(cols[i % 3], s.muted, 0.45))
 
 
@@ -327,10 +335,9 @@ def _umbrellas(ctx, A, s, t, S):
     x = G['umb']
     y = fl + ph * 0.05
     for i, (dx, col, h) in enumerate(((-0.025, 'accent', 0.5), (0.03, 'primary', 0.46))):
-        if i == 1 and _gone(S['here'], 4, 6) < 0.5:
-            continue
-        with C.at(ctx, x + dx * ph, y - ph * 0.03, rot=dx * 3):
-            props.umbrella(ctx, 0, 0, ph * h, open_=0.0, col=col, tip_down=True, shadow=False)
+        k = _gone(S['here'], 4, 6) if i == 1 else 1.0
+        with C.at(ctx, x + dx * ph, y - ph * (0.03 + 0.2 * (1 - k)), rot=dx * 3):          # lifted out of the stand
+            C.group(ctx, lambda: props.umbrella(ctx, 0, 0, ph * h, open_=0.0, col=col, tip_down=True, shadow=False), k)
     sh = ph * 0.26
     stand = lambda: C.poly(ctx, [(x - ph * 0.07, y - sh), (x + ph * 0.07, y - sh), (x + ph * 0.06, y), (x - ph * 0.06, y)])
     look.block(ctx, stand, C.mixc(s.soft, s.ink, 0.15))
@@ -351,9 +358,8 @@ def _bench(ctx, A, s, t, S):
     C.rect(ctx, x - w / 2, y - ph * 0.06, w, ph * 0.02, C.mixc(wood, s.ink, 0.1))         # the shoe shelf
     pairs = ((-0.28, 'paper', 'primary', 0), (0.0, 'accent', 'ink', 5), (0.26, 'soft', 'secondary', -1))
     for dx, col, trim, gone_i in pairs:
-        if gone_i >= 0 and _gone(S['here'], gone_i, 6) < 0.5:
-            continue
-        props.sneakers(ctx, x + dx * w + ph * 0.03, y - ph * 0.045, ph * 0.13, col=col, trim=trim, shadow=False)
+        k = _gone(S['here'], gone_i, 6) if gone_i >= 0 else 1.0
+        C.group(ctx, lambda: props.sneakers(ctx, x + dx * w + ph * 0.03, y - ph * 0.045, ph * 0.13, col=col, trim=trim, shadow=False), k)
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2 - ph * 0.01, top, w + ph * 0.02, ph * 0.04, ph * 0.01), wood, shadow=False)
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2 + ph * 0.01, top - ph * 0.035, w - ph * 0.02, ph * 0.04, ph * 0.018), C.mixc(s.primary, s.paper, 0.35), shadow=False)
     C.soft_shadow(ctx, x, y, w * 0.6, ph * 0.02, 0.15)
@@ -368,23 +374,18 @@ def _post(ctx, A, s, t, S):
     dw = dh * 0.44
     n = 9
     for i in range(n):
-        k = C.clamp((S['post'] - i / n) * n * 3)          # 0: not yet, 0..1: falling, 1: on the mat
+        k = C.clamp((S['post'] - i * 0.1) / 0.2)           # 0: not yet, 0..1: falling, 1: on the mat
         if k <= 0:
             continue
         lx = x + ph * (0.04 + 0.16 * math.sin(i * 2.7) + 0.06 * (i % 3 - 1)) * (1 if i % 2 else 0.7)
         ly = fl + ph * (0.08 + 0.03 * math.cos(i * 1.9))
         ang = 0.9 * math.sin(i * 1.7 + 0.4)
         kind = ('letter', 'letter', 'card', 'letter', 'magazine', 'letter', 'parcel', 'letter', 'letter')[i]
-        if k < 1:                                         # falling from the slot
-            u = k * k
-            sx, sy = x + dw * 0.02, fl - dh * 0.4
-            px, py = C.mix(sx, lx, k), C.mix(sy, ly, u)
-            with C.at(ctx, px, py, rot=ang * k * 2):
-                _letter(ctx, ph, s, kind, i, flat=k)
-        else:
-            with C.at(ctx, lx, ly - ph * 0.004 * (i // 3), sy=0.42, sx=1.0, rot=0.0):
-                with C.at(ctx, 0, 0, rot=ang):
-                    _letter(ctx, ph, s, kind, i, flat=1.0)
+        px, py = C.mix(x + dw * 0.02, lx, k), C.mix(fl - dh * 0.4, ly - ph * 0.004 * (i // 3), k * k)      # out of the slot,
+        lie = C.smooth(C.clamp(k * 2 - 1))                                       # turning as it falls, flat on the mat
+        with C.at(ctx, px, py, sx=1.0, sy=1 - 0.58 * lie):
+            with C.at(ctx, 0, 0, rot=ang * (k + 0.8 * math.sin(k * math.pi)), scale=0.7 + 0.3 * C.clamp(k * 3)):
+                C.group(ctx, lambda: _letter(ctx, ph, s, kind, i, flat=k), C.clamp(k * 5))
 
 
 def _letter(ctx, ph, s, kind, i, flat=1.0):
@@ -411,8 +412,7 @@ def _suitcase(ctx, A, s, t, S):
     G = A['_']
     ph, fl = A['person_h'], A['floor']
     x = G['door']
-    if _gone(S['here'], 5, 6) > 0.5:
-        props.suitcase(ctx, x + ph * 0.42, fl + ph * 0.06, ph * 0.38, col='secondary', shadow=True)
+    C.group(ctx, lambda: props.suitcase(ctx, x + ph * 0.42, fl + ph * 0.06, ph * 0.38, col='secondary', shadow=True), _gone(S['here'], 5, 6))
     if S['back'] > 0.004:
         C.group(ctx, lambda: props.suitcase(ctx, x + ph * 0.08, fl + ph * 0.04, ph * 0.38, col='secondary', handle=1.0, shadow=True), S['back'])
 

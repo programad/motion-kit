@@ -1411,6 +1411,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   Never mirror a side view that carries words.
 - **Nothing in a crowd of things is half there**: a vehicle or a guest that the dial brings in is fully in or fully
   out when the dial rests, and eases in only while the dial moves (`road-trip`, `city-street`: thresholds in steps).
+  Use `scenes.come`, `scenes.pieces` and `scenes.arrive`; `python -m motionkit.scenes --check` turns every dial and
+  finds what pops or rests half there.
+- **A dial never sets a speed**: `t * (1 + dial)` looks right in a sheet and at second 3, and a minute into a film it
+  throws clouds, beams and blinking lights about as the dial turns. Mix two motions of fixed speed,
+  `C.mix(f(t), f(2 * t), dial)`, and stop a turning thing by fading to a still one (`laundromat`'s drums).
 - **A moving road moves everything by one number**: the distance travelled turns the wheels, runs the dashes and
   slides every layer at its own share (`road-trip`: far land 0.04, houses 0.3, the verge 1, the near bushes 1.7), so
   easing that one number stops the car and the world together.

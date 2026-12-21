@@ -28,7 +28,9 @@ In a film:
         person(ctx, *A['seat'], ...)                        # the film's own cast, placed on an anchor
         DESK.front(ctx, t, dial=C.lin(t, 0, 8))
 """
-import argparse, importlib.util, os, subprocess, sys, types
+import argparse, importlib.util, math, os, subprocess, sys, types
+import cairo
+from concurrent.futures import ThreadPoolExecutor
 from . import core as C
 from . import style as _style
 from . import styles as _styles
@@ -43,7 +45,6 @@ TONES = {
     'wall':   lambda s: C.mixc(s.bg, s.soft, 0.22),
     'floor':  lambda s: C.mixc(s.bg, s.ink, 0.22),
     'wood':   lambda s: C.mixc(s.accent, s.ink, 0.42),
-    'metal':  lambda s: C.mixc(s.muted, s.paper, 0.25),
     'screen': lambda s: C.mixc(s.ink, s.primary, 0.12),
     'glow':   lambda s: s.secondary,
     'plant':  lambda s: s.secondary,
@@ -88,6 +89,60 @@ def glow(ctx, x, y, r, col, a):
     with C.bleed():
         ctx.rectangle(x - r, y - r, 2 * r, 2 * r); ctx.fill()
     ctx.restore()
+
+
+# ---------- things that come and go with the dial ----------
+SOFT = 0.06         # how much of the dial one thing takes to come or go: a quarter of a second when a film turns the
+#                     whole dial in four. A place never swaps drawings at a number: `if d > 0.5` is a pop in the film
+HOLDS = (0.0, 0.25, 0.5, 0.75, 1.0)             # where films hold the dial: nothing may be caught half there
+_half = []                                      # what come() and pieces() gave that is neither there nor not (the check)
+
+
+def _noted(q):
+    """q, noted for the check when a thing is caught on its way"""
+    if 0.03 < q < 0.97:
+        _half.append(q)
+    return q
+
+
+def come(d, at, soft=SOFT):
+    """0 while the dial is short of `at`, 1 past it, eased over a short stretch around it (1 - come() to go). The stretch
+    steps aside from 0, 1/4, 1/2, 3/4 and 1, where films hold the dial, so nobody stands there half gone"""
+    for h in HOLDS:
+        if abs(at - h) < soft / 2:
+            at = h + math.copysign(soft / 2, at - h) if 0 < h < 1 else abs(h - soft / 2)
+    return _noted(C.smooth(C.clamp((d - at) / soft + 0.5)))
+
+
+def pieces(n, k, soft=SOFT):
+    """[(i, how far in 0..1)] of n like things that come one after the other as k goes 0..1 (notes on a fridge, drops,
+    a pile that grows): use it where a count follows the dial, never int(n * k), which pops one in every time"""
+    w = min(soft, 0.7 / max(n, 1))
+    lag = (1 - w) / max(1, n - 1)
+    out = []
+    for i in range(n):
+        a = i * lag                                           # it starts here, or early enough to be in its place when a
+        for h in HOLDS[1:-1] + (C.smooth(0.25), C.smooth(0.75)):   # film holds the dial (as it is, or eased)
+            a = h - w if a < h < a + w else a
+        q = _noted(C.smooth(C.clamp((k - a) / w)))
+        if q > 0.004:
+            out.append((i, q))
+    return out
+
+
+def arrive(ctx, k, x, y, fn, drop=0.0, small=0.6):
+    """draw fn() as it comes (k = 0 not there, 1 in its place) or goes: it fades while it grows from `small` of its size
+    about its foot (x, y), `drop` px above where it will stand"""
+    if k <= 0.004:
+        return
+    if k >= 0.996:
+        fn(); return
+
+    def on():
+        with C.at(ctx, x, y - drop * (1 - k), scale=small + (1 - small) * k):
+            ctx.translate(-x, -y)
+            fn()
+    C.group(ctx, on, C.clamp(k * 1.6))
 
 
 def all_scenes():
@@ -212,6 +267,48 @@ def sheet(path, slugs=None, brand=None, cols=4, wide_only=False):
     return render.sheet(m, path, cols=cols, at=0.5)
 
 
+def pops(sc, secs=4.0, limit=25.0):
+    """what jumps in one frame while a film turns the scene's whole dial in `secs` seconds, a minute into the film:
+    [(dial, x, y, levels)], worst first. Only the dial turns: the scene's own life stands still at 61 s. A scene names the
+    dials where something lands on purpose in HITS (a stamp on a page)"""
+    from . import steady
+
+    def draw(ctx, t):
+        C.T = 61.0
+        d = C.clamp(t / secs)
+        sc.back(ctx, 61.0, d); sc.front(ctx, 61.0, d)
+    found = [(round(q[0] / secs, 2), int(q[1]), int(q[2]), q[3]) for q in steady.steps(draw, -0.1, secs + 0.1, k=0.2)]
+    return [q for q in found if q[3] > limit and all(abs(q[0] - h) > 0.02 for h in getattr(sc, 'HITS', ()))]
+
+
+def scaled_clock(sc):
+    """does the dial change how fast something runs (t * (a + b * dial))? Then turning it moves that thing by minutes of
+    its own time at once. Two frames of a turning dial late in a film may not differ more than early in it: True if so"""
+    import numpy as np
+    from . import steady
+
+    def moved(t0, d0, turn):
+        def draw(ctx, t):
+            C.T = t
+            d = d0 + turn * (t - t0) / 4
+            sc.back(ctx, t, d); sc.front(ctx, t, d)
+        return float(np.abs(steady.picture(draw, t0 + 1 / 30, 0.15) - steady.picture(draw, t0, 0.15)).mean())
+    early, late = (max(moved(t0, d, 1) - moved(t0, d, 0) for d in (0.35, 0.5, 0.65, 0.8)) for t0 in (7.0, 907.0))
+    return late > early * 1.5 + 0.2
+
+
+def held(sc):
+    """[(dial, how far)] of the things come() and pieces() leave half there at a dial where films hold: empty when sound"""
+    s_ = cairo.ImageSurface(cairo.FORMAT_ARGB32, 32, 32)
+    out = []
+    for d in HOLDS:
+        ctx = cairo.Context(s_); ctx.scale(32 / C.W, 32 / C.H)
+        _half.clear(); C.T = 2.0
+        sc.back(ctx, 2.0, d); sc.front(ctx, 2.0, d)
+        out += [(d, round(q, 2)) for q in _half]
+    return out
+
+
 def check_one(slug, brand):
     """what is wrong with one ready scene at the current screen size: [problem, ...]"""
     import numpy as np
@@ -277,24 +374,38 @@ def check_one(slug, brand):
         bad.append(f'{slug}: nothing moves between 1.0 s and 3.5 s: a place needs its own slow life (a fan, a light, steam)')
     if np.abs(a0 - pics[1.0][0]).mean() < 1.0:
         bad.append(f'{slug}: dial 1 looks the same as dial 0')
+    for d, x, y, v in pops(sc)[:3]:
+        bad.append(f'{slug}: something appears, goes or jumps in one frame as the dial passes {d:g}, near ({x}, {y}): '
+                   f'{v:.0f} levels. Bring it in with come(), pieces() or arrive()')
+    if scaled_clock(sc):
+        bad.append(f'{slug}: the dial changes how fast something runs (t * dial): late in a film turning it flings that '
+                   f'thing about. Mix two motions of fixed speed: C.mix(f(t), f(2 * t), dial)')
+    for d, q in held(sc)[:2]:
+        bad.append(f'{slug}: at dial {d:g}, where films hold it, a thing is {q:.0%} there: move its moment a little')
     return bad
 
 
 def check(brand=None, sizes=('1920x1080', '1080x1920')):
-    """run check_one on every ready scene at every size (each size in its own process). Returns the problem count."""
+    """run check_one on every ready scene at every size, on every core. Returns the problem count."""
     brand = brand or os.path.join(ROOT, 'examples', 'blank', 'brand.json')
     ready = [s for s, f, _ in all_scenes() if f.get('status') == 'ready']
+    lots = max(1, min(8, os.cpu_count() or 1))                  # each size split over the cores, one process a share
+    runs = []
+    with ThreadPoolExecutor(lots) as ex:
+        for size in sizes:
+            for k in range(lots):
+                code = ('import sys; from motionkit import scenes; '
+                        f'bad = [p for s in {ready[k::lots]!r} for p in scenes.check_one(s, {brand!r})]; '
+                        'print("\\n".join(bad)); sys.exit(len(bad))')
+                runs.append((size, ex.submit(subprocess.run, [sys.executable, '-c', code], cwd=ROOT, env=dict(os.environ, MK_SIZE=size),
+                                             capture_output=True, text=True)))
     n = 0
     for size in sizes:
-        env = dict(os.environ, MK_SIZE=size)
-        code = ('import sys; from motionkit import scenes; '
-                f'bad = [p for s in {ready!r} for p in scenes.check_one(s, {brand!r})]; '
-                'print("\\n".join(bad)); sys.exit(len(bad))')
-        r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env, capture_output=True, text=True)
-        out = (r.stdout + r.stderr).strip()
+        done = [r.result() for z, r in runs if z == size]
+        out = [ln for r in done for ln in (r.stdout + r.stderr).splitlines() if ln.strip()]
         if out:
-            print(f'{size}:\n' + '\n'.join('  ' + ln for ln in out.splitlines()))
-        n += r.returncode if r.returncode else 0
+            print(f'{size}:\n' + '\n'.join('  ' + ln for ln in sorted(out)))
+        n += sum(r.returncode for r in done)
     print(f'scenes: {len(ready)} ready, {n} problem{"" if n == 1 else "s"} ({", ".join(sizes)})')
     return n
 

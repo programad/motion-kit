@@ -241,14 +241,16 @@ def bookshelf(ctx, x, y, w, h, rows=4, fill=0.85, seed=1, col=None, shadow=True)
             bw = w * r.uniform(0.03, 0.065)
             bh = (rh - t_) * r.uniform(0.6, 0.92)
             c = s.col(r.choice(names))
-            skip = r.random() > fill
+            here = C.smooth(C.clamp((fill - r.random()) / 0.03))        # each has its place in the queue to come out
             lean = r.random() < 0.08
-            if not skip and bx + bw < x0 + w - t_:
+            if bx + bw < x0 + w - t_:                       # (a book that is out keeps its place, so none moves along)
+                full, bh = bh, bh * here                     # rising out of the board, never see-through
                 if lean:
-                    with C.at(ctx, bx + bw, fy, rot=0.2):
-                        C.rect(ctx, -bw, -bh, bw, bh, c, bw * 0.12)
-                    bx += bh * 0.2
-                else:
+                    if here > 0:
+                        with C.at(ctx, bx + bw, fy, rot=0.2):
+                            C.rect(ctx, -bw, -bh, bw, bh, c, bw * 0.12)
+                    bx += full * 0.2
+                elif here > 0:
                     C.rect(ctx, bx, fy - bh, bw, bh, c, bw * 0.12)
                     C.rect(ctx, bx + bw * 0.2, fy - bh * 0.82, bw * 0.6, bh * 0.07, C.alpha(s.ink, 0.18))
             bx += bw + w * 0.004
@@ -387,9 +389,22 @@ def counter(ctx, x0, x1, y, h, col='paper', top=None, doors=None):
     return {'top': y - h - h * 0.06}
 
 
+def _note(ctx, x, y, w, h, rot, i, k=1.0):
+    """one paper note under its magnet, hung from (x, y); k 0..1 as it is stuck on: it comes in larger and settles"""
+    s = look.S()
+    c = C.mixc(s.paper, s.accent, 0.12) if i % 4 == 2 else s.col(('accent', 'soft', 'paper', 'secondary')[i % 4])
+
+    def draw():
+        C.rect(ctx, -w / 2, 0, w, h, c, w * 0.04)
+        C.rect(ctx, -w / 2, h * 0.84, w, h * 0.16, C.alpha(s.ink, 0.07), w * 0.04)
+        C.circle(ctx, 0, h * 0.1, w * 0.09, s.col(('primary', 'ink', 'secondary')[i % 3]))
+    with C.at(ctx, x, y, rot=rot, scale=1.25 - 0.25 * k):
+        C.group(ctx, draw, k)
+
+
 def fridge(ctx, x, y, h, col='paper', notes=0, seed=1, t=0.0, shadow=True, door=0.0):
-    """A fridge on the floor at (x, y), h tall: a freezer door over a main door, long handles, and `notes` (0 to 12)
-    paper notes stuck on the main door under round magnets, each a little crooked. Returns anchors: door (box),
+    """A fridge on the floor at (x, y), h tall: a freezer door over a main door, long handles, and `notes` (0 to 12,
+    a fraction while the last one is stuck on) paper notes on the main door under round magnets, each a little crooked. Returns anchors: door (box),
     notes [(x, y, w, h)] (blank boxes for the film's words), top (y). door 0..1 swings the main door open on its right
     hinge to 110 degrees (ease it in the film): the light comes on inside over the shelves, and past 90 the door's own
     shelves show."""
@@ -411,18 +426,13 @@ def fridge(ctx, x, y, h, col='paper', notes=0, seed=1, t=0.0, shadow=True, door=
     door = (x - w * 0.3, y - h * 0.66, w * 0.74, h * 0.6)
     r = C.rnd(seed * 13 + 1)
     out = []
-    names = ('accent', 'soft', 'paper', 'secondary')
     cols_, rows_ = 3, 4
     nw, nh = door[2] / cols_ * 0.8, door[3] / rows_ * 0.78
-    for i in range(min(int(notes), cols_ * rows_)):
+    for i in range(min(math.ceil(notes - 0.004), cols_ * rows_)):
         nx = door[0] + (i % cols_) * door[2] / cols_ + door[2] / cols_ * 0.1
         ny = door[1] + (i // cols_) * door[3] / rows_ + door[3] / rows_ * 0.12
         rot = r.uniform(-0.09, 0.09)
-        nc = s.col(names[i % 4]) if names[i % 4] != 'paper' else C.mixc(s.paper, s.accent, 0.12)
-        with C.at(ctx, nx + nw / 2, ny, rot=rot + 0.01 * C.wob(t, 0.2, i)):
-            C.rect(ctx, -nw / 2, 0, nw, nh, nc, nw * 0.04)
-            C.rect(ctx, -nw / 2, nh * 0.84, nw, nh * 0.16, C.alpha(s.ink, 0.07), nw * 0.04)
-            C.circle(ctx, 0, nh * 0.1, nw * 0.09, s.col(('primary', 'ink', 'secondary')[i % 3]))
+        _note(ctx, nx + nw / 2, ny, nw, nh, rot + 0.01 * C.wob(t, 0.2, i), i, min(1.0, notes - i))
         out.append((nx + nw * 0.1, ny + nh * 0.24, nw * 0.8, nh * 0.6))
     return {'door': door, 'notes': out, 'top': y - h}
 
@@ -507,8 +517,12 @@ def shelf_unit(ctx, x, y, w, h, rows=4, stock=1.0, seed=1, col='paper', tags=Tru
             ih = rh * {'box': 0.62, 'can': 0.42, 'bottle': 0.7, 'jar': 0.5}[kind]
             n_full = 4
             keep = C.clamp(stock * 1.15 - 0.15 * r.random())
-            n = int(round(n_full * keep))
-            for q in range(n):
+            full = ih
+            for q in range(n_full):
+                here = C.smooth(C.clamp((n_full * keep - q - 0.5) / 0.35))      # the last one along is the next to go
+                if here <= 0:
+                    break
+                ih = full * here
                 ix = x0 + w * 0.04 + g * gw + q * iw * 1.06
                 if kind == 'box':
                     C.rect(ctx, ix, by - ih, iw * 0.92, ih, colr, iw * 0.06)
@@ -1178,14 +1192,11 @@ def _fridge_open(ctx, x, y, h, col, notes, seed, t, shadow, door):
         cols_, rows_ = 3, 4
         dw, dh = w * 0.74, h * 0.6
         nw, nh = dw / cols_ * 0.8, dh / rows_ * 0.78
-        for i in range(min(int(notes), cols_ * rows_)):
+        for i in range(min(math.ceil(notes - 0.004), cols_ * rows_)):
             nx = w * 0.04 + (i % cols_) * dw / cols_ + dw / cols_ * 0.1
             ny = h * 0.03 + (i // cols_) * dh / rows_ + dh / rows_ * 0.12
             rot = r2.uniform(-0.09, 0.09)
-            nm = names[i % 4] if names[i % 4] != 'soft' else 'soft'
-            with C.at(ctx_, nx + nw / 2, ny, rot=rot):
-                C.rect(ctx_, -nw / 2, 0, nw, nh, s.col(('accent', 'soft', 'paper', 'secondary')[i % 4]) if i % 4 != 2 else C.mixc(s.paper, s.accent, 0.12), nw * 0.04)
-                C.circle(ctx_, 0, nh * 0.1, nw * 0.09, s.col(('primary', 'ink', 'secondary')[i % 3]))
+            _note(ctx_, nx + nw / 2, ny, nw, nh, rot, i, min(1.0, notes - i))
     def back(ctx_):
         look.block(ctx_, lambda: C.rrect(ctx_, 0, 0, w, H, w * 0.05), C.mixc(c, s.muted, 0.12), shadow=False)
         C.rect(ctx_, w * 0.06, h * 0.02, w * 0.88, H - h * 0.04, C.mixc(c, s.muted, 0.22), w * 0.04)
@@ -2227,7 +2238,8 @@ def toaster(ctx, x, y, h, pop=0.0, heat=0.0, brown=0.5, col='primary', toast=Tru
     """A two-slot toaster standing on a counter at (x, y), h tall (its body), from the front: rounded shoulders, a
     shine, a browning dial, a crumb tray and its lever on the side. pop 0..1 throws the toast up out of the slots
     (it jumps past its rest and settles back on the lifter; 0: down and toasting, the lever down); heat 0..1 glows
-    in the slots; brown 0..1 how done the bread is. Returns anchors: box (the toast at its highest), lever, toast
+    in the slots; brown 0..1 how done the bread is; toast 0..1 fades the slices (0 or False: the slots are empty).
+    Returns anchors: box (the toast at its highest), lever, toast
     (the top of the front slice)."""
     s = look.S()
     c = s.col(col)
@@ -2240,7 +2252,8 @@ def toaster(ctx, x, y, h, pop=0.0, heat=0.0, brown=0.5, col='primary', toast=Tru
     ty = C.mix(rest_dn, rest_up, e)
     bread = C.mixc(C.mixc(_tone('wood'), s.paper, 0.55), C.mixc(_tone('wood'), s.ink, 0.25), C.clamp(brown))
     crust = _dark(bread, 0.3)
-    if toast:
+
+    def slices():
         for i, (dx, dy) in enumerate(((-w * 0.06, -h * 0.03), (w * 0.03, 0.0))):
             sx_, sy_ = x + dx, ty + dy
             sl = lambda sx_=sx_, sy_=sy_: (ctx.move_to(sx_ - h * 0.32, sy_ + h * 0.7), ctx.line_to(sx_ - h * 0.32, sy_ + h * 0.12),
@@ -2252,6 +2265,7 @@ def toaster(ctx, x, y, h, pop=0.0, heat=0.0, brown=0.5, col='primary', toast=Tru
                 look.block(ctx, lambda: (ctx.move_to(-h * 0.32, h * 0.4), ctx.line_to(-h * 0.32, -h * 0.18), ctx.curve_to(-h * 0.38, -h * 0.32, -h * 0.2, -h * 0.36, 0, -h * 0.33),
                                          ctx.curve_to(h * 0.2, -h * 0.36, h * 0.38, -h * 0.32, h * 0.32, -h * 0.18), ctx.line_to(h * 0.32, h * 0.4), ctx.close_path()),
                            _dark(bread, 0.1 if i == 0 else 0.0), shadow=False)
+    C.group(ctx, slices, C.clamp(float(toast)))
     if heat > 0.01 and _air():
         _glow(ctx, x, top + h * 0.02, w * 0.5, C.mixc(_warm(), _tone('alarm'), 0.4), 0.35 * C.clamp(heat))
     lv = C.mix(top + h * 0.7, top + h * 0.22, C.clamp(k * 3))

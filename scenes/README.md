@@ -43,7 +43,9 @@ def late(ctx, t):
   by eye.
 - **Framings**: `framings()` gives camera keys (`wide`, `close`, and usually `medium` and `insert`), each kept
   inside the drawn place, for 16:9 and for 9:16. The scene offers framings; the shot chooses.
-- **Dial**: one number, 0 to 1, for how far things have gone (tidy to wrecked, green to red, day to 3 AM).
+- **Dial**: one number, 0 to 1, for how far things have gone (tidy to wrecked, green to red, day to 3 AM). Ease it
+  over four seconds or more to go all the way; nothing appears in one frame on the way, and nothing is caught half
+  there at 0, 1/4, 1/2, 3/4 or 1, where films hold it.
 - **Its own life**: every scene moves a little on its own (blinking lights, steam, blinds, a swaying plant), so a
   held shot never freezes. `--check` fails a scene that does not.
 - **No words**: a scene never writes text. The film writes its own words into the scene's boxes, so one scene
@@ -151,4 +153,14 @@ of performance, story and atmosphere); "one idea per scene" is the first rule of
 2. To build it, write `scene.py` with `layout()`, `framings()`, `back()` and `front()`, each with a one-line
    docstring, drawn only with `look.*`, brand colour names and `scenes.tone()`. Lay it out for both screen shapes
    (`scenes.landscape()`), and list where people go in `STANDINS` so the sheet shows them in grey (`'stand'` on the feet, `'bust'`, or `('seated', scale)` / `('seated-l', scale)` / `('seated-r', scale)` on a seat top); a scene with seats gives `sit(name, build)` for the real cast.
-3. Look at its sheet in two brands and both shapes, run `--check`, then set `status: ready` and add its row above.
+3. Nothing in a scene switches at a number of the dial (`if d > 0.5` is a pop in the film):
+   - one thing: `k = scenes.come(d, 0.5)` goes 0 to 1 over a short stretch there; `scenes.arrive(ctx, k, x, y, fn)`
+     fades it in while it grows from its foot;
+   - several: `for i, k in scenes.pieces(n, d)` brings n of them one after the other. Never `int(n * d)`;
+   - a crowd of drops or specks: `vfx.rain`, `vfx.snow`, `amb.specks` take a fraction, `n=40 + 140 * d`;
+   - goods and books on a shelf (`props.shelf_unit`, `props.bookshelf`) sink and rise by themselves;
+   - a speed: never `t * (1 + d)`. A minute into the film, turning the dial would move that thing by a minute. Mix two
+     motions of fixed speed: `C.mix(f(t), f(2 * t), d)`;
+   - something that lands on purpose (a stamp): name its dial in `HITS = (0.8,)`.
+   `--check` turns every dial and measures all of this.
+4. Look at its sheet in two brands and both shapes, run `--check`, then set `status: ready` and add its row above.

@@ -155,11 +155,11 @@ def sparks(ctx, t, t0, x, y, n=22, col='accent', speed=(500, 1300), angle=-math.
         for i in range(n):
             a = angle + rn.uniform(-0.5, 0.5) * spread
             v = rn.uniform(*speed)
-            life = dur * rn.uniform(0.55, 1.0)
-            k = d / life
+            life, thick = dur * rn.uniform(0.55, 1.0), rn.uniform(0.6, 1.0)     # every number before the skip: a spark
+            k = d / life                                                        # that dies never changes the next one's
             if k >= 1:
                 continue
-            w = lw * rn.uniform(0.6, 1.0) * (1 - k) ** 0.8
+            w = lw * thick * (1 - k) ** 0.8
             C.line(ctx, [at(a, v, d - 0.045), at(a, v, d)], c, max(0.6, w))
 
 
@@ -174,10 +174,11 @@ def puffs(ctx, t, t0, x, y, n=7, col='paper', r=70, reach=150, dur=0.8, rise=40,
             ang = (i + rn.uniform(-0.3, 0.3)) * C.TAU / n
             late = rn.uniform(0.0, 0.15)
             k = C.lin(t, t0 + late * dur, t0 + dur * rn.uniform(0.75, 1.0))
+            far, big = rn.uniform(0.5, 1.0), rn.uniform(0.55, 1.0)
             if k <= 0 or k >= 1:
                 continue
-            d = reach * rn.uniform(0.5, 1.0) * C.out_cubic(k)
-            s = r * rn.uniform(0.55, 1.0) * C.out_cubic(C.lin(k, 0.0, 0.3)) * (1 - C.in_cubic(C.lin(k, 0.35, 1.0)))
+            d = reach * far * C.out_cubic(k)
+            s = r * big * C.out_cubic(C.lin(k, 0.0, 0.3)) * (1 - C.in_cubic(C.lin(k, 0.35, 1.0)))
             C.circle(ctx, x + math.cos(ang) * d, y + math.sin(ang) * d * 0.7 - rise * k, s, c)
 
 
@@ -414,7 +415,8 @@ def embers(ctx, t, x, y, w=200, col='accent', rate=9.0, life=2.2, rise=420, size
 
 
 def rain(ctx, t, n=90, col='paper', lean=0.18, speed=1900, length=(40, 110), lw=3.5, ground=None, seed=1, a=0.5, box=None):
-    """slanted rain over the whole picture (or box). ground = y of a floor line: drops end there in small splashes"""
+    """slanted rain over the whole picture (or box). ground = y of a floor line: drops end there in small splashes. n may
+    follow a dial and be a fraction (the last drop is that much there): never int() it, or drops pop in"""
     x, y, w, h = box if box is not None else (-120, -160, C.W + 240, C.H + 320)
     floor = ground if ground is not None else y + h
     rn = C.rnd(seed * 311 + 17)
@@ -422,11 +424,11 @@ def rain(ctx, t, n=90, col='paper', lean=0.18, speed=1900, length=(40, 110), lw=
     with _inside(ctx, box):
         m = abs(lean) * length[1] if box is not None else 0.0            # in a box a drop comes round again out of sight
         x, w = x - m, w + 2 * m
-        for i in range(n):
+        for i in range(math.ceil(n)):
             x0, y0 = rn.uniform(0, w), rn.uniform(0, h)
             v = speed * rn.uniform(0.75, 1.15)
             L = rn.uniform(*length)
-            al = a * rn.uniform(0.45, 1.0)
+            al = a * rn.uniform(0.45, 1.0) * min(1.0, n - i)
             span = h + L
             fall = (y0 + v * t) % span
             py = y + fall
@@ -449,20 +451,21 @@ def rain(ctx, t, n=90, col='paper', lean=0.18, speed=1900, length=(40, 110), lw=
 
 
 def snow(ctx, t, n=80, col='paper', speed=(60, 190), size=(3, 11), sway=38, seed=1, a=0.9, box=None):
-    """snow in three depths: small slow flakes far away, large quick ones near, each swaying as it falls"""
+    """snow in three depths: small slow flakes far away, large quick ones near, each swaying as it falls (n may be a
+    fraction, as in rain)"""
     x, y, w, h = box if box is not None else (-80, -80, C.W + 160, C.H + 160)
     rn = C.rnd(seed * 733 + 5)
     c = _col(col)
     if box is not None:                                                 # a flake comes round again out of sight
         x, y, w, h = x - size[1], y - size[1], w + 2 * size[1], h + 2 * size[1]
     with _inside(ctx, box):
-        for i in range(n):
+        for i in range(math.ceil(n)):
             x0, y0, d, ph = rn.uniform(0, w), rn.uniform(0, h), rn.random() ** 1.6, rn.uniform(0, 30)
             s = size[0] + (size[1] - size[0]) * d
             v = speed[0] + (speed[1] - speed[0]) * d
             py = y + (y0 + v * t) % h
             px = x + (x0 + sway * (0.4 + d) * C.noise1(t * 0.35 + ph, seed)) % w
-            C.circle(ctx, px, py, s, C.alpha(c, a * (0.45 + 0.55 * d)))
+            C.circle(ctx, px, py, s, C.alpha(c, a * (0.45 + 0.55 * d) * min(1.0, n - i)))
 
 
 def streaks(ctx, t, n=16, col='paper', angle=0.0, speed=2600, length=(260, 720), lw=(3, 10), seed=1, a=0.55, box=None):
@@ -474,7 +477,7 @@ def streaks(ctx, t, n=16, col='paper', angle=0.0, speed=2600, length=(260, 720),
     c = _col(col)
     ca, sa = math.cos(angle), math.sin(angle)
     with _inside(ctx, box):
-        for i in range(n):
+        for i in range(math.ceil(n)):
             off = rn.uniform(-1, 1) * R
             L = rn.uniform(*length)
             v = speed * rn.uniform(0.7, 1.2)
@@ -484,7 +487,7 @@ def streaks(ctx, t, n=16, col='paper', angle=0.0, speed=2600, length=(260, 720),
             ax, ay = cx + ca * u - sa * off, cy + sa * u + ca * off
             g = cairo.LinearGradient(ax, ay, ax + ca * L, ay + sa * L)   # a soft tail, a full head
             g.add_color_stop_rgba(0, c[0], c[1], c[2], 0)
-            g.add_color_stop_rgba(1, c[0], c[1], c[2], c[3] * a)
+            g.add_color_stop_rgba(1, c[0], c[1], c[2], c[3] * a * min(1.0, n - i))
             ctx.new_path(); ctx.move_to(ax, ay); ctx.line_to(ax + ca * L, ay + sa * L)
             ctx.set_source(g); ctx.set_line_width(w0); ctx.set_line_cap(cairo.LINE_CAP_ROUND); ctx.stroke()
 
@@ -663,11 +666,11 @@ def confetti(ctx, t, t0, x, y, n=60, cols=('primary', 'secondary', 'accent', 'pa
             c = _col(cols[i % len(cols)])
             life = dur * rn.uniform(0.7, 1.0)
             e = d - 5 * LAG * rn.random()                   # the cannon empties over a few frames
-            k = e / life
+            k, light = e / life, rn.random()
             if k <= 0 or k >= 1:
                 continue
             q = (1 - math.exp(-drag * e)) / drag            # thrown against the air ...
-            fall = gravity / drag * (e - q) * (0.7 + 0.6 * rn.random())          # ... and falling through it
+            fall = gravity / drag * (e - q) * (0.7 + 0.6 * light)                # ... and falling through it
             px = x + math.cos(a) * v * q + 36 * math.sin(e * flut + ph) * C.smooth(C.lin(e, 0.3, 1.0))
             py = y + math.sin(a) * v * q + fall
             al = C.smooth(C.lin(e, 0.0, 0.08)) * (1 - C.smooth(C.lin(k, 0.75, 1.0)))
@@ -696,10 +699,11 @@ def splash(ctx, t, t0, x, y, w=260, h=260, col='secondary', n=12, dur=0.9, seed=
             vx = u * w * 1.5
             vy = -g * dur * 0.42 * (1 - 0.45 * abs(u)) * rn.uniform(0.8, 1.0)
             px, py = x + u * w * 0.2 + vx * d, y + vy * d + 0.5 * g * d * d        # from the rim of the hole
+            big = rn.uniform(9, 17)
             if py > y + 6:
                 continue
             ang = math.atan2(vy + g * d, vx)
-            s = rn.uniform(9, 17) * C.smooth(C.lin(d, 0.0, 0.08)) * (1 - 0.5 * C.lin(d, 0, dur)) * C.smooth(C.lin(y + 6 - py, 0.0, 24))
+            s = big * C.smooth(C.lin(d, 0.0, 0.08)) * (1 - 0.5 * C.lin(d, 0, dur)) * C.smooth(C.lin(y + 6 - py, 0.0, 24))
             with C.at(ctx, px, py, rot=ang):                # a drop, stretched along its way
                 C.oval(ctx, 0, 0, s * 1.5, s * 0.8); C.fill(ctx, c)
         col_k = math.sin(math.pi * C.lin(d, 0.14 * dur, 0.72 * dur)) ** 0.8     # the column in the middle, after the crown

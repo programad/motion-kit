@@ -15,7 +15,7 @@ drawn, `problems()` checks that none runs backwards, jumps or overlaps, and `sel
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {}
 COLS = ('paper', 'accent', 'soft', 'primary', 'paper', 'accent', 'soft')
@@ -42,6 +42,13 @@ def _at(pts, s):
     L = (cum[i + 1] - cum[i]) or 1.0
     f = (s - cum[i]) / L
     return x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, math.atan2(y1 - y0, x1 - x0)
+
+
+def _ride(pts, s, half):
+    """a packet s along a line, as long as 2 * half: (x, y, angle) with its nose and its tail both on the line, so it
+    swings round a corner instead of snapping to the new heading"""
+    (ax, ay, _), (bx, by, _) = _at(pts, s - half), _at(pts, s + half)
+    return (ax + bx) / 2, (ay + by) / 2, math.atan2(by - ay, bx - ax)
 
 
 def _sub(pts, s0, s1):
@@ -143,7 +150,7 @@ def layout():
 def lane(u):
     """the free lane a film sends its own packet down: (x, y, heading) at u, 0 where it comes into the picture, 1 at the big chip's pin"""
     pts = _board()['free']
-    return _at(pts, u * _cum(pts)[-1])
+    return _ride(pts, u * _cum(pts)[-1], _board()['p'] * 0.75)
 
 
 def framings():
@@ -210,13 +217,13 @@ def flow(t, dial=0.0, clearing=False):
             thq = q / vq
             n_max = int(Lr / (QGAP * p)) + 6
             if not clearing:                                   # counted from the junction: packet i gets there at (i + ph) tau
-                i0 = math.ceil(t / tau - ph)
+                i0 = math.ceil((t - p / vq) / tau - ph)        # (on under the lid before it is gone)
                 for i in range(i0, i0 + n_max):
                     th = (i + ph) * tau - t
                     sd = Lr - (vq * th + (v0 - vq) * (_sp(th - thq) - _sp(-thq)) - _wave(th, thq - th, jam, vq))
                     if sd < -p * 2:
                         break
-                    out.append((k, i, sd) + _at(pts, sd) + (COLS[(i * 5 + k * 2) % len(COLS)], 1.0))
+                    out.append((k, i, sd) + _ride(pts, sd, p * 0.75) + (COLS[(i * 5 + k * 2) % len(COLS)], 1.0))
             else:                                              # counted from the far end: packet i comes onto the lane at (i + ph) tau
                 at = (Lr - q) / v0
                 i1 = math.floor(t / tau - ph)
@@ -225,17 +232,17 @@ def flow(t, dial=0.0, clearing=False):
                     sd = v0 * age - (v0 - vq) * (_sp(age - at) - _sp(-at)) + _wave(age, age - at, jam, vq)
                     if sd > Lr + p:
                         break
-                    out.append((k, i, sd) + _at(pts, sd) + (COLS[(i * 5 + k * 2) % len(COLS)], 1.0))
+                    out.append((k, i, sd) + _ride(pts, sd, p * 0.75) + (COLS[(i * 5 + k * 2) % len(COLS)], 1.0))
         else:                                                  # out of the junction: fewer and fewer get through as it jams
             j1 = math.floor(t / tau - ph)
             for j in range(j1, j1 - int(Lr / (GAP * p)) - 3, -1):
                 age = t - (j + ph) * tau
-                sd = v0 * (age + 0.25 * (math.exp(-age / 0.25) - 1))
+                sd = v0 * (age + 0.25 * (math.exp(-age / 0.25) - 1)) - p       # from under the lid
                 if sd > Lr + p * 2:
                     break
-                keep = 1.0 if j % 4 == 0 else 1.0 - C.clamp((d - (0.4, 0.62, 0.75)[j % 4 - 1]) * 30)
+                keep = 1.0 if j % 4 == 0 else 1.0 - come(d, (0.42, 0.62, 0.8)[j % 4 - 1])
                 if keep > 0.004:
-                    out.append((k, j, sd) + _at(pts, sd) + (COLS[(j * 5 + k * 3) % len(COLS)], keep))
+                    out.append((k, j, sd) + _ride(pts, sd, p * 0.75) + (COLS[(j * 5 + k * 3) % len(COLS)], keep))
     return out
 
 
@@ -413,7 +420,8 @@ def back(ctx, t, dial=0.0, **o):
              (mem[0][0] - p * 1.5, mem[0][1] + p * 0.8), (jx + jh + p * 1.3, jy + jh + p * 1.3)]
     for i, (lx, ly) in enumerate(lamps):                       # status lamps: each blinks at its own slow rate, and turns with the dial
         v = r.random()
-        col = tone('ok') if v > d * 1.1 else (s.accent if v > d * 0.6 else tone('alarm'))
+        lit = [C.smooth(C.clamp((v - d * k) / 0.1 + 1)) for k in (0.6, 1.1)]
+        col = C.mixc(C.mixc(tone('alarm'), s.accent, lit[0]), tone('ok'), lit[1])
         on = 0.3 + 0.7 * C.smooth(C.clamp(0.5 + 1.4 * math.sin(t * r.uniform(1.2, 3.2) + i * 2.1)))
         C.rect(ctx, lx - p * 0.34, ly - p * 0.34, p * 0.68, p * 0.68, C.mixc(s.ink, s.muted, 0.2), p * 0.12)
         C.circle(ctx, lx, ly, p * 0.2, C.alpha(C.mixc(col, s.paper, 0.25), on))

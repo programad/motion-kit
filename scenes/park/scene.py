@@ -11,7 +11,7 @@ Anchors: seat_1, seat_2, bench (x, y of its feet), path, lamp (the light), pond 
 """
 import math
 from motionkit import core as C, look, amb, vfx, buildings as B
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_2': ('bust', 0.56), 'path': 'stand'}
 SHEET = {'close': {}}
@@ -125,7 +125,7 @@ def back(ctx, t, dial=0.0, **o):
         glow(ctx, *sun, ph * 0.6, C.mixc(s.paper, s.accent, 0.4), 0.4 * (1 - cloud))
         C.circle(ctx, *sun, ph * 0.08, C.alpha(C.mixc(s.paper, s.accent, 0.3), 1 - cloud))
     cl = C.mixc(s.paper, grey, cloud * 0.8)
-    amb.clouds(ctx, t, n=4, seed=3, col=C.mixc(cl, sky_t, dusk * 0.5), y=(H * 0.05, hz * 0.5), size=(ph * 0.35, ph * 0.6), speed=(6 + 20 * cloud, 14 + 30 * cloud))
+    amb.clouds(ctx, t, n=4, seed=3, col=C.mixc(cl, sky_t, dusk * 0.5), y=(H * 0.05, hz * 0.5), size=(ph * 0.35, ph * 0.6), speed=(10, 24))        # one speed: a cloud's place is t * speed
     if cloud > 0.02:                                          # the cover that comes over
         amb.clouds(ctx, t * 1.5, n=7, seed=9, col=C.mixc(grey, sky_t, 0.3 + 0.3 * dusk), y=(-ph * 0.1, hz * 0.45), size=(ph * 0.6, ph * 1.0),
                    speed=(20, 40), alpha=cloud)
@@ -187,11 +187,11 @@ def _pond(ctx, A, s, t, d, sky_t, sky_b, rain, o):
             C.line(ctx, [(x + w * (0.1 + 0.15 * i), y + h * u), (x + w * (0.3 + 0.15 * i), y + h * u)], C.alpha(s.paper, 0.25), max(1.5, ph * 0.004))
         if rain > 0.01:                                       # rings where the drops land
             rr = C.rnd(13)
-            for i in range(int(14 * rain)):
+            for i in range(14):
                 px, py = x + w * rr.uniform(0.08, 0.92), y + h * rr.uniform(0.2, 0.85)
                 u = (t * 0.9 + rr.uniform(0, 1)) % 1.0
                 ctx.new_path(); C.oval(ctx, px, py, ph * 0.06 * u, ph * 0.012 * u)
-                C.stroke(ctx, C.alpha(s.paper, 0.5 * (1 - u)), max(1.0, ph * 0.003))
+                C.stroke(ctx, C.alpha(s.paper, 0.5 * (1 - u) * C.clamp(14 * rain - i)), max(1.0, ph * 0.003))
     if o.get('birds', True):
         for i in range(3):                                     # ducks sailing along and back, bobbing
             u = 0.5 + 0.38 * math.sin(t * 0.08 + i * 2.1)
@@ -262,9 +262,9 @@ def _bench(ctx, A, s, rain):
         C.line(ctx, [(ex, seat - ph * 0.3), (ex, yf)], iron, ph * 0.022)
         C.line(ctx, [(ex - ph * 0.04, yf), (ex + ph * 0.04, yf)], iron, ph * 0.022)
         ctx.new_path(); ctx.arc(ex + q * ph * 0.03, seat - ph * 0.09, ph * 0.035, 0, C.TAU); C.stroke(ctx, iron, ph * 0.014)
-    if rain > 0.2:                                             # drops beaded on the seat's edge
+    if rain > 0:                                               # drops beaded on the seat's edge
         for i in range(8):
-            C.circle(ctx, bx - w * 0.45 + w * 0.9 * i / 7, seat + ph * 0.045, ph * 0.006, C.alpha(s.paper, 0.6 * rain))
+            C.circle(ctx, bx - w * 0.45 + w * 0.9 * i / 7, seat + ph * 0.045, ph * 0.006, C.alpha(s.paper, 0.6 * come(rain, 0.3, 0.4) * rain))
 
 
 def _litter_bin(ctx, x, y, ph, s):
@@ -316,24 +316,28 @@ def _walkers(ctx, A, s, t, d, rain, o):
     l0, r0, yt, fx, fy, hv = _branch(A)
     cols = (s.primary, s.secondary, s.accent, s.soft)
     for i in range(4):
-        here = 1.0 - C.clamp((d - (0.7 + 0.07 * i)) * 30 + 0.5)
-        if here < 0.5:
+        u = (t * 0.045 * (1 if i % 2 else -1) + i * 0.29) % 1.0
+        here = (1.0 - come(d, 0.7 + 0.07 * i)) * C.clamp(u * 9) * C.clamp((1 - u) * 9)
+        if here <= 0:
             continue
-        speed = 0.035 + 0.04 * rain
-        u = (t * speed * (1 if i % 2 else -1) + i * 0.29) % 1.0 * 0.3      # along the far part of the branch only
-        y = C.mix(fy, yt, u)
+        y = C.mix(fy, yt, u * 0.3)                              # along the far part of the branch only
         k = (y - hv) / (yt - hv)
         x = fx + ((l0 + r0) / 2 + ph * (0.25 if i % 2 else -0.25) - fx) * k
         h = ph * (y - hv) / (A['floor'] - hv)
-        step = math.sin((t * (2.2 + 1.5 * rain) + i) * C.TAU * 0.5)
+        step = math.sin((t * 2.6 + i) * C.TAU * 0.5)
         col = C.mixc(cols[i % 4], s.ink, 0.2)
-        C.line(ctx, [(x - h * 0.07 * step, y), (x, y - h * 0.45), (x + h * 0.07 * step, y)], C.mixc(s.ink, s.muted, 0.3), max(1.5, h * 0.07))
-        look.block(ctx, lambda: C.rrect(ctx, x - h * 0.1, y - h * 0.82, h * 0.2, h * 0.4, h * 0.06), col, shadow=False, outline=False)
-        C.circle(ctx, x, y - h * 0.9, h * 0.08, C.mixc(s.ink, tone('wood'), 0.3))     # too far off for a face
-        if rain > 0.3:                                       # an umbrella over the head
-            uc = C.mixc((s.accent, s.primary, tone('alarm'), s.secondary)[i % 4], s.ink, 0.1)
-            C.line(ctx, [(x, y - h * 0.7), (x, y - h * 1.1)], s.ink, max(1.0, h * 0.02))
-            look.block(ctx, lambda: (ctx.new_path(), ctx.arc(x, y - h * 1.02, h * 0.28, math.pi, 0), ctx.close_path()), uc, shadow=False, outline=False)
+
+        def walker(i=i, x=x, y=y, h=h, step=step, col=col):
+            C.line(ctx, [(x - h * 0.07 * step, y), (x, y - h * 0.45), (x + h * 0.07 * step, y)], C.mixc(s.ink, s.muted, 0.3), max(1.5, h * 0.07))
+            look.block(ctx, lambda: C.rrect(ctx, x - h * 0.1, y - h * 0.82, h * 0.2, h * 0.4, h * 0.06), col, shadow=False, outline=False)
+            C.circle(ctx, x, y - h * 0.9, h * 0.08, C.mixc(s.ink, tone('wood'), 0.3))     # too far off for a face
+            up = come(rain, 0.25 + 0.1 * i, 0.3)                 # an umbrella opened over the head
+            if up > 0:
+                uc = C.mixc((s.accent, s.primary, tone('alarm'), s.secondary)[i % 4], s.ink, 0.1)
+                C.line(ctx, [(x, y - h * 0.7), (x, y - h * (0.7 + 0.4 * up))], s.ink, max(1.0, h * 0.02))
+                with C.at(ctx, x, y - h * (0.7 + 0.32 * up), sx=0.2 + 0.8 * up, sy=1.0):
+                    look.block(ctx, lambda: (ctx.new_path(), ctx.arc(0, 0, h * 0.28, math.pi, 0), ctx.close_path()), uc, shadow=False, outline=False)
+        C.group(ctx, walker, here)
 
 
 def _flowers(ctx, A, s, t, cloud):
@@ -349,7 +353,7 @@ def _flowers(ctx, A, s, t, cloud):
         x = (u * W * 0.32 if u < 0.5 else W * 0.68 + (u - 0.5) * W * 0.64) if land else u * W
         y = H - ph * r.uniform(0.0, 0.08 if land else 0.3)
         h = ph * r.uniform(0.12, 0.2)
-        a = (0.06 + 0.2 * cloud) * math.sin(t * (1.2 + cloud) + x * 0.01)
+        a = (0.06 + 0.2 * cloud) * math.sin(t * 1.7 + x * 0.01)
         tx, ty = x + math.sin(a) * h, y - math.cos(a) * h
         C.line(ctx, [(x, y), (C.mix(x, tx, 0.4), y - h * 0.5), (tx, ty)], stem, max(2, ph * 0.007))
         c = C.mixc(cols[i % 5], s.paper, 0.1)
@@ -369,22 +373,22 @@ def front(ctx, t, dial=0.0, **o):
     rain = rain if o.get('rain', True) else 0.0
     ph = A['person_h']
     green = C.mixc(C.mixc(tone('plant'), s.ink, 0.15), s.ink, 0.3 * dusk)
-    amb.grass(ctx, t * (1 + 2 * cloud), -ph * 0.2, W * 0.3, H + 4, n=24, h=(ph * 0.1, ph * 0.22), seed=3, col=green, wind=0.2 + 0.4 * cloud, lw=max(3, ph * 0.012))
-    amb.grass(ctx, t * (1 + 2 * cloud), W * 0.72, W + ph * 0.2, H + 4, n=24, h=(ph * 0.1, ph * 0.22), seed=8, col=green, wind=0.2 + 0.4 * cloud, lw=max(3, ph * 0.012))
+    amb.grass(ctx, t * 1.8, -ph * 0.2, W * 0.3, H + 4, n=24, h=(ph * 0.1, ph * 0.22), seed=3, col=green, wind=0.2 + 0.4 * cloud, lw=max(3, ph * 0.012))
+    amb.grass(ctx, t * 1.8, W * 0.72, W + ph * 0.2, H + 4, n=24, h=(ph * 0.1, ph * 0.22), seed=8, col=green, wind=0.2 + 0.4 * cloud, lw=max(3, ph * 0.012))
     _flowers(ctx, A, s, t, cloud)
     wind = C.clamp((d - 0.35) / 0.15) * (1 - C.clamp((d - 0.75) / 0.15))
     if wind > 0.01:                                           # leaves torn off and carried across
         r = C.rnd(55)
-        for i in range(int(14 * wind)):
+        for i in range(14):
             u = (t * r.uniform(0.15, 0.3) + r.uniform(0, 1)) % 1.0
             lx = -ph * 0.3 + (W + ph * 0.6) * u
             ly = H * r.uniform(0.1, 0.8) + ph * 0.15 * math.sin(u * 9 + i)
             with C.at(ctx, lx, ly, rot=t * 4 + i):
                 ctx.new_path(); C.oval(ctx, 0, 0, ph * 0.02, ph * 0.009)
-                C.fill(ctx, C.mixc((s.secondary, s.accent, tone('wood'))[i % 3], s.ink, 0.1))
+                C.fill(ctx, C.alpha(C.mixc((s.secondary, s.accent, tone('wood'))[i % 3], s.ink, 0.1), C.clamp(14 * wind - i)))
     if rain > 0.01:
-        vfx.rain(ctx, t, n=int(40 + 140 * rain), col=C.mixc(s.paper, s.primary, 0.15), lean=0.12, speed=1700, length=(ph * 0.06, ph * 0.16),
-                 lw=max(1.5, ph * 0.005), a=0.25 + 0.3 * rain, seed=4)
+        vfx.rain(ctx, t, n=40 + 140 * rain, col=C.mixc(s.paper, s.primary, 0.15), lean=0.12, speed=1700, length=(ph * 0.06, ph * 0.16),
+                 lw=max(1.5, ph * 0.005), a=(0.25 + 0.3 * rain) * C.clamp(rain * 8), seed=4)
     if dusk > 0.01:
         with C.bleed():
             C.rect(ctx, -300, -300, W + 600, H + 600, C.alpha(C.mixc(tone('night'), s.primary, 0.3), 0.3 * dusk))

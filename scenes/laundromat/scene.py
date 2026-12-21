@@ -19,7 +19,7 @@ middle of the table top), floor, person_h.
 """
 import math
 from motionkit import core as C, look, amb, props
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come, pieces, arrive
 
 SEAT_H = 0.2214                                          # the seats' tops above the floor, in person heights (pop-sam's)
 TABLE_H = 0.5                                            # the folding table's top
@@ -224,11 +224,11 @@ def _day(d, o):
     much is folded), basket (on the seat 1 / on the floor 0), others (how busy the other machines are), sock, end
     (someone sits on the end seat: the full basket waits on the floor beside it)"""
     return dict(hours=8.5 + 14.5 * d, night=C.smooth(C.clamp((d - 0.62) / 0.3)),
-                mine=C.clamp(o.get('wash', C.clamp((d - 0.1) * 60) * (1 - C.clamp((d - 0.45) * 60)))),
-                dry=C.clamp((d - 0.48) * 60) * (1 - C.clamp((d - 0.72) * 60)),
-                pile=C.clamp((d - 0.74) / 0.18), basket=1.0 - C.clamp((d - 0.1) * 60) + C.clamp((d - 0.93) * 60),
+                mine=C.clamp(o.get('wash', come(d, 0.11) * (1 - come(d, 0.46)))),
+                dry=come(d, 0.53) * (1 - come(d, 0.72)),
+                pile=C.clamp((d - 0.75) / 0.17), basket=1.0 - come(d, 0.09) + come(d, 0.95),
                 others=C.clamp(math.sin(math.pi * C.clamp((d - 0.05) / 0.85)) * 1.6) if o.get('crowd', True) else 0.0,
-                sock=C.clamp((d - 0.73) * 60), crowd=o.get('crowd', True), end=bool(o.get('end', False)))
+                sock=come(d, 0.72), crowd=o.get('crowd', True), end=bool(o.get('end', False)))
 
 
 def back(ctx, t, dial=0.0, **o):
@@ -259,13 +259,16 @@ def back(ctx, t, dial=0.0, **o):
         run = S['dry'] if i == MYDRYER else _other(S, i + 7, 'd')
         _dryer(ctx, x, fl - ph * (0.04 + 0.56 * row), G['dw'], ph, s, t, run, i, S)
     _changer(ctx, A, s, t, S)
-    if S['sock'] > 0.5:                                           # the lost sock, in front of the dryers
+    if S['sock'] > 0:                                             # the lost sock, dropped in front of the dryers
         x = G['dryers'][0][0] - G['dw'] * 0.1
         y = fl + ph * 0.06
-        with C.at(ctx, x, y, rot=0.3):
-            look.block(ctx, lambda: (ctx.new_path(), C.rrect(ctx, -ph * 0.05, -ph * 0.018, ph * 0.08, ph * 0.025, ph * 0.012),
-                                     C.rrect(ctx, ph * 0.015, -ph * 0.018, ph * 0.03, ph * 0.05, ph * 0.014)), C.mixc(s.accent, s.paper, 0.3), shadow=False)
-            C.rect(ctx, -ph * 0.05, -ph * 0.018, ph * 0.012, ph * 0.025, C.mixc(s.primary, s.paper, 0.2))
+
+        def sock():
+            with C.at(ctx, x, y, rot=0.3 + 0.5 * (1 - S['sock'])):
+                look.block(ctx, lambda: (ctx.new_path(), C.rrect(ctx, -ph * 0.05, -ph * 0.018, ph * 0.08, ph * 0.025, ph * 0.012),
+                                         C.rrect(ctx, ph * 0.015, -ph * 0.018, ph * 0.03, ph * 0.05, ph * 0.014)), C.mixc(s.accent, s.paper, 0.3), shadow=False)
+                C.rect(ctx, -ph * 0.05, -ph * 0.018, ph * 0.012, ph * 0.025, C.mixc(s.primary, s.paper, 0.2))
+        arrive(ctx, S['sock'], x, y, sock, drop=ph * 0.12)
     _fan(ctx, A, s, t, S)
     if G['cart'] is not None:
         _cart(ctx, A, s, t, S)
@@ -283,7 +286,7 @@ def _other(S, i, kind):
     if kind == 'w' and i == 0:
         return 1.0                                                   # the early bird's, and the late one's
     r = C.rnd(i * 17 + 3)
-    return 1.0 if r.random() < S['others'] * 0.9 else 0.0
+    return C.smooth(C.clamp((S['others'] * 0.9 - r.random()) / 0.12))
 
 
 def _windows(ctx, A, s, t, S):
@@ -372,12 +375,16 @@ def _drum(ctx, cx, cy, r, s, t, run, seed, kind, S):
     (water and suds in a washer, warm light in a dryer)"""
     steel = C.mixc(tone('metal'), s.ink, 0.35)
     C.circle(ctx, cx, cy, r, C.mixc(steel, s.ink, 0.2))
-    rot = t * (2.2 if kind == 'w' else 3.0) * run + seed
-    for i in range(14):                                               # the drum's holes, turning
-        a = rot + i * C.TAU / 14
-        C.circle(ctx, cx + math.cos(a) * r * 0.82, cy + math.sin(a) * r * 0.82, r * 0.035, C.alpha(s.ink, 0.35))
-    if run < 0.5:
-        return
+    rot = t * (2.2 if kind == 'w' else 3.0) + seed
+    for at, there in ((seed, 1 - run), (rot, run)):                   # the drum's holes: standing, and turning (never
+        for i in range(14 if there > 0.01 else 0):                    # t * run: the drum would spin back as it stops)
+            a = at + i * C.TAU / 14
+            C.circle(ctx, cx + math.cos(a) * r * 0.82, cy + math.sin(a) * r * 0.82, r * 0.035, C.alpha(s.ink, 0.35 * there))
+    C.group(ctx, lambda: _washing(ctx, cx, cy, r, s, t, rot, seed, kind), run)
+
+
+def _washing(ctx, cx, cy, r, s, t, rot, seed, kind):
+    """the washing turning in a machine's drum, in its water and suds or in the dryer's warm light"""
     r_ = C.rnd(seed * 13 + 1)
     pal = (s.primary, s.accent, s.secondary, s.soft, s.paper)
     if kind == 'd':
@@ -410,7 +417,7 @@ def _washer(ctx, x, fl, w, ph, s, t, run, i, S):
     C.rect(ctx, x - w / 2 + shake, y0, w, h * 0.16, C.mixc(body, s.muted, 0.3), w * 0.05)
     C.circle(ctx, x - w * 0.28 + shake, y0 + h * 0.08, h * 0.04, C.mixc(s.ink, s.muted, 0.4))
     C.rect(ctx, x + w * 0.05 + shake, y0 + h * 0.05, w * 0.28, h * 0.06, C.mixc(s.ink, s.muted, 0.3), h * 0.01)   # its blank display
-    lamp = tone('ok') if run > 0.5 else C.mixc(s.ink, s.muted, 0.3)
+    lamp = C.mixc(C.mixc(s.ink, s.muted, 0.3), tone('ok'), run)
     C.circle(ctx, x + w * 0.4 + shake, y0 + h * 0.08, h * 0.018, lamp)
     cx, cy, r = x + shake, y0 + h * 0.58, w * 0.36
     C.circle(ctx, cx, cy, r * 1.16, C.mixc(tone('metal'), s.paper, 0.3))
@@ -430,7 +437,7 @@ def _dryer(ctx, x, y, w, ph, s, t, run, i, S):
     look.block(ctx, lambda: C.rrect(ctx, x - w / 2, y0, w, h, w * 0.03), body, shadow=False)
     C.rect(ctx, x - w / 2, y0, w, h * 0.17, C.mixc(body, s.ink, 0.12), w * 0.03)
     C.rect(ctx, x - w * 0.06, y0 + h * 0.05, w * 0.12, h * 0.06, C.mixc(s.ink, s.muted, 0.3), h * 0.01)        # the coin slot
-    lamp = C.mixc(s.accent, s.paper, 0.2) if run > 0.5 else C.mixc(s.ink, s.muted, 0.3)
+    lamp = C.mixc(C.mixc(s.ink, s.muted, 0.3), C.mixc(s.accent, s.paper, 0.2), run)
     C.circle(ctx, x + w * 0.32, y0 + h * 0.085, h * 0.02, lamp)
     cx, cy, r = x, y0 + h * 0.58, w * 0.36
     C.circle(ctx, cx, cy, r * 1.14, C.mixc(tone('metal'), s.ink, 0.15))
@@ -497,7 +504,7 @@ def _cart(ctx, A, s, t, S):
         C.line(ctx, [(x + q * w * 0.45, y - ph * 0.03), (x + q * w * 0.45, y - ph * 0.62)], metal, max(2.0, ph * 0.012))
         C.circle(ctx, x + q * w * 0.45, y - ph * 0.015, ph * 0.018, C.mixc(s.ink, s.muted, 0.3))
     C.line(ctx, [(x - w * 0.45, y - ph * 0.62), (x + w * 0.45, y - ph * 0.62)], metal, max(2.0, ph * 0.012))
-    if S['pile'] > 0.3 or S['night'] < 0.5:                         # a shirt on a hanger, swaying a hair under the fan
+    if True:                                                        # a shirt on a hanger, swaying a hair under the fan
         sw = 0.04 * math.sin(t * 1.1)
         with C.at(ctx, x - w * 0.15, y - ph * 0.62, rot=sw):
             C.line(ctx, [(0, 0), (0, ph * 0.03)], metal, 1.5)
@@ -530,19 +537,22 @@ def _seats(ctx, A, s, t, S):
     for x in xs:
         look.block(ctx, lambda x=x: C.rrect(ctx, x - sw * 0.46, top - ph * 0.33, sw * 0.92, ph * 0.3, ph * 0.06), C.mixc(col, s.ink, 0.08), shadow=False)
         look.block(ctx, lambda x=x: C.rrect(ctx, x - sw * 0.48, top - ph * 0.015, sw * 0.96, ph * 0.05, ph * 0.02), col, shadow=False)
-    if S['basket'] > 0.5 and not S['end']:                            # the laundry basket on the end seat
-        _basket(ctx, xs[-1], top - ph * 0.015, ph * 0.22, ph, s, 1.0)
-    elif S['basket'] > 0.5 or S['pile'] < 0.5:                        # on the floor by the seats while it washes, or
-        _basket(ctx, xs[-1] + sw * 0.9, yf, ph * 0.22, ph, s, 1.0 if S['basket'] > 0.5 else 0.0)   # someone sits there
+    k = S['basket']                                                   # the laundry basket: on the end seat, unless
+    seat, floor_ = (xs[-1], top - ph * 0.015), (xs[-1] + sw * 0.9, yf)  # someone sits there; empty on the floor by the
+    if not S['end']:                                                    # seats while it all washes
+        arrive(ctx, k, *seat, lambda: _basket(ctx, *seat, ph * 0.22, ph, s, 1.0), drop=ph * 0.05, small=0.85)
+        arrive(ctx, (1 - k) * (1 - come(S['pile'], 0.5, 0.3)), *floor_, lambda: _basket(ctx, *floor_, ph * 0.22, ph, s, 0.0), small=0.85)
+    else:
+        arrive(ctx, max(k, 1 - come(S['pile'], 0.5, 0.3)), *floor_, lambda: _basket(ctx, *floor_, ph * 0.22, ph, s, k), small=0.85)
 
 
 def _basket(ctx, x, y, w, ph, s, full):
     """a plastic laundry basket standing on y, with handles, the washing heaped over its rim when full"""
     h = w * 0.55
-    if full > 0.5:
+    if full > 0.01:
         pal = (s.primary, s.secondary, s.soft, s.paper)
-        for j in range(5):
-            C.circle(ctx, x - w * 0.34 + j * w * 0.17, y - h - w * 0.03 * (1 + (j % 2)), w * 0.13, C.mixc(pal[j % 4], s.ink, 0.06))
+        for j in range(5):                                            # (it sinks behind the rim as it empties)
+            C.circle(ctx, x - w * 0.34 + j * w * 0.17, y - h - w * 0.03 * (1 + (j % 2)) + w * 0.2 * (1 - full), w * 0.13, C.mixc(pal[j % 4], s.ink, 0.06))
     look.block(ctx, lambda: (ctx.new_path(), C.poly(ctx, [(x - w / 2, y - h), (x + w / 2, y - h), (x + w * 0.44, y), (x - w * 0.44, y)])),
                C.mixc(s.secondary, s.paper, 0.35), shadow=False)
     for k in range(1, 6):
@@ -567,11 +577,9 @@ def front(ctx, t, dial=0.0, **o):
     C.soft_shadow(ctx, tx, yb, w * 0.55, ph * 0.02, 0.18)
     look.block(ctx, lambda: C.rrect(ctx, tx - w / 2, top, w, ph * 0.045, ph * 0.01), C.mixc(s.paper, s.muted, 0.15), shadow=False)
     C.rect(ctx, tx - w / 2, top + ph * 0.035, w, ph * 0.01, C.alpha(s.ink, 0.15))
-    n = int(round(6 * S['pile']))
     pal = (s.primary, s.soft, s.secondary, s.paper, s.accent, s.muted)
-    for j in range(n):                                                  # the folded pile, one by one
-        y = top - ph * 0.032 * (j + 1)
+    for j, q in pieces(6, S['pile'], 0.2):                              # the folded pile, one by one
+        y = top - ph * 0.032 * (j + 1) - ph * 0.06 * (1 - q)
         dx = ph * 0.01 * math.sin(j * 2.3)
-        look.block(ctx, lambda y=y, dx=dx: C.rrect(ctx, tx - ph * 0.22 + dx, y, ph * 0.18, ph * 0.032, ph * 0.008), C.mixc(pal[j % 6], s.paper, 0.15), shadow=False)
-    if S['pile'] > 0.99:
-        _basket(ctx, tx + ph * 0.18, top, ph * 0.22, ph, s, 1.0)
+        C.group(ctx, lambda y=y, dx=dx, j=j: look.block(ctx, lambda: C.rrect(ctx, tx - ph * 0.22 + dx, y, ph * 0.18, ph * 0.032, ph * 0.008), C.mixc(pal[j % 6], s.paper, 0.15), shadow=False), q)
+    arrive(ctx, come(d, 0.945), tx + ph * 0.18, top, lambda: _basket(ctx, tx + ph * 0.18, top, ph * 0.22, ph, s, 1.0), drop=ph * 0.05, small=0.85)

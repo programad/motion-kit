@@ -12,7 +12,7 @@ Anchors: seat_1, seat_2, umbrella (the canopy's middle), shore, shore_h, towel, 
 """
 import math
 from motionkit import core as C, look, amb
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_2': ('bust', 0.56), 'shore': ('stand', 0.55)}
 SHEET = {'close': {}}
@@ -178,12 +178,13 @@ def _swimmers(ctx, A, s, t, d, shore, o):
         return
     ph, hz = A['person_h'], A['_']['hz']
     for i, (u, v) in enumerate(((0.12, 0.55), (0.47, 0.4), (0.53, 0.62), (0.86, 0.5))):
-        if d > 0.45 + 0.07 * i:
+        a = 1 - come(d, 0.45 + 0.07 * i)
+        if a <= 0:
             continue
         x = C.W * u + ph * 0.03 * math.sin(t * 0.4 + i)
         y = hz + (shore - hz) * v + ph * 0.006 * math.sin(t * 1.8 + i * 2)
         r = ph * 0.018 * (0.5 + v)
-        C.circle(ctx, x, y, r, C.mixc(s.ink, tone('wood'), 0.3 * (i % 2)))
+        C.circle(ctx, x, y, r, C.alpha(C.mixc(s.ink, tone('wood'), 0.3 * (i % 2)), a))
         C.line(ctx, [(x - r * 2, y + r * 0.6), (x + r * 2, y + r * 0.6)], C.alpha(s.paper, 0.6), max(1.0, r * 0.4))
 
 
@@ -257,19 +258,23 @@ def _others(ctx, A, s, t, d, o):
     spots = ((0.88, 0.25, 0.6), (0.96, 0.55, 0.75), (0.08, 0.6, 0.7)) if land else ((0.95, 0.12, 0.5), (0.06, 0.55, 0.6))
     cols = (tone('alarm'), s.primary, s.secondary)
     for i, (u, v, k) in enumerate(spots):
-        if d > 0.55 + 0.1 * i:
+        a = 1 - come(d, 0.55 + 0.1 * i)
+        if a <= 0:
             continue
         x = C.W * u
         y = shore1 + ph * 0.1 + (A['floor'] - shore1) * v
         h = ph * k
         c = C.mixc(cols[i % 3], s.paper, 0.1)
-        ctx.new_path(); C.oval(ctx, x, y, h * 0.3, h * 0.05); C.fill(ctx, C.mixc(s.paper, c, 0.5))
-        C.line(ctx, [(x, y), (x + h * 0.05, y - h * 0.85)], C.mixc(s.ink, s.muted, 0.3), max(1.5, h * 0.02))
-        with C.at(ctx, x + h * 0.05, y - h * 0.85, rot=0.08):
-            look.block(ctx, lambda: (ctx.new_path(), ctx.arc(0, h * 0.05, h * 0.36, math.pi, 0), ctx.close_path()), c, shadow=False)
-        sx = x - h * 0.15
-        C.circle(ctx, sx, y - h * 0.32, h * 0.065, C.mixc(s.ink, tone('wood'), 0.4))     # someone on the towel, from behind
-        look.block(ctx, lambda: C.rrect(ctx, sx - h * 0.09, y - h * 0.26, h * 0.18, h * 0.24, h * 0.07), C.mixc(cols[(i + 1) % 3], s.ink, 0.15), shadow=False, outline=False)
+
+        def camp(x=x, y=y, h=h, c=c, i=i):
+            ctx.new_path(); C.oval(ctx, x, y, h * 0.3, h * 0.05); C.fill(ctx, C.mixc(s.paper, c, 0.5))
+            C.line(ctx, [(x, y), (x + h * 0.05, y - h * 0.85)], C.mixc(s.ink, s.muted, 0.3), max(1.5, h * 0.02))
+            with C.at(ctx, x + h * 0.05, y - h * 0.85, rot=0.08):
+                look.block(ctx, lambda: (ctx.new_path(), ctx.arc(0, h * 0.05, h * 0.36, math.pi, 0), ctx.close_path()), c, shadow=False)
+            sx = x - h * 0.15
+            C.circle(ctx, sx, y - h * 0.32, h * 0.065, C.mixc(s.ink, tone('wood'), 0.4))     # someone on the towel, from behind
+            look.block(ctx, lambda: C.rrect(ctx, sx - h * 0.09, y - h * 0.26, h * 0.18, h * 0.24, h * 0.07), C.mixc(cols[(i + 1) % 3], s.ink, 0.15), shadow=False, outline=False)
+        C.group(ctx, camp, a)
 
 
 def _umbrella(ctx, A, s, t, sun_x):

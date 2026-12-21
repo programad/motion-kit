@@ -120,13 +120,13 @@ def _papers(ctx, t, k, A, lo, hi, seed):
     r = C.rnd(seed)
     for i in range(lo, hi):
         x0, per, ph0 = r.uniform(0.05, 0.95) * W, r.uniform(2.6, 4.2), r.random()
-        size = A['person_h'] * r.uniform(0.09, 0.14)
+        size, up = A['person_h'] * r.uniform(0.09, 0.14), H * r.uniform(0.25, 0.5)     # (every draw before `continue`:
         u = ((t / per) + ph0) % 1.0
         a = C.clamp(u * 6) * C.clamp((1 - u) * 5) * C.clamp(k * 3 - (i % 5) * 0.4)
-        if a <= 0.01:
+        if a <= 0.01:                                       # one skipped would hand its numbers to the next sheet)
             continue
         top = A['_']['ty'] - A['person_h'] * 0.3
-        y = top - (4 * u * (1 - u)) * H * r.uniform(0.25, 0.5)
+        y = top - (4 * u * (1 - u)) * up
         x = x0 + math.sin(u * 5 + i) * W * 0.03 + (u - 0.5) * W * 0.08 * (1 if i % 2 else -1)
         with C.at(ctx, x, y, rot=u * 7 * (1 if i % 2 else -1) + i):
             C.rect(ctx, -size * 0.5, -size * 0.36 * abs(math.cos(u * 9 + i)) - 1, size, size * 0.72 * abs(math.cos(u * 9 + i)) + 2, C.alpha(s.paper, a), size * 0.04)

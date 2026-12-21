@@ -14,7 +14,7 @@ clerk, display (box), clock, window (box), floor, person_h.
 import math
 from motionkit import core as C, look, props
 from motionkit.vehicles import _rpoly
-from motionkit.scenes import tone, fit, landscape, glow
+from motionkit.scenes import tone, fit, landscape, glow, come
 
 STANDINS = {'seat_1': ('bust', 0.56), 'seat_3': ('bust', 0.56), 'counter': 'stand'}
 SEAT_H = 0.17                                           # a seat's top above the floor, in person heights
@@ -82,8 +82,8 @@ def framings():
 
 
 def _here(d, i, n, start=0.08, span=0.84):
-    """is extra i of n in the room at dial d? 0 or 1, each arriving at its own moment and switching fast"""
-    return C.clamp((d - (start + span * (i + 0.5) / n)) * 40 + 0.5)
+    """is extra i of n in the room at dial d? 0 or 1, each arriving at its own moment over a short stretch of the dial"""
+    return come(d, start + span * (i + 0.5) / n, 0.07)
 
 
 def _night(d):
@@ -327,7 +327,7 @@ def _rack(ctx, A, s, d):
     for k in range(6):
         r, c = divmod(k, 3)
         px, py = x - w * 0.44 + c * w * 0.3, y + h * (0.12 + 0.46 * r)
-        gone = C.smooth(C.clamp((d - (0.15 + 0.12 * ((k * 4) % 6))) * 30))     # each taken at its own moment
+        gone = come(d, 0.17 + 0.12 * ((k * 4) % 6), 0.08)     # each taken at its own moment
         if gone < 0.99:
             mh = h * 0.3 * (1 - gone)
             C.rect(ctx, px + w * 0.02, py + h * 0.32 - mh, w * 0.24, mh, C.mixc(cols[k], s.paper, 0.15), ph * 0.004)

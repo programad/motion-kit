@@ -7,7 +7,7 @@ dial 1: most cameras off, one tile frozen. Anchors: tile0..tile5 (boxes), face0.
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, come
 
 N = 6
 OFF_ORDER = (4, 1, 5, 2)        # which cameras go off first as the dial rises
@@ -136,23 +136,21 @@ def front(ctx, t, dial=0.0, speaker=None, **o):
             C.circle(ctx, x + w / 2, y + h / 2, h * 0.17 * k, C.alpha(s.col(('primary', 'secondary', 'accent', 'soft')[i % 4]), k))
             C.circle(ctx, x + w / 2, y + h * 0.45, h * 0.05 * k, C.alpha(s.paper, 0.7 * k))
             C.oval(ctx, x + w / 2, y + h * 0.57, h * 0.08 * k, h * 0.04 * k); C.fill(ctx, C.alpha(s.paper, 0.7 * k))
-        if i == FROZEN and dial > 0.8:                        # the frozen tile: grey veil, torn bands, a spinner
-            f = C.clamp((dial - 0.8) * 8)
+        if i == FROZEN and dial > 0.8:                        # the frozen tile: grey veil, torn bands creeping down, a
+            f = C.smooth(C.clamp((dial - 0.8) * 8))           # spinner
             C.rect(ctx, x, y, w, h, C.alpha(s.muted, 0.45 * f), 16)
-            r = C.rnd(int(t * 6))
+            r = C.rnd(6)
             for b in range(4):
-                by = y + r.uniform(0, h * 0.9)
-                C.rect(ctx, x, by, w, r.uniform(4, h * 0.05), C.alpha(s.paper, 0.35 * f))
+                u = (r.random() + t * r.uniform(0.12, 0.4)) % 1.0
+                C.rect(ctx, x, y + u * h * 0.94, w, r.uniform(4, h * 0.05), C.alpha(s.paper, 0.35 * f * C.clamp(4 * math.sin(math.pi * u))))
             ctx.new_path(); ctx.arc(x + w / 2, y + h / 2, h * 0.08, t * 6, t * 6 + 4.2)
             C.stroke(ctx, C.alpha(s.paper, f), 7)
-        muted = (i + int(dial * 6)) % 3 == 0
+        q = C.clamp(dial) * 6                                 # who is muted changes six times, each mark turning over
+        muted = C.mix((i + int(q)) % 3 == 0, (i + int(q) + 1) % 3 == 0, C.smooth(C.clamp((q % 1.0 - 0.7) / 0.35 + 0.5)))
         px, py = x + w * 0.06, y + h - h * 0.1
         C.rect(ctx, px, py - h * 0.035, w * 0.28, h * 0.07, C.alpha(s.ink, 0.55), h * 0.035)
         C.rect(ctx, px + w * 0.06, py - h * 0.008, w * 0.16, h * 0.016, C.alpha(s.paper, 0.7), 3)
-        if muted:
-            C.circle(ctx, px + w * 0.03, py, h * 0.022, tone('alarm'))
-        else:
-            C.circle(ctx, px + w * 0.03, py, h * 0.022, tone('ok'))
+        C.circle(ctx, px + w * 0.03, py, h * 0.022, C.mixc(tone('ok'), tone('alarm'), muted))
         if speaker == i:
             a = 0.6 + 0.4 * math.sin(t * 7)
             look.ink(ctx, lambda x=x, y=y, w=w, h=h: C.rrect(ctx, x + 3, y + 3, w - 6, h - 6, 14), lw=7, col=C.alpha(s.secondary, a))
@@ -163,6 +161,6 @@ def front(ctx, t, dial=0.0, speaker=None, **o):
     nb = 5
     for k in range(nb):
         cx = bx + bw / 2 + (k - (nb - 1) / 2) * bh * 1.2
-        col = tone('alarm') if k == nb - 1 else (C.mixc(s.paper, s.ink, 0.3) if not (k == 0 and dial > 0.5) else tone('alarm'))
+        col = C.mixc(C.mixc(s.paper, s.ink, 0.3), tone('alarm'), 1.0 if k == nb - 1 else come(dial, 0.53) if k == 0 else 0.0)
         C.circle(ctx, cx, by + bh / 2, bh * 0.32, col)
         C.rect(ctx, cx - bh * 0.1, by + bh / 2 - bh * 0.1, bh * 0.2, bh * 0.2, C.alpha(s.ink, 0.6), 3)

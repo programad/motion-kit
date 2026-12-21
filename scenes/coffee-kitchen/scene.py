@@ -7,7 +7,7 @@ queue_2, queue_3, machine (the pot's box), fridge (the door's box), clock, count
 """
 import math
 from motionkit import core as C, look, props
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, pieces
 
 STANDINS = {'drinker': 'stand'}
 
@@ -43,13 +43,14 @@ def notes(dial):
     """the blank boxes of the notes on the fridge at this dial, oldest first: [(x, y, w, h)]"""
     A = layout()
     x, y, w, h = A['fridge']
-    n = _count(dial)
+    n = int(round(_count(dial)))
     nw, nh = w / 3 * 0.8, h / 4 * 0.78
     return [(x + (i % 3) * w / 3 + w / 3 * 0.1 + nw * 0.1, y + (i // 3) * h / 4 + h / 4 * 0.12 + nh * 0.24, nw * 0.8, nh * 0.6) for i in range(n)]
 
 
 def _count(dial):
-    return 1 + int(round(11 * C.clamp(dial)))
+    """how many notes are on the fridge at this dial; a fraction while one is being stuck on"""
+    return 1 + sum(q for _, q in pieces(11, C.clamp(dial)))
 
 
 def framings():

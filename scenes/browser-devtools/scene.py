@@ -8,7 +8,7 @@ Anchors: window, address, page, devtools, tabs_y, search, code, row_h, rows.
 """
 import math
 from motionkit import core as C, look
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, pieces
 
 SHEET = {'close': {'devtools': 1.0, 'hl': 3}, 'insert': {'devtools': 1.0, 'hl': 3}}
 
@@ -85,9 +85,8 @@ def back(ctx, t, dial=0.0, devtools=0.0, hl=None, code=True, hl_k=1.0, **o):
         sp = t * 4                                                      # the tab's spinner
         ctx.new_path(); ctx.arc(x + bar * 2.5, y + bar * 0.6, bar * 0.16, sp, sp + 4.2)
         C.stroke(ctx, s.ink, 4)
-        n = int(round(C.smooth(dial) * 9))                              # red warning badges on the toolbar
-        for i in range(n):
-            C.circle(ctx, x + w - bar * (0.6 + i * 0.42), y + bar * 1.5, bar * 0.17, tone('alarm'))
+        for i, q in pieces(9, C.smooth(dial)):                          # red warning badges on the toolbar
+            C.circle(ctx, x + w - bar * (0.6 + i * 0.42), y + bar * 1.5, bar * 0.17 * q, tone('alarm'))
         C.rect(ctx, x, y + bar * 2, w, bar * 0.18, C.alpha(tone('alarm'), 0.85 * C.smooth(dial)))
     look.ink(ctx, lambda: C.rrect(ctx, x, y, w, h, s.radius))
     k = _slide(devtools)
@@ -107,10 +106,9 @@ def back(ctx, t, dial=0.0, devtools=0.0, hl=None, code=True, hl_k=1.0, **o):
             for i in range(5):                                              # tab pills (no words: the film labels them)
                 look.block(ctx, lambda i=i: C.rrect(ctx, dx + dw * (0.03 + i * 0.16), dy + tb * 0.45, dw * 0.13, tb * 1.1, tb * 0.3),
                            C.mixc(panel, s.paper, 0.22 if i == 1 else 0.1), shadow=False, lw=0)
-            errs = int(round(C.smooth(dial) * 6))
-            for i in range(errs):                                           # red error badges pile up with the dial
+            for i, q in pieces(6, C.smooth(dial)):                          # red error badges pile up with the dial
                 ex = dx + dw * (0.93 - i * 0.045)
-                C.circle(ctx, ex, dy + tb, tb * 0.42, tone('alarm'))
+                C.circle(ctx, ex, dy + tb, tb * 0.42 * q, tone('alarm'))
             sx, sy, sw, sh = A['search']
             look.block(ctx, lambda: C.rrect(ctx, sx, sy, sw, sh, sh * 0.25), C.mixc(panel, s.paper, 0.12), shadow=False, lw=2)
             cx, cy, cw, chh = A['code']

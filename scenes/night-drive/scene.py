@@ -7,7 +7,7 @@ palm_l, palm_r, person_h. car_rear() draws a convertible from behind on the car 
 """
 import math
 from motionkit import core as C, look, neon
-from motionkit.scenes import tone, fit, landscape
+from motionkit.scenes import tone, fit, landscape, pieces
 
 STANDINS = {}
 
@@ -73,13 +73,12 @@ def _city(ctx, box, t, dial):
         for k in range(4):                                          # smoke rises and thins
             ph = (t * 0.25 + k / 4 + i * 0.13) % 1.0
             C.circle(ctx, fx_ + ph * fw * 0.6, fy - fw * 0.4 - ph * h * 1.2, fw * (0.2 + 0.35 * ph),
-                     C.alpha(look.S().ink, 0.45 * fire * (1 - ph)))
+                     C.alpha(look.S().ink, 0.45 * fire * (1 - ph) * C.clamp(ph * 6)))
 
 
 def _meteors(ctx, t, dial, hz):
     """streaks falling across the sky toward the horizon, more of them as the dial rises"""
-    n = int(round(7 * C.clamp((dial - 0.35) / 0.6)))
-    for i in range(n):
+    for i, q in pieces(7, C.clamp((dial - 0.35) / 0.4)):
         rr = C.rnd(70 + i)
         period = rr.uniform(1.6, 2.6)
         ph = ((t + rr.uniform(0, period)) / period) % 1.0
@@ -89,8 +88,8 @@ def _meteors(ctx, t, dial, hz):
         y = y0 + ph * (hz + 40)
         L = 140
         neon.line(ctx, lambda x=x, y=y: (ctx.move_to(x, y), ctx.line_to(x + L * 0.7, y - L * 0.7)), 'accent', 3,
-                  glow=1.6, a=min(1.0, (1 - ph) * 3))
-        C.circle(ctx, x, y, 6, neon._c('chrome'))
+                  glow=1.6, a=q * min(1.0, (1 - ph) * 3))
+        C.circle(ctx, x, y, 6, C.alpha(neon._c('chrome'), q * min(1.0, (1 - ph) * 3)))
 
 
 def back(ctx, t, dial=0.0, **o):

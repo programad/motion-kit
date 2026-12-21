@@ -143,8 +143,9 @@ def back(ctx, t, dial=0.0, **o):
     fills = []
     for rank, i in enumerate(order):
         pts = region(i)
-        k = C.clamp(vals[i - 1]) if vals else C.smooth(C.clamp(d * 8.2 - rank))
-        fills.append((i, k))
+        raw = C.clamp(vals[i - 1]) if vals else C.clamp(d * 8.2 - rank)
+        k = raw if vals else C.smooth(raw)
+        fills.append((i, raw))
         if k > 0.01:
             mx, my = A[f'region_{i}']
             col = C.mixc(cols[rank % len(cols)], s.paper, 0.12 + 0.12 * (rank % 2))
@@ -156,11 +157,11 @@ def back(ctx, t, dial=0.0, **o):
     _path(ctx, coast); ctx.set_line_join(1); C.stroke(ctx, C.mixc(s.ink, s.muted, 0.35), size * 0.006)
     if o.get('pins', True):
         for i, k in fills:
-            g = C.out_back(C.clamp(k * 3 - 1.6))
-            if g > 0.01:
+            g = C.clamp(k * 1.8 - 0.75)                          # the pin comes as the colour reaches the borders
+            if g > 0:
                 mx, my = A[f'region_{i}']
                 pr = size * 0.018
-                with C.grow_from(ctx, mx, my, g):
+                with C.grow_from(ctx, mx, my, g, C.smooth):
                     C.soft_shadow(ctx, mx, my, pr * 0.9, pr * 0.3, 0.25)
                     look.block(ctx, lambda mx=mx, my=my, pr=pr: (ctx.new_path(), ctx.move_to(mx, my), ctx.curve_to(mx - pr * 1.4, my - pr * 1.6, mx - pr * 1.1, my - pr * 3.4, mx, my - pr * 3.4),
                                                                  ctx.curve_to(mx + pr * 1.1, my - pr * 3.4, mx + pr * 1.4, my - pr * 1.6, mx, my), ctx.close_path()), C.mixc(s.ink, s.muted, 0.15), shadow=False)

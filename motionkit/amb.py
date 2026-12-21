@@ -38,13 +38,13 @@ def specks(ctx, t, n=30, seed=1, col='paper', box=None, size=(2.5, 7), speed=(8,
     r = C.rnd(seed * 101 + 7)
     c = _col(col)
     with C.bleed():
-        for i in range(n):
+        for i in range(math.ceil(n)):
             x0, y0 = r.uniform(0, w), r.uniform(0, h)
             v = r.uniform(*speed) * (-1 if up else 1)
             s, a = r.uniform(*size), r.uniform(*alpha)
             px = _wrap(x + x0 + 24 * C.noise1(t * 0.25 + i * 1.7, seed), x, w)
             py = _wrap(y + y0 + v * t, y, h)
-            C.circle(ctx, px, py, s, C.alpha(c, a * (0.75 + 0.25 * C.noise1(t * 0.6 + i, seed + 5))))
+            C.circle(ctx, px, py, s, C.alpha(c, min(1.0, n - i) * a * (0.75 + 0.25 * C.noise1(t * 0.6 + i, seed + 5))))
 
 
 def _sparkle(ctx, x, y, r, c):
@@ -64,12 +64,12 @@ def twinkles(ctx, t, n=14, seed=1, col='paper', box=None, size=(6, 16), period=(
     r = C.rnd(seed * 131 + 3)
     c = _col(col)
     with C.bleed():
-        for i in range(n):
+        for i in range(math.ceil(n)):
             px, py = x + r.uniform(0, w), y + r.uniform(0, h)
             p, ph, s = r.uniform(*period), r.uniform(0, 1), r.uniform(*size)
             k = max(0.0, math.sin(C.TAU * (t / p + ph))) ** 2
             if k > 0.02:
-                _sparkle(ctx, px, py, s * (0.4 + 0.6 * k), C.alpha(c, k))
+                _sparkle(ctx, px, py, s * (0.4 + 0.6 * k), C.alpha(c, k * min(1.0, n - i)))
 
 
 def bokeh(ctx, t, n=10, seed=1, col='paper', box=None, r=(30, 90), alpha=0.12, speed=10):
@@ -78,12 +78,12 @@ def bokeh(ctx, t, n=10, seed=1, col='paper', box=None, r=(30, 90), alpha=0.12, s
     rr = C.rnd(seed * 151 + 11)
     c = _col(col)
     with C.bleed():
-        for i in range(n):
+        for i in range(math.ceil(n)):
             x0, y0, rad = rr.uniform(0, w), rr.uniform(0, h), rr.uniform(*r)
             vx, vy = rr.uniform(-speed, speed), rr.uniform(-speed, speed) * 0.6
             px = _wrap(x + x0 + vx * t + 30 * C.noise1(t * 0.1 + i, seed), x, w)
             py = _wrap(y + y0 + vy * t, y, h)
-            a = alpha * (0.7 + 0.3 * C.noise1(t * 0.3 + i * 2.1, seed + 9))
+            a = min(1.0, n - i) * alpha * (0.7 + 0.3 * C.noise1(t * 0.3 + i * 2.1, seed + 9))
             g = cairo.RadialGradient(px, py, 0, px, py, rad)
             g.add_color_stop_rgba(0, c[0], c[1], c[2], a)
             g.add_color_stop_rgba(0.7, c[0], c[1], c[2], a * 0.8)
