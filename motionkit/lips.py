@@ -33,7 +33,7 @@ import unicodedata
 
 import numpy as np
 
-from .rig import Follow, lerp
+from .rig import Follow
 
 ANTICIP = 0.035       # s the mouth leads the sound
 CLOSE_MIN = 0.06      # s a closed-lips shape (A) is held at least

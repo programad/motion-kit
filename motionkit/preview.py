@@ -14,7 +14,7 @@ The player (preview.html, next to the MP4) marks every shot on the seek bar. Key
 step one frame (Shift: one second), [ and ] jump shots, L loops the current shot, S cycles the speed, M mutes,
 ?t=12.5 opens at a time. The MP4 alone plays on a phone. A preview is never a delivery: render the master for that.
 """
-import argparse, http.server, json, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, http.server, json, os, re, shutil, subprocess, tempfile, time
 from . import core as C
 from . import render as R
 

@@ -17,7 +17,6 @@ box = (x, y, w, h). Colours are brand names. Text is in the brand's fonts ('disp
 `widgets.bars` (upright bars) lives in widgets.py; these are the rest of the family.
 """
 import math
-import cairo
 from . import core as C
 from . import style
 from . import lines as _lines

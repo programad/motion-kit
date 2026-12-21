@@ -16,7 +16,7 @@ picture: each row on a solid strip in the colour `band`, ink by default, that gr
 plate at all: each word in `fill` with a thick outline and a hard shadow in `band`, so the picture shows round every
 letter; the way to put words over animation), 'plain'.
 """
-import math, re
+import re
 from . import core as C
 from . import look
 

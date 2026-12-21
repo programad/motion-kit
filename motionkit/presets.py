@@ -1214,7 +1214,6 @@ def vehicle(spec, pal):
 
 def check():
     """self-test: every preset of every part builds, draws and keeps the contract"""
-    import itertools
     pal = dict(paper=(1, 1, 1), ink=(0.17, 0.16, 0.29), accent=(1, 0.77, 0.19), shadow=(0.2, 0.2, 0.3), pupil=(0.15, 0.14, 0.25),
                mouth=(0.4, 0.13, 0.28), tongue=(1, 0.48, 0.6), fur=(0.79, 0.55, 0.35))
     n = 0

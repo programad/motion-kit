@@ -21,7 +21,6 @@ the brand. Every entrance is eased and takes `t1=` to leave the same way; nothin
 Type is read, so keep it still once it has arrived: only `wave` keeps moving, and it is for one word.
 """
 import math
-import cairo
 from . import core as C
 from . import style
 
