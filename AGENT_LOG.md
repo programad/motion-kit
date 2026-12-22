@@ -2,6 +2,15 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 21:35 BRT · Claude Code cloud thread, Opus 5.6 · Six rules from the review of a music video
+- The owner watched the preview of the film of the entry "Lettering that keeps its commas": seven remarks, all fixed in
+  the film and written as rules in `docs/RULES.md` (Layout: no typed baseline in a container; Physical sense: one size
+  table for the cast, a hand comes with its forearm, a thing leaves a box from inside, a liquid lies on the floor, a
+  creature plays with the body it has).
+- No engine change: the kit's own text helpers centre right, the film had typed its baselines by hand.
+- Stands: preview 2 is with its owner. Once approved, its card, card machine, phone cord, receipt and jumping drummer can
+  move into the kit; its two mascots stay out (they are other companies' characters).
+
 ## 2026-12-21 21:05 BRT · Claude Code cloud thread, Opus 5.6 · Lettering that keeps its commas, rooms that make way for words
 - From a music video in the making (63 shots, a phone cord as the running object; the film itself is not in the kit).
 - `lyrics.Block(commas=True)` keeps the commas inside a line: 'NÃO, DESLIGA' and 'NÃO DESLIGA' are opposites. An accent

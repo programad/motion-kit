@@ -191,6 +191,11 @@ broken; the others are for whoever writes the film (you, or Claude).
   shots in a row never look alike (`docs/CRAFT.md`).
 - **Text lives in containers** that shrink it to fit (`text_box`, `text_lines`, `lyrics.Block`). Nobody types a
   font size and hopes.
+- **Nobody types a baseline for a word in a container either** (owner, 21 Dec, on a film full of panels, tags and
+  screens: "the text is not vertically centered like it should be, like stamps and other panels"). A size in the kit is
+  the height of the capitals, so a baseline guessed as the middle plus a third of the size sits 14 % too high. One label
+  goes through `craft.text_box`, rows through `craft.text_lines`, one symbol through `craft.text_mid`; in a drawing that
+  must place the word itself, the baseline is the middle plus half the size, written once in one helper of the film.
 - **Depth is layers, not detail** (`motionkit.depth`): far (p 0.2, hazed toward the sky and blurred), mid (p 0.5,
   two or three haze steps), the subject (p 1, the only crisp plane at full contrast), near framing that crosses a
   screen edge (p 1.4, darker and blurred). Under a moving camera each layer slides at its own speed. Shapes stay
@@ -1252,6 +1257,21 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   500 KB (the scenes overview, one cell per scene and dial, is the one larger file).
 
 ## Physical sense (owner, 11 Dec: "we need to check semantics and physical sense")
+- **One size table for the cast** (owner, 21 Dec: "the moment the human is lying on the ground, he's tiny compared to
+  the agent size"). A film with more than one character writes down once how tall each stands against a person, and every
+  shot takes its sizes from that table through one function (`small(who, dev_height, near)`), lying, sitting and in
+  close-ups too. A mascot beside a person is clearly smaller than the person (0.35 to 0.45 of the height) unless the
+  story says otherwise.
+- **A hand on a soft thing comes with its forearm** (same review, a pillow held to the ears: the hands "are floating in
+  the top of the pillow instead of being connected to his arms"). `figure.hand_over(..., None)` draws the hand alone: it
+  is for a thing smaller than the hand. When the thing also covers the wrist, `figure.arms_over(ctx, draw, rig)` comes
+  first, then `hand_over` for the fingers.
+- **What comes out of a box comes from inside it** (same review: "it's shown in front of the box when it should come
+  from inside the box"): the far wall, then the thing, then the box's front; it starts below the rim and rises.
+- **A liquid lies on the floor**, drawn before everything that stands there: a puddle runs under the boxes beside it and
+  never crosses their fronts (same review).
+- **A creature plays an instrument with the body it has** (same review: a bug hitting a drum "with his hands ... it's a
+  little bit weird"). No hands: it jumps on the skin, and every landing is a beat, the skin gives and springs back.
 - **Leave open space under a parasol.** Match the ribs to the pole’s material and color. Join them to the pole
   and panel seams. Keep the background visible between them and the ribs behind the person during a reveal.
 - **Every film passes `python -m motionkit.sense` before its first preview** and after every change to a shot: the
