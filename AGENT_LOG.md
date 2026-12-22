@@ -2,6 +2,15 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-21 22:35 BRT · Claude Code cloud thread, Opus 5.6 · Paying and phoning, out of an approved film
+- The film of the two entries below is approved. What another film can use is in the kit, drawn with the brand's look:
+  `widgets.card_machine`, `widgets.receipt(up=True)` (it rises out of the machine's slot), `widgets.receipt_drift`,
+  `lines.coil` (an old telephone's coiled cord, one or two colours) and `props.handset`. Looked at in a flat, a night and
+  a neon brand; `tests/test_paying.py`; all tests and `tools/check_all.py --quick` pass.
+- Left in the film: its two mascots (other companies' characters), the card with a face and the jumping drummer (they
+  hang on that film's own face code).
+- Next: nothing.
+
 ## 2026-12-21 21:35 BRT · Claude Code cloud thread, Opus 5.6 · Six rules from the review of a music video
 - The owner watched the preview of the film of the entry "Lettering that keeps its commas": seven remarks, all fixed in
   the film and written as rules in `docs/RULES.md` (Layout: no typed baseline in a container; Physical sense: one size

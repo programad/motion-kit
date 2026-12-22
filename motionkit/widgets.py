@@ -580,17 +580,26 @@ def lens(ctx, x, y, r, draw, mag=1.8, k=1.0, rim='ink', handle=True, glint='pape
 
 
 def receipt(ctx, x, y, w, h, title, rows, total, total_k=1.0, prev=None, fill='paper', col='ink', unit='', fname='display',
-            torn=True, k=1.0, tag='receipt'):
+            torn=True, k=1.0, tag='receipt', up=False):
     """A printed till receipt (a bill), top-left at (x, y): a title, rows of (label, amount) lines, a dashed rule and
     a TOTAL that rolls from prev to total as total_k goes 0 to 1 (ticker). k 0..1 prints it: the paper comes out from
-    its top edge. A zig-zag torn bottom. unit is put before the total ('US$')."""
+    its top edge. A zig-zag torn bottom. unit is put before the total ('US$'). up=True: it rises out of a slot at its
+    BOTTOM edge instead (`card_machine` returns its slot), the torn edge and the title first."""
     s = S()
     hh = h * C.clamp(k)
     if hh < 2:
         return
     zz = w / 14
+    if up:
+        y = y + h - hh
 
     def paper():
+        if up:
+            ctx.move_to(x, y + hh); ctx.line_to(x, y)
+            for i in range(14):
+                ctx.line_to(x + (i + 0.5) * zz, y + (zz * 0.45 if torn else 0)); ctx.line_to(x + (i + 1) * zz, y)
+            ctx.line_to(x + w, y + hh); ctx.close_path()
+            return
         ctx.move_to(x, y); ctx.line_to(x + w, y); ctx.line_to(x + w, y + hh)
         if torn:
             for i in range(14, 0, -1):
@@ -602,7 +611,7 @@ def receipt(ctx, x, y, w, h, title, rows, total, total_k=1.0, prev=None, fill='p
     C.log_box(ctx, x, y, w, hh, tag)
     with C.clip(ctx, paper):
         pad = w * 0.08
-        ty = y - (h - hh)                                   # the print rides up with the paper
+        ty = y if up else y - (h - hh)                      # the print rides with the paper
         C.text_box(ctx, title, x + pad, ty + h * 0.03, w - 2 * pad, h * 0.1, h * 0.06, s.col(col), fname)
         rh = h * 0.07
         for i, (a, b) in enumerate(rows):
@@ -655,6 +664,76 @@ def receipt_strip(ctx, pts, w, fill='paper', col='ink', t=0.0, folds=True, tag='
                 C.line(ctx, [(lx, ly), (rx, ry)], C.alpha(s.col(col), 0.35), 2)
         acc += seg
     C.log_box(ctx, min(p[0] for p in poly), min(p[1] for p in poly), 1, 1, tag)
+
+
+def receipt_drift(ctx, x0, x1, y, h, seed=1, w=58, full=None, fill='paper', shade='muted', tag='receipt drift'):
+    """A drift of receipt paper on the floor from x0 to x1 (the floor at y), its top about h above it: loops of
+    `receipt_strip` over a mound, darker at the back. For one that grows, move h and give full= the height it ends at,
+    so it keeps the same loops all the way. Draw it before what stands in front of it."""
+    s = S()
+    if h < 4:
+        return
+    r = C.rnd(seed)
+    n = max(4, int((x1 - x0) / 60))
+    top = [(C.mix(x0, x1, i / n), y - h * max(0.0, math.sin(math.pi * i / n)) ** 0.55 * (0.78 + 0.22 * math.sin(i * 1.7 + seed)))
+           for i in range(n + 1)]
+
+    def mound():
+        ctx.new_path(); ctx.move_to(x0, y)
+        for (px, py), (qx, qy) in zip(top, top[1:]):
+            ctx.curve_to((px + qx) / 2, py, (px + qx) / 2, qy, qx, qy)
+        ctx.close_path()
+    mound(); C.fill(ctx, C.mixc(s.col(fill), s.col(_cn(shade, 'ink')), 0.42))
+    C.log_box(ctx, x0, y - h, x1 - x0, h, tag)
+    m = max(3, int((full or h) / 34))
+    wide = abs(x1 - x0) / 700
+    for j in range(m):
+        v = j / m
+        yy, half = y - h * 0.9 * (1 - v), 0.48 * (0.45 + 0.55 * v ** 0.6)
+        a, b = C.mix(x0, x1, 0.5 - half), C.mix(x0, x1, 0.5 + half)
+        ph, f, ww = r.uniform(0, 6), r.uniform(1.6, 3.2) * wide, w * r.uniform(0.75, 1.0)
+        amp = min(h * 0.12, 26)
+        pts = [(C.mix(a, b, q / 60) + 26 * math.sin(q * 0.42 + ph), min(y - ww * 0.3, yy + amp * math.sin(q / 60 * math.tau * f + ph)))
+               for q in range(61)]
+        receipt_strip(ctx, pts, ww, C.mixc(s.col(fill), s.col(_cn(shade, 'ink')), C.clamp(0.26 - 0.24 * v + 0.10 * (j % 2))), folds=False,
+                      tag=tag + ' loop')
+
+
+def card_machine(ctx, x, y, w, label='', total='', lit=1.0, press=0.0, digit=4, rot=0.0, body='ink', key='paper', screen='secondary', tag='card machine'):
+    """A card payment machine w wide standing on (x, y): a screen with one or two centred lines (label, total), nine
+    keys and the three coloured ones, a paper slot at the top. lit 0..1 the screen's light, press 0..1 pushes key
+    `digit` (0 to 8). Returns the middle of the slot: put a `receipt(up=True)` there, its bottom edge on it, and draw it
+    before the machine."""
+    s = S()
+    h = w * 1.5
+    b = s.col(body)
+    dark = C.shade(b, -0.35)
+    with C.at(ctx, x, y, rot=rot):
+        def case():
+            ctx.new_path(); ctx.move_to(-w * 0.42, 0)
+            ctx.curve_to(-w * 0.5, -h * 0.3, -w * 0.5, -h * 0.7, -w * 0.46, -h * 0.94)
+            ctx.curve_to(-w * 0.44, -h, w * 0.44, -h, w * 0.46, -h * 0.94)
+            ctx.curve_to(w * 0.5, -h * 0.7, w * 0.5, -h * 0.3, w * 0.42, 0)
+            ctx.curve_to(w * 0.3, h * 0.02, -w * 0.3, h * 0.02, -w * 0.42, 0); ctx.close_path()
+        look.block(ctx, case, body, shadow=False)
+        C.log_box(ctx, -w / 2, -h, w, h, tag)
+        C.rrect(ctx, -w * 0.36, -h * 0.985, w * 0.72, h * 0.045, w * 0.03); C.fill(ctx, dark)
+        look.block(ctx, lambda: C.rrect(ctx, -w * 0.36, -h * 0.88, w * 0.72, h * 0.31, w * 0.05),
+                   C.mixc(dark, s.col(screen), 0.25 + 0.75 * C.clamp(lit)), shadow=False, lw=3)
+        rows = [q for q in (label, total) if q]
+        with C.inside(ctx, -w * 0.33, -h * 0.86, w * 0.66, h * 0.27, tag + ' screen', pad=0):
+            for i, q in enumerate(rows):
+                rh = h * 0.27 / len(rows)
+                C.text_box(ctx, q, -w * 0.33, -h * 0.86 + i * rh, w * 0.66, rh, w * (0.11 if i == 0 else 0.095), C.alpha(s.col('paper'), C.clamp(0.25 + lit)),
+                           'display' if i == 0 else 'text')
+        kw, kh = w * 0.18, h * 0.075
+        for i in range(12):
+            q, rr = i % 3, i // 3
+            on = C.clamp(press) if i == digit else 0.0
+            c = (C.mixc(b, s.col(key), 0.35 + 0.65 * on) if i < 9 else s.col(_cn(('alarm', 'accent', 'ok')[q], ('primary', 'accent', 'secondary')[q])))
+            kx, ky = (q - 1) * w * 0.24, -h * (0.485 - rr * 0.115) + 3 * on
+            look.block(ctx, lambda kx=kx, ky=ky: C.rrect(ctx, kx - kw / 2, ky - kh / 2, kw, kh, kh * 0.4), c, shadow=False, lw=2)
+    return x + math.sin(rot) * h * 0.96, y - math.cos(rot) * h * 0.96
 
 
 def credit_card(ctx, x, y, w, fill='secondary', col='paper', number='•••• 4242', name='', rot=0.0, tag='card'):

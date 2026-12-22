@@ -406,6 +406,36 @@ def pulse(ctx, path_fn, t, col='accent', n=3, speed=0.35, r=9, tail=0.08, core='
                 C.circle(ctx, px, py, r * 0.5, C.alpha(cc, a * edge))
 
 
+def coil(ctx, a, b, k=1.0, sag=80.0, r=9.0, lw=6.0, col='ink', col2=None, sway=0.0, coils=None, path=None):
+    """a coiled cord from a to b (an old telephone's): it hangs `sag` px in the middle, r is the size of its loops, k 0..1
+    how much of it is there. col2 = the colour at b's end, met halfway (two people on one line). path = a function
+    u (0..1) -> (x, y) to follow instead of the hanging line. Returns the function that gives a point of its middle
+    line, so something small can run along it (`P(u)`)."""
+    P = path or (lambda u: (C.mix(a[0], b[0], u) + sway * math.sin(math.pi * u), C.mix(a[1], b[1], u) + sag * 4 * u * (1 - u)))
+    if k <= 0.01:
+        return P
+    q = [P(i / 60) for i in range(61)]
+    n = coils or max(6, int(sum(math.dist(p0, p1) for p0, p1 in zip(q, q[1:])) / (r * 2.1)))
+    m = n * 14
+    ctx.new_path()
+    for i in range(int(m * C.clamp(k)) + 1):
+        u = i / m
+        (x, y), (x1, y1), (x2, y2) = P(u), P(max(0.0, u - 0.004)), P(min(1.0, u + 0.004))
+        d = math.hypot(x2 - x1, y2 - y1) or 1.0
+        tx, ty = (x2 - x1) / d, (y2 - y1) / d
+        e = C.smooth(C.clamp(min(u, k - u) * n / 1.5))                 # straight where it is plugged in
+        ph = 2 * math.pi * n * u
+        off, al = r * math.sin(ph) * e, r * 0.62 * math.cos(ph) * e
+        (ctx.line_to if i else ctx.move_to)(x - ty * off + tx * al, y + tx * off + ty * al)
+    c0, c1 = _col(col), _col(col2 or col)
+    g = cairo.LinearGradient(*P(0.0), *P(1.0))
+    for o, c in ((0, c0), (0.42, c0), (0.58, c1), (1, c1)):
+        g.add_color_stop_rgba(o, *c)
+    ctx.set_source(g); ctx.set_line_width(lw)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND); ctx.set_line_join(cairo.LINE_JOIN_ROUND); ctx.stroke()
+    return P
+
+
 def cases():
     """[(name, draw(ctx, t))] of every mark in this file, drawing itself from 1 s to 3.5 s (slowly: a pen that crosses the picture
     in a few frames is quick, not a pop)"""
@@ -428,6 +458,7 @@ def cases():
             ('tick', lambda ctx, t: tick(ctx, x, y, u * 0.3, k(t))),
             ('bracket', lambda ctx, t: bracket(ctx, x, b[1], a[1], k(t), 'accent', 18, 60)),
             ('hatch', lambda ctx, t: hatch(ctx, ring(ctx), (x - u * 0.35, y - u * 0.2, u * 0.7, u * 0.4), k(t), lw=16, gap=36)),
+            ('coil', lambda ctx, t: coil(ctx, a, b, k(t), 90, 26, 14, 'accent', 'primary')),
             ('pulse', lambda ctx, t: pulse(ctx, ring(ctx), t, r=26))]
 
 

@@ -1482,6 +1482,22 @@ def helmet(ctx, x, y, w, col='accent', facing=1, shadow=True):
     return {'box': (bx, y - h * 1.01, w * 1.09, h * 1.01), 'top': (x + f * w * 0.0, y - h)}
 
 
+def handset(ctx, x, y, h, rot=0.0, col='paper', shadow=False):
+    """an old telephone's handset h long, centred on (x, y), its two cups toward +x (turn it with rot, flip it with a
+    negative scale). A coiled cord (`lines.coil`) leaves its lower end: (x, y + h / 2) when it is not turned."""
+    c = look.S().col(col)
+    with C.at(ctx, x, y, scale=h / 104, rot=rot):
+        for sd in (-1, 1):
+            with C.at(ctx, 9, sd * 36, rot=sd * -0.16):
+                look.block(ctx, lambda: C.rrect(ctx, -9, -14, 25, 28, 8), C.shade(c, -0.16), shadow=False)
+
+        def grip():
+            ctx.new_path(); ctx.move_to(-2, -52)
+            ctx.curve_to(16, -54, 18, -34, 8, -30); ctx.curve_to(0, -14, 0, 14, 8, 30)
+            ctx.curve_to(18, 34, 16, 54, -2, 52); ctx.curve_to(-22, 34, -22, -34, -2, -52); ctx.close_path()
+        look.block(ctx, grip, c, shadow=shadow)
+
+
 def headphones(ctx, x, y, h, col='ink', pad='soft', shadow=True):
     """Over-ear headphones standing on their ear cups on a surface at (x, y), h tall, from the front: a padded
     headband, sliders and the cups seen edge on, their cushions facing in. Returns anchors: box, band (the top of the
