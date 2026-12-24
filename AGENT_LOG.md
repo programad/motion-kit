@@ -2,6 +2,19 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-24 18:05 BRT · Claude Code cloud helper, Opus 5.6 · Newspaper charts whose labels keep apart; paper that folds, a puppet on pins
+- #12: names at the ends of a chart's lines open up both ways and keep their order (`craftlooks.label_spots`),
+  `editorial_chart` returns where everything ended up, and `annotate(..., clear_of=)` finds a callout a clear place. Long
+  numbers are printed whole and stay in the box. In River Post the callout lay on the road's line: fixed, its still drawn again.
+- #13: `motionkit/papercraft.py`: `hinge` and `rise` (flaps, pop-up pages), `puppet` with `walk`, `wave`, `bow`, `stride` and
+  `joints`, `lit_cloth`. `paper_layer(turn=)` keeps the shadow falling down when a card is turned. The brand's floor was the
+  colour of its page, so people stood on nothing: it is a brown now (`rock` holds the old one, for River Post).
+- Both styles have their sample sheets and are on `docs/STYLES.md`. Review pictures: `python -m motionkit.craftlooks out/news.png`,
+  `python -m motionkit.papercraft out/paper.png`.
+- Checked: tests/ (103 before, 117 now), `check_all --quick`, `styles`, River Post's own checks; its diorama, the data reel and the
+  dashboard wall are the same to the byte. Stills only: no move was watched at speed.
+- Stands: an approved film for each look, the topographic map of #12 and a camera dolly through a paper scene (#13).
+
 ## 2026-12-24 17:26 BRT · Claude Code cloud helper, Opus 5.6 · Open tickets checked; the brand over a day, a glitch on one hit, three hits of a drum stem
 - All 29 open tickets were read against the code of today. Small missing pieces were built for #27, #18, #22, #10 and #17:
   - `motionkit/daynight.py` (#27): the brand's paper, ink and colours at any hour (`palette`, `at`), the ink that flips by

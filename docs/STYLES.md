@@ -189,7 +189,7 @@ Use `craftlooks.editorial_chart` for sourced comparisons with directly labeled e
 
 Good for: explainers and rigorous comparisons.
 
-![Editorial Data Graphics](../examples/river-post/stills/editorial-chart.jpg)
+![Editorial Data Graphics](img/style-editorial-chart.jpg)
 
 ## Editorial line
 
@@ -529,7 +529,7 @@ Use `craftlooks.paper_layer(ctx, path, color, gap=...)` to give each cut-out its
 
 Good for: nature, tactile explainers, theatre.
 
-![Cut-Paper Diorama](../examples/river-post/stills/paper-diorama.jpg)
+![Cut-Paper Diorama](img/style-paper-diorama.jpg)
 
 ## Pastel candy
 
