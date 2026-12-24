@@ -2,6 +2,20 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-24 19:10 BRT · Claude Code cloud helper, Opus 5.6 · Two looks: transit map, and blueprint with its patent sister
+- #11: `motionkit/transit.py`: `Net` takes grid points and station names and finds the bends (0, 45, 90 degrees), the lanes of
+  lines that share a stretch, the rings and a clear place for every name; `draw(k)` grows it, `train` and `ride` run on it,
+  `check()` says what is wrong. New style `transit-map` (manner `transit`: white plates in a ring, a pale river behind).
+- #6: `motionkit/drafting.py`: `dimension`, `chain`, `cut`, `leaders`, `stipple`, `outline(heavy=)`, `frame`, `title_block`, `solid`,
+  `apart`. Two finish steps, `feather` (lines bleed) and `folds` (creases): `blueprint` has them now, so its sheet was drawn again.
+  New style `patent-drawing` (manner `patent`), a folder of its own because a sample sheet belongs to one brand.
+- Review pictures: `python -m motionkit.transit out/map.png`, `python -m motionkit.drafting out/sheet.png` (`--patent`), both with
+  `--strip` and `--check`. The map and the humming top are invented. The overview of all built styles was drawn again (77).
+- Checked: tests/ (117 before, 132 now), `check_all --quick`, `transit`, `drafting`, `manners` for the three looks, `styles`. Stills only:
+  nothing was watched at speed.
+- Stands: an approved film for each look. Nets are placed by hand on a grid; laying one out by itself is not built. The
+  style reel shows `blueprint` without the creases until it is rendered again.
+
 ## 2026-12-24 18:05 BRT · Claude Code cloud helper, Opus 5.6 · Newspaper charts whose labels keep apart; paper that folds, a puppet on pins
 - #12: names at the ends of a chart's lines open up both ways and keep their order (`craftlooks.label_spots`),
   `editorial_chart` returns where everything ended up, and `annotate(..., clear_of=)` finds a callout a clear place. Long
