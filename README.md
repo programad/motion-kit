@@ -921,7 +921,9 @@ def post(fr, t):
 | a hit | `zoom_blur`, `chroma` (a lens's colour fringe), `shockwave`, `bulge`, `negative` |
 | a mood | `grade` (exposure, contrast, saturation, warmth, lift), `leak` (a light leak), `letterbox`, `ripple` (heat, water, a dream) |
 | where to look | `spot` (all but one circle goes dark), `blur` (a focus pull), `tilt_shift`, `streak` (anamorphic light) |
-| a break | `mosaic` (blocks that cross-fade between sizes, so nothing crawls) |
+| a break | `mosaic` (blocks that cross-fade between sizes, so nothing crawls), `glitch_hit(fr, t, hit)` (the signal tears on one hit and is whole again 0.3 s later) |
+
+![One glitch: the frame before the hit, the hit, and the nine frames after it](docs/img/glitch-hit.jpg)
 
 [examples/fx-reel](examples/fx-reel/film.py) plays each on a place from the scene library:
 

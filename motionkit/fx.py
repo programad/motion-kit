@@ -94,6 +94,17 @@ def glitch_slices(fr, k, seed=0, bands=6, px=80, split=0.0):
     return out
 
 
+def glitch_hit(fr, t, hit, dur=0.3, seed=1, bands=7, px=110, split=0.15):
+    """one digital break on one hit, in one call from the film's post(): glitch_slices at full strength on `hit`, new slices
+    twelve times a second, gone `dur` seconds later. Outside those seconds the frame comes back untouched. Each hit has its
+    own bands (from `seed` and its second), the same in every render. For a hit, never a look for a whole film"""
+    dt = t - hit
+    if dt < -1e-6 or dt >= dur - 1e-6:
+        return fr
+    k = 1 - max(0.0, dt) / dur
+    return glitch_slices(fr, k, seed * 1000003 + int(round(hit * 1000)) * 100 + int(dt * 12 + 1e-6), bands, px, split)
+
+
 _grids = {}
 
 def tilt(fr, rx=0.0, ry=0.0, rz=0.0, fov=1.1):
@@ -620,3 +631,48 @@ def grid_floor(fr, t=0.0, horizon=0.6, color=(1.0, 0.18, 0.6), key=None, tol=0.0
     seg += (np.where((a > 0.85)[..., None], hot, cc) - seg) * a[..., None]
     out[y0:h, :, :3] = np.clip(seg, 0, 255).astype(np.uint8)
     return out
+
+
+def strip(path, fn, hit, frames=(-1, 0, 2, 4, 6, 8, 9), scene='server-room', tw=300):
+    """the review strip of an effect: fn(fr, t) over one picture of a scene, at these frames (30 a second) counted from the
+    hit; the first and the last should be the plain picture"""
+    import os
+    import cairo
+    from . import core as C, scenes
+    sc = scenes.load(scene)
+    old, C.RS = C.RS, 0.5
+    try:
+        sf = cairo.ImageSurface(cairo.FORMAT_ARGB32, C.W // 2, C.H // 2)
+        ctx = cairo.Context(sf)
+        ctx.scale(0.5, 0.5)
+        C.T = hit
+        scenes.draw(ctx, hit, sc, 1.0)
+        sf.flush()
+        base = np.ndarray((sf.get_height(), sf.get_width(), 4), np.uint8, sf.get_data()).copy()
+    finally:
+        C.RS = old
+    th, pad = int(tw * C.H / C.W), 8
+    out = cairo.ImageSurface(cairo.FORMAT_RGB24, len(frames) * (tw + pad) + pad, th + 38)
+    ctx = cairo.Context(out)
+    ctx.set_source_rgb(0.12, 0.12, 0.14); ctx.paint()
+    for i, f in enumerate(frames):
+        fr = np.ascontiguousarray(fn(base, hit + f / 30))
+        im = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
+        ctx.save(); ctx.translate(pad + i * (tw + pad), pad); ctx.scale(tw / fr.shape[1], th / fr.shape[0])
+        ctx.set_source_surface(im, 0, 0); ctx.paint(); ctx.restore()
+        say = 'on the hit' if f == 0 else f'{f:+d} frame{"" if abs(f) == 1 else "s"}'
+        C.text(ctx, say, pad + i * (tw + pad) + 2, th + 28, 14, (0.9, 0.9, 0.9, 1), 'mono', 'l')
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    out.write_to_png(path)
+    return path
+
+
+if __name__ == '__main__':
+    import argparse, os
+    from . import style
+    ap = argparse.ArgumentParser(description='the review strip of a glitch on one hit (fx.glitch_hit)')
+    ap.add_argument('png')
+    ap.add_argument('--seed', type=int, default=1)
+    a = ap.parse_args()
+    style.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'examples', 'blank', 'brand.json'))
+    print(strip(a.png, lambda fr, t: glitch_hit(fr, t, 2.0, seed=a.seed), 2.0))

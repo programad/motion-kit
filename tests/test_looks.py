@@ -3,7 +3,7 @@ import os, unittest
 
 import numpy as np
 
-from motionkit import comic, core as C, craftlooks, daynight, lines, look, neon, scenes, steady, style
+from motionkit import comic, core as C, craftlooks, daynight, fx, lines, look, neon, scenes, steady, style
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -32,6 +32,26 @@ class ComesOnByDegrees(unittest.TestCase):
         self.assertLess(np.abs(end - late)[rest].mean(), 1.0)
         was = early[rest].max(axis=2) > 200
         self.assertGreater((end[rest].max(axis=2)[was] > 150).mean(), 0.95)     # the two others have not moved
+
+
+class GlitchOnAHit(unittest.TestCase):
+    frame = np.random.default_rng(5).integers(0, 255, (270, 480, 4), np.uint8)
+
+    def test_one_call_is_one_hit(self):
+        for t in (0.0, 1.99, 2.3, 9.0):
+            self.assertIs(fx.glitch_hit(self.frame, t, 2.0), self.frame)            # untouched before and after
+        first, again = (fx.glitch_hit(self.frame, 2.0, 2.0) for _ in range(2))
+        np.testing.assert_array_equal(first, again)                                 # the same pixels in every render
+        self.assertTrue((first != self.frame).any())
+        self.assertTrue((first != fx.glitch_hit(self.frame, 5.0, 5.0)).any())       # another hit, other bands
+
+    def test_whole_rows_are_shoved_and_the_split_parts_the_colours(self):
+        rows = lambda fr: (fr != self.frame).any(axis=(1, 2))
+        self.assertTrue(0 < rows(fx.glitch_hit(self.frame, 2.0, 2.0)).sum() < 200)  # bands, not the whole picture
+        grey = np.repeat(self.frame[..., :1], 4, axis=2)
+        parted = lambda split: (np.ptp(fx.glitch_hit(grey, 2.0, 2.0, split=split)[..., :3].astype(int), axis=2) > 0).any()
+        self.assertFalse(parted(0.0))
+        self.assertTrue(parted(0.15))
 
 
 class HoursOfTheDay(unittest.TestCase):

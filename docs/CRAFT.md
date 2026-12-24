@@ -91,7 +91,8 @@ Aim for one visible effect every one to two seconds, and never an effect that me
   as the world moving (RULES, Motion), and they are already going on frame 1.
 - **For screens and lights**: a glow that fades up, blinking lights, a ticker that rolls numbers.
 - **For a digital break** (a screen fails, a signal drops, a beat in a synthwave or CRT film): a glitch on that
-  one hit, never as a look, with `fx.glitch_slices` (bands shoved sideways, one seed per hit) or `fx.rgb_split`.
+  one hit, never as a look, with `fx.glitch_hit(fr, t, hit)` in `post()` (bands shoved sideways and gone in 0.3 s; it is
+  `fx.glitch_slices` with the strength and the seed of that hit) or `fx.rgb_split`.
 - **Between places**: a seam on the bar line that belongs to the story (RULES, Motion): a flash for the payment
   going through, an iris opening from the thing that leads to the next place, a whip to where someone looks, a
   brush or leak to change the mood, colour panels for a new chapter, a clock wipe from a clock for time passing,
