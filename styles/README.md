@@ -79,6 +79,7 @@ says palette, line, type, texture, motion and what to watch for.
 | [teletext](teletext/style.md) | built | news and weather parodies, TV nostalgia |
 | [wayfinding](wayfinding/style.md) | built | how-to and safety films, onboarding steps |
 | [editorial-chart](editorial-chart/style.md) | built | data stories, comparisons with a source, explainers |
+| [transit-map](transit-map/style.md) | built | a process, a journey, a system: how the parts connect |
 | [paper-diorama](paper-diorama/style.md) | built | nature, theatre, tactile explainers, pop-up pages |
 | [pastel-candy](pastel-candy/style.md) | built | sweets, self-care, family news, soft app promos |
 | [scandi-minimal](scandi-minimal/style.md) | built | interiors, sustainability, calm product films |

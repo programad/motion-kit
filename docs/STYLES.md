@@ -711,6 +711,16 @@ Good for: building and making, engineering for children, step-by-step explainers
 
 ![Toy bricks](img/style-toy-bricks.jpg)
 
+## Transit Map
+
+`transit-map` · built · [style page](../styles/transit-map/style.md)
+
+A metro map used as a diagram: thick coloured lines at 0, 45 and 90 degrees, a tick for a stop, a white ring where lines meet, a pale river for context.
+
+Good for: a process, a journey or a system, how the parts of a thing connect.
+
+![Transit Map](img/style-transit-map.jpg)
+
 ## Typed characters
 
 `typed-characters` · built · [style page](../styles/typed-characters/style.md)
