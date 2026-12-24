@@ -45,6 +45,10 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **A route on a map keeps to 0, 45 and 90 degrees**, and a station's name lies on no line, ring, other name or legend
   (`transit.Net`, its `check()`). When a name has no place, move the station; never shrink one name alone. Draw a map of
   your own: no real network's map, sign, line names or set of colours.
+- **A technical drawing keeps a drafter's habits**: an extension line leaves a gap at the part, a value reads from below or
+  from the right, parts that touch are hatched at different angles, a solid pin is not hatched, leaders never cross
+  (`drafting.dimension`, `cut`, `leaders`). The numbers agree with each other and with the drawing's scale. Invent the
+  thing: never copy a real patent.
 - **No label on a chart lies on another, on a line, or past the edge**: names that end close together open up both ways
   and keep their order (`craftlooks.label_spots`); a callout takes what the chart returns and finds its own clear place
   (`annotate(..., clear_of=made)`); a number is printed whole, `1,234,567`, never `1.23457e+06`. **check** (`tests/test_looks.py`)

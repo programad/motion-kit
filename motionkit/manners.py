@@ -23,6 +23,7 @@ card, prop, scene and character that draws with look.* changes with it. No film 
     retro      the default drawing on a backdrop of thick rainbow bands curving out of two corners
     shadow     shadow theatre: every shape a dark silhouette against a dusk sky, only lamps and cards stay lit
     outline    every shape an ink outline on the page; only the accent colour and ink are filled
+    patent     an ink drawing on old paper: a ruled line heavier on the side away from the light, tone as parallel lines
     transit    a metro map: flat colour, white plates in a dark ring like an interchange, a pale river and lines behind
     terrazzo   the default drawing on a backdrop of small angular chips of every brand colour
     lino       a linocut: colour blocks printed a little off a knife-cut black key line, shading carved as combs
@@ -2256,6 +2257,52 @@ def _clay_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
         ctx.set_source(g); ctx.paint()
 
 
+# ---------- patent drawing ----------
+def _patent_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: line (px, 2.6), gap (px between the ruled lines of a dark tone, 9). No colour: a tone is parallel lines, closer when it
+    is darker, a small dark shape is solid ink, and the line is heavier low on the right"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, C.alpha(C.mixc(s.bg, s.ink, 0.35), fill[3]))
+        return
+    x0, y0, x1, y1, share = _extent(ctx, path_fn)
+    u = _px(ctx)
+    tone = C.clamp((_lum(s.bg) - _lum(fill)) / max(0.05, _lum(s.bg) - _lum(s.ink)))       # 0 the page .. 1 ink
+    solid = _on(tone, 0.86, 0.95) * _on(share, 0.10, 0.05)
+    ctx.new_path(); path_fn(); C.fill(ctx, C.mixc(s.paper if _plate(fill) else s.bg, s.ink, solid))
+    a = _on(tone, 0.08, 0.2) * (1 - solid) * _on(share, 1.0, 0.7)
+    if a > 0.01:
+        gap = opt('gap', 9.0) * C.mix(2.4, 1.0, tone) * (1 + 1.2 * math.sqrt(max(share, 0)))
+        hatch(ctx, path_fn, s.ink, gap=gap, lw=C.mix(1.0, 1.7, tone), a=0.72 * a, wander=0, angle=-0.785, box=(x0, y0, x1, y1))
+        deep = _on(tone, 0.6, 0.8) * a
+        if deep > 0.01:
+            hatch(ctx, path_fn, s.ink, gap=gap, lw=1.2, a=0.5 * deep, wander=0, angle=0.785, box=(x0, y0, x1, y1))
+    if outline:
+        w = (opt('line', 2.6) if lw is None else C.clamp(lw, 1.6, 3.4)) * u
+        small = min(x1 - x0, y1 - y0) / u
+        d = 1.5 * u * _on(small, 14, 60)
+        ctx.save(); ctx.new_path(); path_fn(); ctx.clip()       # the shade line grows inward, so shapes that touch stay apart
+        ctx.translate(-d, -d); ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, w + d)
+        ctx.restore()
+        ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, w * 0.8)
+
+
+def _patent_ink(ctx, path_fn, lw=None, col=None):
+    ctx.new_path(); path_fn()
+    C.stroke(ctx, S().ink, (opt('line', 2.6) if lw is None else C.clamp(lw, 1.4, 3.6)) * _px(ctx))
+
+
+def _patent_skin(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """skin in ink: a thin even wash as dark as the skin is, and its line; ruled lines across a face read as a bruise"""
+    s = S()
+    fill = s.col(fill)
+    tone = C.clamp((_lum(s.bg) - _lum(fill)) / max(0.05, _lum(s.bg) - _lum(s.ink)))
+    ctx.new_path(); path_fn(); C.fill(ctx, C.mixc(s.bg, s.ink, 0.55 * tone))
+    if outline:
+        ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, opt('line', 2.6) * 0.8 * _px(ctx))
+
+
 # ---------- transit map ----------
 def _transit_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
     """opts: ring (px round a plate, 4). Flat colour; only a white plate as large as a card or a label gets the ring"""
@@ -2310,6 +2357,7 @@ MANNERS = {
     'shadow': {'block': _shadow_block, 'title': _shadow_title, 'backdrop': _dusk_backdrop},
     'outline': {'block': _outline_block, 'title': _plain_title},
     'terrazzo': {'backdrop': _terrazzo_backdrop},
+    'patent': {'block': _patent_block, 'ink': _patent_ink, 'title': _plain_title, 'skin': _patent_skin},
     'transit': {'block': _transit_block, 'backdrop': _transit_backdrop},
     'lino': {'block': _lino_block, 'ink': _lino_ink, 'title': _lino_title, 'backdrop': _lino_backdrop},
     'torn': {'block': _torn_block, 'title': _torn_title, 'backdrop': _torn_backdrop},

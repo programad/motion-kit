@@ -41,6 +41,7 @@ CHECKS = [
     ('manners', ['-m', 'motionkit.manners', '--check'], False),
     ('transitions', ['-m', 'motionkit.transitions', '--check'], False),
     ('transit', ['-m', 'motionkit.transit', '--check'], True),
+    ('drafting', ['-m', 'motionkit.drafting', '--check'], False),
     ('widgets', ['-m', 'motionkit.widgets', '--check'], False),
     ('props', ['-m', 'motionkit.props', '--check'], False),
     ('vehicles', ['-m', 'motionkit.vehicles', '--check'], False),

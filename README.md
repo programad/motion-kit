@@ -578,6 +578,7 @@ https://github.com/user-attachments/assets/8d4f4647-60d0-4482-811b-20108cca353c
 | app screens | `widgets.form`, `settings`, `stepper`, `calendar`, `map_card`, `player`, `call_tile`, `notifications`, `search_results`, `checkout`, `skeleton`, `toggle`, `button`, `field` | the pieces of a product demo, each a card sized by one width and drawn in the brand: a sign-up form that fills field by field, a switch that slides, a button that presses and ticks, a stepper that walks, a picked day, a pin that drops and pulses, a player that starts, a call tile that rings when someone speaks, notifications that stack, results that drop in under a query, an order that counts its total up, a loading card that turns into the real one; every state is a number, the words are the film's, and `python -m motionkit.widgets --check` holds every word inside its card in every state; `python -m motionkit.widgets --sheet out/widgets.png --strips out/widgets-states.png` |
 | paper that folds, puppets on pins | `papercraft.hinge(ctx, draw, a, b, papercraft.rise(k))`, `papercraft.puppet(ctx, x, y, h, papercraft.walk(u))`, `lit_cloth` | a flap or a pop-up page that folds on a line and darkens as it turns; a figure of straight card pieces pinned at the joints that walks, waves and bows, or the same one in a single colour on rods before a lit cloth ([sheet](docs/img/papercraft-puppet.jpg)) |
 | a metro map of anything | `transit.Net()`, `N.line`, `N.station`, `N.river`, `N.legend`, `N.draw(ctx, k)`, `N.train` | a process or a journey as coloured lines at 0, 45 and 90 degrees: they bend and share a stretch by themselves, names find their own clear place, the map grows line by line, trains stop at the stations ([sheet](docs/img/transit-map.jpg)) |
+| a technical drawing | `drafting.dimension`, `chain`, `cut`, `leaders`, `centre_line`, `frame`, `title_block`, `outline(heavy=)`, `stipple`, `solid`, `apart` | dimensions with arrows, hatched cut faces, part numbers whose lines never cross, a zoned border, a title block, turned parts shaded in ink; each draws itself on ([blueprint](docs/img/blueprint-drawing.jpg), [patent](docs/img/patent-drawing.jpg)) |
 | handmade timing | `ON = 2` in the film, or `core.on_twos(t)` | the drawing steps on twos or threes while the camera stays smooth |
 | faces that change | `faces.acting(ctx, x, y, r, [(0, 'neutral'), (2.0, 'happy')], t)` | expression changes eased over 0.2 s, never in one frame |
 | framing | `framing.shot('close', framing.pair(res), on='pop-sam')`, `framing.report(shots)` | the camera for a shot size from the people's own anchors (16:9 and 9:16), and the cut checked as numbers: headroom, eyes on the third, lead room, no edge on a joint, the 180-degree line, a matching reverse, no jump cut ([below](#framing-shot-sizes-and-the-cut)) |
@@ -871,6 +872,12 @@ its name: the bends, the lines side by side, the rings where lines meet and a cl
 you, and `N.draw(ctx, k)` grows it line by line (`python -m motionkit.transit out/map.png`, `--strip` for its growth):
 
 ![A made-up metro map of how a film gets made: four lines, a river, two trains, a legend](docs/img/transit-map.jpg)
+
+To show how a thing is built, `drafting` puts a drafter's marks on it: dimensions, cut faces, numbered parts, a border and
+a title block, each drawn on by k in the order of a plotter. The same calls work white on blue (`blueprint`) and in ink on
+old paper (`patent-drawing`); `python -m motionkit.drafting out/sheet.png`, with `--patent` or `--strip`:
+
+![An invented humming top as a blueprint: front view with dimensions, a cut through it, a view from above, a title block](docs/img/blueprint-drawing.jpg)
 
 ## Camera moves
 

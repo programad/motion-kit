@@ -56,6 +56,7 @@ TREAT = {
     'neon': dict(inks='brand', base=None),
     'leaded': dict(inks='brand', base=None),
     'gradient': dict(inks='toward', pull=0.6, base=None),
+    'patent': dict(inks='brand', base='bg'),
     'transit': dict(inks='toward', pull=0.35, base=None),
     'shadow': dict(inks='one', base=None),
     'outline': dict(inks='brand', base=None),

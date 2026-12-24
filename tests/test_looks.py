@@ -4,7 +4,7 @@ import math, os, re, unittest
 import cairo
 import numpy as np
 
-from motionkit import comic, core as C, craftlooks, daynight, fx, lines, look, neon, papercraft, scenes, steady, style, transit
+from motionkit import comic, core as C, craftlooks, daynight, drafting, finish, fx, lines, look, neon, papercraft, scenes, steady, style, transit
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -339,6 +339,80 @@ class TransitMap(unittest.TestCase):
                     lambda: transit.octilinear([(0, 0)]), lambda: transit.octilinear([(0, 0), (0, 0)]), lambda: N.station('far', (2, 5)).layout()):
             with self.assertRaises(ValueError):
                 bad()
+
+
+class Drafting(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(style.use, style.CURRENT)
+        style.load(os.path.join(scenes.ROOT, 'styles', 'blueprint', 'brand.json'))
+        self.ctx = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, C.W, C.H))
+
+    def test_a_value_stands_off_the_part_and_reads_from_below_or_the_right(self):
+        for ang in range(0, 360, 15):
+            a = (900, 500)
+            b = (900 + 300 * math.cos(math.radians(ang)), 500 + 300 * math.sin(math.radians(ang)))
+            for off in (70, -70):
+                q = drafting.dimension(self.ctx, a, b, '300 mm', off=off)
+                self.assertGreater(q[1][0] - q[0][0], -1e-6)                                    # never upside down
+                mid = (sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4)
+                self.assertAlmostEqual(math.dist(mid, (900 + (b[0] - 900) / 2, 500 + (b[1] - 500) / 2)), 70, 3)
+
+    def test_a_value_too_wide_for_its_gap_leaves_the_line(self):
+        q = drafting.dimension(self.ctx, (500, 500), (540, 500), '4 mm', off=70, size=24)
+        self.assertGreater(min(p[1] for p in q), 570 + 4)                                     # beyond the line, which is at 570
+        with self.assertRaises(ValueError):
+            drafting.dimension(self.ctx, (5, 5), (5, 5), '0')
+        with self.assertRaises(ValueError):
+            drafting.chain(self.ctx, [(0, 0), (100, 0)], ['1', '2'])
+
+    def test_leaders_never_cross_and_their_numbers_keep_apart(self):
+        from shapely.geometry import LineString
+        rng = np.random.default_rng(2)
+        for _ in range(40):
+            marks = [((float(x), float(y)), str(i)) for i, (x, y) in enumerate(rng.uniform((600, 200), (1300, 900), (9, 2)))]
+            to = drafting.leaders(self.ctx, marks, left=300, right=1600)
+            self.assertEqual(len(to), 9)
+            ways = [LineString([p, to[n]]) for p, n in marks]
+            self.assertFalse(any(a.crosses(b) for i, a in enumerate(ways) for b in ways[i + 1:]))
+            for x in (300, 1600):
+                ys = sorted(p[1] for p in to.values() if p[0] == x)
+                self.assertTrue(all(b - a > 50 for a, b in zip(ys, ys[1:])))
+
+    def test_the_words_of_both_sheets_keep_apart(self):
+        said = words(drafting.blueprint)
+        self.assertIn('104 mm', [w[4] for w in said])
+        LabelsKeepApart.assertClear(self, said)
+        style.load(os.path.join(scenes.ROOT, 'styles', 'patent-drawing', 'brand.json'))
+        LabelsKeepApart.assertClear(self, words(drafting.patent))
+
+    def test_a_curve_passes_its_points_and_a_corner_stays(self):
+        got = drafting.smooth(drafting.UPPER)
+        for p in drafting.UPPER:
+            self.assertLess(min(math.dist(p[:2], q[:2]) for q in got), 1e-9)
+        self.assertEqual(sum(q[2] for q in got), 2)
+        self.assertEqual(drafting.smooth(drafting.WHEEL), [(*p[:2], True) for p in drafting.WHEEL])
+
+    def test_a_cut_face_stays_in_its_part_and_dots_on_the_dark_side(self):
+        def ink(draw):
+            sf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 800)
+            draw(cairo.Context(sf)); sf.flush()
+            return np.ndarray((800, 800, 4), np.uint8, sf.get_data())[..., 3] > 60
+        box = lambda c: lambda: c.rectangle(200, 200, 400, 400)
+        cut = ink(lambda c: drafting.cut(c, box(c)))
+        self.assertGreater(cut[200:600, 200:600].mean(), 0.05)
+        cut[198:602, 198:602] = False
+        self.assertFalse(cut.any())
+        dots = ink(lambda c: drafting.stipple(c, box(c)))
+        self.assertGreater(dots[400:600, 400:600].sum(), 20 * max(1, dots[200:400, 200:400].sum()))
+
+    def test_the_sheet_folds_and_bleeds_but_stays_where_it_is(self):
+        fr = np.zeros((1080, 1920, 4), np.uint8); fr[..., :3] = (150, 80, 30); fr[..., 3] = 255
+        fr[500:504, 300:900, :3] = 240
+        soft = finish.feather(fr, amount=0.5)
+        self.assertGreater(int(soft[505, 600, 0]), 150)                                        # light has crept beside the line
+        self.assertTrue((soft[200:300, 200:300] == fr[200:300, 200:300]).all())
+        np.testing.assert_array_equal(finish.folds(fr, 0.0), finish.folds(fr, 3.0))
+        self.assertLess(np.abs(finish.folds(fr).astype(int) - fr)[:, 600:800].mean(), 8)
 
 
 if __name__ == '__main__':

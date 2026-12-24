@@ -9,5 +9,5 @@
             "text-medium": "fonts/ArchitectsDaughter-Regular.ttf", "mono": "fonts/ShareTechMono-Regular.ttf"},
   "outline": 0, "shadow": [0, 0], "radius": 2, "grain": 0.02, "pattern": "sheet",
   "manner": "blueprint",
-  "finish": [["paper", {"amount": 0.1}], ["vignette", {"strength": 0.2}]]
+  "finish": [["feather", {"amount": 0.4}], ["folds", {"cols": 4, "rows": 2, "amount": 0.5}], ["paper", {"amount": 0.1}], ["vignette", {"strength": 0.2}]]
 }

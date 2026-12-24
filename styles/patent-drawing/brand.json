@@ -1,0 +1,17 @@
+{
+  "name": "Patent Drawing",
+  "colors": {
+    "bg": "#F1E6CB", "ink": "#211C17", "paper": "#FAF3E1",
+    "primary": "#2B2520", "secondary": "#6E6353", "accent": "#A39478", "soft": "#CDBF9F", "muted": "#8A7D67",
+    "wall": "#F1E6CB", "floor": "#D9CBAA", "wood": "#9C8D71", "metal": "#C4B696", "screen": "#3A332B", "night": "#4B4338",
+    "sky": "#F0E7CF", "skin": "#F0E4C8", "alarm": "#2B2520", "ok": "#6E6353", "glow": "#F5EDD8", "plant": "#8A7D67"
+  },
+  "fonts": {
+    "display": "../engraving/fonts/OldStandard-Bold.ttf",
+    "text": "../engraving/fonts/OldStandard-Bold.ttf",
+    "text-medium": "../engraving/fonts/OldStandard-Regular.ttf"
+  },
+  "outline": 0, "shadow": [0, 0], "radius": 3, "grain": 0.015, "pattern": "none",
+  "manner": "patent",
+  "finish": [["feather", {"amount": 0.3, "dark": true}], ["folds", {"cols": 3, "rows": 2, "amount": 0.55}], ["paper", {"amount": 0.055}], ["vignette", {"strength": 0.14}]]
+}

@@ -988,6 +988,45 @@ def macro(fr, t=0.0, blur=5.0, reach=0.45, flicker=0.012, fps=12, seed=9):
     return out
 
 
+def feather(fr, t=0.0, px=1.6, amount=0.4, dark=False):
+    """ink or light that has crept a little into the paper: a soft copy of the light lines (dark=True: of the dark ones) added back beside them"""
+    from .depth import blur_array
+    f = fr[..., :3].astype(np.float32)
+    soft = blur_array(f, max(0.6, px * fx.unit(*fr.shape[:2]))) - f
+    out = fr.copy()
+    out[..., :3] = np.clip(f + amount * 2 * (np.minimum(soft, 0) if dark else np.maximum(soft, 0)), 0, 255).astype(np.uint8)
+    return out
+
+
+def folds(fr, t=0.0, cols=4, rows=2, amount=0.5, seed=5):
+    """a sheet that was folded up and opened again: still creases, worn pale on the fold with a soft shade beside it, the panels a hair apart in tone"""
+    h, w = fr.shape[:2]
+    key = ('folds', h, w, cols, rows, seed)
+    if key not in _noise:
+        rng = np.random.default_rng(seed)
+        u = fx.unit(h, w)
+        light, shade = np.zeros((h, w), np.float32), np.zeros((h, w), np.float32)
+        for n, size, across in ((cols, w, False), (rows, h, True)):
+            other = h if not across else w
+            for i in range(1, n):
+                worn = np.interp(np.arange(other), np.linspace(0, other, 40), rng.uniform(0.25, 1.0, 40)).astype(np.float32)      # worn in places
+                walk = np.interp(np.arange(other), np.linspace(0, other, 9), rng.uniform(-1.5, 1.5, 9)).astype(np.float32) * u
+                d = (np.arange(size, dtype=np.float32)[None, :] - size * i / n - walk[:, None]) / u
+                line = np.exp(-(d / 1.1) ** 2) * worn[:, None]
+                soft = np.exp(-np.abs(d) / 16) * np.where(d > 0, 0.5, -0.22)
+                light += line.T if across else line
+                shade += soft.T if across else soft
+        panel = rng.uniform(-0.5, 0.5, (rows, cols)).astype(np.float32)
+        shade += panel[np.minimum(np.arange(h) * rows // h, rows - 1)][:, np.minimum(np.arange(w) * cols // w, cols - 1)] * 0.22
+        _noise[key] = light[..., None], shade[..., None]
+    light, shade = _noise[key]
+    f = fr[..., :3].astype(np.float32)
+    f = f * (1 - 0.16 * amount * shade)
+    out = fr.copy()
+    out[..., :3] = np.clip(f + (255 - f) * 0.4 * amount * np.minimum(light, 1), 0, 255).astype(np.uint8)
+    return out
+
+
 def _test_frame(h=270, w=480):
     """a small BGRA frame for the self-test: a grey wall, a floor below the middle half in an indigo 'floor' colour and
     half in brown, a black bar and a red block, a checkerboard in one corner"""
@@ -1088,6 +1127,7 @@ STEPS = {
     'stipple': stipple, 'glitch': glitch, 'instant': instant,
     'relief': relief, 'fibres': fibres, 'sidelight': sidelight, 'airbrush': airbrush, 'bristle': bristle,
     'sunprint': sunprint, 'offset_print': offset_print, 'tooth': tooth, 'macro': macro,
+    'feather': feather, 'folds': folds,
     'grid_floor': lambda fr, t=0.0, **k: fx.grid_floor(fr, t, **k),
     'grain': lambda fr, t=0.0, **k: fx.grain(fr, t, **k),
     'vignette': lambda fr, t=0.0, **k: fx.vignette(fr, **k),
