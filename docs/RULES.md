@@ -163,7 +163,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   also not come 20 ms or more after the beats all through the song: maps made before 21 Dec 2026 run 24 to 28 ms early,
   and `--score` says so. Make such a map again when the film is changed. **check** (`python -m motionkit.beats --check`)
 - **A drum stem gives the beats, the mix gives the bars**: with `--stem`, read both fit lines and the bar distance
-  (`motionkit.beats` warns when a bar line is over 0.05 s from every stem beat); `"onsets"` in beats.json says
+  (`motionkit.beats` warns when a bar line is over 0.05 s from every stem beat), and look at three hits
+  (`--strip out/hits.png`: the dot of each hit sits on its beat's line); `"onsets"` in beats.json says
   which map a film is on. **check** (`python -m motionkit.beats --check`)
 - **Scene changes sit on bar lines** (`T.bar_near`); cuts inside a scene sit on beats. When a sung line starts
   on the pickup before the bar, a seam may turn the picture with the voice: list that cut in `OFFBEAT` with the

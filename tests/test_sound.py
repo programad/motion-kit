@@ -3,7 +3,7 @@ import os, subprocess, tempfile, types, unittest, wave
 
 import numpy as np
 
-from motionkit import render, sfx, speech
+from motionkit import beats, camera, render, sfx, speech
 
 
 def tone(path, *parts, sr=48000):
@@ -44,6 +44,21 @@ class Mix(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIn('nope.mp3', render.check_audio(film(d, AUDIO='nope.mp3'))[0])
             self.assertIn('nope.mp3', render.check_audio(film(d, AUDIO={'file': 'nope.mp3', 'gain': -3}))[0])
+
+
+class DrumStem(unittest.TestCase):
+    def test_a_punch_on_three_hits_of_the_stem_lands_on_the_drum(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths, true, _ = beats._synth(d)
+            m = beats.analyse(paths['mix'], stem=paths['drums'])
+            at = beats.hits(m, beats.onset_envelope(beats.spectrogram(beats.load_audio(paths['drums']))))
+            self.assertEqual(len(at), 3)
+            for b in at:
+                cam = camera.Camera().punch(b, 0.14)
+                frames = np.arange(int((b - 0.3) * 30), int((b + 0.5) * 30)) / 30
+                peak = frames[np.argmax([cam.view(t)[0] for t in frames])]
+                self.assertLess(np.abs(true - peak).min(), 1 / 30 + 0.005)          # within a frame of the drum itself
+            self.assertTrue(os.path.getsize(beats.strip(os.path.join(d, 'hits.png'), paths['mix'], m, paths['drums'])) > 10000)
 
 
 class Effects(unittest.TestCase):

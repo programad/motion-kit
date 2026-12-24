@@ -5,6 +5,7 @@
     python -m motionkit.beats song.mp3 timing/song --downbeat 2   # if the bars start one beat late, shift them
     python -m motionkit.beats song.mp3 --score timing/song/beats.json  # how well an existing beat map fits the song
     python -m motionkit.beats song.mp3 timing/song --stem drums.wav   # the beats from the drum stem, the bars from the mix
+    python -m motionkit.beats song.mp3 timing/song --stem drums.wav --strip out/hits.png   # and a picture of three hits
     python -m motionkit.beats --check                         # the self-check, on synthetic audio
 
 How: an onset envelope (how much new sound arrives in each 12 ms), the tempo from its autocorrelation, then the
@@ -20,7 +21,8 @@ you its own beat map, score that too and keep the better one.
 With a drum stem (`--stem`, the same length as the mix and starting with it), the tempo and the bar lines still come
 from the mix, and the beats are tracked on the stem's onsets at that tempo: cleaner hits for camera punches and
 effect hits. It prints the fit line of both maps, and how far the mix's bar lines sit from the stem's beats;
-beats.json says which one its beats came from (`"onsets": "mix"` or `"stem"`).
+beats.json says which one its beats came from (`"onsets": "mix"` or `"stem"`). `--strip` draws three hits: the frames of a
+camera punch set on the beat (`Camera.punch`), and under them how loud the new sound is in the mix and in the stem.
 """
 import argparse, json, os, subprocess, tempfile, wave
 import numpy as np
@@ -184,6 +186,58 @@ def report_lines(d):
     return out
 
 
+def hits(d, env, n=3):
+    """n beats to look at: the hardest hit of each n-th of the song (the ends left out), by this onset envelope"""
+    b = np.asarray(d['beats'])
+    b = b[(b > 1.0) & (b < d['duration'] - 1.0)]
+    k = env[_frame(b, len(env))]
+    return [float(part[np.argmax(k[i])]) for part, i in zip(np.array_split(b, n), np.array_split(np.arange(len(b)), n)) if len(part)]
+
+
+def strip(path, audio, d, stem=None, frames=(-3, -1, 0, 1, 3, 6, 10), tw=250):
+    """the review strip: a row for each of three hits. Its pictures are the frames round the beat (30 a second) of a card under
+    a Camera.punch set on that beat; under them the onsets of the mix (grey) and of the stem (yellow), the beat's line and
+    a dot where the hit itself sounds. A good map has the dot on the line and the biggest picture on `the beat`"""
+    import cairo
+    from . import camera, core as C
+    parts = ((audio, (0.6, 0.6, 0.66, 1)), (stem, (1, 0.77, 0.2, 1)))
+    envs = [(onset_envelope(spectrogram(load_audio(f))), col) for f, col in parts if f]
+    env = envs[-1][0]
+    at = hits(d, env)
+    th, gh, pad = tw * 9 // 16, 90, 8
+    w, rh = len(frames) * (tw + pad) + pad, th + gh + 44
+    out = cairo.ImageSurface(cairo.FORMAT_RGB24, w, rh * len(at) + pad)
+    ctx = cairo.Context(out)
+    ctx.set_source_rgb(0.12, 0.12, 0.14); ctx.paint()
+    light = (0.9, 0.9, 0.9, 1)
+    for r, b in enumerate(at):
+        cam, y = camera.Camera().punch(b, 0.14), pad + r * rh
+        for i, f in enumerate(frames):
+            z = cam.view(b + f / 30)[0]
+            ctx.save(); ctx.rectangle(pad + i * (tw + pad), y, tw, th); ctx.clip()
+            ctx.set_source_rgb(0.2, 0.22, 0.3); ctx.paint()
+            ctx.translate(pad + i * (tw + pad) + tw / 2, y + th / 2); ctx.scale(z, z)
+            C.rrect(ctx, -tw * 0.36, -th * 0.36, tw * 0.72, th * 0.72, 12)
+            ctx.set_source_rgba(*(envs[-1][1] if f == 0 else light)); ctx.fill()
+            C.text(ctx, f'{z:.2f}x', 0, 12, 34, (0.12, 0.12, 0.14, 1), 'mono')
+            ctx.restore()
+            C.text(ctx, f'the beat {b:.2f}s' if f == 0 else f'{f:+d} fr', pad + i * (tw + pad) + 2, y + th + 18, 14, light, 'mono', 'l')
+        t0, t1, gy = b - 0.35, b + 0.35, y + th + 24 + gh                       # the sound: 0.7 s across the whole row
+        x = lambda t: pad + (t - t0) / (t1 - t0) * (w - 2 * pad)
+        C.line(ctx, [(x(b), gy - gh), (x(b), gy)], light, 2)
+        for e, col in envs:
+            fr = np.arange(max(0, int((t0 - LEAD) * SR / HOP)), min(len(e), int((t1 - LEAD) * SR / HOP)))
+            top = e[fr].max() + 1e-9
+            C.line(ctx, [(x(j * HOP / SR + LEAD), gy - 4 - (gh - 16) * e[j] / top) for j in fr], col, 3)
+        near = np.arange(*np.clip([int((b - 0.08 - LEAD) * SR / HOP), int((b + 0.08 - LEAD) * SR / HOP) + 1], 0, len(env)))
+        hit = float(near[np.argmax(env[near])] * HOP / SR + LEAD)
+        C.circle(ctx, x(hit), gy - gh + 10, 7, envs[-1][1])
+        C.text(ctx, f'the hit sounds {round((hit - b) * 1000) + 0:+d} ms from the beat', w - pad - 4, gy - gh + 16, 14, light, 'mono', 'r')
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    out.write_to_png(path)
+    return path
+
+
 def _synth(folder, bpm=120.0, start=0.3, bars_n=12):
     """a synthetic song for the self-check: mix.wav (drums under off-grid chord stabs and noise) and drums.wav (the
     drums alone), with the true beat and bar times"""
@@ -280,6 +334,7 @@ if __name__ == '__main__':
     ap.add_argument('--bpm', type=float, help='the tempo, if you know it (searched within 4 %%)')
     ap.add_argument('--downbeat', type=int, help='which beat (1-4) of the tracked beats is the first of a bar')
     ap.add_argument('--stem', metavar='DRUMS', help='a drum stem of the song: beats from its onsets, bars from the mix')
+    ap.add_argument('--strip', metavar='PNG', help='also draw three hits: a camera punch on the beat, over the onsets')
     ap.add_argument('--score', metavar='BEATS_JSON', help='only score an existing beat map against the song')
     ap.add_argument('--check', action='store_true', help='the self-check, on synthetic audio')
     a = ap.parse_args()
@@ -298,6 +353,8 @@ if __name__ == '__main__':
         ap.error('give the folder to write beats.json into')
     d = analyse(a.audio, a.bpm, a.downbeat, a.stem)
     lines = report_lines(d)
+    if a.strip:
+        lines.append(f'three hits: {strip(a.strip, a.audio, d, a.stem)}')
     d = {k: v for k, v in d.items() if k not in ('fit', 'fit_mix', 'bar_gap', 'length_gap')}
     os.makedirs(a.out_dir, exist_ok=True)
     with open(os.path.join(a.out_dir, 'beats.json'), 'w') as f:
