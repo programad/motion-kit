@@ -184,7 +184,7 @@ def _paper(ctx,t):
     for i in range(5):
         left = (110+i*440+int(u*25*(1+i%2)))%2120-100
         L.paper_layer(ctx,_paper_path([(left,1000),(left+130,932),(left+240,970),(left+365,930),
-                                       (left+449,1084),(left,1084)]),b.floor,10,seed=30+i)
+                                       (left+449,1084),(left,1084)]),b.rock,10,seed=30+i)
     if u < 2.6:
         _words(ctx,'04 / THE NIGHT FERRY',150,165,34,b.paper,'mono')
     else:
