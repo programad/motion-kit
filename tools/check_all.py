@@ -40,6 +40,7 @@ CHECKS = [
     ('neon', ['-m', 'motionkit.neon'], False),
     ('manners', ['-m', 'motionkit.manners', '--check'], False),
     ('transitions', ['-m', 'motionkit.transitions', '--check'], False),
+    ('transit', ['-m', 'motionkit.transit', '--check'], True),
     ('widgets', ['-m', 'motionkit.widgets', '--check'], False),
     ('props', ['-m', 'motionkit.props', '--check'], False),
     ('vehicles', ['-m', 'motionkit.vehicles', '--check'], False),

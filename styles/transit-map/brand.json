@@ -1,0 +1,18 @@
+{
+  "name": "Transit Map",
+  "colors": {
+    "bg": "#F6F4EE", "ink": "#22304A", "paper": "#FFFFFF",
+    "primary": "#E4525E", "secondary": "#1C93A6", "accent": "#F2A33A", "soft": "#CBBFE3", "muted": "#66718A",
+    "plant": "#6D9F45", "wood": "#A8693F", "skin": "#E9B48F", "sky": "#CDE4EC", "wall": "#E6E8EC", "floor": "#C3CBD6",
+    "metal": "#9AA6B6", "screen": "#22304A", "night": "#2C3A5C", "ok": "#6D9F45", "alarm": "#D13F4C", "glow": "#FFE3A6",
+    "violet": "#7C5CA8"
+  },
+  "fonts": {
+    "display": "../swiss-poster/fonts/IBMPlexSansCondensed-Bold.ttf",
+    "text": "../swiss-poster/fonts/IBMPlexSansCondensed-Bold.ttf",
+    "text-medium": "../swiss-poster/fonts/IBMPlexSansCondensed-Medium.ttf"
+  },
+  "outline": 0, "shadow": [0, 0], "radius": 26, "grain": 0, "pattern": "map",
+  "manner": "transit",
+  "finish": []
+}

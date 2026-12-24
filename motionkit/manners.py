@@ -23,6 +23,7 @@ card, prop, scene and character that draws with look.* changes with it. No film 
     retro      the default drawing on a backdrop of thick rainbow bands curving out of two corners
     shadow     shadow theatre: every shape a dark silhouette against a dusk sky, only lamps and cards stay lit
     outline    every shape an ink outline on the page; only the accent colour and ink are filled
+    transit    a metro map: flat colour, white plates in a dark ring like an interchange, a pale river and lines behind
     terrazzo   the default drawing on a backdrop of small angular chips of every brand colour
     lino       a linocut: colour blocks printed a little off a knife-cut black key line, shading carved as combs
     torn       torn-paper collage: ragged pieces with a white torn rim, printed papers, tape on the cards
@@ -2255,6 +2256,39 @@ def _clay_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(14, 8)):
         ctx.set_source(g); ctx.paint()
 
 
+# ---------- transit map ----------
+def _transit_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: ring (px round a plate, 4). Flat colour; only a white plate as large as a card or a label gets the ring"""
+    s = S()
+    fill = s.col(fill)
+    ctx.new_path(); path_fn(); C.fill(ctx, fill)
+    if outline and fill[3] >= 0.999 and _plate(fill):
+        x0, y0, x1, y1, share = _extent(ctx, path_fn)
+        on = _on(min(x1 - x0, y1 - y0) * _k(ctx), 60, 110) * _on(share, 0.6, 0.45)
+        if on > 0.01:
+            ctx.new_path(); path_fn(); C.stroke(ctx, s.ink, opt('ring', 4.0) * on * _px(ctx))
+
+
+def _transit_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(0, 0)):
+    """the page of a map: a pale river and a few of its lines, faint enough to write on. pattern='none': the bare page"""
+    from . import transit
+    s = S()
+    base = s.col(col)
+    with C.bleed():
+        ctx.save(); ctx.identity_matrix(); C.src(ctx, base); ctx.paint(); ctx.restore()
+        if pattern == 'none':
+            return
+        u = min(C.W, C.H) / 9.0
+        W, H = C.W / u, C.H / u
+        px = lambda pts: [(x * u, y * u) for x, y in pts]
+        water = transit.octilinear([(-3, H - 1), (W * 0.32, H - 1), (W * 0.32 + 4, H + 3)])
+        transit._trace(ctx, transit.rounded(px(water), u), C.mixc(base, s.colors.get('sky', s.soft), 0.6), u * 0.95)
+        way = transit.octilinear([(W + 3, H * 0.56), (W - 1.0, H * 0.56), (W * 0.885, -3)])
+        for i, name in enumerate(('primary', 'secondary', 'accent')):
+            d = (i - 1) * u * 0.24
+            transit._trace(ctx, transit.rounded(transit.beside(px(way), d), u, d), C.mixc(base, s.col(name), 0.2), u * 0.18)
+
+
 MANNERS = {
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
     'crayon': {'block': lambda *a, **k: _marker_block(*a, crayon=True, **k), 'ink': _marker_ink, 'title': _plain_title},
@@ -2276,6 +2310,7 @@ MANNERS = {
     'shadow': {'block': _shadow_block, 'title': _shadow_title, 'backdrop': _dusk_backdrop},
     'outline': {'block': _outline_block, 'title': _plain_title},
     'terrazzo': {'backdrop': _terrazzo_backdrop},
+    'transit': {'block': _transit_block, 'backdrop': _transit_backdrop},
     'lino': {'block': _lino_block, 'ink': _lino_ink, 'title': _lino_title, 'backdrop': _lino_backdrop},
     'torn': {'block': _torn_block, 'title': _torn_title, 'backdrop': _torn_backdrop},
     'blocks': {'block': _blocks_block, 'title': _blocks_title, 'backdrop': _blocks_backdrop},

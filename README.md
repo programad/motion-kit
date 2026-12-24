@@ -577,6 +577,7 @@ https://github.com/user-attachments/assets/8d4f4647-60d0-4482-811b-20108cca353c
 | paying | `widgets.card_machine`, `widgets.receipt(up=True)`, `receipt_strip`, `receipt_drift`, `credit_card` | a payment you can see: the machine gives back its paper slot, the receipt rises out of it, and the paper piles up on the floor |
 | app screens | `widgets.form`, `settings`, `stepper`, `calendar`, `map_card`, `player`, `call_tile`, `notifications`, `search_results`, `checkout`, `skeleton`, `toggle`, `button`, `field` | the pieces of a product demo, each a card sized by one width and drawn in the brand: a sign-up form that fills field by field, a switch that slides, a button that presses and ticks, a stepper that walks, a picked day, a pin that drops and pulses, a player that starts, a call tile that rings when someone speaks, notifications that stack, results that drop in under a query, an order that counts its total up, a loading card that turns into the real one; every state is a number, the words are the film's, and `python -m motionkit.widgets --check` holds every word inside its card in every state; `python -m motionkit.widgets --sheet out/widgets.png --strips out/widgets-states.png` |
 | paper that folds, puppets on pins | `papercraft.hinge(ctx, draw, a, b, papercraft.rise(k))`, `papercraft.puppet(ctx, x, y, h, papercraft.walk(u))`, `lit_cloth` | a flap or a pop-up page that folds on a line and darkens as it turns; a figure of straight card pieces pinned at the joints that walks, waves and bows, or the same one in a single colour on rods before a lit cloth ([sheet](docs/img/papercraft-puppet.jpg)) |
+| a metro map of anything | `transit.Net()`, `N.line`, `N.station`, `N.river`, `N.legend`, `N.draw(ctx, k)`, `N.train` | a process or a journey as coloured lines at 0, 45 and 90 degrees: they bend and share a stretch by themselves, names find their own clear place, the map grows line by line, trains stop at the stations ([sheet](docs/img/transit-map.jpg)) |
 | handmade timing | `ON = 2` in the film, or `core.on_twos(t)` | the drawing steps on twos or threes while the camera stays smooth |
 | faces that change | `faces.acting(ctx, x, y, r, [(0, 'neutral'), (2.0, 'happy')], t)` | expression changes eased over 0.2 s, never in one frame |
 | framing | `framing.shot('close', framing.pair(res), on='pop-sam')`, `framing.report(shots)` | the camera for a shot size from the people's own anchors (16:9 and 9:16), and the cut checked as numbers: headroom, eyes on the third, lead room, no edge on a joint, the 180-degree line, a matching reverse, no jump cut ([below](#framing-shot-sizes-and-the-cut)) |
@@ -864,6 +865,12 @@ label, and `craftlooks.editorial_bars` and `pictogram_rows` keep long numbers an
 (`python -m motionkit.craftlooks out/news.png` draws this page; its data is made up):
 
 ![A newspaper page of made-up data: seven lines that end close together with their names apart, two callouts, bars, pictograms](docs/img/editorial-chart-labels.jpg)
+
+For a process, a journey or a system, `transit.Net` draws a metro map. Give each line a few grid points and each station
+its name: the bends, the lines side by side, the rings where lines meet and a clear place for every name are found for
+you, and `N.draw(ctx, k)` grows it line by line (`python -m motionkit.transit out/map.png`, `--strip` for its growth):
+
+![A made-up metro map of how a film gets made: four lines, a river, two trains, a legend](docs/img/transit-map.jpg)
 
 ## Camera moves
 

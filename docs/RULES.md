@@ -42,6 +42,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   halves add up to a hole (fade the new one in over the old one, not both at once). **check**
 - **A thing that comes on keeps its place from the first frame**: work out where everything will be at the end, then
   fade or grow each one there. A label that arrives last never pushes the others aside (`craftlooks.editorial_chart`).
+- **A route on a map keeps to 0, 45 and 90 degrees**, and a station's name lies on no line, ring, other name or legend
+  (`transit.Net`, its `check()`). When a name has no place, move the station; never shrink one name alone. Draw a map of
+  your own: no real network's map, sign, line names or set of colours.
 - **No label on a chart lies on another, on a line, or past the edge**: names that end close together open up both ways
   and keep their order (`craftlooks.label_spots`); a callout takes what the chart returns and finds its own clear place
   (`annotate(..., clear_of=made)`); a number is printed whole, `1,234,567`, never `1.23457e+06`. **check** (`tests/test_looks.py`)

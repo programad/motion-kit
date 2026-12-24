@@ -4,7 +4,7 @@ import math, os, re, unittest
 import cairo
 import numpy as np
 
-from motionkit import comic, core as C, craftlooks, daynight, fx, lines, look, neon, papercraft, scenes, steady, style
+from motionkit import comic, core as C, craftlooks, daynight, fx, lines, look, neon, papercraft, scenes, steady, style, transit
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -256,6 +256,89 @@ class HoursOfTheDay(unittest.TestCase):
         noon = buildings._warm()
         with daynight.at(0.9, place=True):
             np.testing.assert_allclose(buildings._warm(), noon)
+
+
+class TransitMap(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(style.use, style.CURRENT)
+        style.load(os.path.join(scenes.ROOT, 'styles', 'transit-map', 'brand.json'))
+
+    def angles(self, points):
+        return [math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) for a, b in zip(points, points[1:])]
+
+    def test_a_route_only_runs_at_45_degrees_and_passes_its_points(self):
+        rng = np.random.default_rng(5)
+        for _ in range(200):
+            want = [tuple(map(float, p)) for p in np.cumsum(rng.integers(1, 6, (4, 2)) * [1, rng.choice([-1, 1])], axis=0)]
+            got = transit.octilinear(want)
+            for d in self.angles(got):
+                self.assertAlmostEqual(d / 45, round(d / 45), 6)
+            from shapely.geometry import LineString, Point
+            for p in want:
+                self.assertLess(LineString(got).distance(Point(p)), 1e-6)
+            self.assertLess(max(transit._turn(a, b, c) for a, b, c in zip(got, got[1:], got[2:])) if len(got) > 2 else 0, math.pi / 2 + 1e-6)
+
+    def test_lines_side_by_side_keep_their_gap_round_a_bend(self):
+        from shapely.geometry import LineString
+        way = [(0, 0), (500, 0), (900, 400), (900, 900)]
+        a, b = (LineString(transit.rounded(transit.beside(way, d), 90, d, step=2)) for d in (0, 26))
+        gaps = [a.distance(b.interpolate(i / 50, normalized=True)) for i in range(51)]
+        self.assertLess(max(gaps) - min(gaps), 0.3)
+        self.assertAlmostEqual(gaps[25], 26, delta=0.3)
+
+    def test_lines_that_share_a_stretch_get_a_lane_each(self):
+        N = transit.Net(cell=100, at=(200, 200))
+        for name, pts in (('a', [(0, 0), (8, 0)]), ('b', [(8, 0), (2, 0), (0, 2)]), ('c', [(1, 3), (4, 0), (10, 0)])):       # b comes the other way
+            N.line(name, 'primary', pts)
+        rows = {n: next(p[1] for p, q in zip(pts, pts[1:]) if abs(p[1] - q[1]) < 1e-6) for n, pts in N.layout()['straight'].items()}
+        self.assertEqual(len({round(v) for v in rows.values()}), 3)
+        with self.assertRaises(ValueError):
+            transit.Net().line('a', 'primary', [(0, 0), (4, 0)], lane=0).line('b', 'accent', [(1, 0), (4, 0)], lane=0).layout()
+
+    def test_the_review_map_is_a_good_map(self):
+        self.assertEqual(transit.sample().check(), [])
+
+    def test_names_never_touch_or_the_map_says_so(self):
+        rng = np.random.default_rng(11)
+        words_ = 'Alder Birchgate Cedar Dogwood Elm Hazel Linden Rowan Willow Oak'.split()
+        drawn = 0
+        for i in range(25):
+            N = transit.Net(cell=110, at=(160, 200))
+            for name, col in (('one', 'primary'), ('two', 'secondary'), ('three', 'accent')):
+                y0, y1 = rng.integers(0, 7, 2)
+                N.line(name, col, [(0, int(y0)), (int(rng.integers(3, 6)), int(y0)), (14, int(y1))])
+            for j, x in enumerate(range(1, 14, 3)):              # the points of the grid that the first line passes
+                grid = N.lines['one']['grid']
+                p, q = next((p, q) for p, q in zip(grid, grid[1:]) if p[0] <= x <= q[0])
+                N.station(words_[j] + ' Street' * (j % 2), (x, p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])))
+            try:
+                N.layout()
+            except ValueError as e:
+                self.assertRegex(str(e), 'name|names|lanes')
+                continue
+            drawn += 1
+            self.assertEqual(N.check(), [])
+        self.assertGreater(drawn, 15)
+
+    def test_every_word_of_a_map_stays_in_the_picture(self):
+        said = words(lambda ctx: transit.sample().draw(ctx))
+        self.assertGreaterEqual(len(said), 19 + 6)
+        LabelsKeepApart.assertClear(self, [w for w in said if w[4] != 'legend'], (40, 40, C.W - 40, C.H - 40))
+
+    def test_a_train_waits_at_its_stations_and_ends_at_the_last(self):
+        N = transit.sample()
+        us = [N.ride('Words', i / 30) for i in range(900)]
+        self.assertTrue(all(b >= a - 1e-9 for a, b in zip(us, us[1:])))
+        self.assertEqual((us[0], us[-1]), (0.0, 1.0))
+        for u, _ in N.stops('Words')[1:-1]:
+            self.assertGreaterEqual(sum(abs(v - u) < 1e-6 for v in us), 12)
+
+    def test_a_wrong_map_is_told(self):
+        N = transit.Net().line('a', 'primary', [(0, 0), (4, 0)])
+        for bad in (lambda: N.line('a', 'accent', [(0, 1), (2, 1)]), lambda: N.station('x', (1, 0), side='up'), lambda: transit.Net().layout(),
+                    lambda: transit.octilinear([(0, 0)]), lambda: transit.octilinear([(0, 0), (0, 0)]), lambda: N.station('far', (2, 5)).layout()):
+            with self.assertRaises(ValueError):
+                bad()
 
 
 if __name__ == '__main__':
