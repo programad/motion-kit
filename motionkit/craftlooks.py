@@ -206,7 +206,8 @@ def pictogram_rows(ctx, box, rows, unit, icon, color, ink, size=30):
         raise ValueError('pictogram rows require finite nonnegative values and a positive unit')
     x, y, w, h = box
     line = h/len(rows)
-    digits = max(C.text_w(f'{value:g}', size) for _, value in rows) + 14
+    size = min(size, line*.7)                                   # words never taller than their own row
+    digits = max(C.text_w(figure_text(value), size) for _, value in rows) + 14
     label = max(C.text_w(name, size) for name, _ in rows) + 20
     max_icons = max(1, math.ceil(max(value for _, value in rows)/unit))
     step = min(line*.74, (w-label-digits)/max_icons)
@@ -215,7 +216,7 @@ def pictogram_rows(ctx, box, rows, unit, icon, color, ink, size=30):
     for i, (name, value) in enumerate(rows):
         yy = y+i*line + line*.12
         C.text(ctx, name, x, yy+line*.49, size, ink, align='l')
-        C.text(ctx, f'{value:g}', x+w, yy+line*.49, size, ink, align='r')
+        C.text(ctx, figure_text(value), x+w, yy+line*.49, size, ink, align='r')
         n = value/unit
         for j in range(math.ceil(n)):
             xx = x+label+j*step
@@ -228,13 +229,88 @@ def pictogram_rows(ctx, box, rows, unit, icon, color, ink, size=30):
             ctx.restore()
 
 
-def annotate(ctx, point, text, offset, color):
-    """Set an editorial callout on a short two-segment leader anchored to a real data point."""
+def figure_text(v):
+    """a number from the data as it is printed: thousands parted, six figures, never rounded above the point or put in powers of ten"""
+    return f'{v:,.{max(6, len(str(int(abs(v)))))}g}'
+
+
+def label_spots(wanted, lo, hi, gap):
+    """where labels stand on a line from lo to hi: each as near to the place it wants as it can, `gap` apart, in the same order"""
+    n = len(wanted)
+    if (n-1)*gap > hi-lo + 1e-9:
+        raise ValueError(f'{n} labels {gap:g} px apart do not fit in {hi-lo:g} px')
+    order = sorted(range(n), key=lambda i: wanted[i])
+    heaps = []                                                  # labels that touch move as one: [the sum of their wishes, how many]
+    for place, i in enumerate(order):
+        heaps.append([wanted[i]-place*gap, 1])
+        while len(heaps) > 1 and heaps[-2][0]/heaps[-2][1] > heaps[-1][0]/heaps[-1][1]:
+            total, count = heaps.pop()
+            heaps[-1][0] += total
+            heaps[-1][1] += count
+    at = [min(max(total/count, lo), hi-(n-1)*gap) for total, count in heaps for _ in range(count)]
+    spots = [0.0]*n
+    for place, i in enumerate(order):
+        spots[i] = at[place] + place*gap
+    return spots
+
+
+def _crosses(p, q, box):
+    """does the straight line from p to q touch the box (x, y, w, h)?"""
+    x, y, w, h = box
+    t0, t1 = 0.0, 1.0
+    for a, d, low, high in ((p[0], q[0]-p[0], x, x+w), (p[1], q[1]-p[1], y, y+h)):
+        if abs(d) < 1e-9:
+            if not low <= a <= high:
+                return False
+            continue
+        u, v = sorted(((low-a)/d, (high-a)/d))
+        t0, t1 = max(t0, u), min(t1, v)
+    return t0 <= t1
+
+
+def annotate(ctx, point, text, offset, color, clear_of=None, size=23, margin=24):
+    """Set an editorial callout on a two-segment leader; it stays in the frame and off what editorial_chart returned."""
     x, y = point
-    dx, dy = offset
-    side = 1 if dx >= 0 else -1
-    C.line(ctx, [(x,y),(x+dx*.48,y+dy),(x+dx,y+dy)], color, 2)
-    C.text(ctx, text, x+dx+12*side, y+dy+7, 23, color, align='l' if side > 0 else 'r')
+    wide = C.text_w(text, size)
+    drawn = clear_of or {'lines': [], 'boxes': []}
+
+    def place(dx, dy):
+        side = 1 if dx >= 0 else -1
+        left = x+dx+12*side - (wide if side < 0 else 0)
+        return side, (left, y+dy+7-size, wide, size*1.3), [(x, y), (x+dx*.48, y+dy), (x+dx, y+dy)]
+
+    def free(box, leader):
+        bx, by, bw, bh = box
+        if bx < margin or by < margin or bx+bw > C.W-margin or by+bh > C.H-margin:
+            return False
+        roomy = (bx-8, by-8, bw+16, bh+16)
+        if any(_crosses(p, q, roomy) for line in drawn['lines'] for p, q in zip(line, line[1:])):
+            return False
+        return not any(bx-8 < ox+ow and ox < bx+bw+8 and by-6 < oy+oh and oy < by+bh+6
+                       or any(_crosses(p, q, (ox, oy, ow, oh)) for p, q in zip(leader, leader[1:]))
+                       for ox, oy, ow, oh in drawn['boxes'])
+
+    # The place asked for first, then nearer to it before further from it, on its own side of the point before the other
+    # three. It depends on where the lines end up, never on how far one has come, so a callout does not jump.
+    sx, sy = 1 if offset[0] >= 0 else -1, 1 if offset[1] >= 0 else -1
+    wx, wy = max(24, abs(offset[0])), max(24, abs(offset[1]))
+    tries = [(abs(fx-1)*wx + abs(fy-1)*wy + (60 if mx < 0 else 0) + (40 if my < 0 else 0), (wx*fx*sx*mx, wy*fy*sy*my))
+             for fx in (1, .5, 1.5, 2.2, 3) for fy in (1, .6, 1.5, 2, 2.6, 3.4, 4.4, 5.5) for mx in (1, -1) for my in (1, -1)]
+    for dx, dy in [tuple(offset)] + [o for _, o in sorted(tries)]:
+        side, box, leader = place(dx, dy)
+        if free(box, leader):
+            C.line(ctx, leader, color, 2)
+            C.text(ctx, text, x+dx+12*side, y+dy+7, size, color, align='l' if side > 0 else 'r')
+            if clear_of is not None:
+                clear_of['boxes'].append(box)                   # the next callout keeps off this one
+            return box
+    raise ValueError(f'no clear place for the annotation {text!r}: give it another offset or fewer words')
+
+
+def _source(ctx, source, x, y, w, ink):
+    """the source line under a chart, on as many lines as the chart's width asks for"""
+    for i, line in enumerate(C.wrap('SOURCE: '+source, w, 21, 'mono')):
+        C.text(ctx, line, x, y+i*34, 21, ink, 'mono', align='l')
 
 
 def editorial_bars(ctx, box, rows, maximum, k, ink, quiet, highlight, source):
@@ -244,30 +320,43 @@ def editorial_bars(ctx, box, rows, maximum, k, ink, quiet, highlight, source):
             or maximum <= 0 or any(not math.isfinite(v) or not 0 <= v <= maximum for _, v in rows)):
         raise ValueError('bars require a source, a positive scale and finite values within that scale')
     from .data import hbars
-    hbars(ctx, box, [v for _, v in rows], C.clamp(k), labels=[n for n, _ in rows],
-          cols=(quiet, highlight), lead=len(rows)-1, text_col=ink, track=quiet,
+    x, y, w, h = box
+    size = h/len(rows)*.325                                     # hbars' own size, smaller where the names would push out the bars
+    places = max(_places(v) for _, v in rows)
+    words = max(C.text_w(n, size) for n, _ in rows) + size + C.text_w(f'{maximum:,.{places}f}', size)
+    size *= min(1, w*.6/words)
+    hbars(ctx, box, [v for _, v in rows], C.clamp(k), labels=[n for n, _ in rows], size=size, decimals=places,
+          cols=(quiet, highlight), lead=len(rows)-1, text_col=ink, track=None,
           vmax=maximum, show_values=True)
-    x, y, _, h = box
-    C.text(ctx, 'SOURCE: '+source, x, y+h+45, 21, ink, 'mono', align='l')
+    _source(ctx, source, x, y+h+45, w, ink)
+
+
+def _places(v):
+    """how many decimals a value needs to be printed as it is (two at most)"""
+    return next((p for p in (0, 1) if abs(round(v, p)-v) < 1e-9), 2)
 
 
 def editorial_chart(ctx, box, series, source, k, max_value, ink, quiet, highlight):
-    """Draw a factual comparison with a source, direct series labels and the highlighted line revealed last."""
+    """Draw a factual comparison with a source, labels on the lines that never overlap, the highlighted line last; returns its geometry.
+
+    What it returns is where everything ends up, whatever k is: {'ends': {name: the last point}, 'lines': [points],
+    'boxes': [each label's (x, y, w, h)]}. Give it to `annotate(..., clear_of=)`, so a callout keeps off all of it."""
     series = tuple((str(name), tuple(values)) for name, values in series)
     if (not isinstance(source, str) or not source.strip() or not series or not math.isfinite(max_value)
             or max_value <= 0 or any(len(v) < 2 or any(not math.isfinite(p) or not 0 <= p <= max_value
                                                        for p in v) for _, v in series)):
         raise ValueError('valid nonnegative series, chart maximum and a source are required')
     x, y, w, h = box
-    gutter = max(C.text_w(name, 24) for name, _ in series) + 100
+    said = [f'{name} {figure_text(values[-1])}' for name, values in series]
+    gutter = max(max(C.text_w(name, 24) for name, _ in series) + 100, max(C.text_w(s, 24) for s in said) + 40)
     if w <= gutter or h < 34 * len(series):
         raise ValueError('not enough room for direct labels')
     cw = w-gutter
-    for f in (0, .25, .5, .75, 1):
+    for f in (0, .25, .5, .75, 1) if h >= 104 else (0, .5, 1) if h >= 52 else (0, 1):     # the figures of the scale never touch
         yy = y+h*(1-f)
         C.line(ctx, [(x, yy), (x+cw, yy)], C.alpha(quiet, .65), 1)
-        C.text(ctx, f'{max_value*f:g}', x-10, yy+7, 18, ink, align='r')
-    endpoints = []
+        C.text(ctx, figure_text(max_value*f), x-10, yy+7, 18, ink, align='r')
+    lines, tones = [], []
     for i, (name, values) in enumerate(series):
         col = highlight if i == len(series)-1 else quiet
         progress = C.clamp(k) if i == len(series)-1 else 1
@@ -282,14 +371,61 @@ def editorial_chart(ctx, box, series, source, k, max_value, ink, quiet, highligh
             grown = min(1, progress/.06)                        # the pen comes down, it is not there at once
             C.line(ctx, pts[:j+1]+[tip], col, (6 if i == len(series)-1 else 3)*grown)
             C.circle(ctx, *tip, (7 if i == len(series)-1 else 4)*grown, col)
-        # Every label has its place from the start: the last one fades in as its line arrives and moves none of the others.
-        endpoints.append((pts[-1][1], name, values[-1], col, C.smooth(C.lin(progress, .88, 1))))
-    ordered = sorted(endpoints, key=lambda e: e[0])
-    last = y-34
-    for i, (yy, name, value, col, shown) in enumerate(ordered):
-        label = min(y+h-34*(len(ordered)-1-i), max(last+34, yy))
+        lines.append(pts)
+        tones.append((col, C.smooth(C.lin(progress, .88, 1))))
+    # Every label has its place from the start: the last one fades in as its line arrives and moves none of the others.
+    ends = [pts[-1][1] for pts in lines]
+    boxes = []
+    for yy, label, text, (col, shown) in zip(ends, label_spots(ends, y, y+h, 34), said, tones):
         if shown > .004:
             C.line(ctx, [(x+cw+6, yy), (x+cw+26, label)], C.alpha(col, shown), 1.5)
-            C.text(ctx, f'{name} {value:g}', x+cw+34, label+8, 24, C.alpha(ink, shown), align='l')
-        last = label
-    C.text(ctx, 'SOURCE: '+source, x, y+h+58, 21, ink, 'mono', align='l')
+            C.text(ctx, text, x+cw+34, label+8, 24, C.alpha(ink, shown), align='l')
+        boxes.append((x+cw+4, label-16, gutter-4, 31))
+    _source(ctx, source, x, y+h+58, w, ink)
+    return {'ends': {name: pts[-1] for (name, _), pts in zip(series, lines)}, 'lines': lines, 'boxes': boxes}
+
+
+# ---------------------------------------------------------------- the review page of the chart pieces
+TOWNS = (('Alder', (22, 24, 27, 29, 31, 33.5)), ('Birch', (31, 30, 32, 33, 33, 34)), ('Cedar', (12, 15, 21, 26, 30, 32.5)),
+         ('Dogwood', (40, 38, 37, 36, 35, 34.5)), ('Elm', (18, 18, 17, 16, 14, 12)), ('Hazel', (9, 9, 10, 10, 11, 11)),
+         ('Linden', (6, 9, 17, 29, 41, 46)))
+VISITS = (('Linden', 1284500), ('Dogwood', 964200), ('Hazel', 307900))
+
+
+def _parcel(ctx, x, y, s, color):
+    """a small parcel, the pictogram of the review page"""
+    C.rect(ctx, x, y+s*.2, s*.9, s*.7, color, s*.06)
+    C.rect(ctx, x+s*.36, y+s*.2, s*.18, s*.7, (1, 1, 1, .55))
+
+
+def _news_page(ctx, t=0.0):
+    """a newspaper page of made-up data: seven lines that end close together, two callouts, long numbers, a pictogram"""
+    from . import look
+    S = look.S()
+    look.backdrop(ctx, t, 'bg', pattern='none')
+    C.text(ctx, 'THE RIVER REGISTER', 110, 108, 26, S.ink, 'mono', 'l')
+    C.line(ctx, [(110, 134), (1810, 134)], S.ink, 3)
+    C.text(ctx, 'Linden overtakes every town on the river', 110, 226, C.fit_size('Linden overtakes every town on the river', 1700, 62, 'display'), S.ink, 'display', 'l')
+    C.text(ctx, 'Parcels a day, in thousands, over six years. The numbers are made up for this page.', 110, 290, 27, S.ink, 'text-medium', 'l')
+    made = editorial_chart(ctx, (170, 370, 960, 520), TOWNS, 'made-up figures, drawn to test the labels of this chart', 1, 50, S.ink, S.muted, S.primary)
+    last = made['lines'][-1]
+    annotate(ctx, last[3], 'The new bridge opens', (110, 64), S.primary, made)
+    annotate(ctx, made['lines'][4][4], 'Elm loses its ferry', (-110, 40), S.ink, made)
+    C.line(ctx, [(1200, 356), (1200, 960)], C.alpha(S.muted, .5), 1.5)
+    C.text(ctx, 'VISITS TO THE COUNTER', 1250, 384, 22, S.ink, 'mono', 'l')
+    editorial_bars(ctx, (1250, 410, 560, 190), VISITS[::-1], 1500000, 1, S.ink, S.muted, S.primary, 'made-up figures')
+    C.text(ctx, 'COUNTERS OPEN', 1250, 716, 22, S.ink, 'mono', 'l')
+    pictogram_rows(ctx, (1250, 740, 560, 170), (('Linden', 26), ('Dogwood', 19), ('Hazel', 7)), 4, _parcel, S.primary, S.ink, 25)
+    C.text(ctx, '1 parcel = 4 counters', 1250, 948, 21, S.ink, 'text-medium', 'l')
+
+
+if __name__ == '__main__':
+    import argparse
+    from . import style, styles
+    ap = argparse.ArgumentParser(description='the review page of the newspaper charts: labels, callouts, bars, pictograms')
+    ap.add_argument('png')
+    a = ap.parse_args()
+    style.load(styles.brand_of('editorial-chart'))
+    sf = cairo.ImageSurface(cairo.FORMAT_RGB24, C.W, C.H)
+    _news_page(cairo.Context(sf))
+    print(styles._save(sf, a.png))

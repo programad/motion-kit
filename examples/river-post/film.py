@@ -148,10 +148,9 @@ def _editorial(ctx, t):
     _words(ctx,'Minutes from the depot  /  illustrative measurements',153,405,45,b.ink,'text-medium')
     k = C.smooth(C.clamp(u/1.95))
     box = 205,485,950,264
-    L.editorial_chart(ctx, box, ROUTES, 'fictional River Post dispatch', k, 20, b.ink,b.muted,b.primary)
+    made = L.editorial_chart(ctx, box, ROUTES, 'fictional River Post dispatch', k, 20, b.ink,b.muted,b.primary)
     if u >= 1.98:
-        end = (205+950-100-max(C.text_w(n,24) for n,_ in ROUTES), 485+264*(1-11/20))
-        L.annotate(ctx,end,'Ferry levels off',(-151,-43),b.primary)
+        L.annotate(ctx,made['ends']['Ferry'],'Ferry levels off',(-151,-43),b.primary,made)
     _words(ctx,'FINAL CHECKPOINT',1240,488,26,b.ink,'mono')
     L.pictogram_rows(ctx,(1240,536,515,135),[(n,float(v[-1])) for n,v in ROUTES],4,_icon,b.primary,b.ink,28)
     _words(ctx,'1 parcel symbol = 4 minutes',1240,721,24,b.ink,'text-medium')

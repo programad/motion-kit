@@ -857,6 +857,13 @@ Also `progress` and `sparkline`. A very fast count gains a digit within one fram
 
 ![The data reel: counters, ring, gauge, progress, line chart, donut, ranking, timeline](docs/img/data-reel.jpg)
 
+For a chart with a source, as a newspaper prints it, `craftlooks.editorial_chart` writes each name at the end of its line
+and moves names that would touch apart, `craftlooks.annotate(..., clear_of=)` finds a callout a place off every line and
+label, and `craftlooks.editorial_bars` and `pictogram_rows` keep long numbers and names in their box
+(`python -m motionkit.craftlooks out/news.png` draws this page; its data is made up):
+
+![A newspaper page of made-up data: seven lines that end close together with their names apart, two callouts, bars, pictograms](docs/img/editorial-chart-labels.jpg)
+
 ## Camera moves
 
 One `Camera` moves every shot: eased keys, a punch and a shake on a hit, cuts. Six more moves are one call each:

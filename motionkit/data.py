@@ -205,18 +205,19 @@ def sparkline(ctx, box, values, k, col='secondary', lw=5):
 
 
 def hbars(ctx, box, values, k, labels=None, cols=('accent',), track='muted', gap=0.35, size=None, fname='text', text_col='ink',
-          lag=0.5, vmax=None, show_values=False, lead=None):
+          lag=0.5, vmax=None, show_values=False, lead=None, decimals=0):
     """a ranking of horizontal bars: they grow from the left one after the other (lag = how much they overlap) as k
     goes 0..1. labels sit left of the bars; show_values counts each bar's number at its end; lead = index of the
-    bar to draw in the next colour of cols (the one the film is about)"""
+    bar to draw in the next colour of cols (the one the film is about); decimals = the places its numbers show"""
     x, y, w, h = box
     n = len(values)
     row = h / n
     bh = row * (1 - gap)
     size = size if size is not None else bh * 0.5
     lw_ = max((C.text_w(s, size, fname) for s in labels), default=0) + size * 0.8 if labels else 0
-    bx, bw = x + lw_, w - lw_ - (size * 3.2 if show_values else 0)
     vmax = vmax if vmax is not None else (max(values) or 1.0)
+    room = max(size * 3.2, size * 0.5 + C.text_w(f'{max(vmax, *values):,.{decimals}f}', size, fname) * 1.08) if show_values else 0   # a long number stays in the box
+    bx, bw = x + lw_, w - lw_ - room
     for i, v in enumerate(values):
         t0 = lag * i / max(1, n - 1) if n > 1 else 0
         kk = C.out_cubic(C.lin(k, t0, t0 + 1 - lag))
@@ -231,7 +232,7 @@ def hbars(ctx, box, values, k, labels=None, cols=('accent',), track='muted', gap
             a = C.smooth(C.lin(k, t0, t0 + 0.25))
             C.text(ctx, labels[i], bx - size * 0.6, by + bh / 2 + size / 2, size, C.alpha(_col(text_col), a), fname, 'r')
         if show_values and kk > 0.02:
-            odometer(ctx, round(v) * kk, bx + ww + size * 0.5, by + bh / 2 + size / 2, size, text_col, fname, 'l',
+            odometer(ctx, round(v, decimals) * kk, bx + ww + size * 0.5, by + bh / 2 + size / 2, size, text_col, fname, 'l', decimals,
                      min_digits=len(str(int(abs(round(v))))), tight=True)
 
 
