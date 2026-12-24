@@ -2,6 +2,20 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-24 17:26 BRT · Claude Code cloud helper, Opus 5.6 · Open tickets checked; the brand over a day, a glitch on one hit, three hits of a drum stem
+- All 29 open tickets were read against the code of today. Small missing pieces were built for #27, #18, #22, #10 and #17:
+  - `motionkit/daynight.py` (#27): the brand's paper, ink and colours at any hour (`palette`, `at`), the ink that flips by
+    night, lamps that come on one after another, the glow by night. Its check: ink on paper 4.5 to 1 round the clock in every
+    style, no colour that jumps, and every scene with a window or a sky takes the hour. In `check_all` (`daynight`).
+  - `fx.glitch_hit` (#18): one call per hit; `python -m motionkit.fx out/strip.png` draws its strip.
+  - `motionkit.beats --strip` (#22): a camera punch on three hits over the onsets of the mix and the stem.
+  - The sample sheet of `glass-ui` (#10); `docs/CRAFT.md` says when to use which of the two picture swings (#17).
+- `docs/STYLES.md` was written again by its command: three styles were missing from it.
+- Checked: tests/, `check_all --quick`, `light`, `styles`; the contact sheets of light-reel, day-reel and fx-reel are the same
+  to the byte. Stills only: nothing was watched at speed or heard. No real song with a drum stem was at hand.
+- Stands: which tickets can be closed is for the owner. Next on #27: the scenes whose dial already is an evening light their
+  lamps with the dial, not with the hour; whether they should take the hour instead is the owner's call.
+
 ## 2026-12-21 22:35 BRT · Claude Code cloud thread, Opus 5.6 · Paying and phoning, out of an approved film
 - The film of the two entries below is approved. What another film can use is in the kit, drawn with the brand's look:
   `widgets.card_machine`, `widgets.receipt(up=True)` (it rises out of the machine's slot), `widgets.receipt_drift`,

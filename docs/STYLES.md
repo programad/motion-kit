@@ -181,6 +181,16 @@ Good for: music, events, campaigns, bold statements, an opening title.
 
 ![Duotone poster](img/style-duotone-poster.jpg)
 
+## Editorial Data Graphics
+
+`editorial-chart` · built · [style page](../styles/editorial-chart/style.md)
+
+Use `craftlooks.editorial_chart` for sourced comparisons with directly labeled endpoints and `craftlooks.pictogram_rows` for unit symbols. Pass actual observations and explicitly name illustrative data as such. The sampled series scale comes from the data; do not fabricate values in labels.
+
+Good for: explainers and rigorous comparisons.
+
+![Editorial Data Graphics](../examples/river-post/stills/editorial-chart.jpg)
+
 ## Editorial line
 
 `editorial-line` · built · [style page](../styles/editorial-line/style.md)
@@ -240,6 +250,16 @@ Frosted panels floating over slow coloured light: see-through fills, a thin ligh
 Good for: SaaS launches, app promos, keynote openers, pricing and feature films.
 
 ![Glass](img/style-glass.jpg)
+
+## Frosted Glass UI
+
+`glass-ui` · built · [style page](../styles/glass-ui/style.md)
+
+Use `craftlooks.glass_panel(ctx, (x,y,w,h), radius, blur, tint)` on the finished base of an image-backed shot before drawing its labels. It samples a padded device-space crop, blurs at half resolution, and clips only the true rounded panel. Overlapping calls deliberately read what has already been painted. Use the separate existing glass backdrop for colored lighting.
+
+Good for: product demos, dashboards, overlays.
+
+![Frosted Glass UI](img/style-glass-ui.jpg)
 
 ## Glitch
 
@@ -500,6 +520,16 @@ Shapes cut from coloured paper and laid on a sheet: every piece lifts a little, 
 Good for: explainers, children's stories, charity and public-interest films, recipes.
 
 ![Paper cutout](img/style-paper-cutout.jpg)
+
+## Cut-Paper Diorama
+
+`paper-diorama` · built · [style page](../styles/paper-diorama/style.md)
+
+Use `craftlooks.paper_layer(ctx, path, color, gap=...)` to give each cut-out its own fiber grain, lip and lifted shadow. The path callback builds the contour; add stable irregular points at tears and set `torn=True` for a light core. Use `holes=True` with compound paths for screen-lit shadow puppets. Move whole layers, not the seed.
+
+Good for: nature, tactile explainers, theatre.
+
+![Cut-Paper Diorama](../examples/river-post/stills/paper-diorama.jpg)
 
 ## Pastel candy
 
