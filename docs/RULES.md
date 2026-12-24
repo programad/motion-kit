@@ -109,7 +109,8 @@ broken; the others are for whoever writes the film (you, or Claude).
   `light.day(k)` eased over the shot. A flare fades as its light is covered (`light.covered`) or leaves the frame.
 - **The paper and the ink take the hour too** (`motionkit/daynight.py`). A film that goes from day to night draws its
   type, cards and line art inside `daynight.at(tau)` and its places inside `daynight.at(tau, place=True)`, with the same
-  number as `light.day`. At night the ink is a light line on dark paper. It turns in a third of a second while the paper
+  number as `light.day`. At night the ink is a light line on dark paper. It turns in 0.016 of a day (a third of a second in a
+  film that takes 20 s over the day) while the paper
   is a middle grey, when neither ink can be read: put a cut, or a moment with no words, there (`daynight.flipping`).
   Ink on paper keeps 4.5 to 1 at every other hour, in every style. Lamps and windows come on one after another
   (`daynight.lamp`), never together. **check** (`python -m motionkit.daynight`)
