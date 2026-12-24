@@ -145,8 +145,11 @@ def glass_panel(ctx, box, radius, blur, tint, seed=1):
     ctx.stroke()
 
 
-def paper_layer(ctx, path, color, gap=12, torn=False, seed=1, holes=False):
-    """Paint an irregular cut-card silhouette, lifted soft shadow, lit core edge and stable seeded fibres."""
+def paper_layer(ctx, path, color, gap=12, torn=False, seed=1, holes=False, turn=0.0):
+    """Paint an irregular cut-card silhouette, lifted soft shadow, lit core edge and stable seeded fibres.
+
+    turn = how far (radians) the context is rotated for this card, so its shadow still falls down the picture and its
+    upper edge is still the lit one when a limb swings or a card spins."""
     if gap < 0:
         raise ValueError('paper gap must not be negative')
     ctx.save()
@@ -154,7 +157,7 @@ def paper_layer(ctx, path, color, gap=12, torn=False, seed=1, holes=False):
         ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
     # A white core under the visible card stays brighter on top.
     ctx.save()
-    ctx.translate(1, gap * .55)
+    ctx.translate(math.cos(turn) + gap*.55*math.sin(turn), gap*.55*math.cos(turn) - math.sin(turn))
     for i in range(7, 0, -1) if gap else ():
         ctx.new_path()
         path(ctx)
@@ -188,7 +191,10 @@ def paper_layer(ctx, path, color, gap=12, torn=False, seed=1, holes=False):
             C.circle(ctx, xx, yy, 1.1, (1, .97, .85, .36))
     ctx.restore()
     ctx.append_path(shape)
-    edge = cairo.LinearGradient(x0, y0, x1, y1)
+    mx, my, dx, dy = (x0+x1)/2, (y0+y1)/2, (x1-x0)/2, (y1-y0)/2
+    if turn:                                                    # the same corner to corner light, turned back
+        dx, dy = dx*math.cos(turn) + dy*math.sin(turn), dy*math.cos(turn) - dx*math.sin(turn)
+    edge = cairo.LinearGradient(mx-dx, my-dy, mx+dx, my+dy)
     edge.add_color_stop_rgba(0, 1, .97, .87, .99 if torn else .78)
     edge.add_color_stop_rgba(.47, 1, .97, .87, .47)
     edge.add_color_stop_rgba(1, .27, .14, .10, .47)

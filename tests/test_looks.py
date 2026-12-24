@@ -1,10 +1,10 @@
-"""The looks that draw themselves: neon, comic, lines and charts come on by degrees; labels keep apart."""
-import os, re, unittest
+"""The looks that draw themselves: neon, comic, lines and charts come on by degrees; labels keep apart; card folds and hangs on pins."""
+import math, os, re, unittest
 
 import cairo
 import numpy as np
 
-from motionkit import comic, core as C, craftlooks, daynight, fx, lines, look, neon, scenes, steady, style
+from motionkit import comic, core as C, craftlooks, daynight, fx, lines, look, neon, papercraft, scenes, steady, style
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -128,6 +128,89 @@ class LabelsKeepApart(unittest.TestCase):
         self.assertClear(words(lambda ctx: craftlooks.annotate(ctx, (1850, 40), 'in the corner', (80, -60), self.INK)))
         with self.assertRaises(ValueError):
             craftlooks.annotate(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 9, 9)), (900, 500), 'too many words ' * 12, (80, -60), self.INK)
+
+
+class CardFoldsAndHangsOnPins(unittest.TestCase):
+    @staticmethod
+    def rows(angle, back=None, k=0.25):
+        """which rows of the picture a flap of 400 px standing on y = 800 covers, and its brightness"""
+        flap = lambda ctx: C.rect(ctx, 600, 400, 700, 400, (1, 1, 1, 1))
+        p = steady.picture(lambda ctx, t: papercraft.hinge(ctx, flap, (600, 800), (1300, 800), angle, back=back), 0, k).max(axis=2)
+        on = np.nonzero(p[:, int(900 * k)] > 8)[0]
+        return (on.min() / k, (on.max() + 1) / k, float(p[on, int(900 * k)].max())) if len(on) else None
+
+    def test_a_flap_folds_on_its_hinge(self):
+        self.assertEqual(self.rows(0.0), (400, 800, 255))
+        self.assertIsNone(self.rows(math.pi / 2))                                   # edge on
+        for deg in (30, 60, 80):
+            top, foot, light = self.rows(math.radians(deg))
+            self.assertAlmostEqual(foot, 800, delta=4)                              # the hinge stays where it is
+            self.assertAlmostEqual(top, 800 - 400 * math.cos(math.radians(deg)), delta=8)
+            self.assertLess(light, 250)
+        self.assertGreater(self.rows(0.5)[2], self.rows(1.2)[2])                    # darker the further it turns
+        top, foot, _ = self.rows(math.pi)
+        self.assertEqual((top, foot), (800, 1080))                                  # right over: it lies on the other side
+
+    def test_a_slanted_hinge_keeps_its_line(self):
+        a, b = (500, 300), (1100, 700)
+        pic = steady.picture(lambda ctx, t: papercraft.hinge(ctx, lambda c: C.line(c, [a, b], (1, 1, 1, 1), 20), a, b, 1.1, dark=0), 0, 0.25)
+        self.assertGreater(pic[int(500 * .25), int(800 * .25)].max(), 200)
+
+    def test_the_picture_behind_a_flap_stays_as_light_and_the_other_side_shows(self):
+        flap, green = (lambda c: C.rect(c, 600, 400, 700, 400, (1, 0, 0, 1))), (lambda c: C.rect(c, 600, 400, 700, 400, (0, 1, 0, 1)))
+
+        def draw(ctx, t):
+            C.rect(ctx, 0, 0, C.W, C.H, (0.5, 0.5, 0.5, 1))
+            papercraft.hinge(ctx, flap, (600, 800), (1300, 800), 2.5, back=green)
+        p = steady.picture(draw, 0, 0.25)
+        self.assertEqual(p[20, 20].tolist(), p[110, 200].tolist())                  # outside it, and where it stood
+        self.assertGreater(p[215, 225, 1], p[215, 225, 2] + 80)                     # green, not red, below the hinge
+
+    def test_a_page_opens_without_a_pop(self):
+        self.assertAlmostEqual(papercraft.rise(0), math.pi / 2)
+        self.assertAlmostEqual(papercraft.rise(1), 0)
+        flap = lambda c: craftlooks.paper_layer(c, lambda q: q.rectangle(600, 400, 700, 400), (0.8, 0.4, 0.3, 1))
+        self.assertEqual(steady.blobs(lambda ctx, t: papercraft.hinge(ctx, flap, (600, 800), (1300, 800), papercraft.rise(C.lin(t, 0.2, 0.9))), 0, 1.2), [])
+
+    def test_the_limbs_keep_their_lengths_and_a_foot_is_on_the_ground(self):
+        dist = lambda j, a, b: math.hypot(j[a][0] - j[b][0], j[a][1] - j[b][1])
+        poses = [papercraft.walk(i / 12) for i in range(12)] + [papercraft.wave(0.3), papercraft.bow(0.5), papercraft.bow(1), None]
+        for pose in poses:
+            j = papercraft.joints(600, pose, 300, 900)
+            for side in ('', 'back_'):
+                for a, b, bone in (('hip', side + 'knee', 'thigh'), (side + 'knee', side + 'ankle', 'shin'), ('shoulder', side + 'elbow', 'upper'), (side + 'elbow', side + 'hand', 'fore')):
+                    self.assertAlmostEqual(dist(j, a, b), papercraft.BONES[bone] * 600)
+            ink = steady.ink(lambda ctx, t: papercraft.puppet(ctx, 960, 900, 600, pose, one='ink'), 0, 0.5)
+            foot = np.nonzero(ink.max(axis=1) > 0.9)[0].max() * 2
+            self.assertAlmostEqual(foot, 900, delta=6)
+            m = papercraft.joints(600, pose, 300, 900, face=-1)
+            self.assertAlmostEqual(m['hand'][0], 600 - j['hand'][0])                # facing left is the mirror image
+        with self.assertRaises(KeyError):
+            papercraft.joints(600, dict(wing=3))
+        self.assertEqual(papercraft.joints(600, dict(knee=-30)), papercraft.joints(600, dict(knee=0)))   # a knee stops at straight
+
+    def test_a_walking_foot_does_not_slide(self):
+        h, travel = 600, papercraft.stride(600)
+        at = [travel * u + papercraft.joints(h, papercraft.walk(u))['ankle'][0] for u in np.linspace(0, 0.499, 20)]
+        self.assertLess(max(at) - min(at), 4)
+        at = [travel * u + papercraft.joints(h, papercraft.walk(u))['back_ankle'][0] for u in np.linspace(0.5, 0.999, 20)]
+        self.assertLess(max(at) - min(at), 4)
+
+    def test_the_shadow_falls_down_whichever_way_a_card_is_turned(self):
+        def low(turn):
+            def draw(ctx, t):
+                with C.at(ctx, 960, 540, rot=turn):
+                    craftlooks.paper_layer(ctx, lambda c: c.rectangle(-150, -150, 300, 300), (1, 1, 1, 1), 40, turn=turn)
+            a = steady.ink(draw, 0, 0.25)
+            return a[int(710 * .25), 240] - a[int(370 * .25), 240]
+        for turn in (0.0, math.pi / 2, math.pi, -math.pi / 2):
+            self.assertGreater(low(turn), 0.1, f'turned {turn:.2f}')
+
+    def test_a_shadow_puppet_lets_the_light_through(self):
+        ink = steady.ink(lambda ctx, t: papercraft.puppet(ctx, 960, 900, 700, dict(arm=-40), one='ink'), 0, 1.0)
+        x, y = papercraft.joints(700, dict(arm=-40), 960, 900)['hip']
+        self.assertLess(ink[int(y - 0.185 * 700), int(x + 0.044 * 700)], 0.5)       # a cut diamond
+        self.assertGreater(ink[int(y - 0.21 * 700), int(x + 0.02 * 700)], 0.95)     # and card beside it
 
 
 class GlitchOnAHit(unittest.TestCase):
