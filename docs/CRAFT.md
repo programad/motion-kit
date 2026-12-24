@@ -112,6 +112,11 @@ Aim for one visible effect every one to two seconds, and never an effect that me
 - **The camera is an actor** (`camera.py`): a slow push or pull on every shot is the floor. On top of it, by
   meaning: `crash` on the reveal, `follow` when a thing travels, `handheld` when it gets personal or tense, `roll`
   when something is wrong, `vertigo` for the moment of realisation (once a film), `orbit` to keep a long hold alive.
+- **The whole picture swings on a hit** like a page in space, for a beat or two on a chorus hit (once per chorus at
+  most). `CAM.project_on_hit(t)` is one line and the renderer does the rest: it moves in a little, so no edge shows, and
+  the outer rim of the picture is out of frame at the peak. `CAM.swing(t)` with `fx.tilt(fr, *CAM.swing_at(t))` in
+  `post()` crops nothing, and goes on past the edges as a mirror image: for a plain backdrop, not for one with words
+  near the edge. Keep the angle under 0.25 with type on screen.
 - **Feelings without a face change** (`vfx.emote`): one mark over a head on the word (`question`, `sweat`, `idea`,
   `anger`, `zzz`) reads faster than any expression at phone size. One at a time, and never on every line.
 - **The pen explains** (`lines.py`): in an explainer, a line that draws itself is the narrator's finger. `circle_it`
