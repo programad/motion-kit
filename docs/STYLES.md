@@ -551,6 +551,16 @@ Good for: night stories, lullabies, space for children, dreams, gentle music vid
 
 ![Pastel on black](img/style-pastel-on-black.jpg)
 
+## Patent Drawing
+
+`patent-drawing` · built · [style page](../styles/patent-drawing/style.md)
+
+Black ink from a ruling pen on old paper: numbered parts, a heavier line on the shadow side, tone made of ruled lines and dots.
+
+Good for: inventions, how a thing works, a mock-serious product story.
+
+![Patent Drawing](img/style-patent-drawing.jpg)
+
 ## Photocopy zine
 
 `photocopy-zine` · built · [style page](../styles/photocopy-zine/style.md)
