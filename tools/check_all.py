@@ -44,6 +44,7 @@ CHECKS = [
     ('props', ['-m', 'motionkit.props', '--check'], False),
     ('vehicles', ['-m', 'motionkit.vehicles', '--check'], False),
     ('workdesk', ['-m', 'motionkit.workdesk', '--check'], False),
+    ('daynight', ['-m', 'motionkit.daynight'], True),
     ('light', ['-m', 'motionkit.light', '--no-time'], False),
     ('liquid', ['-m', 'motionkit.liquid', '--no-time'], False),
     ('cloth', ['-m', 'motionkit.cloth'], False),

@@ -3,7 +3,7 @@ import os, unittest
 
 import numpy as np
 
-from motionkit import comic, core as C, craftlooks, lines, look, neon, scenes, steady, style
+from motionkit import comic, core as C, craftlooks, daynight, lines, look, neon, scenes, steady, style
 
 style.load(os.path.join(scenes.ROOT, 'examples', 'blank', 'brand.json'))
 
@@ -32,6 +32,31 @@ class ComesOnByDegrees(unittest.TestCase):
         self.assertLess(np.abs(end - late)[rest].mean(), 1.0)
         was = early[rest].max(axis=2) > 200
         self.assertGreater((end[rest].max(axis=2)[was] > 150).mean(), 0.95)     # the two others have not moved
+
+
+class HoursOfTheDay(unittest.TestCase):
+    def test_the_ink_flips_at_night_and_always_reads(self):
+        day, night = daynight.palette(0.5), daynight.palette(0.0)
+        self.assertGreater(style.luminance(day.paper), style.luminance(day.ink))
+        self.assertLess(style.luminance(night.paper), style.luminance(night.ink))
+        self.assertEqual(daynight.contrast_problems(), [])
+        self.assertEqual([n for n, tau in daynight.HOURS if daynight.flipping(tau)], [])
+
+    def test_the_brand_comes_back(self):
+        was = style.CURRENT
+        with daynight.at(0.9, place=True) as s:
+            self.assertIs(style.CURRENT, s)
+            self.assertNotEqual(s.paper, was.paper)
+        self.assertIs(style.CURRENT, was)
+
+    def test_lamps_come_on_one_by_one(self):
+        self.assertEqual(daynight.lamp_problems(), [])
+
+    def test_a_lit_window_keeps_its_light_while_the_walls_sink(self):
+        from motionkit import buildings
+        noon = buildings._warm()
+        with daynight.at(0.9, place=True):
+            np.testing.assert_allclose(buildings._warm(), noon)
 
 
 if __name__ == '__main__':

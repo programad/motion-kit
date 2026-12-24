@@ -20,8 +20,9 @@ from .vehicles import _rpoly, _tone, _glow
 
 
 def _warm():
+    """the light of a lamp or a lit window: the brand's accent, pale. A brand may name it `lit_window` (daynight does, so it stays bright while the walls sink)"""
     s = look.S()
-    return C.mixc(s.accent, s.paper, 0.45)
+    return s.colors.get('lit_window') or C.mixc(s.accent, s.paper, 0.45)
 
 
 def at_night(col, lit, k=0.5):

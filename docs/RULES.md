@@ -107,6 +107,12 @@ broken; the others are for whoever writes the film (you, or Claude).
 - **Light comes up and goes down, it does not switch.** A lamp turns on with `light.warm_up`, fails with
   `light.dying`, breathes with `light.flicker` and pulses on hits with `light.beat`; the hour moves with
   `light.day(k)` eased over the shot. A flare fades as its light is covered (`light.covered`) or leaves the frame.
+- **The paper and the ink take the hour too** (`motionkit/daynight.py`). A film that goes from day to night draws its
+  type, cards and line art inside `daynight.at(tau)` and its places inside `daynight.at(tau, place=True)`, with the same
+  number as `light.day`. At night the ink is a light line on dark paper. It turns in a third of a second while the paper
+  is a middle grey, when neither ink can be read: put a cut, or a moment with no words, there (`daynight.flipping`).
+  Ink on paper keeps 4.5 to 1 at every other hour, in every style. Lamps and windows come on one after another
+  (`daynight.lamp`), never together. **check** (`python -m motionkit.daynight`)
 - **The sun and the moon are far lights.** `light.day()` returns `Light(far=True)`, and its cast shadows, long
   shadows, rims and window patches run parallel across the frame. A lamp is near, and its shadows fan out from it.
   Never cast the sun as a lamp. A rim lights only the silhouette's outer edge toward the light, never an edge that

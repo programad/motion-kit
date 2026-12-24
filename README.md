@@ -709,6 +709,26 @@ never flicker, the day turns smoothly round the clock, the sun's shadows run par
 edge, each lamp leaves its own pool in the dark, a thing held before a light covers it) and prints what each call
 costs at 1920x1080. `window(..., opening=(x, y, w, h))` lets the light in only through a gap, such as between
 curtains.
+
+`motionkit/daynight.py` takes the brand itself through the day, by the same number as `light.day`:
+
+```python
+from motionkit import daynight
+with daynight.at(tau):                              # type, cards, line art: at night a light ink on dark paper
+    look.title(ctx, 'STILL HERE', 960, 300, 160, 'ink')
+with daynight.at(tau, place=True):                  # any scene of scenes/ at that hour
+    PARK.back(ctx, t, dial)
+k = daynight.lamp(tau, i, 5)                        # window i of 5: they come on one after another
+def post(fr, t): return daynight.glow(fr, tau)      # what is lit glows, by night only
+```
+
+![One street at seven hours: day, golden hour, sunset, the moment the ink flips, night, late night, dawn](docs/img/day-hours.jpg)
+
+A scene whose dial already runs from day to night (`city-street`, `park`, `living-room` and others) lights its own lamps
+with the dial: use the dial there, and `daynight.at` for the scenes that have no hour of their own.
+`python -m motionkit.daynight` checks the contrast of ink on paper round the clock in every style;
+`--sheet out/hours.png --scene park,map` draws any scene at the seven hours.
+
 [examples/light-reel](examples/light-reel/film.py) shows them, named on screen:
 
 ![The light reel: one day of one person, from the sun up over her house, the curtains opened on the morning patch, a cloud over the noon sun, a shaft in the woods and her hand over the sunset flare, to a switch and a dying lamp at night and the title under the next sunrise](docs/img/light-reel.jpg)
