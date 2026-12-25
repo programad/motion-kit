@@ -758,6 +758,35 @@ def clip_critters_alive():
     return dur, draw, None
 
 
+CUES = dict(owl=[(1.0, 'wave'), (3.2, 'hop'), (5.0, 'glad'), (6.6, 9.4, 'talk'), (10.0, 'startled'), (11.8, 15.4, 'dance')],
+            bee=[(1.6, 'glad'), (3.6, 'buzz'), (5.6, 8.2, 'talk'), (8.8, 'wave'), (10.4, 13.6, 'dance'), (14.2, 'startled')],
+            snail=[(2.0, 'curious'), (4.2, 'glad'), (6.0, 9.0, 'asleep'), (9.6, 'look_up'), (11.2, 14.2, 'dance'), (14.8, 'shy')])
+
+
+def clip_critters_cues():
+    """the three told what to do by name on one clock, as a Rive character's triggers and states are fired: each action is
+    acted and comes home, each state is on between two times, and their life (breath, looks, blinks) never stops under it"""
+    dur = 17.0
+    actors = []
+    for nm, x, sc in (('owl', 250, 0.74), ('bee', 660, 0.8), ('snail', 1040, 0.8)):
+        c = critters.Critter(nm, t1=dur, blink_at=[q[0] for q in CUES[nm]])
+        for q in CUES[nm]:
+            c.do(q[-1], q[0], until=q[1] if len(q) == 3 else None)
+        actors.append((c, x, sc, CUES[nm]))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for c, x, sc, cues in actors:
+            c.draw(cv, t, x, GROUND, sc)
+            for q in cues:                                           # the name of what it was told, while it does it
+                end = q[1] if len(q) == 3 else q[0] + 1.4
+                a = pulse(t, q[0], end, 0.25)
+                if a > 0.01:
+                    cv.text(q[-1], x, GROUND + 52, 26, 'ink', 'c', a)
+        label(cv, 'Told what to do, by name, on one clock')
+    return dur, draw, None
+
+
 def clip_critters():
     """an owl, a bee and a snail drawn one by one, each acting its poses with its own anatomy"""
     spots = (('owl', 250, 0.74, 0.0), ('bee', 660, 0.8, 0.6), ('snail', 1040, 0.8, 1.2))
@@ -1003,9 +1032,13 @@ def clip_arms():
                     'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
 
 
-CLIPS = dict(critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, beasts=clip_beasts, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+CLIPS = dict(critters_cues=clip_critters_cues, critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, beasts=clip_beasts, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    critters_cues='Each critter has a short list of what it can be told to do, the way a Rive character has triggers and states: '
+                  'actions (wave, hop, glad, startled...) are acted and come back to rest; states (talk, dance, asleep) are on '
+                  'between two times. Their breath, looks and blinks keep going underneath. New soft shading: blurred shades and '
+                  'a body lit from above.',
     critters_alive='Built the way Rive\'s character files are: poses a few frames apart on 16 to 27 channels, one ease, and every '
                    'part taking the beat a few frames after the part it hangs on. On top, as separate layers: a shift of weight, '
                    'looks with the eyes ahead of the head, and blinks that shut fast, hold, and pop open.',
@@ -1071,7 +1104,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', beasts='NEW: any number of legs', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(critters_cues='NEW: told what to do', critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', beasts='NEW: any number of legs', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

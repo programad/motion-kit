@@ -546,6 +546,25 @@ class Canvas:
         c = tuple(c)
         return (*c[:3], (c[3] if len(c) > 3 else 1.0) * a)
 
+    def soft(self, s, color, a=1.0, feather=10.0, n=None):
+        """fill a shape whose edge fades out over `feather` pixels, as Rive's feathered shading does: n copies of the
+        shape, from feather/2 outside its outline to feather/2 inside, each clear enough that the middle reaches a.
+        A shade drawn this way inside a body (clip to it first) reads as a rounded form, not as a flat patch."""
+        if feather <= 0.5:
+            return self.fill(s, color, a)
+        from .drawn import geom
+        from .puppet import to_shape
+        g = geom(s) if isinstance(s, Shape) else s
+        if g.is_empty:
+            return
+        n = n or int(min(max(feather / 3.0, 4), 14))                   # a step of about 3 px does not show as a ring
+        k = 1.0 - (1.0 - min(a, 0.98)) ** (1.0 / n)
+        for i in range(n):
+            d = feather * (0.5 - (i + 0.5) / n)
+            ring = g.buffer(d, quad_segs=4) if abs(d) > 0.05 else g
+            if not ring.is_empty:
+                self.fill(to_shape(ring), color, k)
+
 
 def _cmds(s):
     return s.cmds() if isinstance(s, Shape) else s

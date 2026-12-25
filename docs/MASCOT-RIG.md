@@ -621,6 +621,33 @@ point to point: about 40% smaller. The player has one sound for the whole page, 
 What it costs: the owl takes about 0.3 s a frame to draw (0.02 s before), because regions are worked out for every limb. The
 page plays recordings and is not slower.
 
+## Round 22: told what to do by name, and soft shading (25 Dec)
+
+The two ideas taken from the AI mascot service above, built for the owl, the bee and the snail.
+
+- **A repertoire** (`timeline.Repertoire`): a character's short list of what it can be told to do. Actions are one-shot
+  clips that start and end at rest (`timeline.act_clip` acts any pose: the face first, a small backing away, a touch
+  past the pose, a hold, home; each part a few frames after the part it hangs on). States are loops that are on
+  between two times (`timeline.held` holds a pose). A new action crossfades from the one before in 0.15 s, as Rive's
+  any-state transition does. Life (breath, weight, looks, blinks) keeps playing under both.
+
+      c = critters.Critter('owl')
+      c.can()                                    # {'actions': ['glad', 'hoot', 'hop', ...], 'states': ['asleep', 'dance', 'talk']}
+      c.do('wave', T.at('hello'))                # an action on a word
+      c.do('dance', T.bar_near(8.0), until=16.0) # a state from a bar to a time
+
+  `Repertoire.check()` finds an action that does not come home and a step that pops (far bigger than the steps
+  either side of it); `critters.py --check` runs it for all three. Clip: `lab.py --only critters_cues`.
+- **Soft shading**: `Canvas.soft` fills a shape whose edge fades over a number of pixels (copies of it grown and
+  shrunk, each a little clear; about 3 px a step so no ring shows). `Art.add(..., soft=)` and `Art.soften(colours, by)`
+  give a drawing's shades soft edges (a mark smaller than four feathers stays sharp). `Art.form` rounds the whole
+  body: a soft shade on the side it points to and, called again, a soft light on the other, worked out each frame from
+  the outline drawn, so it follows every pose and turn. `of=`/`after=` round a part painted again later (the owl's
+  head). `critters.SOFT` and `soft_look` set it for the three.
+- Lesson: an action played in place from a travel cycle runs at the cycle's own speed, which a crossing stretched; the
+  owl's hop seen from the front popped at 30 fps until it was played 1.8 times slower with its wings opening less.
+- Costs: the soft layers make a recorded page about twice as big (17 s of the three: 31 MB).
+
 ## How good it is (honest)
 
 - Checked as stills and strips, frame by frame for pops, with the numeric self-tests, and the page plays in a headless

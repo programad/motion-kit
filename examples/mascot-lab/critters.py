@@ -242,7 +242,7 @@ def owl():
     an.behind(('beak', 'jaw', 'mouth', 'tongue'))                     # a beak pointing away from us is behind the head
 
     # ---- head: painted again over the chest (it is in front of it when it tilts), a lighter crown with speckles, the facial disc (a heart: two round fields that meet in a point)
-    a.add('head', _cage(OWL_FRONT_HEAD), F, keys={'hside_r': _cage(OWL_SIDE_HEAD), 'hside_l': _cage(_left(OWL_FRONT_HEAD, OWL_SIDE_HEAD))})
+    a.add('head', _cage(OWL_FRONT_HEAD), F, name='head_over', keys={'hside_r': _cage(OWL_SIDE_HEAD), 'hside_l': _cage(_left(OWL_FRONT_HEAD, OWL_SIDE_HEAD))})
     a.add('crown', pen([(-120, -540, 40), (120, -540, 40), (70, -470, 30), (0, -452, 0), (-70, -470, 30)]), FL, clip='head', a=0.45)
     for dx, dy in ((-52, -500), (-20, -510), (16, -506), (50, -498), (-34, -486), (0, -492), (34, -484)):
         a.add('crown', oval(dx, dy, 6, 4.5, 10), 'owl_disc', clip='head', a=0.75)
@@ -407,6 +407,20 @@ class Critter:
         if life and blinks:
             self.show.shots('blink', tl.blink(), tl.blink_times(t1, seed, also=list(starts) + list(blink_at)))
         self._cache, self.lag = {}, None
+        self.rep = None
+
+    def can(self):
+        """what it can be told to do: {'actions': [...], 'states': [...]}"""
+        self.rep = self.rep or repertoire(self.name)
+        return self.rep.names()
+
+    def do(self, what, at, until=None):
+        """tell it to do something on the film's clock, before its first frame is drawn: an action at a time
+        (c.do('wave', T.at('hello'))) or a state from a time to another (c.do('dance', 8.0, until=16.0))"""
+        self.rep = self.rep or repertoire(self.name)
+        self.rep.cue(self.show, what, at, until=until)
+        self._cache, self.lag = {}, None
+        return self
 
     def acting(self, t):
         """the pose at t before the springs: the acting pose with every layer on it, a look added to where the head
@@ -813,6 +827,49 @@ def travel(name, u, span, cycles=None):
     return span * (k + go) / n, add
 
 
+def _once(clip, tail=14, slow=1.0):
+    """a looping cycle played once, `slow` times slower: its keys as they are, then home to rest over `tail` frames"""
+    n = int(round(clip.frames * slow))
+    c = tl.Clip(n + tail, loop=False, fps=clip.fps)
+    for chan, tr in clip.tracks.items():
+        for f, v, cv in tr:
+            c.key(chan, round(f * slow), v, cv)
+        rest = 1.0 if chan.rsplit('.', 1)[-1] in tl.SCALES and not chan.startswith('keys.') else 0.0
+        c.key(chan, 0, rest).key(chan, n + tail, rest)
+    c.delays = {k: round(v * slow) for k, v in clip.delays.items()}
+    return c
+
+
+def _chatter(name):
+    """talking with no voice track: the mouth opens and closes at an uneven pace, the head nods with it"""
+    c = tl.Clip(120)
+    _keys(c, 'keys.open', [(0, 0.0), (7, 0.8), (13, 0.2), (21, 0.9), (26, 0.1), (36, 0.7), (44, 0.0), (58, 0.0, 'hold'),
+                           (65, 0.9), (72, 0.3), (80, 0.8), (90, 0.0), (120, 0.0, 'hold')])
+    head = 'head' if name != 'snail' else 'head'
+    c.swing(head + '.rot', (-2.5, 2.5), 30)
+    c.swing(head + '.dy', (0.0, -3.0), 15)
+    c.stagger(ORDER[name])
+    return c
+
+
+def repertoire(name):
+    """what a critter can be told to do, by name, as a Rive character's view model (timeline.Repertoire): an action for
+    each of its poses (acted and back to rest), the owl's hop in place, and the states dance, talk and asleep"""
+    rest, poses = CAST[name][1], CAST[name][2]
+    rep = tl.Repertoire()
+    for n, p in poses.items():
+        if n not in ('rest', 'sleepy'):
+            rep.action(n, tl.act_clip(rest, p, ORDER[name], rest_yaw=REST_YAW[name]))
+    if name == 'owl':                                                # the hop in place: seen from the front its wings open
+        hop = _once(GO['owl'][0], slow=1.8)                                  # toward us, so they open less and less suddenly than
+        for ch in ('wing_l.rot', 'wing_r.rot', 'tip_l.rot', 'tip_r.rot'):    # when it hops past side on
+            hop.tracks[ch] = [(f, v * 0.55, 'ease' if cv in ('in', 'out') else cv) for f, v, cv in hop.tracks[ch]]
+        rep.action('hop', hop)
+    rep.state('dance', dance_clip(name)).state('talk', _chatter(name))
+    rep.state('asleep', tl.held(rest, poses['sleepy'], rest_yaw=REST_YAW[name]))
+    return rep
+
+
 def acted(name, plan, t, antic=10, move=26):
     """the pose at t from a plan [(time, pose)], acted the way a change of pose is keyed in Rive's files: the face
     changes first, the body backs away a little before it goes (anticipation), arrives a touch past the pose and
@@ -1122,7 +1179,7 @@ def check_one(name, pal):
 def check(pal):
     """every critter is one piece in every pose, look, dance frame, hop, flight and crawl frame, while it stands and
     looks around, and half way between two poses; it is animated the way Rive's characters are (`alive_enough`); a
-    snail's house is painted before its skin; a bee's mouth stays between its eyes through the turn; and each is
+    snail's house is painted before its skin; every action and state of its repertoire is clean; a bee's mouth stays between its eyes through the turn; and each is
     drawn right (`drawn_right`), has a front, a back and all its sides (`every_side`), and paints what is nearest (`layers`)"""
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(min(2 * len(CAST), os.cpu_count() or 1)) as pool:
@@ -1136,10 +1193,31 @@ def check(pal):
         xs = [x + p[n]['dx'] for n, x in (('eye_l', -41.0), ('mouth', 0.0), ('eye_r', 41.0))]
         if not xs[0] < xs[1] < xs[2]:
             bad.append(f'bee: mouth out of line with the eyes at {deg}')
+    for name in CAST:                                                # what it can be told to do starts and ends at rest, and never pops
+        bad += [f'{name}: {b}' for b in repertoire(name).check()]
     return bad
 
 
-OWL, BEE, SNAIL = owl(), bee.bee(), snail.snail()
+# soft shading, as Rive's feathered characters are lit: each drawing's own shades get a soft edge, and the whole body
+# (and the owl's head, painted again over its chest) is rounded by a soft shade underneath and a soft light on top
+SOFT = dict(owl=(('owl_f_shade', 'owl_disc_shade'), 14.0, 'owl_f_shade', 'owl_f_light', [('head', 'head_over')]),
+            bee=(('bee_f_shade', 'bee_f_light'), 14.0, 'bee_f_shade', 'bee_f_light', []),
+            snail=(('snail_skin_shade', 'snail_skin_light'), 14.0, 'snail_skin_shade', 'snail_skin_light', []))
+
+
+def soft_look(art, name):
+    """give a critter's drawing its soft shading (SOFT): soft-edged shades and a lit, rounded body"""
+    cols, by, shade, light, more = SOFT[name]
+    art.soften(set(cols), by)
+    art.form(shade, a=0.6, toward=(0.35, 1.0), depth=60, feather=70)
+    art.form(light, a=0.5, toward=(-0.4, -1.0), depth=45, feather=60)
+    for of, after in more:
+        art.form(shade, a=0.6, toward=(0.35, 1.0), depth=50, feather=60, of=of, after=after)
+        art.form(light, a=0.5, toward=(-0.4, -1.0), depth=40, feather=55, of=of, after=after)
+    return art
+
+
+OWL, BEE, SNAIL = soft_look(owl(), 'owl'), soft_look(bee.bee(), 'bee'), soft_look(snail.snail(), 'snail')
 CAST = dict(owl=(OWL, OWL_REST, OWL_POSES, OWL_FOLLOW, None), bee=(BEE, BEE_REST, BEE_POSES, BEE_FOLLOW, bee.alive),
             snail=(SNAIL, SNAIL_REST, SNAIL_POSES, SNAIL_FOLLOW, None))
 RESOLVE = dict(owl=owl_resolve, bee=bee.resolve, snail=snail.resolve)

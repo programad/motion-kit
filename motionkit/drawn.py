@@ -388,15 +388,32 @@ class Art:
         inward corners where they meet filled by a curve: body, head, ears, arms and feet become one animal"""
         self.items.append(dict(kind='skin', part=None, colour=colour, join=join, group=group))
 
+    def form(self, colour, a=0.35, toward=(0.0, 1.0), depth=60.0, feather=70.0, of=None, after=None):
+        """just after the one skin (and any form before it) in the paint order, under the marks drawn on it, round the whole body as a lit form: a soft shade inside the one skin's outline (the
+        last skin painted), on the side `toward` points to (x, y; y down is under), `depth` art units deep at its
+        middle, its edge fading over `feather` units. Called twice, with a light colour and the opposite side, it
+        gives the soft roundness of Rive's feathered characters. It follows every pose and turn: it is worked
+        out from the outline drawn in that frame. of = the name of a shape to round instead of the skin (a head painted
+        again over the body), after = the name of the shape it is painted just after (and after any form already there)."""
+        it = dict(kind='form', part=None, colour=colour, a=a, toward=toward, depth=depth, feather=feather, of=of)
+        if after:
+            at = [self.items.index(self.names[after])]
+            while at[-1] + 1 < len(self.items) and self.items[at[-1] + 1]['kind'] == 'form':
+                at.append(at[-1] + 1)
+        else:
+            at = [i for i, o in enumerate(self.items) if o['kind'] in ('skin', 'form') and o.get('group', 'skin') == 'skin' and not o.get('of')]
+        self.items.insert(at[-1] + 1 if at else len(self.items), it)
+
     def add(self, part, shape, colour, name=None, keys=None, clip=None, stroke=None, a=1.0, skin=None, tag=None,
-            group='skin', on=None, near=False):
-        """paint a shape with its part (on = a mode of its part's surface for this shape alone, see `on`): keys = {key name: the same outline redrawn}, clip = the name of a shape it
+            group='skin', on=None, near=False, soft=None):
+        """paint a shape with its part (soft = an edge that fades over this many art units: a shade that rounds a form,
+        Rive's feather) (on = a mode of its part's surface for this shape alone, see `on`): keys = {key name: the same outline redrawn}, clip = the name of a shape it
         stays inside (or several names), stroke = a line width instead of a fill, skin = True (part of the one skin, and painted here
         too) or 'only' (part of the skin only) or 'free' (part of the skin, joined with no filled corner: a tail), tag = worn only when the pose's `wear` names it,
         shape and a may be functions of the pose (see the module's text); keys need a drawn shape,
         near = a second copy of a part on the BACK (wings, a house), painted only while its side faces the lens: then it is in front of the body"""
         it = dict(kind='shape', part=part, shape=shape, colour=colour, keys=keys or {}, clip=clip, stroke=stroke, a=a,
-                  skin=skin, tag=tag, group=group, on=on, near=near)
+                  skin=skin, tag=tag, group=group, on=on, near=near, soft=soft)
         for k, s in it['keys'].items():
             assert s.ops == shape.ops, f'key {k!r} of {name or colour} has another structure'
         if name:
@@ -605,6 +622,29 @@ class Art:
                 for _ in on:
                     cv.unclip()
                 continue
+            if it['kind'] == 'form':
+                core, edge = getattr(self, '_core_g', None), self._core
+                if it.get('of'):
+                    edge, _ = self._seen(self.names[it['of']], pose, W)
+                    core = geom(edge) if edge is not None else None
+                if core is None or core.is_empty or not hasattr(cv, 'soft'):
+                    continue
+                from shapely import affinity
+                from .puppet import to_shape
+                tx, ty = it['toward']
+                n = math.hypot(tx, ty) or 1.0
+                d = it['depth'] * s
+                lit = affinity.translate(core, -tx / n * d, -ty / n * d)
+                band = core.difference(lit)                                # what the outline, moved away, leaves uncovered
+                if band.is_empty:
+                    continue
+                band = band.buffer(it['feather'] * s * 0.5, quad_segs=4).intersection(core.buffer(it['feather'] * s))
+                if band.is_empty:
+                    continue
+                cv.clip(edge)
+                cv.soft(to_shape(band), it['colour'], it['a'], it['feather'] * s)
+                cv.unclip()
+                continue
             if it['kind'] == 'skin':
                 from .puppet import circles, merge, to_shape
                 core, arms, free = [], [], []
@@ -726,17 +766,37 @@ class Art:
                     if it['stroke']:
                         cv.stroke(sh, it['colour'], lw, ba)
                     else:
-                        cv.fill(sh, it['colour'], ba)
+                        self._paint(cv, it, sh, ba, s)
                 cv.unclip()
             elif a >= 0.01:
                 if it['stroke']:
                     cv.stroke(sh, it['colour'], lw, a)
                 else:
-                    cv.fill(sh, it['colour'], a)
+                    self._paint(cv, it, sh, a, s)
             for c in clips:
                 cv.unclip()
             if wipe:
                 cv.unclip()
+
+    @staticmethod
+    def _paint(cv, it, sh, a, s):
+        """fill a shape item: sharp, or with its soft edge (its `soft` in art units, times the drawing's scale)"""
+        if it.get('soft') and hasattr(cv, 'soft') and len(sh.pts):
+            w, h = np.ptp(sh.pts, axis=0)
+            f = it['soft'] * s                                             # a mark smaller than four feathers stays sharp
+            cv.soft(sh, it['colour'], a, f) if f > 1.0 and min(w, h) > 4.0 * f else cv.fill(sh, it['colour'], a)
+        else:
+            cv.fill(sh, it['colour'], a)
+
+    def soften(self, colours, by):
+        """give every shape already added in one of these colours a soft edge of `by` art units (a whole drawing's
+        shades at once). Returns how many it softened."""
+        n = 0
+        for it in self.items:
+            if it['kind'] == 'shape' and not it.get('stroke') and it['colour'] in colours and not it.get('skin'):
+                it['soft'] = by
+                n += 1
+        return n
 
     def count(self):
         """how much drawing there is: shapes, vertices-worth of points, parts, limbs"""

@@ -2,6 +2,14 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 12:45 BRT · Claude Code cloud, Opus 5.5 · Mascots told what to do by name; soft shading
+- `timeline.Repertoire`, `act_clip`, `held`, `delta`: named actions and states on a film's clock, life under them.
+  `Critter.do()` / `can()`. `Canvas.soft`, `Art.soften`, `Art.form` (soft-edged shades, a body lit from above).
+  Owl, bee and snail use both. New lab clip `critters_cues`; `tests/test_acting.py`. Notes: `docs/MASCOT-RIG.md`, round 22.
+- Checked: tests (137), `check_all --quick`, `critters.py --check`, `lab.py --pops` on the new clip and `critters_alive`
+  (none). Stills and strips looked at; not watched at speed.
+- Next: the owner's verdict on the preview; then stronger or weaker shading as he says, and the same for other mascots.
+
 ## 2026-12-25 12:20 BRT · Claude Code cloud, Opus 5.5 · What an AI Rive mascot service builds
 - Studied Move (frommove.com): its published `.riv` files read with the Rive parser and played in `@rive-app/canvas` 2.x.
   Findings in `docs/MASCOT-RIG.md`, "What an AI mascot service puts in its Rive files". No code changed.

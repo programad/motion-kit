@@ -247,6 +247,142 @@ class Show:
         return out
 
 
+def delta(rest, pose, rest_yaw=0.0):
+    """what a pose adds to the rest pose, as clip channels {'part.prop': value}: turns and moves as differences,
+    squashes as ratios, morph keys as 'keys.name', which way it faces and looks as 'turn.yaw' and 'turn.gaze'"""
+    out = {}
+    for part in set(rest) | set(pose):
+        a, b = rest.get(part), pose.get(part)
+        if part in ('yaw', 'gaze'):
+            ra = (rest_yaw if part == 'yaw' else 0.0) if a is None else a
+            if b is not None and abs(b - ra) > 1e-9:
+                out['turn.' + part] = b - ra
+            continue
+        if not isinstance(a if a is not None else b, dict):
+            continue                                                  # hands, wear, hide: not a channel
+        a, b = a or {}, b or {}
+        for prop in set(a) | set(b):
+            if part != 'keys' and prop in SCALES:
+                v = b.get(prop, 1.0) / (a.get(prop, 1.0) or 1.0)
+                if abs(v - 1.0) > 1e-9:
+                    out[part + '.' + prop] = v
+            else:
+                v = b.get(prop, 0.0) - a.get(prop, 0.0)
+                if abs(v) > 1e-9:
+                    out[part + '.' + prop] = v
+    return out
+
+
+def act_clip(rest, pose, order=None, hold=48, antic=10, move=26, back=30, rest_yaw=0.0):
+    """a one-shot clip that acts a pose and comes back to rest, the way a change of pose is keyed in Rive's files: the
+    face changes first, the body backs away a little (antic frames), goes, arrives a touch past the pose and settles
+    (move frames), holds it, and goes home over `back` frames. order = {part: frames} makes each part take the move a
+    few frames after the part it hangs on. The clip starts and ends at rest, so it can be fired at any time."""
+    ch = delta(rest, pose, rest_yaw)
+    go = antic + move
+    c = Clip(go + hold + back + max(list((order or {}).values()) + [0]) + 2, loop=False)
+    for name, v in ch.items():
+        scale = name.rsplit('.', 1)[-1] in SCALES and not name.startswith('keys.')
+        at = (lambda k, v=v: 1.0 + (v - 1.0) * k) if scale else (lambda k, v=v: v * k)
+        if name.startswith('keys.'):                                  # the face: straight there, no backing away
+            c.key(name, 0, 0.0).key(name, 12, v).key(name, go + hold, v, 'hold').key(name, go + hold + back, 0.0)
+        elif name.startswith('turn.'):                                # a turn: no backing away, arrives a touch past
+            c.key(name, 0, 0.0).key(name, go, v, (0.12, 0.5, 0.3, 1.1)).key(name, go + hold, v, 'hold')
+            c.key(name, go + hold + back, 0.0)
+        else:
+            c.key(name, 0, at(0.0)).key(name, antic, at(-0.11)).key(name, go, at(1.0), (0.12, 0.5, 0.3, 1.1))
+            c.key(name, go + hold, at(1.0), 'hold').key(name, go + hold + back, at(0.0))
+    if order:
+        c.stagger({k: v for k, v in order.items() if k not in ('keys', 'turn')})
+    return c
+
+
+def held(rest, pose, rest_yaw=0.0):
+    """a looping clip that only holds a pose (a state such as asleep): fade it in and out with Show.play"""
+    c = Clip(60)
+    for name, v in delta(rest, pose, rest_yaw).items():
+        c.key(name, 0, v)
+    return c
+
+
+class Repertoire:
+    """a character's short list of what it can be told to do, as a Rive character's view model is: ACTIONS are
+    one-shot clips fired by name at a time (wave, hop, laugh), STATES are loops that are on between two times
+    (dancing, talking, asleep). The character's life (breath, looks, blinks) keeps playing under both.
+
+        rep = Repertoire().action('wave', act_clip(rest, wave_pose)).state('dance', dance)
+        rep.cue(show, 'wave', T.at('hello'))                  # fired on a word
+        rep.cue(show, 'dance', T.bar_near(8.0), until=16.0)   # on from a bar to a time
+
+    A new action crossfades from the one before in `fade` seconds (Rive's any-state transition), so firing one
+    while another plays never jumps."""
+
+    def __init__(self, fade=0.15, state_fade=0.35):
+        self.actions, self.states = {}, {}
+        self.fade, self.state_fade = fade, state_fade
+
+    def action(self, name, clip):
+        """add a one-shot action (a clip that starts and ends at rest)"""
+        self.actions[name] = clip
+        return self
+
+    def state(self, name, clip):
+        """add a state (a looping clip)"""
+        self.states[name] = clip
+        return self
+
+    def names(self):
+        """{'actions': [...], 'states': [...]}: what this character can be told to do"""
+        return dict(actions=sorted(self.actions), states=sorted(self.states))
+
+    def cue(self, show, name, at, until=None, fade=None):
+        """put an action (at a time) or a state (from `at` to `until`, or to the end) on a show"""
+        if name in self.actions:
+            show.play('act', self.actions[name], at=at, fade=self.fade if fade is None else fade)
+        elif name in self.states:
+            f = self.state_fade if fade is None else fade
+            show.play('state.' + name, self.states[name], at=at, fade=f)
+            if until is not None:
+                show.play('state.' + name, None, at=until, fade=f)
+        else:
+            raise KeyError(f'{name!r} is not in this repertoire: {self.names()}')
+        return show
+
+    def plan(self, show, cues):
+        """cue many: [(time, name)] for actions, [(start, end, name)] for states"""
+        for c in cues:
+            if len(c) == 2:
+                self.cue(show, c[1], c[0])
+            else:
+                self.cue(show, c[2], c[0], until=c[1])
+        return show
+
+    def check(self, step=0.6):
+        """what is wrong: an action that does not start and end at rest, or a clip that pops: moves between two frames by
+        more than `step` (degrees or art units; a 20th of that for squashes and keys) and four times more than it
+        moves in the frames either side"""
+        bad = []
+        for kind, clips in (('action', self.actions), ('state', self.states)):
+            for name, c in clips.items():
+                if kind == 'action' and c.loop:
+                    bad.append(f'action {name!r} loops: an action is played once')
+                n = c.frames + max(list(c.delays.values()) + [0])
+                for chan in c.tracks:
+                    rest = 1.0 if chan.rsplit('.', 1)[-1] in SCALES and not chan.startswith('keys.') else 0.0
+                    if kind == 'action':
+                        for f in (0, n):
+                            if abs(c.value(chan, f) - rest) > 1e-6:
+                                bad.append(f'action {name!r}: {chan} is not at rest at frame {f}')
+                    vals = [c.value(chan, f) for f in range(n + 1)]
+                    d = [abs(b - a) for a, b in zip(vals, vals[1:])] + [0.0]
+                    low = step / 20 if (chan.startswith('keys.') or rest == 1.0) else step
+                    for f in range(len(d) - 1):                     # a pop: a step far bigger than the steps either side of it
+                        if d[f] > low and d[f] > 4.0 * max(d[f - 1] if f else 0.0, d[f + 1]):
+                            bad.append(f'{kind} {name!r}: {chan} jumps by {d[f]:.3f} at frame {f + 1}')
+                            break
+        return bad
+
+
 def blink(key='blink', close=8, hold=8, open_=10, pop=0.12, settle=14):
     """a blink as Rive's characters blink (frames at 60 fps): the lid shuts fast, stays shut long enough to be seen,
     opens, and the eye pops a little wider than normal before it settles. Read from spotify_kids_demo.riv
@@ -401,6 +537,33 @@ def check():
     ck = beat_clock(bt, 30)
     if abs(ck(1.1) * 60 - 60) > 1e-9 or abs(ck(0.25) * 60 - 15) > 1e-9:
         bad.append('the beat clock does not put beats on their frames')
+    rest = {'body': dict(rot=2.0), 'head': {}, 'yaw': 10.0}
+    wave = {'body': dict(rot=12.0, sy=1.1), 'head': dict(dy=-6.0), 'keys': {'glad': 1.0}, 'yaw': 40.0}
+    d = delta(rest, wave)
+    if abs(d['body.rot'] - 10.0) > 1e-9 or abs(d['body.sy'] - 1.1) > 1e-9 or abs(d['turn.yaw'] - 30.0) > 1e-9 or d['keys.glad'] != 1.0:
+        bad.append('delta does not give what a pose adds to the rest: %r' % (d, ))
+    rep = Repertoire().action('wave', act_clip(rest, wave, order={'head': 6})).state('dance', c).state('asleep', held(rest, wave))
+    if rep.check():
+        bad.append('a clean repertoire fails its check: %r' % (rep.check(), ))
+    a = act_clip(rest, wave, order={'head': 6})
+    top = min(a.value('body.rot', f) for f in range(0, 20))
+    if not top < -0.5 or not max(a.value('body.rot', f) for f in range(30, 45)) > 10.0:
+        bad.append('an act does not back away first and arrive past the pose')
+    sh = rep.plan(Show(), [(1.0, 'wave'), (1.3, 'wave'), (2.0, 4.0, 'dance')])
+    v = [sh.at(i / 60).get('body', {}).get('rot', 0.0) for i in range(0, 360)]
+    own = max(abs(a.value('body.rot', f + 1) - a.value('body.rot', f)) for f in range(a.frames))
+    if max(abs(x - y) for x, y in zip(v, v[1:])) > 1.2 * own:
+        bad.append('firing an action over another, or a state, jumps')
+    if abs(sh.at(5.5).get('body', {}).get('rot', 0.0)) > 1e-6:
+        bad.append('an action or a state does not end')
+    broken = Repertoire().action('bad', Clip(30, loop=False).key('body.rot', 0, 0.0).key('body.rot', 10, 9.0))
+    if not broken.check():
+        bad.append('an action that never comes home passes the check')
+    try:
+        rep.cue(Show(), 'fly', 1.0)
+        bad.append('an unknown action is accepted')
+    except KeyError:
+        pass
     return bad
 
 
