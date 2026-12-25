@@ -2,6 +2,12 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 12:20 BRT · Claude Code cloud, Opus 5.5 · What an AI Rive mascot service builds
+- Studied Move (frommove.com): its published `.riv` files read with the Rive parser and played in `@rive-app/canvas` 2.x.
+  Findings in `docs/MASCOT-RIG.md`, "What an AI mascot service puts in its Rive files". No code changed.
+- Owner's choice: learn from it only, no subscription. Next, if asked: a `life` layer under keyed `acts` fired by name,
+  and soft (feathered) shading for mascots.
+
 ## 2026-12-24 19:10 BRT · Claude Code cloud helper, Opus 5.6 · Two looks: transit map, and blueprint with its patent sister
 - #11: `motionkit/transit.py`: `Net` takes grid points and station names and finds the bends (0, 45, 90 degrees), the lanes of
   lines that share a stretch, the rings and a clear place for every name; `draw(k)` grows it, `train` and `ride` run on it,

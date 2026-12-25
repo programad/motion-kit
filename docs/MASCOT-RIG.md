@@ -634,6 +634,26 @@ page plays recordings and is not slower.
 - The owl, the bee and the snail turn all the way round, but each is still placed by hand, shape by shape. The forms in
   space make the turn cheap, not the design.
 
+## What an AI mascot service puts in its Rive files (studied 25 Dec)
+
+Move (frommove.com) makes a mascot from a sentence or a picture and sells it as a `.riv` file, an MP4 or a GIF. Its own
+site plays the `.riv` files it publishes. Those were read with the same parser as Rive's samples and played in
+`@rive-app/canvas` 2.x (high level, `autoBind: true`, headless Chromium). Numbers only; none of their art or code is here.
+
+- **One drawn view, soft shading.** 100 to 360 shapes per character, 10 to 220 bones, and shade drawn as blurred
+  (feathered) shapes, not as flat darker ones. A character turns only a little: three-quarters when it walks, its
+  back during a spin jump. The look comes from the drawing and the shading, as it did in Rive's own files.
+- **A short list of named actions.** Each character has a view model with a few states (walking, talking,
+  listening) and triggers (wave, celebrate, laugh, get scared, love, poke). An app or a timeline sets the state
+  or fires a trigger, and that is all it controls.
+- **Life in a script, acts in keys.** Each file carries a compiled Luau script (Rive Scripting) that runs all the
+  time: springs, a look that follows a target, blinks, small random changes. The acts are keyed animations on bones.
+  The cast on the site's stage is drawn entirely by scripts: one for limbs drawn as paths, one for joints that
+  reach (IK), one for a hand that grips, a large one for acting.
+- **What it costs us nothing to take:** the same split for our mascots, `life` (always on, procedural) under `acts`
+  (keyed, fired by name on the film's clock with `T.at`), with a short action list per character; and soft
+  shading (a blurred shade shape clipped to the body) instead of a flat darker one.
+
 ## Next steps (each can be its own thread)
 
 1. **Watch the preview at speed with sound**, then fix what the eye finds (mouth timing, ear springiness).
