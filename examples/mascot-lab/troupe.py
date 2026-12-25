@@ -197,11 +197,17 @@ def arm(p, side, shoulder, upper, lower, radii, colour, hand, hand_r, bands=(), 
     return a
 
 
-def shoulders(at, half, r, colour, shade, arms):
-    """a pair of round shoulders across the top of a chest at `at`, `half` to each side: the arms grow out of them (their
-    roots inside), so an arm is one piece with the body instead of a stick standing beside it"""
-    return Tube([np.asarray(at, float) + (0, -half, 4), np.asarray(at, float) + (0, 0, -4), np.asarray(at, float) + (0, half, 4)], (r, r + 6, r),
-                colour, under=(shade, 0.3), soft=SOFT, kids=arms)
+def shoulders(at, half, r_mid, r_end, colour, shade, arms, drop=7.0):
+    """the slope from the base of the neck down to each arm: one form that is as thick as the chest in the middle and as
+    thin as the arm at its ends, where the arms grow out (each arm's root is the end's centre, so no knob shows)"""
+    at = np.asarray(at, float)
+    return Tube([at + (0, -half, drop), at + (0, 0, -2), at + (0, half, drop)], (r_end, r_mid, r_end),
+                colour, under=(shade, 0.2), soft=SOFT, kids=arms)
+
+
+def shoulder_at(at, half, side, drop=7.0):
+    """where an arm's root sits on shoulders(at, half): the end of the slope on that side"""
+    return np.asarray(at, float) + (0, side * half, drop)
 
 
 def legs(p, hip_y, hip_w, foot_w, upper, lower, radii, colour, shoe, shoe_r, bands=(), shoe_long=20.0, stride=60.0, lift=26.0, soft=SOFT, shade=None, shoe_shade=None, dress=None):
@@ -358,8 +364,9 @@ def nina(p):
                                            strokes(f + (L * 0.4, 0, -2), r, 20, 70, [[(-7, -4), (0, 0), (7, -4)], [(-7, 4), (0, 8), (7, 4)]], 'paper', 2.2)])
     hip = np3(0, 0, -106 + dy)
     torso_pts = [hip, hip + (1, 0, -50 * breath), hip + (2, 0, -92)]
-    arms = [arm(p, sg, hip + (0, sg * 38, -80), 44, 40, (15, 12, 11), 'ni_skin', 'ni_skin', 13, bands=[(0.0, 0.34, 'ni_shirt')]) for sg in (-1, 1)]
-    yoke = shoulders(hip + (1, 0, -80), 38, 17, 'ni_shirt', 'ni_shirt_shade', arms)
+    top = hip + (1, 0, -84)
+    arms = [arm(p, sg, shoulder_at(top, 34, sg), 44, 40, (15, 12, 11), 'ni_skin', 'ni_skin', 13, bands=[(0.0, 0.34, 'ni_shirt')]) for sg in (-1, 1)]
+    yoke = shoulders(top, 34, 30, 15, 'ni_shirt', 'ni_shirt_shade', arms)
     h = hip + (4, 0, -176)
     hair_back = Tube([h + (-18, 0, -10), h + (-20, 0, -8)], (78, 80), 'ni_hair', soft=SOFT, under=('ni_hair_shade', 0.25))
     puffs = [Tube([h + (-12, sg * 62, -58), h + (-18, sg * 76, -66)], (34, 36), 'ni_hair', soft=SOFT, under=('ni_hair_shade', 0.3), gloss=('ni_hair_light', 0.5),
@@ -399,8 +406,9 @@ def otto(p):
                                            strokes(f + (L * 0.3, 0, -2), r, 15, 70, [[(-6, -6), (0, -3), (6, -6)], [(-6, 1), (0, 4), (6, 1)]], 'paper', 2.0)])
     hip = np3(0, 0, -236 + dy)
     torso_pts = [hip, hip + (2, 0, -74 * breath), hip + (4, 0, -156)]
-    arms = [arm(p, sg, hip + (0, sg * 44, -144), 88, 84, (16, 12, 11), 'ot_sweater', 'ot_skin', 13, bands=[(0.86, 1.0, 'ot_sweater_shade')]) for sg in (-1, 1)]
-    yoke = shoulders(hip + (3, 0, -144), 44, 19, 'ot_sweater', 'ot_sweater_shade', arms)
+    top = hip + (3, 0, -148)
+    arms = [arm(p, sg, shoulder_at(top, 42, sg), 88, 84, (16, 12, 11), 'ot_sweater', 'ot_skin', 13, bands=[(0.86, 1.0, 'ot_sweater_shade')]) for sg in (-1, 1)]
+    yoke = shoulders(top, 42, 34, 16, 'ot_sweater', 'ot_sweater_shade', arms)
     h = hip + (8, 0, -244)
     face = [q for sg in (-1, 1) for q in eye(h, 50, sg * 25, 6, 8, 9, p, lid='ot_skin')]
     glasses = [spot(h, 50, sg * 25, 6, [(oval(0, 0, 16, 15), 'paper', 0.18, None), (oval(0, 0, 16, 15), 'ot_glass', 1.0, 3.2)], thick=9.0) for sg in (-1, 1)]

@@ -629,6 +629,9 @@ broken; the others are for whoever writes the film (you, or Claude).
   probably exaggerating... do we really need that, or just in some specific mascots or situations?" Rules:
   - **A limb grows out of a mass of the body**: an arm's root sits inside a round shoulder (`troupe.shoulders`, a yoke
     whose kids are the arms), a leg's inside the hip. An arm that starts beside a narrow torso reads as stuck on.
+    The owner, next: "The arm sockets look like balls." So the shoulder is a **slope**, not a ball: one form as thick as
+    the chest at the neck and as thin as the arm at its end, the arm's root at the end's centre (`troupe.shoulders`,
+    `troupe.shoulder_at`). Nothing round may stick out past the line from the neck to the arm.
   - **A grown character is dressed before it is shown**: fur, stripes, stitches and toes drawn on its forms
     (`troupe.strokes`), tufts, claws, soles and laces, a collar, a strap, a print. Bare balls and tubes read as a test.
   - **Blush is an expression, not a face**: none at rest; only in the few actions that mean it (laugh, cheer, shy).

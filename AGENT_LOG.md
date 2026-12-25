@@ -2,6 +2,12 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 17:35 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: shoulders as a slope, not balls
+- Owner: "The arm sockets look like balls." `troupe.shoulders` is now one form from the neck (chest thick) down to
+  each arm (arm thin), with the arm's root at its end (`troupe.shoulder_at`). Rule added to the twenty-second remarks.
+- Checked: `troupe.py --check` (nina, otto), close-up stills before and after at 0, 35, 70, 90 degrees and in actions.
+  Page re-recording. Next: the owner's verdict.
+
 ## 2026-12-25 16:50 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: limbs on shoulders, more detail, less blush
 - Owner on the troupe preview: limbs look disconnected; some characters too simple; pink cheeks overused; the page
   did not seem to load.
