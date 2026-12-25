@@ -7,8 +7,8 @@ Calls made for the owner, with the options that were not taken, so any of them c
 ### The four example films with flickers are rendered again, with their seams (#40)
 - **Chosen:** Kerfuffle, One User, There's a Goat on My Car and the three thank-yous are rendered again without the
   one-frame changes, and with the seam that three of them got on 17 Dec: an iris at 15.4 s in Kerfuffle, a clock wipe at
-  129.3 s in One User, a dissolve at 133.3 s in the goat film. The owner approved the films before those seams and has
-  not judged them; the calls were left to the agent.
+  129.3 s in One User, a dissolve at 133.3 s in the goat film. The owner approved the films before those seams; told
+  where each one is, the owner accepted the new versions the same day.
 - **Not taken:** plain cuts at the three places (they were the approved version, but the craft check asks a film over 20 s
   for one designed seam). To go back: empty that film's `SEAMS`, give it the check's exception, render and replace it.
 

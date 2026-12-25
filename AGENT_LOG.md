@@ -2,6 +2,11 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 16:22 BRT · Claude Code cloud thread, Opus 5.6 · The four example films accepted, masters stored
+- The owner accepted the new Kerfuffle, One User, There's a Goat on My Car and the three Thank you versions, with their
+  seams (`docs/decisions.md`, 25 Dec). The six 1080p masters are in the owner's own storage, sizes checked to the byte.
+- Deleted: previews, superseded web copies and working copies. Nothing of #40 is left open.
+
 ## 2026-12-25 15:00 BRT · Claude Code cloud thread, Opus 5.5 · A troupe of seven varied mascots
 - Owner: the acting of round 22 "feels right"; now variety: other animals, little monsters, little humans, tall humans.
 - `examples/mascot-lab/troupe.py`: Gloop (one-eyed monster), Bramble (tall shaggy monster), Wisp (ghost), Nina (child),
