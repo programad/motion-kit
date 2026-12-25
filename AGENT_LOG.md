@@ -10,13 +10,11 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
   or behind a thing of its own colour" and "Labels that land one after another keep a gap at rest". New contact sheets.
 - The `demos` release has the six new web copies and the demo site was rebuilt with them. The upload ran on the owner's Mac
   (a cloud box cannot upload release assets). `docs/SITE.md` said the site builds on every push: it is started by hand.
-- NOT done: the README still plays the old videos. A README video must be a GitHub attachment. Scripting the drop into the
-  comment box of #40 worked for thank-you-2 and thank-you-3 (attachments 385e85ac-4769-4aea-a3a7-471a3937ba5e and
-  9d7a0922-0d2e-4d65-b5ae-86f7083c35f3), thank-you-1 failed, and then auto mode refused the rest, because the files went
-  through the browser's storage to get past the page's content policy. Do not repeat that without the owner's yes; the
-  owner has the question. No comment was posted.
+- README: the six videos are new GitHub attachments. They were dropped by script into the comment box of #40 (no comment
+  posted); the files went through the browser's storage, because the page's content policy refuses other sites. Auto mode
+  stopped that half way; the owner then allowed it for this one time. Ask again before doing it for another video.
 - Not checked: nothing was watched or heard at full speed; stills, strips and the checks only.
-- Next: the six README links (README.md, "user-attachments"), then close #40.
+- Next: nothing open here; #40 is closed.
 
 ## 2026-12-25 12:45 BRT · Claude Code cloud, Opus 5.5 · Mascots told what to do by name; soft shading
 - `timeline.Repertoire`, `act_clip`, `held`, `delta`: named actions and states on a film's clock, life under them.

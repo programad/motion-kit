@@ -10,7 +10,7 @@ Three example films, three looks, one engine. Press play to watch one; open "Eve
 
 **Kerfuffle**, a promo ad: outlined stickers, hard shadows (55 s)
 
-https://github.com/user-attachments/assets/38b53325-1a92-435d-a811-4cabd7f5309c
+https://github.com/user-attachments/assets/090ec478-35ba-4c53-b48d-800bb9cfd66c
 
 <details><summary>Every shot</summary>
 
@@ -20,7 +20,7 @@ https://github.com/user-attachments/assets/38b53325-1a92-435d-a811-4cabd7f5309c
 
 **One User**, a song video: no outlines, coloured offset shadows, moving lyrics (3 min)
 
-https://github.com/user-attachments/assets/133e205a-cb17-4c3b-ad6e-8be15965abf5
+https://github.com/user-attachments/assets/2fb34c2d-1402-4346-a98c-e3de5db4ad27
 
 <details><summary>Every shot</summary>
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/133e205a-cb17-4c3b-ad6e-8be15965abf5
 
 **There's a Goat on My Car**, a song video: shaded forms that look lit, a sky from dawn to night (2 min 20 s)
 
-https://github.com/user-attachments/assets/e96e5af9-8dda-466a-9007-722f053447ed
+https://github.com/user-attachments/assets/ad9e5aa1-26e3-40b8-9b8a-d1070d6be4ac
 
 <details><summary>Every shot</summary>
 
@@ -206,13 +206,13 @@ default and a limit; one row of data is one version.
 Three versions of [examples/thank-you](examples/thank-you/), a 15 s thank-you from a made-up community platform
 to its customers, one row each of `customers.csv`. The first one:
 
-https://github.com/user-attachments/assets/e20d064a-b862-4516-93a2-65a5fa9dcf92
+https://github.com/user-attachments/assets/4b644a79-a949-43f4-9589-8926764726e8
 
 <details><summary>The other two versions</summary>
 
-https://github.com/user-attachments/assets/935b6319-adff-45e7-8f9d-3c8d097962d2
+https://github.com/user-attachments/assets/385e85ac-4769-4aea-a3a7-471a3937ba5e
 
-https://github.com/user-attachments/assets/a505b8d8-743e-4f03-860f-5a9c7b051b45
+https://github.com/user-attachments/assets/9d7a0922-0d2e-4d65-b5ae-86f7083c35f3
 
 </details>
 
