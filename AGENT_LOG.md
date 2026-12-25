@@ -12,7 +12,6 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 - Checked: tests, `check_all --quick`, `troupe.py --check`, `lab.py --pops` on both clips (none); stills and full-size
   frames looked at. Not watched at speed.
 - Next: the owner's verdict on the preview; then the weakest look first (the cat's socks, the ghost's lower body).
->>>>>>> 62bd502 (A troupe of seven varied mascots (two monsters, a ghost, a child, a tall man, a cat, a penguin), soft shading on grown limbs)
 
 ## 2026-12-25 14:50 BRT · Claude Code cloud thread, Opus 5.5 · Demo site: own player, one film at a time, new look
 - `site/` redesigned: dark page, a hero that plays a muted reel cut from every film, big film cards, study sheets that
