@@ -148,9 +148,27 @@ def mouth(h, r, above, w, p, lip='mouth', teeth=0, fang=False, around=0.0):
     return spot(h, r, around, above, out, thick=3.0)
 
 
-def cheek(h, r, around, above, w, colour, a=0.55):
-    """a soft blush on a ball"""
-    return spot(h, r, around, above, [(oval(0, 0, w, 0.62 * w), colour, a, None)], thick=2.5)
+def strokes(h, r, around, above, lines, colour, w=3.0, a=1.0):
+    """short curved marks drawn on a ball (fur, stripes, stitches, toes): lines = [[(x, y), (x, y), (x, y)], ...]"""
+    return spot(h, r, around, above, [(pen([(x, y, 0 if i in (0, len(ln) - 1) else None) for i, (x, y) in enumerate(ln)], closed=False), colour, a, w)
+                                      for ln in lines], thick=3.5)
+
+
+def tuft(root, d, long, r, colour, shade=None, bend=(0, 0, 0)):
+    """a pointed lock of fur or feathers growing from root along d, bent a little by bend"""
+    root, d, b = np.asarray(root, float), np.asarray(d, float), np.asarray(bend, float)
+    d = d / (np.linalg.norm(d) or 1.0)
+    return Tube([root, root + d * long * 0.55 + b * 0.5, root + d * long + b], (r, r * 0.6, max(r * 0.12, 1.5)), colour, soft=SOFT,
+                under=(shade, 0.3) if shade else None)
+
+
+def cheek(h, r, around, above, w, colour, a=0.55, p=None):
+    """a soft blush on a ball: an expression, not make-up. It shows only as much as keys.blush says (a laugh, a cheer,
+    shyness), so at rest a face has none"""
+    k = ((p or {}).get('keys') or {}).get('blush', 0.0)
+    if k <= 0.02:
+        return spot(h, r, around, above, [(oval(0, 0, w, 0.62 * w), colour, 0.0, None)], thick=2.5)
+    return spot(h, r, around, above, [(oval(0, 0, w, 0.62 * w), colour, min(k, 1.0) * a * 0.8, None)], thick=2.5)
 
 
 # ------------------------------------------------------------------------------- arms and legs
@@ -179,7 +197,14 @@ def arm(p, side, shoulder, upper, lower, radii, colour, hand, hand_r, bands=(), 
     return a
 
 
-def legs(p, hip_y, hip_w, foot_w, upper, lower, radii, colour, shoe, shoe_r, bands=(), shoe_long=20.0, stride=60.0, lift=26.0, soft=SOFT, shade=None, shoe_shade=None):
+def shoulders(at, half, r, colour, shade, arms):
+    """a pair of round shoulders across the top of a chest at `at`, `half` to each side: the arms grow out of them (their
+    roots inside), so an arm is one piece with the body instead of a stick standing beside it"""
+    return Tube([np.asarray(at, float) + (0, -half, 4), np.asarray(at, float) + (0, 0, -4), np.asarray(at, float) + (0, half, 4)], (r, r + 6, r),
+                colour, under=(shade, 0.3), soft=SOFT, kids=arms)
+
+
+def legs(p, hip_y, hip_w, foot_w, upper, lower, radii, colour, shoe, shoe_r, bands=(), shoe_long=20.0, stride=60.0, lift=26.0, soft=SOFT, shade=None, shoe_shade=None, dress=None):
     """two legs from hips at height hip_y to feet on the ground: they step with walk and go, bend when the body sinks
     (body.dy) and leave the ground in a hop (feet.dy)"""
     out = []
@@ -192,6 +217,8 @@ def legs(p, hip_y, hip_w, foot_w, upper, lower, radii, colour, shoe, shoe_r, ban
         hip = np3(0, sg * hip_w, hip_y + dy)
         c = _far(p, sg * 30.0, colour, shade or colour, 0.5)
         sh = Tube([foot + (-0.3 * shoe_long, 0, 0), foot + (shoe_long, 0, 1.5)], (shoe_r, shoe_r * 0.95), shoe, soft=soft, under=(shoe_shade or shoe + '_shade', 0.25))
+        if dress:                                                      # laces, soles, claws: whatever this one's feet wear
+            sh.kids = list(dress(foot, sg, shoe_r, shoe_long))
         if up < 0:
             swing(sh, foot, -0.5 * up, 'l')
         out.append(leg(hip, foot + (0, 0, -0.4 * shoe_r), upper, lower, (1, 0.05 * sg, 0), radii, c, bands=bands, kids=[sh], soft=soft))
@@ -234,19 +261,24 @@ def gloop(p):
     breath = 1.0 + 0.012 * wave(t, 3.2)
     dy = ch(p, 'body', 'dy')
     c = np3(0, 0, -118 + dy)
-    kids = legs(p, -70, 30, 34, 34, 34, (22, 19, 17), 'gl', 'gl_shade', 21, shoe_long=14, stride=40, lift=22, shade='gl_shade', shoe_shade='gl_deep')
+    kids = legs(p, -70, 30, 34, 34, 34, (22, 19, 17), 'gl', 'gl_shade', 21, shoe_long=14, stride=40, lift=22, shade='gl_shade', shoe_shade='gl_deep',
+                dress=lambda f, sg, r, L: [Tube([f + (L + 2, a, 4), f + (L + 12, 1.3 * a, 9)], (6, 3.5), 'gl_horn', soft=SOFT) for a in (-11, 0, 11)])
     h = c
     face = eye(h, 96 * breath, 0, 16, 34, 36, p, iris='gl_iris', lid='gl') + [
             brow(h, 96 * breath, 0, 46, 24, p, 'gl_deep', 1, thick=8),
             mouth(h, 96 * breath, -22, 34, p, lip='mouth', teeth=2),
-            cheek(h, 96 * breath, 46, -8, 15, 'gl_cheek'), cheek(h, 96 * breath, -46, -8, 15, 'gl_cheek')]
+            cheek(h, 96 * breath, 46, -8, 15, 'gl_cheek', p=p), cheek(h, 96 * breath, -46, -8, 15, 'gl_cheek', p=p)]
     horns = [Tube([h + (-6, sg * 44, -70), h + (-10, sg * 62, -104), h + (-4, sg * 66, -126)], (17, 12, 6), 'gl_horn', bands=[(0.3, 0.42, 'gl_horn_ring')], soft=SOFT) for sg in (-1, 1)]
     spots = [spot(h, 96 * breath, az, el, [(oval(0, 0, rr, 0.8 * rr), 'gl_spot', 1.0, None)], thick=3.0) for az, el, rr in
              ((150, 40, 16), (-150, 30, 12), (180, 0, 18), (120, -20, 10), (-120, 10, 14), (165, 62, 9))]
-    tail = Tube([h + (-80, 0, 50), h + (-112, 0, 50), h + (-128, 0, 28)], (14, 9, 7), 'gl', soft=SOFT, under=('gl_shade', 0.3))
+    tail = Tube([h + (-80, 0, 50), h + (-112, 0, 50), h + (-128, 0, 28)], (14, 9, 7), 'gl', soft=SOFT, under=('gl_shade', 0.3),
+                kids=[tuft(h + (-128, 0, 28), (-0.3, 0, -1), 18, 8, 'gl_deep')])
+    hair = [tuft(h + (-4, l, -92), (0.15 * l / 12, l / 30, -1), 34 - abs(l) * 0.4, 9, 'gl_deep', bend=(8, 0, 0)) for l in (-12, 0, 12)]
+    freckles = [spot(h, 96 * breath, sg * az, el, [(oval(0, 0, 3, 3), 'gl_deep', 0.7, None)], thick=3.0) for sg in (-1, 1) for az, el in ((30, -2), (36, 4), (40, -5))]
+    belly = spot(h, 96 * breath, 0, -48, [(oval(0, 0, 44, 26), 'gl_light', 0.8, None)] + [(pen([(x, -8, 0), (x, 0, None), (x, 8, 0)], closed=False), 'gl_shade', 0.6, 2.5) for x in (-18, 0, 18)], thick=2.5)
     arms = [arm(p, sg, h + (6, sg * 82, 12), 30, 30, (15, 13, 12), 'gl', 'gl', 14) for sg in (-1, 1)]
     body = Tube([c + (0, 0, 10), c], (92 * breath, 96 * breath), 'gl', under=('gl_shade', 0.3), gloss=('gl_light', 0.55), soft=SOFT,
-                kids=horns + arms + [tail] + face + spots)
+                kids=horns + hair + arms + [tail, belly] + face + spots + freckles)
     lean(body, p, np3(0, 0, -30))
     root = Tube([np3(0, 0, -64 + dy), np3(0, 0, -70 + dy)], (40, 40), 'gl', soft=SOFT, under=('gl_shade', 0.3), kids=kids + [body])
     return squash(root, p)
@@ -258,11 +290,17 @@ def bramble(p):
     t = p.get('t', 0.0)
     breath = 1.0 + 0.014 * wave(t, 3.6)
     dy = ch(p, 'body', 'dy')
-    kids = legs(p, -96, 38, 44, 50, 48, (30, 26, 22), 'br', 'br_shade', 24, shoe_shade='br_dark', shoe_long=24, stride=64, lift=26, shade='br_shade')
+    kids = legs(p, -96, 38, 44, 50, 48, (30, 26, 22), 'br', 'br_shade', 24, shoe_shade='br_dark', shoe_long=24, stride=64, lift=26, shade='br_shade',
+                dress=lambda f, sg, r, L: [Tube([f + (L + 4, a, 6), f + (L + 18, 1.2 * a, 14)], (6, 2.5), 'br_horn', soft=SOFT) for a in (-14, 0, 14)])
     hip = np3(0, 0, -112 + dy)
     torso_pts = [hip + (0, 0, 0), hip + (2, 0, -110 * breath), hip + (4, 0, -220)]
     h = hip + (6, 0, -262)
     arms = [arm(p, sg, hip + (0, sg * 78, -190), 84, 84, (28, 22, 20), 'br', 'br_dark', 22) for sg in (-1, 1)]
+    for a in arms:                                                     # shaggy fur where the arm bends, and claws on the hand
+        elbow, hand = a.P[len(a.P) // 2], a.P[-1]
+        a.kids += [tuft(elbow + (-6, 0, 0), (-0.7, 0.3 * np.sign(elbow[1]), 0.5), 30, 13, 'br', 'br_shade'),
+                   tuft(elbow + (-4, 0, 10), (-0.6, 0.5 * np.sign(elbow[1]), 0.8), 24, 10, 'br', 'br_shade')]
+        a.kids += [Tube([hand + (10, k, 12), hand + (16, 1.2 * k, 26)], (5, 2), 'br_horn', soft=SOFT) for k in (-9, 0, 9)]
     tufts = [Tube([h + (f, l, -40), h + (f * 1.1, l * 1.25, -86), h + (f * 1.2 + 6, l * 1.4, -100)], (16, 10, 3), 'br', soft=SOFT, under=('br_shade', 0.3))
              for f, l in ((10, -14), (-6, 8), (-22, -4), (4, 26))]
     horns = [Tube([h + (-10, sg * 50, -42), h + (-8, sg * 84, -66), h + (6, sg * 96, -96), h + (24, sg * 86, -110)], (16, 13, 9, 5), 'br_horn',
@@ -270,11 +308,17 @@ def bramble(p):
     face = [q for sg in (-1, 1) for q in eye(h, 70, sg * 20, 10, 15, 17, p, iris='br_iris', lid='br')]
     face += [brow(h, 70, sg * 22, 34, 14, p, 'br_dark', sg, thick=8) for sg in (-1, 1)]
     face += [mouth(h, 70, -26, 30, p, lip='mouth', fang=True), spot(h, 70, 0, -6, [(oval(0, 0, 10, 7), 'br_dark', 1.0, None)], thick=3.0)]
-    head = Tube([h + (-4, 0, 6), h], (64, 70), 'br', under=('br_shade', 0.3), gloss=('br_light', 0.4), soft=SOFT, kids=tufts + horns + face)
+    ears = [Tube([h + (-8, sg * 60, -6), h + (-12, sg * 86, -10), h + (-14, sg * 104, -22)], (16, 10, 3), 'br', soft=SOFT, under=('br_shade', 0.4)) for sg in (-1, 1)]
+    head = Tube([h + (-4, 0, 6), h], (64, 70), 'br', under=('br_shade', 0.3), gloss=('br_light', 0.4), soft=SOFT, kids=tufts + horns + ears + face)
     turn_head(head, p, h + (-10, 0, 50))
     shag = [Tube([hip + (14, sg * 56, -206), hip + (20, sg * 92, -196), hip + (16, sg * 104, -176)], (20, 12, 4), 'br', soft=SOFT, under=('br_shade', 0.4)) for sg in (-1, 1)]
     torso = Tube(torso_pts, (66, 74 * breath, 68), 'br', under=('br_shade', 0.3), soft=SOFT, kids=arms + shag + [head])
-    torso.kids.append(spot(hip + (2, 0, -100), 72, 0, 4, [(oval(0, 0, 42, 66), 'br_belly', 1.0, None)], thick=3.0))
+    torso.kids.append(spot(hip + (2, 0, -100), 72, 0, 4, [(oval(0, 0, 42, 66), 'br_belly', 1.0, None)] +
+                           [(pen([(x - 4, y - 8, 0), (x, y, None), (x + 3, y + 8, 0)], closed=False), 'br_light', 0.9, 3.0)
+                            for x, y in ((-18, -34), (6, -40), (-6, -12), (18, -14), (-20, 12), (4, 16), (18, 40), (-8, 42))], thick=3.0))
+    torso.kids += [strokes(hip + (2, 0, -110), 72, sg * az, el, [[(-4, -12), (2, 0), (-2, 12)], [(8, -6), (12, 6), (8, 16)]], 'br_shade', 3.5, 0.9)
+                   for sg in (-1, 1) for az, el in ((70, 20), (80, -20), (120, 5), (150, 30))]
+    torso.kids += [tuft(hip + (-50, 0, -40 - 40 * i), (-1, 0, 0.4), 24, 12, 'br', 'br_shade') for i in range(3)]
     lean(torso, p, hip)
     root = Tube([hip + (0, 0, 10), hip], (58, 62), 'br', soft=SOFT, under=('br_shade', 0.3), kids=kids + [torso])
     return squash(root, p)
@@ -289,11 +333,15 @@ def wisp(p):
     h = np3(0, 0, -230 + fl)
     tail = [h + (0, 0, 40), h + (-10, 0, 96), h + (-34 - 0.3 * trail, 0.4 * trail, 136), h + (-70 - trail, 0.9 * trail, 150), h + (-92 - trail, 1.3 * trail, 132)]
     face = [q for sg in (-1, 1) for q in eye(h, 78, sg * 26, 10, 14, 19, p, lid='ws')]
-    face += [mouth(h, 78, -16, 15, p), cheek(h, 78, 42, -4, 13, 'ws_cheek', 0.7), cheek(h, 78, -42, -4, 13, 'ws_cheek', 0.7)]
+    face += [mouth(h, 78, -16, 15, p), cheek(h, 78, 42, -4, 13, 'ws_cheek', 0.7, p=p), cheek(h, 78, -42, -4, 13, 'ws_cheek', 0.7, p=p)]
     arms = [arm(p, sg, h + (6, sg * 60, 42), 24, 24, (12, 10, 9), 'ws', 'ws', 11, mitten=False) for sg in (-1, 1)]
     curl = Tube([h + (-2, 0, -74), h + (-4, 6, -98), h + (6, 12, -108)], (11, 7, 4), 'ws', soft=SOFT)
-    body = Tube(tail, (72, 66, 46, 26, 10), 'ws', soft=SOFT)
-    head = Tube([h + (0, 0, 10), h], (72, 78), 'ws', under=('ws_shade', 0.16), gloss=('paper', 0.6), soft=SOFT, kids=face + arms + [curl, body])
+    end = tail[-2]
+    wisps = [Tube([tail[1] + (-30, 40 * k, 20), tail[1] + (-50 - 0.3 * trail, 62 * k + 0.3 * trail, 46), tail[1] + (-58 - 0.5 * trail, 70 * k + 0.5 * trail, 64 - 8 * abs(k))],
+                  (24, 15, 4), 'ws', soft=SOFT, under=('ws_shade', 0.2)) for k in (-1, 1)]
+    body = Tube(tail, (72, 66, 46, 26, 10), 'ws', soft=SOFT, kids=wisps)
+    swirl = [strokes(h, 78, az, el, [[(-10, 6), (-4, -6), (8, -6), (10, 4), (2, 8)]], 'ws_cheek', 3.0, 0.45) for az, el in ((60, 30), (-150, 20), (130, -10))]
+    head = Tube([h + (0, 0, 10), h], (72, 78), 'ws', under=('ws_shade', 0.16), gloss=('paper', 0.6), soft=SOFT, kids=face + swirl + arms + [curl, body])
     lean(head, p, h + (0, 0, 60))
     return squash(head, p)
 
@@ -304,24 +352,35 @@ def nina(p):
     t = p.get('t', 0.0)
     dy = ch(p, 'body', 'dy')
     breath = 1.0 + 0.012 * wave(t, 3.0)
-    kids = legs(p, -98, 20, 24, 38, 36, (16, 13, 12), 'ni_skin', 'ni_shoe', 15, bands=[(0.0, 0.36, 'ni_shorts'), (0.78, 1.0, 'paper')], shoe_long=18, stride=48, lift=24, shade='ni_skin_shade')
+    kids = legs(p, -98, 20, 24, 38, 36, (16, 13, 12), 'ni_skin', 'ni_shoe', 15, bands=[(0.0, 0.3, 'ni_shorts'), (0.3, 0.36, 'ni_shorts_shade'), (0.78, 1.0, 'paper')],
+                shoe_long=18, stride=48, lift=24, shade='ni_skin_shade',
+                dress=lambda f, sg, r, L: [Tube([f + (-0.3 * L, 0, r * 0.62), f + (L + 2, 0, r * 0.62)], (r * 0.5, r * 0.45), 'paper', soft=SOFT),
+                                           strokes(f + (L * 0.4, 0, -2), r, 20, 70, [[(-7, -4), (0, 0), (7, -4)], [(-7, 4), (0, 8), (7, 4)]], 'paper', 2.2)])
     hip = np3(0, 0, -106 + dy)
     torso_pts = [hip, hip + (1, 0, -50 * breath), hip + (2, 0, -92)]
-    arms = [arm(p, sg, hip + (0, sg * 46, -84), 42, 40, (14, 12, 11), 'ni_skin', 'ni_skin', 13, bands=[(0.0, 0.32, 'ni_shirt')]) for sg in (-1, 1)]
+    arms = [arm(p, sg, hip + (0, sg * 38, -80), 44, 40, (15, 12, 11), 'ni_skin', 'ni_skin', 13, bands=[(0.0, 0.34, 'ni_shirt')]) for sg in (-1, 1)]
+    yoke = shoulders(hip + (1, 0, -80), 38, 17, 'ni_shirt', 'ni_shirt_shade', arms)
     h = hip + (4, 0, -176)
     hair_back = Tube([h + (-18, 0, -10), h + (-20, 0, -8)], (78, 80), 'ni_hair', soft=SOFT, under=('ni_hair_shade', 0.25))
-    puffs = [Tube([h + (-12, sg * 62, -58), h + (-18, sg * 76, -66)], (34, 36), 'ni_hair', soft=SOFT, under=('ni_hair_shade', 0.3), gloss=('ni_hair_light', 0.5)) for sg in (-1, 1)]
+    puffs = [Tube([h + (-12, sg * 62, -58), h + (-18, sg * 76, -66)], (34, 36), 'ni_hair', soft=SOFT, under=('ni_hair_shade', 0.3), gloss=('ni_hair_light', 0.5),
+                  kids=[strokes(h + (-18, sg * 76, -66), 36, sg * 60 + az, el, [[(-8, -2), (-2, -8), (6, -6), (6, 2)]], 'ni_hair_light', 3.0, 0.8)
+                        for az, el in ((0, 20), (30, -10), (-30, 30), (60, 40))]) for sg in (-1, 1)]
+    ties = [Tube([h + (-8, sg * 52, -40), h + (-10, sg * 56, -46)], (11, 10), 'ni_shoe', soft=SOFT, under=('ni_shoe_shade', 0.3), gloss=('paper', 0.4)) for sg in (-1, 1)]
+    freckles = [spot(h, 80, sg * az, el, [(oval(0, 0, 2.4, 2.4), 'ni_skin_shade', 0.9, None)], thick=3.0) for sg in (-1, 1) for az, el in ((36, -14), (42, -9), (47, -15))]
     fringe = spot(h, 80, 0, 50, [(pen([(-62, 8, 10), (-30, -24, None), (30, -24, None), (62, 8, 10), (34, 2, None), (12, 18, 6), (-6, 4, None), (-30, 16, 6)]), 'ni_hair', 1.0, None)], thick=6.0)
     face = [q for sg in (-1, 1) for q in eye(h, 80, sg * 30, 2, 12, 15, p, lid='ni_skin', lash=True)]
     face += [brow(h, 80, sg * 30, 27, 11, p, 'ni_hair', sg, thick=5) for sg in (-1, 1)]
-    face += [mouth(h, 80, -26, 18, p), cheek(h, 80, 44, -12, 14, 'ni_cheek', 0.6), cheek(h, 80, -44, -12, 14, 'ni_cheek', 0.6),
+    face += [mouth(h, 80, -26, 18, p), cheek(h, 80, 44, -12, 14, 'ni_cheek', 0.6, p=p), cheek(h, 80, -44, -12, 14, 'ni_cheek', 0.6, p=p),
              spot(h, 80, 0, -10, [(oval(0, 0, 6, 4.5), 'ni_skin_shade', 1.0, None)], thick=3.0)]
     ears = [Tube([h + (-6, sg * 74, 4), h + (-6, sg * 84, 6)], (14, 13), 'ni_skin', soft=SOFT, under=('ni_skin_shade', 0.3)) for sg in (-1, 1)]
     head = Tube([h + (2, 0, 8), h], (74, 78), 'ni_skin', under=('ni_skin_shade', 0.28), gloss=('ni_skin_light', 0.4), soft=SOFT,
-                kids=[hair_back, fringe] + puffs + ears + face)
+                kids=[hair_back, fringe] + puffs + ties + ears + face + freckles)
     turn_head(head, p, h + (-6, 0, 66))
     neck = Tube([hip + (2, 0, -86), hip + (3, 0, -104)], (16, 16), 'ni_skin', soft=SOFT, under=('ni_skin_shade', 0.5), kids=[head])
-    torso = Tube(torso_pts, (38, 40 * breath, 36), 'ni_shirt', under=('ni_shirt_shade', 0.3), soft=SOFT, kids=arms + [neck],
+    star = spot(hip + (1, 0, -50), 40, 0, 0, [(pen([(18 * math.sin(a) * (1 if i % 2 == 0 else 0.45), -18 * math.cos(a) * (1 if i % 2 == 0 else 0.45), 2)
+                                                   for i, a in enumerate(np.linspace(0, math.tau, 10, endpoint=False))]), 'paper', 1.0, None)], thick=3.0)
+    neckline = strokes(hip + (2, 0, -92), 36, 0, 30, [[(-16, -4), (0, 6), (16, -4)]], 'ni_shirt_shade', 4.0)
+    torso = Tube(torso_pts, (38, 40 * breath, 36), 'ni_shirt', under=('ni_shirt_shade', 0.3), soft=SOFT, kids=[yoke, neck, star, neckline],
                  bands=[(0.0, 0.22, 'ni_shorts')])
     lean(torso, p, hip)
     root = Tube([hip + (0, 0, 6), hip], (36, 37), 'ni_shorts', soft=SOFT, under=('ni_shorts_shade', 0.3), kids=kids + [torso])
@@ -335,10 +394,13 @@ def otto(p):
     dy = ch(p, 'body', 'dy')
     breath = 1.0 + 0.01 * wave(t, 3.8)
     kids = legs(p, -226, 24, 28, 118, 116, (24, 18, 14), 'ot_jeans', 'ot_shoe', 15, shoe_long=26, stride=110, lift=34, shade='ot_jeans_shade',
-                bands=[(0.92, 1.0, 'ot_jeans_shade')])
+                bands=[(0.92, 1.0, 'ot_jeans_shade')],
+                dress=lambda f, sg, r, L: [Tube([f + (-0.3 * L, 0, r * 0.7), f + (L + 2, 0, r * 0.7)], (r * 0.45, r * 0.4), 'paper', soft=SOFT),
+                                           strokes(f + (L * 0.3, 0, -2), r, 15, 70, [[(-6, -6), (0, -3), (6, -6)], [(-6, 1), (0, 4), (6, 1)]], 'paper', 2.0)])
     hip = np3(0, 0, -236 + dy)
     torso_pts = [hip, hip + (2, 0, -74 * breath), hip + (4, 0, -156)]
-    arms = [arm(p, sg, hip + (0, sg * 50, -150), 84, 84, (15, 12, 11), 'ot_sweater', 'ot_skin', 13, bands=[(0.86, 1.0, 'ot_sweater_shade')]) for sg in (-1, 1)]
+    arms = [arm(p, sg, hip + (0, sg * 44, -144), 88, 84, (16, 12, 11), 'ot_sweater', 'ot_skin', 13, bands=[(0.86, 1.0, 'ot_sweater_shade')]) for sg in (-1, 1)]
+    yoke = shoulders(hip + (3, 0, -144), 44, 19, 'ot_sweater', 'ot_sweater_shade', arms)
     h = hip + (8, 0, -244)
     face = [q for sg in (-1, 1) for q in eye(h, 50, sg * 25, 6, 8, 9, p, lid='ot_skin')]
     glasses = [spot(h, 50, sg * 25, 6, [(oval(0, 0, 16, 15), 'paper', 0.18, None), (oval(0, 0, 16, 15), 'ot_glass', 1.0, 3.2)], thick=9.0) for sg in (-1, 1)]
@@ -346,20 +408,27 @@ def otto(p):
     face += [brow(h, 50, sg * 25, 30, 10, p, 'ot_hair', sg, thick=5) for sg in (-1, 1)]
     nose = Tube([h + (40, 0, 2), h + (54, 0, 10)], (9, 8), 'ot_skin', soft=SOFT, under=('ot_skin_shade', 0.35))
     beard = Tube([h + (24, -22, 36), h + (36, 0, 46), h + (24, 22, 36)], (8, 12, 8), 'ot_hair', soft=SOFT, under=('ot_hair_shade', 0.3))
+    ribs = strokes(h + (-6, 0, -26), 49, 0, -20, [[(x, -6), (x, 0), (x, 8)] for x in range(-40, 41, 10)], 'ot_hat_shade', 3.0, 0.9)
+    back_hair = Tube([h + (-30, 0, 6), h + (-26, 0, 20)], (34, 30), 'ot_hair', soft=SOFT, under=('ot_hair_shade', 0.3))
     burns = [Tube([h + (4, sg * 46, -2), h + (10, sg * 42, 24), h + (22, sg * 30, 38)], (7, 7, 6), 'ot_hair', soft=SOFT) for sg in (-1, 1)]
     mth = mouth(h, 52, -20, 12, p, lip='mouth')
     hat = Tube([h + (-6, 0, -26), h + (-10, 0, -44)], (49, 44), 'ot_hat', soft=SOFT, under=('ot_hat_shade', 0.3), gloss=('ot_hat_light', 0.4),
-               kids=[Tube([h + (-12, 0, -88)], 15, 'ot_hat_light', soft=SOFT, under=('ot_hat', 0.3))])
-    brim = Tube([h + (u * 0, 0, 0) + (49 * math.cos(v) - 4, 50 * math.sin(v), -18 + 4 * math.cos(v)) for u, v in enumerate(np.linspace(0, math.tau, 13))],
+               kids=[strokes(h + (-8, 0, -36), 47, az, 40, [[(0, -10), (0, 0), (0, 10)]], 'ot_hat_shade', 3.0, 0.6) for az in range(-150, 181, 30)] + [Tube([h + (-12, 0, -88)], 15, 'ot_hat_light', soft=SOFT, under=('ot_hat', 0.3))])
+    brim = Tube([h + (49 * math.cos(v) - 4, 50 * math.sin(v), -18 + 4 * math.cos(v)) for v in np.linspace(0, math.tau, 13)],
                 10.0, 'ot_hat_shade', soft=SOFT)
     ears = [Tube([h + (-6, sg * 48, 6), h + (-8, sg * 56, 8)], (10, 9), 'ot_skin', soft=SOFT, under=('ot_skin_shade', 0.3)) for sg in (-1, 1)]
     head = Tube([h + (2, 0, 10), h], (46, 50), 'ot_skin', under=('ot_skin_shade', 0.28), gloss=('ot_skin_light', 0.35), soft=SOFT,
-                kids=[hat, brim, nose, beard, mth, bridge] + burns + ears + face + glasses)
+                kids=[hat, brim, nose, beard, mth, bridge, back_hair] + burns + ears + face + glasses)
     turn_head(head, p, h + (-4, 0, 60))
     neck = Tube([hip + (4, 0, -150), hip + (6, 0, -190)], (15, 14), 'ot_skin', soft=SOFT, under=('ot_skin_shade', 0.5), kids=[head])
-    collar = Tube([hip + (4, 0, -148), hip + (5, 0, -162)], (26, 22), 'ot_sweater_shade', soft=SOFT)
+    collar = Tube([hip + (4, 0, -148), hip + (5, 0, -162)], (26, 22), 'ot_sweater_shade', soft=SOFT, kids=[])
+    pack = Tube([hip + (-42, 0, -60), hip + (-50, 0, -120)], (34, 36), 'ot_hat', soft=SOFT, under=('ot_hat_shade', 0.3), gloss=('ot_hat_light', 0.3),
+                kids=[Tube([hip + (-70, 0, -60), hip + (-76, 0, -96)], (18, 18), 'ot_hat_shade', soft=SOFT, under=('ot_jeans_shade', 0.2))])
+    straps = [Tube([hip + (-20, sg * 30, -140), hip + (30, sg * 30, -138), hip + (36, sg * 26, -90), hip + (20, sg * 28, -50), hip + (-20, sg * 30, -48)],
+                   (5, 5, 5, 5, 5), 'ot_hat_shade', soft=SOFT) for sg in (-1, 1)]
+    stripe = Tube([hip + (2, 0, -96), hip + (3, 0, -112)], (39.5, 39.5), 'paper', soft=SOFT, under=('ot_sweater_shade', 0.25))
     torso = Tube(torso_pts, (34, 36 * breath, 40), 'ot_sweater', under=('ot_sweater_shade', 0.3), gloss=('ot_sweater_light', 0.35), soft=SOFT,
-                 kids=arms + [collar, neck], bands=[(0.0, 0.12, 'ot_sweater_shade')])
+                 kids=[yoke, collar, neck, pack, stripe] + straps, bands=[(0.0, 0.12, 'ot_sweater_shade')])
     lean(torso, p, hip)
     root = Tube([hip + (0, 0, 6), hip], (30, 30), 'ot_jeans', soft=SOFT, under=('ot_jeans_shade', 0.3), kids=kids + [torso])
     return squash(root, p)
@@ -383,26 +452,39 @@ def mimi(p):
                 up -= 70 * lift
             foot = np3(foot_f + fx, sg * 24, -11 + up + ch(p, 'feet', 'dy'))
             col = _far(p, sg * 30.0, 'mi', 'mi_shade')
-            paw = Tube([foot, foot + (12, 0, 1)], (12, 11.5), 'paper', soft=SOFT, under=('mi_cream_shade', 0.3))
+            paw = Tube([foot, foot + (12, 0, 1)], (12, 11.5), 'paper', soft=SOFT, under=('mi_cream_shade', 0.3),
+                       kids=[strokes(foot + (12, 0, 1), 11.5, 0, 25, [[(x, -6), (x, 0), (x * 1.1, 5)] for x in (-4, 4)], 'mi_cream_shade', 2.0)])
             kids.append(leg((hip_f, sg * 22, -86 + bob), foot, 42.0, 42.0, bend, (20, 15, 12), col, bands=[(0.8, 1.0, 'paper')], kids=[paw], soft=SOFT))
     h = np3(70, 0, -176 + bob)
     k = p.get('keys') or {}
     ears = [Tube([h + (-8, sg * 34, -48), h + (-10, sg * 46, -80), h + (-8, sg * 50, -100)], (24, 14, 3), 'mi', soft=SOFT, under=('mi_shade', 0.3),
                  kids=[Plate(h + (4, sg * 38, -62), (-0.12, sg * 0.25, -0.95), (0, 1, 0), [(pen([(-11, 8, 6), (11, 8, 6), (1, -26, 3)]), 'mi_ear', 1.0, None)], thick=3.0, flush=True)]) for sg in (-1, 1)]
     face = [q for sg in (-1, 1) for q in eye(h, 64, sg * 30, 8, 14, 16, p, iris='mi_iris', lid='mi', slit=True)]
+    face.append(strokes(h, 64, 0, 44, [[(-14, -10), (-12, 2), (-9, 10)], [(0, -14), (0, 0), (0, 10)], [(14, -10), (12, 2), (9, 10)]], 'mi_dark', 5.0, 0.8))
+    face += [strokes(h, 64, sg * 62, 14, [[(-6 * sg, -8), (4 * sg, -2), (12 * sg, 0)], [(-8 * sg, 4), (4 * sg, 6), (12 * sg, 10)]], 'mi_dark', 4.0, 0.7) for sg in (-1, 1)]
+    fluff = [tuft(h + (-4, sg * 52, 22), (-0.2, sg * 1.0, 0.25), 30, 15, 'mi', 'mi_shade', (0, 0, 4)) for sg in (-1, 1)]
+    fluff += [tuft(h + (-6, sg * 46, 36), (-0.1, sg * 0.9, 0.6), 24, 11, 'mi', 'mi_shade') for sg in (-1, 1)]
     muzzle = [Tube([h + (50, sg * 12, 18), h + (58, sg * 14, 20)], (17, 15), 'mi_cream', soft=SOFT, under=('mi_cream_shade', 0.3)) for sg in (-1, 1)]
     nose = spot(h, 64, 0, -4, [(pen([(-8, -3, 3), (8, -3, 3), (0, 6, 3)]), 'mi_nose', 1.0, None)], thick=10.0)
     whisk = [spot(h, 64, sg * 34, -12, [(pen([(0, 0, 0), (sg * 30, -6 + 7 * j, None), (sg * 56, -10 + 14 * j, 0)], closed=False), 'mi_dark', 0.8, 2.4) for j in range(3)], thick=12.0) for sg in (-1, 1)]
     mth = mouth(h, 64, -22, 12, p)
     head = Tube([h + (-6, 0, 0), h], (62, 64), 'mi', under=('mi_shade', 0.3), gloss=('mi_light', 0.4), soft=SOFT,
-                kids=ears + muzzle + [nose, mth] + face + whisk + [cheek(h, 64, 44, -14, 12, 'mi_ear', 0.5), cheek(h, 64, -44, -14, 12, 'mi_ear', 0.5)])
+                kids=ears + fluff + muzzle + [nose, mth] + face + whisk + [cheek(h, 64, 44, -14, 12, 'mi_ear', 0.5, p=p), cheek(h, 64, -44, -14, 12, 'mi_ear', 0.5, p=p)])
     turn_head(head, p, h + (-30, 0, 40))
     s = 18.0 * wave(t, 2.2) + 20.0 * k.get('wag', 0.0) * wave(t, 0.5)
     tail = Tube([(-60, 0, -110 + bob), (-92, 0.2 * s, -140 + bob), (-104, 0.6 * s, -200 + bob), (-90 + 0.3 * s, s, -236 + bob), (-70 + 0.4 * s, 1.1 * s, -238 + bob)],
-                (14, 13, 12, 11, 9), 'mi', soft=SOFT, under=('mi_shade', 0.3), bands=[(0.82, 1.0, 'mi_dark')])
+                (14, 13, 12, 11, 9), 'mi', soft=SOFT, under=('mi_shade', 0.3), bands=[(0.3, 0.38, 'mi_dark'), (0.52, 0.6, 'mi_dark'), (0.82, 1.0, 'mi_dark')])
     stripes = [spot((0, 0, -112 + bob), 54, 180 + az, el, [(oval(0, 0, 9, 22), 'mi_dark', 0.5, None)], thick=3.0) for az, el in ((0, 50), (30, 40), (-30, 40))]
+    stripes += [spot((-20, 0, -110 + bob), 54, sg * az, el, [(pen([(-5, -20, 0), (0, 0, None), (-3, 20, 0)], closed=False), 'mi_dark', 0.55, 7.0)], thick=3.0)
+                for sg in (-1, 1) for az, el in ((100, 30), (122, 24), (144, 30))]
+    neck_at = np3(68, 0, -118 + bob)
+    ring = [neck_at + (42 * math.cos(u), 46 * math.sin(u), 4 * math.cos(u)) for u in np.linspace(0, math.tau, 17)]
+    collar = Tube(ring, 9.0, 'tx_scarf', soft=SOFT, under=('tx_scarf_shade', 0.3),
+                  kids=[Tube([neck_at + (46, 0, 8), neck_at + (48, 0, 16)], (10, 10), 'br_iris', soft=SOFT, under=('accent_dark', 0.3), gloss=('paper', 0.5))])
+    chest = Tube([np3(70, 0, -96 + bob), np3(78, 0, -110 + bob)], (30, 28), 'mi_cream', soft=SOFT, under=('mi_cream_shade', 0.3),
+                 kids=[tuft(np3(96, sg * 12, -100 + bob), (0.45, sg * 0.35, 1.0), 22, 10, 'mi_cream', 'mi_cream_shade') for sg in (-1, 0, 1)])
     body = Tube([(-50, 0, -104 + bob), (0, 0, -110 + bob), (44, 0, -118 + bob)], (50, 54, 52), 'mi', under=('mi_cream', 0.34, (0.5, 0)), soft=SOFT,
-                kids=kids + [tail, head] + stripes)
+                kids=kids + [tail, chest, collar, head] + stripes)
     lean(body, p, np3(0, 0, -20))
     return squash(body, p)
 
@@ -419,14 +501,15 @@ def tux(p):
     for sg, ph in zip((-1, 1), gait(1)[0]):
         fx, up = (go * v for v in step(p.get('walk', 0.0) + ph, 30.0, 14.0))
         foot = np3(fx + 34, sg * 30, -9 + up + ch(p, 'feet', 'dy'))
-        feet.append(Tube([foot + (-20, 0, -6), foot + (10, sg * 4, 0), foot + (30, sg * 9, 1)], (11, 12, 10), 'tx_beak', soft=SOFT, under=('tx_beak_shade', 0.3)))
+        feet.append(Tube([foot + (-20, 0, -6), foot + (4, sg * 3, 0)], (11, 12), 'tx_beak', soft=SOFT, under=('tx_beak_shade', 0.3),
+                         kids=[Tube([foot + (4, sg * 3, 0), foot + (30, sg * 3 + a, 2)], (10, 6), 'tx_beak', soft=SOFT, under=('tx_beak_shade', 0.3)) for a in (-12, 0, 12)]))
     c = np3(0, 0, -150 + dy)
     h = c + (6, 0, -96)
     k = p.get('keys') or {}
     o = min(max(k.get('open', 0.0), 0.0), 1.0)
     mask = spot(h, 60, 0, 10, [(pen([(-46, 6, None), (-30, -28, None), (0, -14, None), (30, -28, None), (46, 6, None), (24, 34, None), (-24, 34, None)]), 'tx_belly', 1.0, None)], thick=1.5)
     face = [mask] + [q for sg in (-1, 1) for q in eye(h, 60, sg * 24, 12, 11, 13, p, lid='tx_belly')]
-    face += [cheek(h, 60, sg * 42, -10, 11, 'tx_cheek', 0.6) for sg in (-1, 1)]
+    face += [cheek(h, 60, sg * 42, -10, 11, 'tx_cheek', 0.6, p=p) for sg in (-1, 1)]
     face += [brow(h, 60, sg * 24, 36, 10, p, 'tx_shade', sg, thick=5) for sg in (-1, 1)]
     beak = [Tube([h + (46, 0, -6), h + (68, 0, -2 - 2 * o), h + (84, 0, 4 - 6 * o)], (15, 10, 3), 'tx_beak', soft=SOFT, rank=2),
             Tube([h + (44, 0, 6), h + (62, 0, 10 + 12 * o), h + (72, 0, 12 + 18 * o)], (11, 7, 3), 'tx_beak_shade', soft=SOFT, rank=1)]
@@ -440,14 +523,16 @@ def tux(p):
         dn = dn / np.linalg.norm(dn) + np.array([0.6 * math.sin(sw), 0.0, 0.0])
         dn /= np.linalg.norm(dn)
         sh = c + (-2, sg * 70, -44)
-        arms.append(Tube([sh, sh + dn * 44, sh + dn * 86], (17, 15, 6), 'tx', soft=SOFT, under=('tx_shade', 0.35)))
+        arms.append(Tube([sh, sh + dn * 44, sh + dn * 86], (17, 15, 6), 'tx', soft=SOFT, under=('tx_shade', 0.35), bands=[(0.75, 1.0, 'tx_shade')]))
     belly = spot(c + (0, 0, 10), 82, 0, -4, [(oval(0, 0, 50, 78), 'tx_belly', 1.0, None), (oval(28, 30, 40, 70), 'mi_cream_shade', 0.5, None)], thick=3.0)
     ring = [c + (68 * math.cos(u), 68 * math.sin(u), -52 - 4 * math.cos(u)) for u in np.linspace(0, math.tau, 13)]
-    scarf = Tube(ring, 15, 'tx_scarf', soft=SOFT, under=('tx_scarf_shade', 0.3))
+    scarf = Tube(ring, 15, 'tx_scarf', soft=SOFT, under=('tx_scarf_shade', 0.3), bands=[(i / 12 + 0.02, i / 12 + 0.05, 'paper') for i in range(12)])
+    crest = [tuft(h + (-6, l, -56), (0.2 + 0.02 * l, l / 40, -1), 26 - abs(l) * 0.3, 8, 'tx', 'tx_shade', bend=(10, 0, 0)) for l in (-8, 0, 8)]
+    chevrons = spot(c + (0, 0, 10), 82, 0, -14, [(pen([(-12, y, 0), (0, y + 6, None), (12, y, 0)], closed=False), 'mi_cream_shade', 0.9, 3.0) for y in (-10, 6, 22)], thick=4.0)
     flap = Tube([c + (52, 34, -50), c + (64, 40, -16), c + (64, 42 + 4 * wave(t, 2.0), 8)], (14, 13, 11), 'tx_scarf', soft=SOFT, under=('tx_scarf_shade', 0.3),
-                bands=[(0.82, 1.0, 'tx_scarf_shade')])
+                bands=[(0.82, 1.0, 'tx_scarf_shade')] + [(0.2 + 0.2 * i, 0.26 + 0.2 * i, 'paper') for i in range(3)])
     body = Tube([c + (0, 0, 76), c + (0, 0, 10), h + (-4, 0, 0)], (74, 84 * breath, 60), 'tx', under=('tx_shade', 0.25), gloss=('tx_light', 0.35), soft=SOFT,
-                kids=[belly] + face + beak + arms + [scarf, flap])
+                kids=[belly, chevrons] + crest + face + beak + arms + [scarf, flap])
     turn_head_only = ch(p, 'head', 'turn')
     if turn_head_only:                                                 # a penguin has no neck to speak of: the whole body turns a little
         swing(body, c + (0, 0, 60), 0.4 * turn_head_only, 'y')
@@ -468,7 +553,7 @@ STRIDE = dict(gloop=40.0, bramble=64.0, wisp=60.0, nina=48.0, otto=110.0, mimi=5
 REST = {'keys': {'smile': 0.35}}
 POSES = {
     'wave': {'arm_r': dict(up=150, fwd=12, bend=0.35), 'keys': dict(smile=0.9, brow=0.4), 'head': dict(rot=-6), 'body': dict(rot=-3)},
-    'cheer': {'arm_r': dict(up=140, fwd=10, bend=0.15), 'arm_l': dict(up=140, fwd=10, bend=0.15), 'keys': dict(smile=1.0, open=0.7, brow=0.6),
+    'cheer': {'arm_r': dict(up=140, fwd=10, bend=0.15), 'arm_l': dict(up=140, fwd=10, bend=0.15), 'keys': dict(smile=1.0, open=0.7, brow=0.6, blush=0.7),
               'body': dict(dy=-6, sy=1.05, sx=0.97)},
     'surprised': {'arm_r': dict(up=70, fwd=30, bend=0.6), 'arm_l': dict(up=70, fwd=30, bend=0.6), 'keys': dict(wide=1.0, open=0.55, round=0.9, smile=0.0, brow=1.0),
                   'body': dict(bend=-6, sy=1.04, sx=0.97), 'head': dict(nod=-6)},
@@ -478,7 +563,9 @@ POSES = {
             'arm_r': dict(fwd=10), 'arm_l': dict(fwd=10)},
     'cross': {'keys': dict(smile=-0.5, brow=-1.0), 'arm_r': dict(up=30, fwd=60, bend=0.9), 'arm_l': dict(up=30, fwd=60, bend=0.9),
               'head': dict(nod=4), 'body': dict(bend=-3)},
-    'laugh': {'keys': dict(smile=1.0, open=0.9, blink=0.75), 'head': dict(nod=-10, rot=6), 'body': dict(bend=-6, sy=1.03, sx=0.98),
+    'shy': {'keys': dict(smile=0.45, blush=1.0, eyes=-0.8, brow=0.3), 'head': dict(nod=9, rot=10), 'body': dict(rot=3, dy=2),
+            'arm_r': dict(up=12, fwd=48, bend=0.75), 'arm_l': dict(up=12, fwd=48, bend=0.75)},
+    'laugh': {'keys': dict(smile=1.0, open=0.9, blink=0.75, blush=1.0), 'head': dict(nod=-10, rot=6), 'body': dict(bend=-6, sy=1.03, sx=0.98),
               'arm_r': dict(up=30, fwd=50, bend=0.7), 'arm_l': dict(up=30, fwd=50, bend=0.7)},
 }
 ORDER = {'body': 0, 'feet': 0, 'arm_l': 5, 'arm_r': 4, 'head': 7, 'keys': 0}
@@ -644,8 +731,13 @@ class Member:
 # ------------------------------------------------------------------------------- checks and sheets
 def check(pal, names=None):
     """from every 30 degrees, standing, walking and in each action's strongest frame, every part is painted where it is the
-    nearest; and every action comes home"""
+    nearest; every action comes home; blush only in a few actions, never at rest"""
     bad = list(REP.check())
+    if REST['keys'].get('blush'):
+        bad.append('blush at rest: pink cheeks are an expression, not a face')
+    flushed = [a for a, v in POSES.items() if v.get('keys', {}).get('blush')]
+    if len(flushed) > len(POSES) // 2:
+        bad.append(f'blush in {len(flushed)} of {len(POSES)} actions: keep it for the few that mean it')
     for n in names or KINDS:
         acts = [None] + list(POSES)
         for i, yaw in enumerate(range(0, 360, 30)):

@@ -2,6 +2,18 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 15:40 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: limbs on shoulders, more detail, less blush
+- Owner on the troupe preview: limbs look disconnected; some characters too simple; pink cheeks overused; the page
+  did not seem to load.
+- `examples/mascot-lab/troupe.py`: `shoulders()` (arms grow out of a round yoke) on Nina and Otto; detail on all seven
+  (`strokes`, `tuft`, claws, soles and laces, Mimi's collar and bell, Otto's backpack, Tux's scarf and crest); blush
+  only in laugh, cheer and a new `shy` action, checked in `troupe.py --check`. Rules in `docs/RULES.md`
+  (twenty-second remarks).
+- Player page (`motionkit/rig.py`): shows how many MB of the clip have loaded; `rig.pack_parts` cuts a clip over the
+  host's 32 MiB file cap into several files the page joins (checked in `rig.check`); `lab.py` records at `LAB_FPS` (24 for
+  this page, lighter).
+- Checked: tests, `check_all --quick`, `troupe.py --check`, `lab.py --pops` on both clips. Not watched at speed.
+- Next: the owner's verdict.
 ## 2026-12-25 16:22 BRT · Claude Code cloud thread, Opus 5.6 · The four example films accepted, masters stored
 - The owner accepted the new Kerfuffle, One User, There's a Goat on My Car and the three Thank you versions, with their
   seams (`docs/decisions.md`, 25 Dec). The six 1080p masters are in the owner's own storage, sizes checked to the byte.

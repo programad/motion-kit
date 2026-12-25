@@ -624,6 +624,17 @@ broken; the others are for whoever writes the film (you, or Claude).
     walking, and only then a hand-drawn body over them.
   - **One page, one sound**: a player stops what it plays when another clip is picked, while one loads and when the page is
     out of sight ("the music never stops until it finishes"). **check** (`rig.check`)
+- Twenty-second remarks (25 Dec, on a troupe of seven grown characters, `examples/mascot-lab/troupe.py`): "limbs look
+  disconnected from body"; "some mascots are composed of very simple shapes, need more detail"; and on pink cheeks: "we are
+  probably exaggerating... do we really need that, or just in some specific mascots or situations?" Rules:
+  - **A limb grows out of a mass of the body**: an arm's root sits inside a round shoulder (`troupe.shoulders`, a yoke
+    whose kids are the arms), a leg's inside the hip. An arm that starts beside a narrow torso reads as stuck on.
+  - **A grown character is dressed before it is shown**: fur, stripes, stitches and toes drawn on its forms
+    (`troupe.strokes`), tufts, claws, soles and laces, a collar, a strap, a print. Bare balls and tubes read as a test.
+  - **Blush is an expression, not a face**: none at rest; only in the few actions that mean it (laugh, cheer, shy).
+    **check** (`troupe.py --check`)
+  - **A preview page shows that it is loading** (how much of the clip has arrived) and stays light: record it at 24 fps
+    (`LAB_FPS=24`) when it is heavy.
 - **A mascot is judged as a whole character from every side, not as a front-view blob**: head, torso, limbs with
   elbows and knees, and what makes it that animal (snout, tail, ears, spikes, hair, clothes). Build it on
   `motionkit.puppet` (posed in 3D, drawn flat) and review three sheets before any clip: eight angles standing and

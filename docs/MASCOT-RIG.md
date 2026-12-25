@@ -674,6 +674,14 @@ tall man with a beard, round glasses and a beanie; Mimi, a cat on four legs; Tux
   each action; every action comes home); `lab.py --pops` on the clips `troupe` and `troupe_turn`.
 - Still weak: plainer than the hand-drawn owl (the price of growing); not watched at speed; the cat's white socks have a
   soft rim; Otto's arms can reach a neighbour in a tight row.
+- Owner on the first preview: "limbs look disconnected from body"; "some mascots are composed of very simple shapes, need
+  more detail"; the pink cheeks are "too much... do we really need that". Answers: `shoulders()` (a round yoke the arms grow
+  out of, roots inside it) on the two people; detail on all seven with `strokes` (fur, stripes, stitches, toes drawn on a
+  ball) and `tuft` (a pointed lock), plus claws, laces and soles through `legs(dress=)`, a collar and bell, a backpack, a
+  striped scarf, a crest; blush is now an expression (`keys.blush`), shown in laugh, cheer and the new `shy`, never at rest.
+- Rule: a limb's root sits inside a mass of the body (a shoulder, a hip); a limb that starts beside the body reads as stuck on.
+- The live page shows how much of a clip has loaded; `LAB_FPS=24` records a lighter page; a clip over the host's 32 MiB
+  file cap is cut by `rig.pack_parts` into NAME.json, NAME.2.json... and joined by the page.
 
 ## How good it is (honest)
 

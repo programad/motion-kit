@@ -36,7 +36,7 @@ import critters  # noqa: E402
 import beasts  # noqa: E402
 import troupe  # noqa: E402
 
-W, H, FPS = 1280, 720, 30
+W, H, FPS = 1280, 720, int(os.environ.get('LAB_FPS', 30))     # LAB_FPS=24 makes a lighter page
 GROUND = 640
 PAL = palette()
 EX = os.path.abspath(os.path.join(HERE, '..'))
@@ -1302,9 +1302,12 @@ def _page(nm, out, data):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(s0), '-to', str(s1), '-i', path,
                         '-af', 'afade=t=in:d=0.15', '-ac', '1', '-b:a', '96k', os.path.join(out, src)], check=True)
     fn = os.path.join(out, f'{nm}.json')
-    with open(fn, 'w') as f:
-        f.write(rig.pack(data))
-    print('page', nm, len(data['frames']), 'frames', os.path.getsize(fn) // 1024, 'KB', flush=True)
+    size = 0
+    for k, text in enumerate(rig.pack_parts(data), 1):         # the artifact host takes files up to 32 MiB
+        with open(fn if k == 1 else os.path.join(out, f'{nm}.{k}.json'), 'w') as f:
+            f.write(text)
+        size += len(text)
+    print('page', nm, len(data['frames']), 'frames', size // 1024, 'KB', flush=True)
     return dict(extra, name=TITLES.get(nm, nm), sub='pointer' if 'grid' in extra else f'{dur:.1f} s' + (' · sound' if audio else ''),
                 data=f'{nm}.json', audio=src, note=NOTES.get(nm, ''))
 

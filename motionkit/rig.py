@@ -925,6 +925,15 @@ def pack(data):
     return json.dumps(dict(gz=base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode()))
 
 
+def pack_parts(data, cap=30 << 20):
+    """pack() cut into texts of at most cap bytes, for a host with a file size cap: write the first as NAME.json and the
+    others beside it as NAME.2.json, NAME.3.json...; the first says how many there are and the page joins them"""
+    gz = json.loads(pack(data))['gz']
+    step = max(cap - 64, 1)
+    bits = [gz[i:i + step] for i in range(0, len(gz), step)] or ['']
+    return [json.dumps(dict(gz=bits[0], parts=len(bits)))] + [json.dumps(dict(gz=b)) for b in bits[1:]]
+
+
 def player_page(clips, title='Rig player'):
     """one HTML page that plays recorded clips live (canvas + Path2D, the sound as the clock). clips: list of
     dict(name, sub, note, data=<RecordCanvas.data()> or the URL of its JSON (plain, or packed by pack()), audio='<url or ''>', loop=True to
@@ -962,6 +971,14 @@ const cv=document.getElementById('cv'),cx=cv.getContext('2d');
 const list=document.getElementById('list'),seek=document.getElementById('seek'),tm=document.getElementById('time');
 const playB=document.getElementById('play'),note=document.getElementById('note'),guides=document.getElementById('guides');
 guides.onchange=()=>{if(cur&&!playing){if(cur.grid)paint(lastN);else draw(now());}};
+async function loaded(r,i,lab){                // the file as text, saying how much has come so far
+  const all=+r.headers.get('Content-Length')||0,rd=r.body&&r.body.getReader();
+  if(!rd)return r.text();
+  const parts=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+    if(asked===i)note.textContent='loading '+(lab||'')+(got/1048576).toFixed(1)+(all?' of '+(all/1048576).toFixed(1):'')+' MB...';}
+  return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+}
 async function unpack(d){                      // rig.pack(): gzip, written as letters
   if(!d.gz)return d;
   const b=Uint8Array.from(atob(d.gz),c=>c.charCodeAt(0));
@@ -979,7 +996,10 @@ async function pick(i){
   const c=CLIPS[i];
   if(typeof c.data==='string'){
     note.textContent='loading...';
-    try{const r=await fetch(c.data);if(!r.ok)throw new Error(r.status);c.data=await unpack(await r.json());}
+    try{const get=async(u,lab)=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status);return JSON.parse(await loaded(r,i,lab));};
+      const d=await get(c.data,'');const n=d.parts||1;   // pack_parts(): NAME.2.json... beside the first
+      for(let k=2;k<=n;k++)d.gz+=(await get(c.data.replace(/\.json$/,'.'+k+'.json'),'part '+k+' of '+n+': ')).gz;
+      c.data=await unpack(d);}
     catch(e){if(asked===i){playB.disabled=!cur;note.textContent='This clip did not load ('+e.message+'). Pick it again to retry.';}return;}
     if(asked!==i)return;                       // another clip was picked while this one loaded
   }
@@ -1110,6 +1130,10 @@ def check():
     d = rc.data(1280, 720, 30, 'x')
     if json.loads(gzip.decompress(base64.b64decode(json.loads(pack(d))['gz']))) != json.loads(json.dumps(d)):
         probs.append('record: what pack() writes does not unpack to the same recording')
+    cut = [json.loads(t) for t in pack_parts(d, 400)]
+    if len(cut) < 2 or cut[0]['parts'] != len(cut) or max(len(t) for t in pack_parts(d, 400)) > 400 \
+            or json.loads(gzip.decompress(base64.b64decode(''.join(c['gz'] for c in cut)))) != json.loads(json.dumps(d)):
+        probs.append('record: pack_parts() does not cut under its cap and join back to the same recording')
     half = [dict(d, frames=d['frames'][:5]), dict(d, frames=d['frames'][5:])]
     two = [[d2['paths'][op[1]] for fr in d2['frames'] for op in fr if op[0] not in ('M', 'u')] for d2 in (d, join(half))]
     if two[0] != two[1] or join(half)['keep'] != d['keep']:
