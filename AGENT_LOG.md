@@ -2,7 +2,7 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
-## 2026-12-25 15:40 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: limbs on shoulders, more detail, less blush
+## 2026-12-25 16:50 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: limbs on shoulders, more detail, less blush
 - Owner on the troupe preview: limbs look disconnected; some characters too simple; pink cheeks overused; the page
   did not seem to load.
 - `examples/mascot-lab/troupe.py`: `shoulders()` (arms grow out of a round yoke) on Nina and Otto; detail on all seven
