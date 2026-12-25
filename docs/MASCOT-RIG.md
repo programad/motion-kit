@@ -648,6 +648,33 @@ The two ideas taken from the AI mascot service above, built for the owl, the bee
   owl's hop seen from the front popped at 30 fps until it was played 1.8 times slower with its wings opening less.
 - Costs: the soft layers make a recorded page about twice as big (17 s of the three: 31 MB).
 
+## Round 23: a troupe of seven (owner: "explore other animals, other mascots... little monsters, little humans, tall humans", 25 Dec)
+
+The owner found the acting of round 22 right and asked for a wide variety of characters. Hand-drawing each the way the owl
+was drawn costs days a character, so the seven are grown whole (`anatomy.grown`, as the beasts of round 21) and then
+dressed by hand on those forms (`examples/mascot-lab/troupe.py`): Gloop, a one-eyed little monster with horns; Bramble, a tall
+shaggy monster with curled horns and fangs; Wisp, a ghost with no legs; Nina, a small child with two puffs of hair; Otto, a
+tall man with a beard, round glasses and a beanie; Mimi, a cat on four legs; Tux, a penguin with a scarf.
+
+- **One acting contract for every body.** A pose is the kit's channels (`body`, `head`, `arm_l`, `arm_r`, `feet`, `keys`),
+  so one repertoire serves all seven: actions wave, hop, cheer, surprised, shrug, sad, cross, laugh; states talk, dance,
+  walk, asleep. Each body reads them its own way: the cat lifts a front paw for an arm, the penguin swings a flipper, the
+  ghost floats up for a hop and its tail trails. `troupe.Member(name).do('wave', t)`, as `critters.Critter`.
+- **Faces drawn on the balls** (`eye`, `brow`, `mouth`, `cheek`): an eye closes by squashing toward its lower lid and
+  becomes a curved line, down for a blink, up for a laugh (a lid painted over the white left a pale ring at its edge).
+  A brow's inner end is lifted at rest, drops when cross, rises when sad, for either eye. A mouth opens, smiles, rounds,
+  and can carry teeth or fangs.
+- **Soft shading on grown limbs**: `Tube(soft=)` paints its shade and its light with feathered edges (the shade region is
+  filled soft, kept inside the limb). Live ops may now carry `('soft', units)` where a stroke width goes.
+- **`anatomy.swing` turns Plates too** (eyes, brows, mouths on a head), so a head turns, nods and tips on its neck with
+  everything drawn on it.
+- **Legs take their length from the hip height**, a touch longer than the drop, so every body stands with soft knees
+  instead of a squat (the first sheets showed all seven crouching).
+- Checks: `troupe.py --check` (every part painted where it is nearest from every 30 degrees, standing, walking and in
+  each action; every action comes home); `lab.py --pops` on the clips `troupe` and `troupe_turn`.
+- Still weak: plainer than the hand-drawn owl (the price of growing); not watched at speed; the cat's white socks have a
+  soft rim; Otto's arms can reach a neighbour in a tight row.
+
 ## How good it is (honest)
 
 - Checked as stills and strips, frame by frame for pops, with the numeric self-tests, and the page plays in a headless

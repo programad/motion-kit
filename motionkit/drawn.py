@@ -618,7 +618,10 @@ class Art:
                     for c in clips[same:]:
                         cv.clip(c)
                     on = list(clips)
-                    cv.stroke(sh, col, lw, al) if lw else cv.fill(sh, col, al)
+                    if isinstance(lw, tuple):                                  # ('soft', feather in art units): a feathered fill
+                        cv.soft(sh, col, al, lw[1] * s) if hasattr(cv, 'soft') else cv.fill(sh, col, al)
+                    else:
+                        cv.stroke(sh, col, lw, al) if lw else cv.fill(sh, col, al)
                 for _ in on:
                     cv.unclip()
                 continue

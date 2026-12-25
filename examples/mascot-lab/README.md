@@ -16,10 +16,15 @@ and the bee's legs and wings are limbs in space (`motionkit.anatomy`): what is n
 octopus and a centipede, each grown from its forms in 20 to 40 lines (the `beasts` clip). They are test animals, plainer than the
 three above.
 
+`troupe.py` is a varied cast grown the same way and dressed by hand: Gloop (a one-eyed little monster), Bramble (a tall shaggy
+monster), Wisp (a ghost), Nina (a small child), Otto (a tall man), Mimi (a cat) and Tux (a penguin), with soft shading. One
+repertoire acts all seven (`troupe.Member(name).do('wave', t)`; the `troupe` and `troupe_turn` clips).
+
 ```
 python examples/mascot-lab/critters.py out/critters      # their checks, then sheets: whole, poses, twelve directions
 python examples/mascot-lab/critters.py --check           # only the checks
 python examples/mascot-lab/beasts.py out/beasts.png      # the grown animals from twelve sides, and their layer check
+python examples/mascot-lab/troupe.py out/troupe          # the troupe together, from 16 sides, in every action (--check)
 python examples/mascot-lab/crew.py out/crew              # the mascots built from presets (--zoo: the animals)
 python examples/mascot-lab/cast.py out/cast              # per character: angles, feelings and poses sheets
 python examples/mascot-lab/capi.py out/capi              # Capi, the drawn mascot: the drawing with every point, and its poses

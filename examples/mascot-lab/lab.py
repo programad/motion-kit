@@ -34,6 +34,7 @@ import crew  # noqa: E402
 import zoo  # noqa: E402
 import critters  # noqa: E402
 import beasts  # noqa: E402
+import troupe  # noqa: E402
 
 W, H, FPS = 1280, 720, 30
 GROUND = 640
@@ -1032,9 +1033,72 @@ def clip_arms():
                     'The far arm goes behind the body; tusks and a snout stay on through the turn', 175, 310, 0.72, 8.4, wave=True)
 
 
-CLIPS = dict(critters_cues=clip_critters_cues, critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, beasts=clip_beasts, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
+# the troupe on one row: where each stands, how big it is drawn, which way it faces at rest
+ROW = (('otto', 115, 0.56, 14), ('nina', 282, 0.6, 8), ('bramble', 455, 0.52, 4), ('gloop', 625, 0.6, 0), ('wisp', 785, 0.58, -4),
+       ('tux', 945, 0.64, -8), ('mimi', 1135, 0.56, -38))
+TROUPE_CUES = dict(otto=[(1.0, 'wave'), (3.0, 6.0, 'talk'), (6.6, 'shrug'), (9.0, 'laugh'), (11.2, 15.0, 'dance'), (15.6, 'surprised')],
+                   nina=[(1.4, 'hop'), (3.4, 'cheer'), (5.4, 'sad'), (7.6, 'surprised'), (9.6, 'wave'), (11.4, 15.0, 'dance'), (15.8, 'laugh')],
+                   bramble=[(1.8, 'surprised'), (3.8, 'laugh'), (6.0, 'cross'), (8.2, 11.0, 'talk'), (11.6, 15.0, 'dance'), (15.6, 'cheer')],
+                   gloop=[(1.2, 'cheer'), (3.2, 'hop'), (5.2, 'shrug'), (7.4, 10.6, 'asleep'), (11.0, 15.0, 'dance'), (15.4, 'wave')],
+                   wisp=[(1.6, 'wave'), (3.6, 'surprised'), (5.8, 'laugh'), (8.0, 'sad'), (10.4, 15.0, 'dance'), (15.8, 'hop')],
+                   tux=[(1.2, 'hop'), (3.4, 6.4, 'talk'), (7.0, 'wave'), (9.0, 'cheer'), (11.0, 15.0, 'dance'), (15.4, 'shrug')],
+                   mimi=[(2.0, 'wave'), (4.0, 'hop'), (6.0, 9.0, 'asleep'), (9.6, 'surprised'), (11.6, 15.0, 'dance'), (15.6, 'laugh')])
+
+
+def clip_troupe():
+    """seven new characters told what to do by name on one clock: two little monsters, a ghost, a child, a tall man, a cat and a
+    penguin, with the same acting on very different bodies, and their own life (breath, looks, blinks) under it"""
+    dur = 18.0
+    actors = []
+    for nm, x, sc, yaw in ROW:
+        c = troupe.Member(nm, yaw=yaw, t1=dur, blink_at=[q[0] for q in TROUPE_CUES[nm]])
+        for q in TROUPE_CUES[nm]:
+            c.do(q[-1], q[0], until=q[1] if len(q) == 3 else None)
+        actors.append((c, x, sc, TROUPE_CUES[nm]))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for c, x, sc, cues in actors:
+            cv.fill(rig.ellipse(x, GROUND - 2, 60 * sc / 0.66, 9), 'ink', 0.08)
+            c.draw(cv, t, x, GROUND, sc)
+            for q in cues:
+                end = q[1] if len(q) == 3 else q[0] + 1.4
+                a = pulse(t, q[0], end, 0.25)
+                if a > 0.01:
+                    cv.text(q[-1], x, GROUND + 48, 22, 'ink', 'c', a)
+        label(cv, 'A troupe, told what to do by name')
+    return dur, draw, None
+
+
+def clip_troupe_turn():
+    """the seven turn all the way round while they walk on the spot, then face us and wave"""
+    dur = 11.0
+    actors = []
+    for i, (nm, x, sc, yaw) in enumerate(ROW):
+        c = troupe.Member(nm, t1=dur, seed=11 + i)
+        c.do('walk', 0.3, until=8.6).do('wave', 9.0 + 0.12 * i)
+        actors.append((c, x, sc, i))
+
+    def draw(cv, t):
+        floor(cv, t)
+        for c, x, sc, i in actors:
+            u = min(max((t - 0.6 - 0.15 * i) / 7.6, 0.0), 1.0)
+            yaw = 360.0 * (u * u * (3 - 2 * u))
+            cv.fill(rig.ellipse(x, GROUND - 2, 60 * sc / 0.66, 9), 'ink', 0.08)
+            c.draw(cv, t, x, GROUND, sc, yaw=yaw)
+        label(cv, 'All the way round, walking')
+    return dur, draw, None
+
+
+CLIPS = dict(troupe=clip_troupe, troupe_turn=clip_troupe_turn, critters_cues=clip_critters_cues, critters_alive=clip_critters_alive, critters=clip_critters, critters_sing=clip_critters_sing, critters_go=clip_critters_go, critters_turn=clip_critters_turn, critters_talk=clip_critters_talk, beasts=clip_beasts, bodies=clip_bodies, bodies2=clip_bodies2, bodies_act=clip_bodies_act, garden=clip_garden, garden2=clip_garden2, arms=clip_arms, snouts=clip_snouts, zoo_turn=clip_zoo_turn, zoo_act=clip_zoo_act, crew_turn=clip_crew_turn, crew_faces=clip_crew_faces, crew_act=clip_crew_act, crew_talk=clip_crew_talk, crew_go=clip_crew_go, capi=clip_capi, capi_act=clip_capi_act, capi_sing=clip_capi_sing, capi_wear=clip_capi_wear, capi_parts=clip_capi_parts, cast=clip_cast, turn=clip_turn, follow=clip_follow, walk=clip_walk, cycles=clip_cycles, poses=clip_poses,
              feel=clip_feel, sing=clip_sing, compare=clip_compare, rig=clip_rig)
 NOTES = dict(
+    troupe='Seven new characters: a one-eyed monster, a tall shaggy monster, a ghost, a child, a tall man, a cat on four legs and a '
+           'penguin. Each is grown from forms in space and dressed by hand (faces, hair, horns, clothes, fur, a beak), with soft '
+           'shading. They all answer to the same names (wave, hop, cheer, surprised, shrug, sad, cross, laugh; talk, dance, walk, '
+           'asleep), each on its own body: the cat waves a front paw, the penguin a flipper, the ghost has no legs to hop on.',
+    troupe_turn='They walk on the spot and turn all the way round. Nobody says which arm, leg, ear or horn is in front: at every '
+                'point what is nearest is what is painted.',
     critters_cues='Each critter has a short list of what it can be told to do, the way a Rive character has triggers and states: '
                   'actions (wave, hop, glad, startled...) are acted and come back to rest; states (talk, dance, asleep) are on '
                   'between two times. Their breath, looks and blinks keep going underneath. New soft shading: blurred shades and '
@@ -1104,7 +1168,7 @@ NOTES = dict(
     pt='Som ligado. A Portuguese spoken line: espeak-ng pt-BR phonemes plus loudness. '
        'Audio borrowed for this preview only; it is not in the repo.',
 )
-TITLES = dict(critters_cues='NEW: told what to do', critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', beasts='NEW: any number of legs', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
+TITLES = dict(troupe='NEW: a troupe of seven', troupe_turn='NEW: the troupe turns round', critters_cues='NEW: told what to do', critters_alive='Just standing', critters='They act', critters_sing='They sing and dance', critters_go='They travel', critters_turn='NEW: all the way round', critters_talk='They talk', beasts='NEW: any number of legs', bodies='Body plans', bodies2='More body plans', bodies_act='Bodies act', garden='The garden', garden2='More of the garden', arms='Arms, tusks, snouts', snouts='Snouts turn', zoo_turn='The zoo turns', zoo_act='The zoo acts', crew_turn='Every side', crew_faces='Expressions', crew_act='More mascots, one acting', crew_talk='Any mascot talks', crew_go='Vehicles and a walker', capi='NEW: Capi, a drawn mascot', capi_act='NEW: Capi, big poses', capi_sing='NEW: Capi sings', capi_parts='NEW: Capi taken apart', capi_wear='NEW: Capi dressed', cast='The cast (generated)', turn='Turntable (every angle)', follow='Follow the pointer', walk='Walk, turn, wave',
               cycles='Walk and run cycles', poses='Poses', feel='Feelings', rig='The rig', sing='Sings (English)',
               compare='Lip sync: 3 methods', pt='Fala (pt-BR)')
 

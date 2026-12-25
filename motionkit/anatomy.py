@@ -53,16 +53,17 @@ class Tube:
     bands = [(from, to, colour)] along it, 0..1 (a sock, a ring, a hoof); gloss = (colour, alpha) a light along its upper
     side; kids = what grows out of it; cast = (colour, alpha, how far): the shade it throws on what is behind it;
     curve=False keeps its corners; rank = its place among limbs that lie inside each other (the two halves of a beak and the mouth
-    between them): the higher one is painted over the lower one, whatever their depth"""
+    between them): the higher one is painted over the lower one, whatever their depth; soft = the edge of its shade and its
+    light fades over this many units (Rive's feathered shading), so it reads as a rounded form, not as flat patches"""
 
-    def __init__(self, points, radii, colour, under=None, bands=(), gloss=None, kids=(), cast=None, curve=True, alpha=1.0, rank=None):
+    def __init__(self, points, radii, colour, under=None, bands=(), gloss=None, kids=(), cast=None, curve=True, alpha=1.0, rank=None, soft=None):
         P = np.asarray(points, float).reshape(-1, 3)
         R = np.full(len(P), float(radii)) if np.isscalar(radii) else np.asarray(radii, float)
         long = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())
         n = FINE if bands else int(min(max(3.2 * long / max(R.mean(), 1e-6), 3 if not curve or len(P) < 3 else 16 if R.mean() > 26.0 else 7), FINE))
         self.P, self.R = _along(P, R, n, curve)
         self.colour, self.under, self.bands, self.gloss, self.kids = colour, under, bands, gloss, list(kids)
-        self.cast, self.alpha, self.rank = cast, alpha, rank
+        self.cast, self.alpha, self.rank, self.soft = cast, alpha, rank, soft
 
 
 class Plate:
@@ -451,9 +452,9 @@ def _tube_ops(s, covers, body=()):
             ops.append((hull([(x, y + 0.5 * far, r + far) for x, y, r in run]).transformed(s.W), col, al, inn + ['body'], None))
         ops.append((whole, f.colour, f.alpha, inn, None))
         if shade is not None:
-            ops.append((whole, f.under[0], f.alpha, inn + [shade], None))
+            ops.append((shade, f.under[0], f.alpha, inn + [whole], ('soft', f.soft)) if f.soft else (whole, f.under[0], f.alpha, inn + [shade], None))
     if gloss is not None and ops:
-        ops.append((gloss, f.gloss[0], f.gloss[1], inn, None))
+        ops.append((gloss, f.gloss[0], f.gloss[1], inn, ('soft', f.soft) if f.soft else None))
     if spans and s.folds():                                            # it comes toward us or goes away: its near end covers its far end, bands and all
         ends = sorted({0.0, float(n), *(v for i, j, _ in spans for v in (i, j))})
         rest = [(i, j, None) for i, j in zip(ends, ends[1:]) if not any(a <= i and j <= b for a, b, _ in spans)]
@@ -465,7 +466,7 @@ def _tube_ops(s, covers, body=()):
             piece = hull(r2).transformed(s.W)
             ops.append((piece, col or f.colour, f.alpha, inn + cut, None))
             if col is None and shade is not None:
-                ops.append((piece, f.under[0], f.alpha, inn + cut + [shade], None))
+                ops.append((shade, f.under[0], f.alpha, inn + cut + [piece], ('soft', f.soft)) if f.soft else (piece, f.under[0], f.alpha, inn + cut + [shade], None))
     return ops
 
 
@@ -609,7 +610,7 @@ def _paint(s, covers, ops, body=(), root=None, flat=None):
     mine = _plate_ops(s, covers, root) if isinstance(s.form, Plate) else _tube_ops(s, covers, body)
     if flat is not None:
         solid = s.form.shapes[0][2] if isinstance(s.form, Plate) else s.form.alpha
-        mine = [(sh, flat[s.name], 1.0, clip, stroke) for sh, c, al, clip, stroke in mine if al == solid]
+        mine = [(sh, flat[s.name], 1.0, clip, None if isinstance(stroke, tuple) else stroke) for sh, c, al, clip, stroke in mine if al == solid]
     ops += mine
     if s.kids:                                                         # what is in front of a limb that is painted again is painted again with it
         _paint_all(s.kids, covers + s.cover(), ops, () if mine else body, s.whole, flat)
@@ -732,12 +733,17 @@ def toes(at, ahead, angles, length, r, colour, claw=None, y=None, **kw):
 
 
 def swing(limb, at, deg, axis='l'):
-    """a limb and all that grows out of it turned about a point: axis 'l' nods it (a foot whose toes drop when it is
+    """a limb (a Tube or a Plate) and all that grows out of it turned about a point: axis 'l' nods it (a foot whose toes drop when it is
     lifted: + is tips down), 'y' steers it sideways, 'f' tips it over to its side"""
     a = math.radians(deg)
     c, s = math.cos(a), math.sin(a)
     R = {'l': [[c, 0, -s], [0, 1, 0], [s, 0, c]], 'y': [[c, -s, 0], [s, c, 0], [0, 0, 1]], 'f': [[1, 0, 0], [0, c, -s], [0, s, c]]}[axis]
-    limb.P = (limb.P - at) @ np.array(R, float).T + at
+    R = np.array(R, float)
+    if isinstance(limb, Plate):                                        # a flat drawing turns with it: where it stands and the way it faces
+        limb.root = (limb.root - at) @ R.T + at
+        limb.up, limb.across = limb.up @ R.T, limb.across @ R.T
+    else:
+        limb.P = (limb.P - at) @ R.T + at
     for k in limb.kids:
         swing(k, at, deg, axis)
     return limb

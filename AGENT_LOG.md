@@ -2,6 +2,18 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 15:00 BRT · Claude Code cloud thread, Opus 5.5 · A troupe of seven varied mascots
+- Owner: the acting of round 22 "feels right"; now variety: other animals, little monsters, little humans, tall humans.
+- `examples/mascot-lab/troupe.py`: Gloop (one-eyed monster), Bramble (tall shaggy monster), Wisp (ghost), Nina (child),
+  Otto (tall man), Mimi (cat, four legs), Tux (penguin). Grown whole (`anatomy.grown`) and dressed by hand; one shared
+  repertoire (`troupe.Member(n).do('wave', t)`). Lab clips `troupe`, `troupe_turn`. Notes: `docs/MASCOT-RIG.md`, round 23.
+- Engine: `Tube(soft=)` (feathered shade and light on grown limbs), `anatomy.swing` turns Plates too
+  (`tests/test_anatomy.py`).
+- Checked: tests, `check_all --quick`, `troupe.py --check`, `lab.py --pops` on both clips (none); stills and full-size
+  frames looked at. Not watched at speed.
+- Next: the owner's verdict on the preview; then the weakest look first (the cat's socks, the ghost's lower body).
+>>>>>>> 62bd502 (A troupe of seven varied mascots (two monsters, a ghost, a child, a tall man, a cat, a penguin), soft shading on grown limbs)
+
 ## 2026-12-25 14:50 BRT · Claude Code cloud thread, Opus 5.5 · Demo site: own player, one film at a time, new look
 - `site/` redesigned: dark page, a hero that plays a muted reel cut from every film, big film cards, study sheets that
   open twelve at a time with a "show all", and a wall of all 82 looks with a search and a viewer (arrows, zoom).
