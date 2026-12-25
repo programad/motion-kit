@@ -76,11 +76,14 @@ broken; the others are for whoever writes the film (you, or Claude).
   changes in one frame and holds, or flashes for one frame, a jump, a frozen stretch, a dip, and sound more than
   20 ms off the song. A count, a light, a sticky note or a new line of a log arrives over a few frames (a dial in a
   scene eases each item in over its own stretch of the dial, never `int(n * dial)` items at once); a face changes
-  expression over 0.2 s (`faces.acting`, `figure.expr_at`); a number rolls (`widgets.ticker`). A finding that is
+  expression over 0.2 s (`faces.acting`, `figure.expr_at`); a number rolls (`widgets.ticker`; `widgets.rolling` with a `$` or a `%`). A finding that is
   meant goes in `FORENSICS` with a reason. **check**
 - **Look for pops before the preview, not after the render**: `python -m motionkit.forensics --draw film.py` draws the
   film small and finds them in a minute or two. A finding on an approved film is fixed in the code, never listed as
   "known": `FORENSICS` is only for what is meant (a camera flash, a card that turns edge-on), with the reason.
+- **A colour swap is a pop too.** The file check reads red, green and blue as well as grey: a red tile that turns teal
+  keeps its grey, and a whole wall changed colour in one frame unseen. In a pattern that scrolls, a tile's colour goes
+  by the tile, never by its place on the screen.
 - **A big thing swells in** (`core.swell`): a card, a speech bubble or a person covers half its way in one frame with
   `out_back` over 0.3 s, and on a sixth of the screen that is a flicker. Give it `swell` over 0.5 s, 0.7 s for a third
   of the screen, start a bubble at half its size while it fades in, and end it on the word it belongs to. A lyric word

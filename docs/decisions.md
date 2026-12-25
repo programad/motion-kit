@@ -58,6 +58,8 @@ Calls made for the owner, with the options that were not taken, so any of them c
   decoded ones (a test compares the two), so it names the same moments as the rendered file.
 - A dip is now measured inside its own shot. It used to average across the cut, so a dark scene that opens on an empty
   screen after a bright one read as a dip.
+- The check reads each colour as well as grey since 25 Dec. The first finished files of these four films showed eight
+  changes that grey could not: a wall of tiles that all changed colour, a puddle that vanished, cards that turned over.
 - **Not taken:** quarter size, which is faster, but a shake or a tilt in `post()` then moves by whole pixels and
   reads as 17 jumps that are not in the film.
 

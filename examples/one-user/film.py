@@ -113,7 +113,11 @@ def built(ctx, t):
     bg(ctx, t, 'night')
     k = C.lin(t, cut[1], cut[2])
     mins = int(C.mix(9 * 60, 47 * 60 + 59, k))                 # Saturday 09:00 to Sunday 23:59
-    look.pill(ctx, ('SAT ' if mins < 1440 else 'SUN ') + f'{mins // 60 % 24:02d}:{mins % 60:02d}', 330, 350, 54, 'ink', 'accent', 'mono')
+    look.pill(ctx, f'    {mins // 60 % 24:02d}:{mins % 60:02d}', 330, 350, 54, 'ink', 'accent', 'mono')
+    late = C.smooth(C.lin(C.mix(9 * 60, 48 * 60, k), 1380, 1500))   # the day fades over at midnight
+    for day, a in (('SAT', 1 - late), ('SUN', late)):
+        if a > 0:
+            C.text(ctx, day, 330 - C.text_w('SAT 00:00', 54, 'mono') / 2, 377, 54, C.alpha(S.accent, a), 'mono', 'l')
     person(ctx, 800, 1130, 1.7, 'founder', [(0, 'happy'), (at('caffeine'), 'shock')], t, look_at=(0.8, 0.3),
            hands=((-70 + 10 * C.wob(t, 2.6), -150), (86 + 10 * C.wob(t, 2.6, 2.0), -150)))
     desk(ctx, 900)
@@ -226,7 +230,7 @@ def courses(ctx, t):
     bg(ctx, t)
     for i, title in enumerate(COURSES):
         x, y, w, h = 130 + (i % 4) * 424, 265 + (i // 4) * 285, 380, 260
-        k = C.inout(C.lin(t, SOLD[i] - 0.14, SOLD[i] + 0.14))  # each card turns over on a beat
+        k = C.smooth(C.lin(t, SOLD[i] - 0.28, SOLD[i] + 0.28))  # each card turns over on a beat
         with C.at(ctx, x + w / 2, y + h / 2, sx=max(abs(1 - 2 * k), 0.02), sy=1.0):
             if k < 0.5:
                 look.card(ctx, -w / 2, -h / 2, w, h, 'night', tag=None)
@@ -234,8 +238,11 @@ def courses(ctx, t):
                     person(ctx, 0, h / 2 + 30, 0.58, 'founder', 'joy', t, seed=i)
             else:
                 course(ctx, -w / 2, -h / 2, w, h, title, ('$499', '$999', '$1,499', '$2,000')[i % 4])
-    spent = sum(1 for s_ in SOLD if t >= s_)
-    W.stat(ctx, 1400, 835, 410, 200, 'my savings', '$' + W.commas(max(12, 4000 - spent * 499)), 'paper', 'primary' if spent else 'ink')
+    n = sum(1 for s_ in SOLD if t >= s_)
+    left = lambda j: max(12, 4000 - j * 499)
+    W.stat(ctx, 1400, 835, 410, 200, 'my savings', '', 'paper')
+    W.rolling(ctx, left(n), left(max(0, n - 1)), C.lin(t, SOLD[n - 1], SOLD[n - 1] + 0.25) if n else 1.0, 1605, 991, C.fit_size('$4,000', 310, 72, 'display'),
+              C.mixc(S.ink, S.primary, C.smooth(C.lin(t, SOLD[0], SOLD[0] + 0.25))), prefix='$')
     A5.draw(ctx, t); B5.draw(ctx, t)
 
 
@@ -314,7 +321,7 @@ def stuff_a(ctx, t):
                     person(ctx, 0, 150, 1.0, 'founder', 'proud', t, logo=True)
             C.text_box(ctx, name, -250, 120, 500, 90, 46, S.ink, 'display')
             look.pill(ctx, sub, 0, 248, 28, 'accent', 'ink', 'text', shadow=False)
-        pop(ctx, x + 250, 660, C.lin(t, hit - 0.25, hit + 0.25), card, rot=(-0.03, 0.02, -0.02)[i], curve=C.swell)
+        pop(ctx, x + 250, 660, C.lin(t, hit - 0.35, hit + 0.25), card, rot=(-0.03, 0.02, -0.02)[i], curve=C.swell)
     A8.draw(ctx, t)
 
 
@@ -461,9 +468,9 @@ def chart(ctx, t):
     C.group(ctx, lambda: (C.text(ctx, 'USERS', ox + 680, oy + 52, 24, S.muted, 'mono', 'r'), C.text(ctx, 'LOVE', ox - 10, oy - 440, 24, S.muted, 'mono', 'l')), k)
     d = at('dot')
     dx, dy = 640, 520
-    dk = C.lin(t, d - 0.3, d)
-    if dk > 0.01:                                             # the one dot falls in and lands on its word
-        yy = dy - (1 - C.out_cubic(dk)) * 420
+    dk = C.lin(t, d - 0.45, d)
+    if dk > 0.01:                                             # the one dot falls in from above the picture and lands on its word
+        yy = dy - (1 - dk * dk) * 620
         sq = 0.3 * C.spring(t, d, 3.0, 7.0)
         with C.at(ctx, dx, yy, sx=1 + sq, sy=1 - sq):
             look.block(ctx, lambda: ctx.arc(0, 0, 30, 0, C.TAU), 'primary', shadow_k=0.5)

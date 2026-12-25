@@ -377,7 +377,7 @@ def v1c(ctx, t):
             C.hill(c, 200, -60, 1300, 300)
             c.save(); c.translate(-W / 2, 0); C.road(c, 1, t, 400, dashes=True); c.restore()
             car(c, 10, -130, CAR_S)         # the roof is above the top of the picture: he has not looked up yet
-    panel(ctx, 1400, 615, 760, 580, street_panel, out_back(lin(t, tt - 0.32, tt), 1.3), 0.02)
+    panel(ctx, 1400, 615, 760, 580, street_panel, swell(lin(t, tt - 0.55, tt)), 0.02)
     LY['v1c'].draw(ctx, t)
 CUES += [(on('locked', 20), 'tick', 0), (on('turned', 22), 'whoosh', -6)]
 

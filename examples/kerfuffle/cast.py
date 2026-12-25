@@ -144,7 +144,7 @@ def ice_cube(ctx, x, y, r, melt=0.0):
     k = 1 - melt
     R = r * 1.32
     base = y + R
-    C.group(ctx, lambda: look.block(ctx, lambda: C.oval(ctx, x, base + 6, R * (0.6 + 0.9 * melt), 16 + 14 * melt), 'ice', shadow=False), min(1, melt * 4))
+    C.group(ctx, lambda: look.block(ctx, lambda: C.oval(ctx, x, base + 6, R * (0.6 + 0.9 * melt), 16 + 14 * melt), 'ice', shadow=False), min(1, melt * 4) * C.smooth(C.lin(k, 0, 0.15)))     # and the puddle dries
     def cube():
         h = 2 * R * k
         look.block(ctx, lambda: C.rrect(ctx, x - R * (1 + 0.08 * melt), base - h, 2 * R * (1 + 0.08 * melt), h, 22), C.alpha(S.ice, 0.6), shadow=False)

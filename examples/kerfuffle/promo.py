@@ -256,9 +256,10 @@ def results(ctx, t):
     up = at('4,000', 2)
     k = C.land(t, at('Weekly') - 0.1, 0.3)
     if k > 0.01:
-        pct = 4000 * C.out_cubic(C.lin(t, at('up'), up + 0.6))
+        pct = lambda u: 4000 * C.out_cubic(C.lin(u, at('up'), up + 0.4))
         with C.at(ctx, 470, 470, scale=k * (1 + 0.05 * C.spring(t, up + 0.6))):
-            W.stat(ctx, -360, -210, 720, 420, 'weekly messages', f'+{W.commas(pct)}%', 'paper', 'primary')
+            W.stat(ctx, -360, -210, 720, 420, 'weekly messages', '', 'paper', 'primary')
+            W.count(ctx, pct, t, 0, 126, C.fit_size('+4,000%', 594, 151, 'display'), 'primary', prefix='+', suffix='%')
     # the chart: before 1, after 41
     x0, base, bw, full = 1090, 880, 230, 600
     C.rect(ctx, x0 - 60, base - 3, 760, 8, S.ink, 4)
@@ -275,13 +276,13 @@ def results(ctx, t):
     if k2 > 0.001:
         x1 = x0 + 370
         h2 = full * k2
-        gk = C.out_cubic(C.lin(t, at('39'), at('39') + 0.5))      # how much of the bar has turned out to be Gary
+        gk = C.inout(C.lin(t, at('39') - 0.15, at('39') + 0.5))      # how much of the bar has turned out to be Gary
         look.block(ctx, lambda: C.rrect(ctx, x1, base - h2, bw, h2, 10), 'secondary')
         if gk > 0.001:
             gh = h2 * 39 / 41 * gk
             with C.clip(ctx, lambda: C.rrect(ctx, x1, base - h2, bw, h2, 10)):
                 C.rect(ctx, x1, base - gh, bw, gh, S.accent)
-                C.rect(ctx, x1, base - gh - 3, bw, 6, S.ink)
+                C.rect(ctx, x1, base - gh - 3, bw, min(6, gh), S.ink)
             look.ink(ctx, lambda: C.rrect(ctx, x1, base - h2, bw, h2, 10))
             with C.at(ctx, x1 + bw / 2, base - gh / 2, scale=C.out_back(gk)):
                 gary(ctx, 0, 0, 84, 'joy', t)
@@ -331,7 +332,7 @@ def effects(ctx, t):
     cards = ((390, 'POTLUCKS', at('potlucks'), 'paper'), (960, 'INSIDE JOKES', at('inside jokes'), 'paper'), (1530, '# pets', at('pets'), 'accent'))
     px, py = 1530, 580
     for i, (x, name, t0, fill) in enumerate(cards[:2]):
-        k = C.land(t, t0 + 0.1, 0.3)
+        k = C.land(t, t0 + 0.2, 0.55, C.swell)
         if k <= 0.01 or eat > 0.98:
             continue
         cx, cy, sc = C.mix(x, C.mix(px, 960, eat), eat), C.mix(580, 560, eat), max(k, 0.01) * (1 - eat)
@@ -346,7 +347,7 @@ def effects(ctx, t):
                     member(ctx, 105, -70, 86, 'sky', 'wink', t, seed=2)
                     say(ctx, 'you had to be there', -40, -150, 20, 1.0, 'accent', 'bl')
         one()
-    k = C.land(t, cards[2][2] + 0.1, 0.3)
+    k = C.land(t, cards[2][2] + 0.2, 0.55, C.swell)
     if k > 0.01:
         cx, cy, sc = C.mix(px, 960, eat), C.mix(py, 560, eat), max(k, 0.01) * (1 + 0.72 * eat) * (1 + 0.04 * C.spring(t, at('everything', 2) + 0.5))
         with C.at(ctx, cx, cy, scale=sc):

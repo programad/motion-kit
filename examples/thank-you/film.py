@@ -63,12 +63,12 @@ def crowd(ctx, t, dim=0.0):
     """rows of members drifting across the whole picture, one in four in the customer's colour"""
     with C.bleed():
         sp, r = 170, 58
-        off = (t * 64) % sp
+        gone, off = divmod(t * 64, sp)                       # tiles that have come in from the left, and the way to the next
         for j in range(-1, 8):
             for i in range(-1, 13):
                 x = i * sp + off + (j % 2) * sp / 2
                 y = j * 150 + 40
-                k = (i * 7 + j * 3) % 11
+                k = (int(i - gone) * 7 + j * 3) % 11           # a tile keeps its colour as it drifts
                 awake = C.smooth(C.lin(t, 0.3 * k - 0.05, 0.3 * k + 0.2)) if k else 1.0      # one after another, each over a few frames
                 member(ctx, x, y, r, COLORS[k % 4], 'happy', t, seed=k, asleep=1 - awake, tag=None)
         if dim:

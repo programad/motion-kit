@@ -82,6 +82,9 @@ class Numbers(unittest.TestCase):
         self.steady(lambda ctx, k: widgets.ticker(ctx, 1000, 350, 120, 80, k=k, prev=999, fill=self.INK))
         self.steady(lambda ctx, k: data.odometer(ctx, 998.5 + 2 * k, 350, 120, 80, self.INK, align='l', min_digits=4, tight=True))
 
+    def test_a_number_with_signs_does_not_jump_when_it_loses_a_digit(self):
+        self.steady(lambda ctx, k: widgets.rolling(ctx, 996, 1002, k, 350, 120, 80, fill=self.INK, prefix='$', suffix='%'))
+
     def test_a_comma_keeps_its_tail(self):
         style.load(os.path.join(ROOT, 'examples', 'one-user', 'brand.json'))       # a font whose comma hangs low
         def lowest(draw):

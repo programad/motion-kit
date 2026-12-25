@@ -231,26 +231,33 @@ def ticker(ctx, value, x, y, size, k=1.0, prev=None, fill='ink', fname='display'
     C.log_box(ctx, x0, y - size, total, size, tag)
 
 
-def count(ctx, value, t, x, y, size, fill='ink', fname='display', align='c', suffix='', step=0.2, roll=0.12,
-          commas_=True, tag='count', title=False):
-    """A number that climbs (3% to 100%, 3 to 3.000 requests): value(t) is read every `step` seconds and each new
-    reading rolls in over `roll` seconds like ticker(), so it reads between rolls and no digit pops in one frame.
-    x, y: the anchor (align 'c', 'l' or 'r') and baseline; suffix ('%', '/s') is set after the number; title as ticker()."""
+def rolling(ctx, value, prev, k, x, y, size, fill='ink', fname='display', align='c', prefix='', suffix='', commas_=True,
+            tag='count', title=False):
+    """a number with its signs ('$' before it, '%' after it) that rolls from prev to value as k goes 0..1, like
+    ticker(); the whole of it stays on its anchor. x, y: the anchor (align 'c', 'l' or 'r') and the baseline"""
     s = S()
-    t0 = math.floor(t / step) * step
-    cur, prev = int(round(value(t0))), int(round(value(t0 - step)))
-    k = C.clamp((t - t0) / roll)
-    new = commas(cur) if commas_ else str(cur)
-    old = commas(prev) if commas_ else str(prev)
+    new, old = (commas(v) if commas_ else str(int(round(v))) for v in (value, prev))
     dw = max(C.text_w(d, size, fname) for d in '0123456789')
     width = lambda v: sum(C.text_w(SEP, size, fname) if ch == SEP else dw for ch in v)
-    nw = C.mix(width(old), width(new), C.smooth(k))     # a new digit widens the number smoothly, never in one frame
-    sw = C.text_w(suffix, size, fname) + size * 0.05 if suffix else 0.0
-    total = nw + sw
+    nw = C.mix(width(old), width(new), C.smooth(C.clamp(k)))     # a new digit widens the number smoothly, never in one frame
+    pw, sw = (C.text_w(a, size, fname) + size * 0.05 if a else 0.0 for a in (prefix, suffix))
+    total = pw + nw + sw
     x0 = x - total / 2 if align == 'c' else x if align == 'l' else x - total
-    ticker(ctx, cur, x0 + nw, y, size, k=k, prev=prev, fill=fill, fname=fname, align='r', commas_=commas_, tag=tag, title=title)
-    if suffix:
-        (look.title if title else C.text)(ctx, suffix, x0 + total, y, size, fill if title else s.col(fill), fname, 'r')
+    ticker(ctx, value, x0 + pw + nw, y, size, k=k, prev=prev, fill=fill, fname=fname, align='r', commas_=commas_, tag=tag, title=title)
+    for a, ax, al in ((prefix, x0, 'l'), (suffix, x0 + total, 'r')):
+        if a:
+            (look.title if title else C.text)(ctx, a, ax, y, size, fill if title else s.col(fill), fname, al)
+
+
+def count(ctx, value, t, x, y, size, fill='ink', fname='display', align='c', suffix='', step=0.2, roll=0.12,
+          commas_=True, tag='count', title=False, prefix=''):
+    """A number that climbs (3% to 100%, 3 to 3.000 requests): value(t) is read every `step` seconds and each new
+    reading rolls in over `roll` seconds like ticker(), so it reads between rolls and no digit pops in one frame.
+    x, y: the anchor (align 'c', 'l' or 'r') and baseline; suffix ('%', '/s') is set after the number, prefix ('+', '$') before it;
+    title as ticker()."""
+    t0 = math.floor(t / step) * step
+    cur, prev = int(round(value(t0))), int(round(value(t0 - step)))
+    rolling(ctx, cur, prev, (t - t0) / roll, x, y, size, fill, fname, align, prefix, suffix, commas_, tag, title)
 
 
 def anchor(ctx, x, y):

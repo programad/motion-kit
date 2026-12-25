@@ -8,8 +8,8 @@ still lines up with the song.
                                                               # drawn at half size, in a minute or two; --all: listed
                                                               # findings too
 
-The renderer runs it after every `--out`. It decodes the film small (160x90, grey), compares every frame with its
-neighbours in a 16 x 9 grid of cells, and reports with their times:
+The renderer runs it after every `--out`. It decodes the film small (160x90), compares every frame with its
+neighbours in a 16 x 9 grid of cells, in grey and in each colour, and reports with their times:
 
   pop     a part of the picture changes in one frame and holds (a thing appears or vanishes with no ease), or
           changes for one frame and comes back (a one-frame flash)
@@ -39,24 +39,24 @@ SYNC_MS = 20.0
 
 
 def decode(path):
-    """the film's frames, small and grey: (n, 90, 160) uint8, and its frame rate"""
+    """the film's frames, small, in colour: (n, 90, 160, 3) uint8 RGB, and its frame rate"""
     r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate',
                         '-of', 'csv=p=0', path], capture_output=True, text=True, check=True).stdout.strip()
     a, b = r.split('/') if '/' in r else (r, 1)
     fps = float(a) / float(b)
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-vf', f'scale={W}:{H}:flags=area,format=gray',
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-vf', f'scale={W}:{H}:flags=area,format=rgb24',
                           '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, np.uint8).reshape(-1, H, W), fps
+    return np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3), fps
 
 
 def _drawn_part(args):
-    """frames a to b of a film, drawn k times the size of a decoded one and made as small and grey, in a worker"""
+    """frames a to b of a film, drawn k times the size of a decoded one and made as small, in a worker"""
     from . import core as C, render
     a, b, k = args
-    out = np.empty((b - a, H, W), np.uint8)
+    out = np.empty((b - a, H, W, 3), np.uint8)
     for i in range(a, b):
-        fr = render.frame(i / C.FPS, k * W / C.W)[..., :3].reshape(H, k, W, k, 3).mean(axis=(1, 3), dtype=np.float32)
-        out[i - a] = (fr @ np.float32((0.0722, 0.7152, 0.2126)) + 0.5).astype(np.uint8)       # 0 to 255, as decode() gives it
+        fr = render.frame(i / C.FPS, k * W / C.W)[..., 2::-1].reshape(H, k, W, k, 3).mean(axis=(1, 3), dtype=np.float32)
+        out[i - a] = (fr + 0.5).astype(np.uint8)
     return out
 
 
@@ -94,8 +94,20 @@ def _skip_mask(n, fps, windows):
 
 
 def picture(frames, fps, cuts=(), windows=(), holds=()):
-    """findings in the picture: [(t, kind, detail)]. cuts: seconds of plain cuts; windows: (t0, t1) to skip (seams,
-    listed findings); holds: (t0, t1) where standing still is meant"""
+    """findings in the picture: [(t, kind, detail)]. frames: grey, or RGB, where red, green and blue are read one by one
+    too, because a red thing that turns teal can keep its grey. cuts: seconds of plain cuts; windows: (t0, t1) to skip
+    (seams, listed findings); holds: (t0, t1) where standing still is meant"""
+    if frames.ndim == 4:
+        out = _plane((frames @ np.float32((0.2126, 0.7152, 0.0722)) + 0.5).astype(np.uint8), fps, cuts, windows, holds)
+        for c, name in enumerate(('red', 'green', 'blue')):
+            out += [(t, kind, f'{why} (in {name})') for t, kind, why in _plane(frames[..., c], fps, cuts, windows, holds)
+                    if kind in ('pop', 'jump')]
+        return _merge(out)
+    return _plane(frames, fps, cuts, windows, holds)
+
+
+def _plane(frames, fps, cuts, windows, holds):
+    """the findings of picture() in one grey plane"""
     f = frames.astype(np.float32)
     n = len(f)
     if n < 5:

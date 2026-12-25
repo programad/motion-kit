@@ -64,6 +64,17 @@ class Drawn(unittest.TestCase):
         level[85] = 10
         self.assertEqual(dips(level), [85])
 
+    def test_a_colour_that_swaps_at_the_same_grey_is_found(self):
+        import numpy as np
+        from motionkit import forensics
+        red, teal = (200, 80, 60), (24, 131, 110)                       # the same grey, to a level
+        frames = np.full((60, forensics.H, forensics.W, 3), 240, np.uint8)
+        frames[:30, 20:50, 30:70], frames[30:, 20:50, 30:70] = red, teal
+        found = forensics.picture(frames, 30.0, cuts=[0.01])
+        self.assertEqual({(kind, round(t * 30)) for t, kind, _ in found if kind != 'frozen'} - {('jump', 30)}, {('pop', 30)})
+        grey = (frames @ np.float32((0.2126, 0.7152, 0.0722)) + 0.5).astype(np.uint8)
+        self.assertEqual([f for f in forensics.picture(grey, 30.0, cuts=[0.01]) if f[1] != 'frozen'], [])
+
     def test_a_drawn_frame_is_as_light_as_a_decoded_one(self):
         from motionkit import forensics
         with tempfile.TemporaryDirectory() as d:
@@ -74,7 +85,8 @@ class Drawn(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 render.render(path, film, video, scale=0.5, t0=0.0, t1=0.5)
             read, drew = forensics.decode(video)[0], forensics.drawn(film)[0]
-        self.assertLess(abs(read[:10].mean() - drew[:10].mean()), 2.0)
+        for c in range(3):
+            self.assertLess(abs(read[:10, ..., c].mean() - drew[:10, ..., c].mean()), 2.0)
 
     def test_a_meant_one_is_left_out_unless_all_are_asked_for(self):
         meant = [(1.9, 2.1, 'on purpose')]
