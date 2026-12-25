@@ -139,6 +139,14 @@ Calls made for the owner, with the options that were not taken, so any of them c
 - **Not taken:** pumping every card on every beat (the whole frame throbs); a bigger pump of 3 to 5 % (reads as a
   bounce); no pump at all (the earlier rule; cards felt dead on songs with a strong beat).
 
+### The four example films with flickers are rendered again, with their seams (25 Dec 2026, #40)
+- **Chosen:** Kerfuffle, One User, There's a Goat on My Car and the three thank-yous are rendered again without the
+  one-frame changes, and with the seam that three of them got on 17 Dec: an iris at 15.4 s in Kerfuffle, a clock wipe at
+  129.3 s in One User, a dissolve at 133.3 s in the goat film. The owner approved the films before those seams and has
+  not judged them; the calls were left to the agent.
+- **Not taken:** plain cuts at the three places (they were the approved version, but the craft check asks a film over 20 s
+  for one designed seam). To go back: empty that film's `SEAMS`, give it the check's exception, render and replace it.
+
 ### The demos are rendered again and the README videos replaced
 - **Chosen:** the Kit Tour, the Scene Tour and the emotion reel are rendered with the latest figures and music beds,
   and their README videos replaced the same way as before: a web copy under 10 MB uploaded as a GitHub attachment
