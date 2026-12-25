@@ -6,7 +6,7 @@
 
 What goes in: site/ (the page, demos.json, sheets), docs/img/ (the README's contact sheets, served as
 img/docs/), and styles.json, made here from the front matter of every styles/*/style.md, so a new style shows up
-on the site by itself. Videos never go into git: they are assets of the `demos` release, and the Pages workflow
+on the site by itself. Every still and style sample also gets a small copy in thumbs/ for the grids. Videos never go into git: they are assets of the `demos` release, and the Pages workflow
 downloads them into _site/video/ and takes each one's poster frame (`poster_at` seconds, in demos.json) from the
 video itself, so a poster always matches its video (see docs/SITE.md).
 """
@@ -41,6 +41,9 @@ def check(demos, styles, site, videos=None):
     errs = []
     style_ids = {s['id'] for s in styles} | {s['id'] for s in demos.get('extra_styles', [])}
     sit_ids = {s['id'] for s in demos['situations']}
+    for s in demos.get('extra_styles', []):
+        if 'name' not in s or 'title' in s or 'kind' in s:
+            errs.append(f'{s.get("id", "?")}: a demo filed under extra_styles (styles have a name; demos go in "demos")')
     seen = set()
     for d in demos['demos']:
         who = d.get('id', '?')
@@ -80,6 +83,26 @@ def poster(video, out, at=None):
                     '-vf', 'scale=960:-2', '-q:v', '4', out], check=True)
 
 
+def thumbs(site, demos, styles, width=640):
+    """Small copies (`width` px jpgs) of every still and style sample, as thumbs/<path with / as __>, for the grids."""
+    out = os.path.join(site, 'thumbs')
+    os.makedirs(out, exist_ok=True)
+    pics = [d['image'] for d in demos['demos'] if d.get('kind') == 'still' and d.get('image')]
+    pics += ['img/docs/' + s['preview'].split('/')[-1] for s in styles if s.get('preview', '').startswith('docs/img/')]
+    have_ffmpeg = shutil.which('ffmpeg')
+    for p in sorted(set(pics)):
+        src, dst = os.path.join(site, p), os.path.join(out, p.replace('/', '__'))
+        if not os.path.isfile(src):
+            continue
+        if have_ffmpeg:
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vf', f"scale='min({width},iw)':-2",
+                            '-q:v', '5', dst], check=True)
+        else:
+            shutil.copy(src, dst)
+    if not have_ffmpeg:
+        print('no ffmpeg: thumbs/ holds full-size copies')
+
+
 def main():
     """the command line: build the demo site into --out"""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -101,6 +124,7 @@ def main():
     errs = check(demos, styles, a.out, a.videos)
     if errs:
         sys.exit('site check failed:\n  ' + '\n  '.join(errs))
+    thumbs(a.out, demos, styles)
     if a.videos:
         for sub in ('video', 'posters'):
             os.makedirs(os.path.join(a.out, sub), exist_ok=True)

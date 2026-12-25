@@ -2,6 +2,18 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-25 14:50 BRT · Claude Code cloud thread, Opus 5.5 · Demo site: own player, one film at a time, new look
+- `site/` redesigned: dark page, a hero that plays a muted reel cut from every film, big film cards, study sheets that
+  open twelve at a time with a "show all", and a wall of all 82 looks with a search and a viewer (arrows, zoom).
+- `site/player.js`: our own controls. The owner asked that playing one video stops the others: a film that starts
+  pauses every other film, every hover peek and the hero reel. Rule in `docs/SITE.md`, "The player".
+- `site/demos.json`: four sheets (moves, VFX 2, lines, data reels) sat under `extra_styles` and showed as blank style
+  chips; they are demos now, and `tools/build_site.py` stops a build that files a demo there (`tests/test_build_site.py`).
+  The build also makes 640 px `thumbs/` of every still and style sample, so the grids load fast.
+- Checked in headless Chromium at 1440 and 390 px: screenshots of every section, and a script that plays one film,
+  then another, and confirms the first pauses and the reel stops. Not heard: the sound was not listened to.
+- Next: the owner's verdict on the look.
+
 ## 2026-12-25 13:58 BRT · Claude Code cloud thread, Opus 5.6 · Final renders of the four fixed example films
 - #40: Kerfuffle, One User, There's a Goat on My Car and the three Thank you versions are rendered at 1080p with the
   21 Dec fixes. All six files: forensics 0 findings, sound in sync, fades there, -14 LUFS.

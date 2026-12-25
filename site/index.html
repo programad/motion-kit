@@ -3,57 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Motion Kit: demos</title>
+<title>Motion Kit: videos drawn entirely in code</title>
 <meta name="description" content="Motion graphics drawn entirely in code: promo ads, music videos, explainers and templates, in every look the kit can make.">
+<meta name="theme-color" content="#0d0c11">
+<meta property="og:title" content="Motion Kit: videos drawn entirely in code">
+<meta property="og:description" content="Promo ads, music videos, explainers and templates. Every frame is Python.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="hero">
-  <div class="wrap">
-    <p class="kicker">Motion Kit</p>
-    <h1>Videos drawn entirely in code.</h1>
-    <p class="lede">Promo ads, music videos, explainers and templates. Every frame is Python, every render is
-      free and the same each time. Browse the demos by look, by kind of video, moving or still.</p>
-    <p class="links">
-      <a class="btn" href="https://github.com/programad/motion-kit">Get the kit on GitHub</a>
-      <a class="btn ghost" href="#styles">See the styles</a>
-    </p>
+<nav class="nav" aria-label="Sections">
+  <div class="wrap nav-in">
+    <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"></span>Motion Kit</a>
+    <div class="nav-links">
+      <a href="#films">Films</a>
+      <a href="#studies">Studies</a>
+      <a href="#styles">Styles</a>
+      <a class="nav-gh" href="https://github.com/programad/motion-kit">GitHub</a>
+    </div>
   </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="hero-reel" aria-hidden="true">
+    <video class="reel-a" muted playsinline preload="none"></video>
+    <video class="reel-b" muted playsinline preload="none"></video>
+  </div>
+  <div class="hero-shade" aria-hidden="true"></div>
+  <div class="wrap hero-in">
+    <p class="kicker reveal">Motion Kit · open source · MIT</p>
+    <h1 class="reveal">Videos drawn<br><span class="shine">entirely in code.</span></h1>
+    <p class="lede reveal">Promo ads, music videos, explainers and templates. Every frame is Python, every render is
+      free and comes out the same each time.</p>
+    <p class="links reveal">
+      <button class="btn" type="button" id="watch-reel"><span class="btn-play" aria-hidden="true"></span>Watch the featured film</button>
+      <a class="btn ghost" href="https://github.com/programad/motion-kit">Get the kit on GitHub</a>
+    </p>
+    <dl class="stats reveal" id="stats"></dl>
+  </div>
+  <p class="now-playing" id="now-playing" aria-live="off"></p>
 </header>
 
-<main class="wrap">
-  <section id="featured" class="featured" hidden></section>
-
-  <section id="demos" aria-label="Demos">
-    <div class="filters">
-      <div class="row" role="group" aria-label="Style"><span class="label">Style</span><div id="f-style" class="chips"></div></div>
-      <div class="row" role="group" aria-label="Kind of video"><span class="label">Kind</span><div id="f-sit" class="chips"></div></div>
-      <div class="row" role="group" aria-label="Moving or still"><span class="label">Show</span><div id="f-kind" class="chips"></div></div>
+<main>
+  <section id="films" class="section films">
+    <div class="wrap">
+      <div class="head reveal">
+        <p class="kicker">Films</p>
+        <h2>Press play. One at a time.</h2>
+        <p class="sub">Finished films with sound. Starting one pauses the rest. With a mouse, hover over a film to peek inside.</p>
+      </div>
+      <div id="film-grid" class="film-grid"></div>
     </div>
-    <p id="count" class="count" aria-live="polite"></p>
-    <div id="grid" class="grid"></div>
   </section>
 
-  <section id="styles" class="styles">
-    <h2>Styles</h2>
-    <p class="sub">A look is the whole style: colours and fonts, how shapes are drawn, and the finish over the frame.
-      <b>Ready</b> looks can be drawn today. <b>Recipes</b> are written down; the first film made in one builds it and
-      its demos appear here.</p>
-    <div id="style-list" class="style-list"></div>
+  <section id="studies" class="section studies">
+    <div class="wrap">
+      <div class="head reveal">
+        <p class="kicker">Studies</p>
+        <h2>How the pieces move.</h2>
+        <p class="sub">Contact sheets of the cast, the places and the craft: every one is a frame grab from code
+          you can read.</p>
+      </div>
+      <div class="filters" id="filters">
+        <div class="chips" id="f-sit" role="group" aria-label="Kind of video"></div>
+        <div class="chips small" id="f-style" role="group" aria-label="Style"></div>
+      </div>
+      <p id="count" class="count" aria-live="polite"></p>
+      <div id="grid" class="grid"></div>
+      <div class="more-row" id="more-row" hidden><button class="more" type="button">Show all</button></div>
+    </div>
+  </section>
+
+  <section id="styles" class="section styles">
+    <div class="wrap">
+      <div class="head reveal">
+        <p class="kicker">Styles</p>
+        <h2 id="styles-title">Every look the kit can draw.</h2>
+        <p class="sub">A look is the whole style: colours and fonts, how shapes are drawn, and the finish over the
+          frame. <b>Ready</b> looks have an approved film. <b>Built</b> looks are drawn and sampled, waiting for
+          their first film.</p>
+      </div>
+      <div class="style-tools">
+        <input id="style-search" type="search" placeholder="Find a look: neon, paper, retro…" aria-label="Find a style">
+        <div class="chips" id="f-status" role="group" aria-label="Status"></div>
+      </div>
+      <div id="style-list" class="style-wall"></div>
+    </div>
   </section>
 </main>
 
-<footer class="wrap foot">
-  <p>Everything on this page was drawn and animated by <a href="https://github.com/programad/motion-kit">Motion Kit</a>
-    (MIT). Music beds are made in code too. Want your demo here? Add it to <code>site/demos.json</code>.</p>
+<footer class="foot">
+  <div class="wrap">
+    <p class="foot-big">Make your own.</p>
+    <p>Everything on this page was drawn and animated by <a href="https://github.com/programad/motion-kit">Motion Kit</a>
+      (MIT). Music beds are made in code too. Want your demo here? Add it to <code>site/demos.json</code>.</p>
+  </div>
 </footer>
 
-<dialog id="viewer" aria-label="Demo viewer">
-  <button class="close" aria-label="Close" data-close>&times;</button>
+<dialog id="viewer" aria-label="Picture viewer">
+  <div class="lb-top">
+    <div class="caption"></div>
+    <button class="icon-btn" type="button" aria-label="Close" data-close>&times;</button>
+  </div>
   <div class="stage"></div>
-  <div class="caption"></div>
+  <button class="lb-nav prev" type="button" aria-label="Previous">&#8249;</button>
+  <button class="lb-nav next" type="button" aria-label="Next">&#8250;</button>
 </dialog>
 
+<script src="player.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
