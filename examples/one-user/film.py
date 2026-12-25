@@ -88,10 +88,11 @@ def quit_(ctx, t):
         C.rect(ctx, 1430 + dx, 300, 360, 830, S.col('desk'))
         C.rect(ctx, 1462 + dx, 340, 296, 790, S.col('night'))
         look.pill(ctx, 'EXIT', 1610 + dx, 236, 44, 'accent', 'ink', 'display')
+        sheet = C.mixc(S.col('paper'), S.col('night'), 0.62)   # darker than the letters: paper passes behind the words
         for i in range(12):
             y0, sp, ph = r.uniform(80, 1000), r.uniform(500, 1100), r.uniform(0, 6)
             with C.at(ctx, (r.uniform(0, 2500) - t * sp) % 2500 - 280, y0 + 40 * C.wob(t, 0.4, ph), rot=ph + t * 2.2):
-                look.block(ctx, lambda: ctx.rectangle(-45, -58, 90, 116), 'paper', shadow_k=0.4)
+                look.block(ctx, lambda: ctx.rectangle(-45, -58, 90, 116), sheet, shadow_k=0.4)
     x = 1400 + 60 * C.out_cubic(C.lin(t, -0.5, 1.5))
     person(ctx, x, 1080, 1.55, 'founder', 'joy', t, hands=((-118, -60), (118, -60)), tilt=-0.06)
     with C.at(ctx, x, 1080 - 170, rot=0.03 * C.wob(t, 0.9)):   # the box of desk things
@@ -497,7 +498,7 @@ def chart(ctx, t):
 
 
 A15 = L(15, (330, 110, 640, 280), 0, 5, rows=[2, 2, 1], enter='pop', style='plain', fill='ink', accent={'pre-revenue'}, accent_fill='primary')
-B15 = L(15, (1040, 395, 720, 220), 5, None, rows=[2, 2, 1], enter='slam', style='plain', fill='ink', accent={'pre-user'}, accent_fill='primary')
+B15 = L(15, (1062, 403, 720, 214), 5, None, rows=[2, 2, 1], enter='slam', style='plain', fill='ink', accent={'pre-user'}, accent_fill='primary')
 
 def pre(ctx, t):
     bg(ctx, t, 'night')
@@ -512,8 +513,8 @@ def pre(ctx, t):
     k = C.lin(t, b - 0.5, b)
     if k > 0.01:
         size, al = bubble_in(k)
-        with C.at(ctx, 1800, 635, **size):
-            C.group(ctx, lambda: look.bubble(ctx, -800, -260, 800, 260, 'paper', 'br', r=60, tag='no'), al)
+        with C.at(ctx, 1812, 640, **size):
+            C.group(ctx, lambda: look.bubble(ctx, -780, -254, 780, 254, 'paper', 'br', r=60, tag='no'), al)
     A15.draw(ctx, t); B15.draw(ctx, t)
 
 
@@ -634,7 +635,7 @@ def mom_b2(ctx, t):
     m = at('mom', 1, cut[21])
     person(ctx, 760, 1080, 1.6, 'founder', [(0, 'happy'), (m, 'proud')], t, look_at=(0.6, 0))
     pat = 26 * C.wob(t, 0.9)
-    person(ctx, 1370, 1080, 1.6, 'mom', [(0, 'happy'), (m, 'joy')], t, look_at=(-1, 0), hands=((-330 + pat, -345),))
+    person(ctx, 1370, 1080, 1.6, 'mom', [(0, 'happy'), (m, 'joy')], t, look_at=(-1, 0), hands=((-322 + pat, -424),))            # on his hood, clear of his face
     k = C.land(t, m, 0.3)
     if k > 0.01:
         with C.at(ctx, 1060, 330, scale=k * (1 + 0.06 * C.spring(t, m))):
@@ -830,7 +831,7 @@ def graph(ctx, t):
     ang = math.atan2(p1[0] - p0[0], -(p1[1] - p0[1]))
     with C.bleed():
         pop(ctx, C.mix(p0[0], p0[0] + 2200, fly), C.mix(p0[1] - 20, p0[1] - 20 - 2200 * 0.39, fly), C.lin(t, rk - 0.05, rk + 0.25),
-            lambda: rocket(ctx, 0, 0, 0.9, ang, t, fire=C.lin(t, at('going') - 0.2, at('going'))))
+            lambda: rocket(ctx, 0, 0, 0.9, ang, t, fire=C.lin(t, at('going') - 0.2, at('going')), body='soft'))
     A28.draw(ctx, t); B28.draw(ctx, t)
 
 
@@ -941,8 +942,8 @@ def end(ctx, t):
     k = C.lin(t, END + 0.9, END + 1.3)
     C.group(ctx, lambda: C.text(ctx, 'a song video drawn entirely in code', 960, 640, 44, S.col('accent'), 'hand'), k)
     pop(ctx, 960, 790, C.lin(t, END + 1.5, END + 1.8), lambda: look.pill(ctx, 'made with motionkit', 0, 0, 34, 'paper', 'ink', 'mono'))
-    pop(ctx, 420, 880, C.lin(t, END + 2.0, END + 2.3), lambda: look.pill(ctx, 'TOTAL USERS: 2', 0, 0, 32, 'primary', 'paper', 'display'), rot=-0.05)
-    pop(ctx, 1480, 880, C.lin(t, END + 2.3, END + 2.6), lambda: look.pill(ctx, '3 MISSED CALLS: MOM', 0, 0, 30, 'accent', 'ink', 'display'), rot=0.04)
+    pop(ctx, 420, 912, C.lin(t, END + 2.0, END + 2.3), lambda: look.pill(ctx, 'TOTAL USERS: 2', 0, 0, 32, 'primary', 'paper', 'display'), rot=-0.05)
+    pop(ctx, 1480, 912, C.lin(t, END + 2.3, END + 2.6), lambda: look.pill(ctx, '3 MISSED CALLS: MOM', 0, 0, 30, 'accent', 'ink', 'display'), rot=0.04)
 
 
 lyrics.check(LYR)

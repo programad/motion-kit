@@ -304,6 +304,13 @@ broken; the others are for whoever writes the film (you, or Claude).
   a clip still count. **check**
 - **A caption over busy text sits on a dimmed patch.** When a lyric has to cross a page full of words (a browser, a
   feed), dim that part of the page first, so the two texts never read as one ("IA ABRE O").
+- **Nothing passes over or behind a thing of its own colour.** In a look without outlines two cream shapes become
+  one: a cream rocket on a cream card was three loose bits, a cream hand on a cream cheek hid an eye, and loose cream
+  paper ate the cream letters in front of it (One User, found at full size on 25 Dec 2026, after approval). Give the
+  mover another brand colour (`rocket(body='soft')`), put a hand where the surface is another colour (his hood, not his
+  face), and make what flies behind words clearly darker than the words. Look for it on a 3 x 3 sheet at 640 px a frame.
+- **Labels that land one after another keep a gap at rest.** A counter pill and a header pill, two bubbles, a badge
+  under a number's comma: look at the last frame of each shot, when everything has landed, with the longest value.
 
 - **Words in a container keep their room, and nothing in it overlaps.** Draw what goes on a card or a bubble under
   `with look.card(...):` / `with look.bubble(...):` (or `core.inside`): the check fails words nearer its edge than

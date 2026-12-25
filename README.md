@@ -8,7 +8,7 @@ editor: a render costs nothing, comes out the same every time, and the text is a
 
 Three example films, three looks, one engine. Press play to watch one; open "Every shot" for one frame per shot.
 
-**Kerfuffle**, a promo ad: outlined stickers, hard shadows (54 s)
+**Kerfuffle**, a promo ad: outlined stickers, hard shadows (55 s)
 
 https://github.com/user-attachments/assets/38b53325-1a92-435d-a811-4cabd7f5309c
 
@@ -1127,7 +1127,7 @@ switching on in one frame, a log that jumped a line at a time); they are fixed.
 | `motionkit/steady.py` | plays every effect, lettering, move, transition, line and drawing manner of the kit frame by frame and says what pops: `python -m motionkit.steady` (or one of them: `python -m motionkit.steady vfx`) |
 | [docs/AUDIO.md](docs/AUDIO.md) | narration and music: ElevenLabs, fal.ai, Suno, word timings, beats |
 | [docs/RULES.md](docs/RULES.md) | the rules the kit enforces, and which ones are checks in code |
-| `examples/kerfuffle/` | a 54 s promo ad for a made-up product: voice-over, music bed, sound effects |
+| `examples/kerfuffle/` | a 55 s promo ad for a made-up product: voice-over, music bed, sound effects |
 | `examples/one-user/` | a 3 minute song video with moving lyrics |
 | `examples/goat-on-my-car/` | a 2 min 20 s song video led by pictures: an acting goat, a street, a sky from dawn to night |
 | `examples/thank-you/` | a 15 s template made in three versions, one per row of `customers.csv`; `extremes.csv` tests its limits |

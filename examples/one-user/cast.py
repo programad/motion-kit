@@ -205,15 +205,15 @@ def course(ctx, x, y, w, h, title, price='$499'):
     look.pill(ctx, price, x + w / 2, y + h * 0.86, h * 0.09, 'accent', 'ink', 'display', shadow=False, tag='price')
 
 
-def rocket(ctx, x, y, s=1.0, rot=0.0, t=0.0, fire=1.0):
-    """it points up at rot = 0. x, y = its middle; 230 px long"""
+def rocket(ctx, x, y, s=1.0, rot=0.0, t=0.0, fire=1.0, body='paper'):
+    """it points up at rot = 0. x, y = its middle; 230 px long. body: its colour (never 'paper' on a paper card)"""
     with C.at(ctx, x, y, scale=s, rot=rot):
         if fire > 0.01:
             fl = 1 + 0.18 * C.wob(t, 9.0)
             flat(ctx, lambda: C.poly(ctx, [(-30, 86), (0, 86 + 120 * fire * fl), (30, 86)]), 'accent')
         for sx in (-1, 1):
             flat(ctx, lambda sx=sx: C.poly(ctx, [(sx * 40, 30), (sx * 86, 104), (sx * 40, 88)]), 'primary')
-        look.block(ctx, lambda: (ctx.move_to(0, -124), ctx.curve_to(62, -60, 50, 40, 42, 90), ctx.line_to(-42, 90), ctx.curve_to(-50, 40, -62, -60, 0, -124)), 'paper', shadow_k=0.6)
+        look.block(ctx, lambda: (ctx.move_to(0, -124), ctx.curve_to(62, -60, 50, 40, 42, 90), ctx.line_to(-42, 90), ctx.curve_to(-50, 40, -62, -60, 0, -124)), body, shadow_k=0.6)
         flat(ctx, lambda: ctx.arc(0, -22, 24, 0, C.TAU), 'secondary')
 
 

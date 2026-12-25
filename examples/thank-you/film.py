@@ -84,12 +84,12 @@ def hook(ctx, t):
         look.card(ctx, -540, -330, 1080, 660, 'paper', 44, 'count')
         mark(ctx, -400, -205, 150)
         C.text_box(ctx, V.community, -300, -280, 790, 150, 66, S.ink, 'display', 'l')
-        C.text_box(ctx, 'JUST REACHED', -540, -110, 1080, 70, 30, S.muted, 'text')
+        C.text_box(ctx, 'JUST REACHED', -540, -126, 1080, 70, 30, S.muted, 'text')
         hit = beat(2.1)
         n = V.members * C.out_cubic(C.lin(t, 0.0, hit))
         s = C.fit_size(W.commas(V.members), 960, 170, 'display')
         with C.at(ctx, 0, 0, scale=1 + 0.06 * C.spring(t, hit, 3.0, 6.0)):
-            look.title(ctx, W.commas(n), 0, 125, s, 'customer')
+            look.title(ctx, W.commas(n), 0, 137, s, 'customer')
         kk = C.land(t, hit + B, 0.3)
         if kk > 0.01:
             with C.at(ctx, 0, 240, scale=kk):
@@ -108,7 +108,7 @@ def growth(ctx, t):
         look.pill(ctx, label, 0, 0, 54, 'ink', 'paper', 'display')
     n = min(m, 12)                               # at most 12 bars: a long story is drawn in 12 steps
     area = min(1150, n * 190)                    # the chart is as wide as its bars need, centred left of Blip
-    x0, base, full = 805 - area / 2, 900, 560
+    x0, base, full = 805 - area / 2, 900, 500
     bw = min(area / n * 0.68, 150)                # a short story keeps slim bars
     C.rect(ctx, x0 - 40, base - 3, area + 80, 8, S.ink, 4)
     last = c1 + 2 * B + (n - 1) * 0.1 + 0.3

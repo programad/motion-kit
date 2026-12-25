@@ -12,7 +12,7 @@ site, and every one has a light, low music bed.
 
 | Demo | Source | Length | What it shows | Release asset |
 | --- | --- | --- | --- | --- |
-| Kerfuffle | `examples/kerfuffle` | 54 s | A promo ad for a made-up app: outlined stickers, hard shadows, a voice-over and a music bed. | `kerfuffle.mp4` |
+| Kerfuffle | `examples/kerfuffle` | 55 s | A promo ad for a made-up app: outlined stickers, hard shadows, a voice-over and a music bed. | `kerfuffle.mp4` |
 | One User | `examples/one-user` | 3 min | A song video: no outlines, coloured offset shadows, 35 shots and lyrics that move every line. | `one-user.mp4` |
 | There's a Goat on My Car | `examples/goat-on-my-car` | 2 min 20 s | A polka drawn as shaded, lit shapes, with a sky that runs from dawn to night and comic panels. | `goat-on-my-car.mp4` |
 | Thank you, Moss & Mallow | `examples/thank-you` | 15 s | A template: one 15 s thank-you, one version per row of a spreadsheet. This row has a logo. | `thank-you-1.mp4` |

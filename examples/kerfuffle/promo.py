@@ -65,10 +65,10 @@ def hook(ctx, t):
     look.backdrop(ctx, t)
     lurkers(ctx, t, 5, 10, 76, 60, 96, 232, 222, drift=120 + t * 46)
     look.card(ctx, 470, 300, 980, 480, 'paper', 44, 'count')
-    C.text_box(ctx, 'YOUR COMMUNITY HAS', 470, 330, 980, 90, 30, S.muted, 'text')
+    C.text_box(ctx, 'YOUR COMMUNITY HAS', 470, 314, 980, 90, 30, S.muted, 'text')
     hit = at('4,000') + 0.75
     late = (hit - 0.12) % 0.2                              # the digits roll every 0.2 s, and the last roll ends on the hit
-    with C.at(ctx, 960, 540, scale=1 + 0.06 * C.spring(t, hit, 3.0, 6.0)):
+    with C.at(ctx, 960, 516, scale=1 + 0.06 * C.spring(t, hit, 3.0, 6.0)):
         W.count(ctx, lambda u: C.mix(3200, 4000, C.out_cubic(C.lin(u + late, -1.2, hit - 0.12))), t - late, 0, 78, 156, 'primary', title=True)
     k = C.land(t, at('members') + 0.12, 0.3)
     if k > 0.01:
@@ -257,7 +257,7 @@ def results(ctx, t):
     k = C.land(t, at('Weekly') - 0.1, 0.3)
     if k > 0.01:
         pct = lambda u: 4000 * C.out_cubic(C.lin(u, at('up'), up + 0.4))
-        with C.at(ctx, 470, 470, scale=k * (1 + 0.05 * C.spring(t, up + 0.6))):
+        with C.at(ctx, 470, 470, scale=k * (1 + 0.035 * C.spring(t, up + 0.6))):
             W.stat(ctx, -360, -210, 720, 420, 'weekly messages', '', 'paper', 'primary')
             W.count(ctx, pct, t, 0, 126, C.fit_size('+4,000%', 594, 151, 'display'), 'primary', prefix='+', suffix='%')
     # the chart: before 1, after 41
@@ -345,7 +345,7 @@ def effects(ctx, t):
                 else:
                     member(ctx, -105, -70, 86, 'secondary', 'joy', t, seed=1)
                     member(ctx, 105, -70, 86, 'sky', 'wink', t, seed=2)
-                    say(ctx, 'you had to be there', -40, -150, 20, 1.0, 'accent', 'bl')
+                    say(ctx, 'you had to be there', -66, -150, 20, 1.0, 'accent', 'bl')
         one()
     k = C.land(t, cards[2][2] + 0.2, 0.55, C.swell)
     if k > 0.01:
@@ -385,10 +385,10 @@ def end(ctx, t):
         member(ctx, x, y, 84, col, 'joy' if i % 2 else 'happy', t, seed=i + 11, online=True, tag=f'crowd{i}')
         tb = n0 + 0.3 + i * 0.35                              # they start to talk, one after another, all said 1.5 s
                                                               # before the end (the last words hold: docs/RULES.md)
-        say(ctx, msg, x + 60, y - 96, 26, C.lin(t, tb, tb + 0.3), 'paper', 'bl' if i < 3 else 'br')
+        say(ctx, msg, x + (44 if msg == 'same' else 60), y - 96, 26, C.lin(t, tb, tb + 0.3), 'paper', 'bl' if i < 3 else 'br')
     gk = C.out_back(C.lin(t, f0 + 0.5, f0 + 0.85))
     gary(ctx, 960, 916 + (1 - gk) * 300, 96, 'joy', t, online=True)
-    say(ctx, '+1', 1040, 916 - 96 + (1 - gk) * 300, 30, C.lin(t, n0 + 0.1, n0 + 0.4), 'accent', 'bl')
+    say(ctx, '+1', 1028, 916 - 96 + (1 - gk) * 300, 30, C.lin(t, n0 + 0.1, n0 + 0.4), 'accent', 'bl')
     look.confetti(ctx, t, n0, 90, seed=8, dur=3.4)
 
 CAM.punch(c10 + 0.3, 0.05).shake(c10 + 0.3, 0.5)

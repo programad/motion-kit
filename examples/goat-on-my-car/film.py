@@ -375,7 +375,7 @@ def v1c(ctx, t):
         c.scale(1.2, 1.2)
         with bleed():
             C.hill(c, 200, -60, 1300, 300)
-            c.save(); c.translate(-W / 2, 0); C.road(c, 1, t, 400, dashes=True); c.restore()
+            c.save(); c.translate(-W / 2, 0); C.road(c, 1, t, 400, dashes=False); c.restore()
             car(c, 10, -130, CAR_S)         # the roof is above the top of the picture: he has not looked up yet
     panel(ctx, 1400, 615, 760, 580, street_panel, swell(lin(t, tt - 0.55, tt)), 0.02)
     LY['v1c'].draw(ctx, t)
@@ -384,7 +384,7 @@ CUES += [(on('locked', 20), 'tick', 0), (on('turned', 22), 'whoosh', -6)]
 
 sing('v1d', 24.3, 27.95,
      blk((208, 160, 370, 280), (2, 3), (0, 5), 'drop'),
-     blk((1340, 135, 380, 470), (1, 1, 1, 1), (5, 9), 'drop', accent={'four', 'feet'}))
+     blk((1340, 212, 380, 460), (1, 1, 1, 1), (5, 9), 'drop', accent={'four', 'feet'}))
 
 
 def v1d(ctx, t):
@@ -501,10 +501,10 @@ def c1e(ctx, t):
         with bleed():
             car_goat(c, t, chew=1.0, lid=stare(t, t0 + 2.0))
         c.restore()
-    panel(ctx, 500, 450, 740, 680, port, out_back(lin(t, t0 - 0.05, t0 + 0.3), 1.2), -0.012)
+    panel(ctx, 500, 474, 740, 680, port, out_back(lin(t, t0 - 0.05, t0 + 0.3), 1.2), -0.012)
     k = out_back(lin(t, t0 + 0.1, t0 + 0.45), 1.2)
     if k > 0:
-        ctx.save(); ctx.translate(1330, 450); ctx.scale(k, k)
+        ctx.save(); ctx.translate(1330, 474); ctx.scale(k, k)
         card(ctx, -420, -310, 840, 620, PAPER, 30)
         fill_rrect(ctx, -420, -310, 840, 130, 30, MAROON); ctx.new_path(); ctx.rectangle(-420, -230, 840, 50); src(ctx, MAROON); ctx.fill()
         text_box(ctx, 'THE GOAT', -420, -310, 840, 130, 62, CREAM, 'display')
@@ -717,7 +717,7 @@ for i, tt_ in enumerate((67.829, 68.235, 68.64)):
 
 # "How bizarre" is not set as type: the boss's reply bubble types it as it is sung
 sing('c2c', 69.0, 72.9,
-     blk((620, 92, 560, 130), (4,), (0, 4), 'pop', accent={'boss'}),
+     blk((616, 96, 510, 122), (4,), (0, 4), 'pop', accent={'boss'}),
      blk((640, 395, 520, 290), (2, 2), (4, 8), 'pop', accent={'truth'}),
      blk((640, 765, 230, 200), (1, 1), (8, 10), 'pop'))
 
