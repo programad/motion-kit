@@ -14,8 +14,11 @@ It is a plain page: `site/index.html`, `site/app.js`, `site/style.css`, and one 
 | contact sheets | `docs/img/`, served as `img/docs/` (the same pictures as the README) |
 | videos | assets of the [`demos` release](https://github.com/programad/motion-kit/releases/tag/demos), never in git |
 
-The workflow `.github/workflows/pages.yml` builds the site on every push that touches it, and whenever a release
-changes: it downloads the `demos` release's videos into the site and publishes it on GitHub Pages.
+The workflow `.github/workflows/pages.yml` builds the site when it is started by hand
+(`gh workflow run pages.yml --ref main`): it downloads the `demos` release's videos into the site and publishes it on
+GitHub Pages. Start it after a push that touches `site/`, `styles/` or `docs/img/`, and after a video is replaced. A
+change of the release also starts an old copy of the workflow, the one stored with the `demos` tag; it stops at
+"ffprobe" and publishes nothing, so ignore that red run.
 
 ## Add a demo
 
@@ -30,7 +33,7 @@ changes: it downloads the `demos` release's videos into the site and publishes i
    (the example's folder). A new kind of video goes into `situations` first.
 5. `python3 tools/build_site.py --videos out/` checks every entry and builds `_site/`; open `_site/index.html`
    through a local server (`python3 -m http.server -d _site`) and look at it on a phone width too.
-6. Commit `site/` (never the video). The workflow publishes it.
+6. Commit `site/` (never the video), push, and start the workflow: `gh workflow run pages.yml --ref main`.
 
 A style that becomes ready gets its demos here in the same change that flips its `status`. Names of real channels,
 studios or brands never appear on the site, in a style's name or in a blurb: a look is described by what it does.
