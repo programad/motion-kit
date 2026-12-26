@@ -153,6 +153,10 @@ The renderer mixes everything and brings it to -14 LUFS with one gain for the wh
 is said more than once: `T.at('one user', after=cut[17])`. A voice-over film cuts on the beats of its music bed:
 `Track.load('timing/promo', beats_from='timing/bed', beats_offset=-5.6)` when the bed starts 5.6 s into its file.
 
+For repeated words, `T.find`, `T.at` and `T.end` count matches from 1. For example,
+`T.at('marker', nth=2, after=4.0)` finds the second match starting at or after four seconds.
+Use a positive integer for `nth`. Zero, negative numbers, booleans, floats and strings raise an error.
+
 ## Lip sync for a mascot
 
 `motionkit.lips` turns word timings into the nine cartoon mouth shapes. With `espeak-ng` installed (free,

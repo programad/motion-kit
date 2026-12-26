@@ -1,5 +1,14 @@
 # Rules for every agent in this repo
 
+<!-- shared-main:v1 -->
+## Shared main
+
+- Codex and Claude use the primary `main` checkout. Verify the owner, live tip, local changes, stashes and active claims first. Fast-forward only when safe. No feature branches, worktrees or PRs.
+- Read the latest relevant handoff in [AGENT_LOG.md](AGENT_LOG.md). Reserve paths before editing. One writer per path, one integrator per checkout. On the shared Mac use `python3 ~/dev/codex-work/agent-ledger/ledger.py list` and `claim` from the root. If unavailable or in another clone, confirm the assignment with the coordinator before writing.
+- Record task or issue, agent, UTC time, base, paths, type, priority and status. At handoff give checks, result and next step. Block on overlap or a changed base. Never take over a stale claim. A local claim cannot lock other clones.
+- Recheck the diff and index before integration. Preserve others' edits. Use explicit paths for any authorized commit. Keep CI, board changes and releases manual. No automatic triggers, spending or implied push or deploy permission.
+<!-- /shared-main -->
+
 This file is read by any agent (Claude, ChatGPT, Codex, others). Use the applicable rules in `CLAUDE.md` for the work at hand. Preserve its review, production and approval gates.
 
 ## Making a video (any agent)

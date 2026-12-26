@@ -2,9 +2,41 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-26 19:47 BRT · Codex GPT-6.3 Astra · Source handoff
+- The [timing notes](docs/AUDIO.md), [type controls](motionkit/kinetic.py) and [reading checks](docs/READS.md) are ready for integration. Keep the style example and real-film review open. No gallery release.
+
+## 2026-12-26 17:42 BRT · Codex GPT-6 · One read at a time
+- Added [optional shot holds](docs/READS.md), tagged visibility and stillness checks, and per-shot notes on contact sheets for [#32](https://github.com/programad/motion-kit/issues/32).
+- All 19 available quick checks passed, including [nine new tests](tests/test_reads.py). The optional lip check needs espeak-ng. A two-shot synthetic sheet passed four tagged reads. Tune the provisional holds on an approved film before recommending them to everyone.
+
 ## 2026-12-26 16:38 BRT · Codex GPT-6 · Review group scenes at phone size
 - Added [staging and timing recipes](docs/RULES.md#read-a-group-scene-at-phone-size) and [review prompts](docs/REVIEW.md) for cast changes, seated reflections, close-ups and words that carry over a cut.
 - The approved local film passed frame, transition, sync and fade checks. Both exports decoded completely. Stopped the preview and moved only its temporary frame cache to Trash. Film materials stay outside Git.
+
+## 2026-12-26 15:05 BRT · Codex GPT-6 · Kinetic type primitives
+- [#4](https://github.com/programad/motion-kit/issues/4) now has [outline, knockout, window and echo](motionkit/kinetic.py), [raster and timing tests](tests/test_kinetic.py) and a [two-colour recipe](README.md#type-in-two-colours).
+- Local implementation only. The dedicated style folder, style sheet, example film and approval still belong to the open ticket. Keep sample text neutral.
+
+## 2026-12-26 14:45 BRT · Codex, GPT-6 · Repeated word cues
+- [Track.find](motionkit/timing.py) checks occurrence numbers before matching. The first match at or after the requested time is number 1.
+- [Synthetic regressions](tests/test_timing.py) cover invalid counts and repeated words. See the [timing guide](docs/AUDIO.md) before placing repeat cues. Changes remain local for review.
+
+## 2026-12-26 14:09 BRT · Codex, GPT-6 · Word cue lookup
+- [Track.find](motionkit/timing.py) keeps explicit accents during fallback and allows one nanosecond of rounding at the inclusive start. Exact phrases still win.
+- [Regression cases](tests/test_timing.py) cover mixed spellings, decomposed accents, repeated cues and decimal offsets. Use the exact accents when choosing between similar words.
+
+## 2026-12-26 13:50 BRT · Codex, GPT-6 · Offline word timing check
+- Follow-up to [#20](https://github.com/programad/motion-kit/issues/20). Use `python -m motionkit.timing check timing/words.json --duration 90.25` with the actual soundtrack duration in seconds. See [the timing guide](README.md#how-the-picture-follows-the-music).
+- `Track.slips(duration=...)` catches clipped words after offsets and handles exact threshold times. The check keeps accents intact and reports invalid spans, including one-letter words.
+- All 19 offline [timing tests](tests/test_timing.py) passed with synthetic inputs. No audio, rendering or publishing. Next, review any timing warnings locally before placing shots.
+
+## 2026-12-26 12:54 BRT · Codex GPT-6.3 Astra · Coordination on main
+- Updated the shared-main instructions in `AGENTS.md` and kept the project-specific Claude workflow. Existing entries are unchanged.
+- Use one writer per path and record evidence before release. No CI, publication or release. The next agent should verify current main and active claims.
+
+## 2026-12-26 10:25 BRT · Codex, GPT-6.3 Astra · Python dependency review
+- Fast-forwarded the clean main checkout to `c147ca0`. The four installed packages match the stable releases checked today.
+- Kept the ranges in [requirements.txt](requirements.txt) for Python 3.10 compatibility. Recheck those ranges when the Python floor changes.
 
 ## 2026-12-25 17:35 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: shoulders as a slope, not balls
 - Owner: "The arm sockets look like balls." `troupe.shoulders` is now one form from the neck (chest thick) down to

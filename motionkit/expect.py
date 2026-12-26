@@ -9,7 +9,7 @@ and a tag that never appears gets its closest names ("did you mean"). Pictures c
 the intent of a shot into a check that runs again after every change.
 
     python -m motionkit.expect film.py           # every tag the film logs: when it is on screen, where it starts and ends
-    python -m motionkit.expect film.py --check   # only the EXPECT list
+    python -m motionkit.expect film.py --check   # judge EXPECT and optional READS (docs/READS.md)
 
 Tags: a text's tag is its words; anything else is tagged where it calls core.log_box(ctx, x, y, w, h, 'tag').
 Several boxes with one tag in a frame count as one thing (their union).
@@ -246,8 +246,87 @@ class at(Expect):
             return f'its centre is at {cx:.0f},{cy:.0f} at {self.t:.2f}s: move it {move}'
 
 
+# Provisional editing defaults in seconds. A distant detail gets at least
+# the same time as a small subject, even if declared as a large one.
+_HOLDS = {'big': 0.5, 'medium': 0.75, 'small': 1.0}
+
+
+def _read_rows(m):
+    """Group declared beats by shot while retaining their original order."""
+    shots = getattr(m, 'SHOTS', None) or [(0, m.DUR, None)]
+    groups = [[] for _ in shots]
+    entries = getattr(m, 'READS', ())
+    if entries is None:
+        return groups
+    if not isinstance(entries, (list, tuple)):
+        raise ValueError('READS must be a list of (time, meaning, size[, tag]) entries')
+    previous = 0
+    for i, entry in enumerate(entries, 1):
+        if not isinstance(entry, (list, tuple)) or len(entry) not in (3, 4):
+            raise ValueError(f'READS item {i} needs (time, meaning, size[, tag])')
+        t, label, size = entry[:3]
+        tag = entry[3] if len(entry) == 4 else None
+        if type(t) not in (int, float) or not 0 <= t < m.DUR or t < previous:
+            raise ValueError(f'READS item {i} needs a time in film order before {m.DUR:g}s')
+        if any(not isinstance(v, str) or not v.strip() for v in (label, *entry[3:])):
+            raise ValueError(f'READS item {i} needs a short meaning and a nonempty tag if supplied')
+        if not isinstance(size, str) or size not in _HOLDS:
+            raise ValueError(f'READS item {i} needs a size of big, medium or small')
+        shot = next((j for j, (a, b, _) in enumerate(shots) if a <= t < b), None)
+        if shot is None:
+            raise ValueError(f'READS item {i} at {t:g}s falls outside the shots')
+        groups[shot].append((t, ' '.join(label.split()), size, tag))
+        previous = t
+    return groups
+
+
+def reads(m, measure):
+    """Check the time to understand each READS beat, optionally tracking a tagged subject."""
+    return _read_findings(m, _Trace(measure, m.DUR))
+
+
+def _read_findings(m, tr):
+    if getattr(m, 'READS', None) is None:
+        return []
+    try:
+        groups = _read_rows(m)
+    except ValueError as error:
+        return [f'  {error}']
+    shots = getattr(m, 'SHOTS', None) or [(0, m.DUR, None)]
+    out = []
+    for group, (_, cut, _) in zip(groups, shots):
+        for i, (t, label, size, tag) in enumerate(group):
+            hold = _HOLDS[size]
+            what = f'  Read {label!r} at {t:g}s'
+            if tag is not None:
+                box = tr.box(tag, t)
+                if not _shown(box):
+                    out.append(f'{what} needs {tag!r} on screen at the start')
+                else:
+                    w = min(C.W, box[2]) - max(0, box[0])
+                    h = min(C.H, box[3]) - max(0, box[1])
+                    if w * h < 0.01 * C.W * C.H:
+                        hold = _HOLDS['small']
+                    # Half-open interval. Never sample the following cut or read.
+                    last = min(t + hold, cut) - 0.001
+                    if last > t:
+                        lost = next((s for s in tr.times(t, last) if not _shown(tr.box(tag, s))), None)
+                        if lost is not None:
+                            out.append(f'{what} loses {tag!r} at {lost:.3f}s. Hold it on screen')
+                        else:
+                            reason = still(tag, t, last).judge(tr)
+                            if reason:
+                                out.append(f'{what} needs a settled target. {tag!r} {reason}')
+            end = t + hold
+            if i + 1 < len(group) and group[i + 1][0] < end - 1e-9:
+                out.append(f'{what} overlaps {group[i + 1][1]!r}. Delay the next read until {end:g}s')
+            if end > cut + 1e-9:
+                out.append(f'{what} needs {hold:g}s. The shot ends at {cut:g}s, {end - cut:g}s early')
+    return out
+
+
 def check(m, measure):
-    """judge the film's EXPECT list; returns the finding lines (empty when all hold)"""
+    """Return findings for EXPECT assertions and declared READS."""
     exp = getattr(m, 'EXPECT', None) or []
     tr = _Trace(measure, m.DUR)
     out = []
@@ -258,6 +337,7 @@ def check(m, measure):
             why = f'cannot be judged: {type(err).__name__}: {err}'
         if why:
             out.append(f'  {e.what}: {why}')
+    out.extend(_read_findings(m, tr))
     return out
 
 
@@ -280,7 +360,7 @@ def main():
     from . import render
     ap = argparse.ArgumentParser(description='list what a film logs, and judge its EXPECT list')
     ap.add_argument('film')
-    ap.add_argument('--check', action='store_true', help='only judge EXPECT')
+    ap.add_argument('--check', action='store_true', help='only judge EXPECT and READS')
     a = ap.parse_args()
     m = render.load(os.path.abspath(a.film))
     if not a.check:
@@ -291,7 +371,10 @@ def main():
     n = len(getattr(m, 'EXPECT', None) or [])
     if lines:
         print('EXPECT CHECK'); print('\n'.join(lines))
-    print(f'expect: {len(lines)} of {n} failed' if n else 'expect: the film has no EXPECT list')
+    if getattr(m, 'READS', None) is not None:
+        print(f'expect and reads: {len(lines)} findings')
+    else:
+        print(f'expect: {len(lines)} of {n} failed' if n else 'expect: the film has no EXPECT list')
     sys.exit(1 if lines else 0)
 
 

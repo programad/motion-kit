@@ -25,6 +25,10 @@ Masks, fills and lines are measured on the ink of the words themselves, so an ac
 """
 import math
 import sys
+from contextlib import contextmanager
+
+import cairo
+
 from . import core as C
 from . import style
 
@@ -36,6 +40,92 @@ POOL = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&?'
 
 def _col(c):
     return style.CURRENT.col(c)
+
+
+@contextmanager
+def _isolated(ctx):
+    # Cairo's save/restore omits the current path.
+    path = ctx.copy_path()
+    ctx.save()
+    ctx.new_path()
+    try:
+        yield
+    finally:
+        ctx.restore()
+        ctx.new_path()
+        ctx.append_path(path)
+
+
+def echo(ctx, t, draw, n=3, dt=1 / 15):
+    """Draw n older poses and the current pose using draw(ctx, sample_time, age), oldest first, age 0 now."""
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError('n must be a non-negative integer')
+    if not math.isfinite(dt) or dt <= 0:
+        raise ValueError('dt must be a positive, finite number of seconds')
+    for age in range(n, -1, -1):
+        with _isolated(ctx):
+            draw(ctx, t - age * dt, age)
+
+
+def _letters(ctx, s, x, y, size, fname, align, track, stroke=False):
+    width = C.text_path(ctx, s, x, y, size, fname, align, track)
+    if C.LOG is not None and s.strip():
+        x0, y0, x1, y1 = ctx.stroke_extents() if stroke else ctx.fill_extents()
+        C.log_box(ctx, x0, y0, x1 - x0, y1 - y0, s, words=True)
+    return width
+
+
+@contextmanager
+def window(ctx, s, x, y, size, fname='display', align='c', track=0.0):
+    """Clip drawing to the letters, including accents, in the current coordinates. Yields the text advance."""
+    with _isolated(ctx):
+        width = _letters(ctx, s, x, y, size, fname, align, track)
+        glyphs = ctx.copy_path()
+        with C.clip(ctx, lambda: ctx.append_path(glyphs)):
+            yield width
+
+
+def outline(ctx, s, x, y, size, col='ink', fname='display', align='c', track=0.0, lw=0.04):
+    """Stroke the letters without filling them. lw is a fraction of cap height. Returns the text advance."""
+    if not math.isfinite(lw) or lw <= 0:
+        raise ValueError('lw must be positive and finite')
+    with _isolated(ctx):
+        ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+        ctx.set_line_width(size * lw)
+        width = _letters(ctx, s, x, y, size, fname, align, track, stroke=True)
+        C.src(ctx, _col(col))
+        ctx.stroke()
+        return width
+
+
+def knockout(ctx, s, x, y, size, col='ink', fname='display', align='c', track=0.0, pad=0.12):
+    """Draw an ink block with transparent letters. pad is a fraction of cap height. Returns the text advance."""
+    if not math.isfinite(pad) or pad < 0:
+        raise ValueError('pad must be non-negative and finite')
+    with _isolated(ctx):
+        width = _letters(ctx, s, x, y, size, fname, align, track)
+        x0, y0, x1, y1 = ctx.fill_extents()
+        if x0 >= x1 or y0 >= y1:
+            return width
+        colour = _col(col)
+        glyphs = ctx.copy_path()
+        ctx.new_path()
+        p = size * pad
+        ctx.rectangle(x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p)
+        ctx.clip()
+        # Punch only the temporary plate. Existing artwork must survive the holes.
+        ctx.push_group()
+        try:
+            ctx.set_operator(cairo.OPERATOR_OVER)
+            C.src(ctx, colour)
+            ctx.paint()
+            ctx.set_operator(cairo.OPERATOR_CLEAR)
+            ctx.append_path(glyphs)
+            ctx.fill()
+        finally:
+            ctx.pop_group_to_source()
+        ctx.paint()
+        return width
 
 
 def _left(s, x, size, fname, align, track=0.0):

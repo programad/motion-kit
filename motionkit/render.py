@@ -19,6 +19,7 @@ A film is one Python file that defines:
     SAFE     0.04                    (optional) the safe margin as a fraction of the screen
     HOLDS    [(t0, t1, 'why'), ...]  (optional) stretches that are allowed to stand still longer than 1.5 s
     FORENSICS [(t0, t1, 'why'), ...] (optional) meant findings on the rendered file (a smash cut to black, a strobe)
+    READS    [(second, meaning, size[, tag]), ...]  (optional) holds within shots, see docs/READS.md
     EXPECT   [expect.visible(...), expect.moves(...), ...]  (optional) what the shots must do, judged by --check (expect.py)
 
     python -m motionkit.render film.py --check                  # hook, cuts, dead air, every frame drawn, nothing off screen
@@ -541,20 +542,33 @@ def sheet(m, path, cols=5, tw=480, at=0.6, times=None):
     else:
         cells = [(t0 + (t1 - t0) * at, f'{i + 1:02d}  {t0:.2f}-{t1:.2f}s  {getattr(fn, "__name__", "")}') for i, (t0, t1, fn) in enumerate(m.SHOTS)]
     cols = max(1, min(cols, len(cells)))
-    rows = math.ceil(len(cells) / cols)
+    notes = [[] for _ in cells]
+    if not times and getattr(m, 'READS', None) is not None:
+        from . import expect
+        for lines, group in zip(notes, expect._read_rows(m)):
+            for start, label, size_name, _ in group:
+                lines.append(f'{start:g}s  {size_name}  {label}')
     pad, lab = 12, 34
-    W_, H_ = cols * (tw + pad) + pad, rows * (th + lab + pad) + pad
+    # Expand only the row that needs the extra space.
+    offsets = [pad]
+    for i in range(0, len(cells), cols):
+        extra = max(map(len, notes[i:i + cols])) * 20
+        offsets.append(offsets[-1] + th + lab + pad + extra)
+    W_, H_ = cols * (tw + pad) + pad, offsets[-1]
     s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W_, H_)
     ctx = cairo.Context(s)
     ctx.set_source_rgb(0.12, 0.12, 0.14); ctx.paint()
     for i, (t, name) in enumerate(cells):
         fr = frame(min(t, m.DUR - 1e-3), tw / C.W)
         img = cairo.ImageSurface.create_for_data(bytearray(fr.tobytes()), cairo.FORMAT_ARGB32, fr.shape[1], fr.shape[0])
-        x, y = pad + (i % cols) * (tw + pad), pad + (i // cols) * (th + lab + pad)
+        x, y = pad + (i % cols) * (tw + pad), offsets[i // cols]
         ctx.set_source_surface(img, x, y); ctx.paint()
         C.RS = 1.0
         size = min(15, 15 * (tw - 4) / max(1, C.text_w(name[:46], 15, 'mono')))      # a long name stays under its picture
         C.text(ctx, name[:46], x + 2, y + th + 24, size, (0.9, 0.9, 0.9, 1), 'mono', 'l')
+        for j, note in enumerate(notes[i], 1):
+            size = min(14, 14 * (tw - 4) / max(1, C.text_w(note, 14, 'mono')))
+            C.text(ctx, note, x + 2, y + th + 24 + 20 * j, size, (0.69, 0.87, 0.95, 1), 'mono', 'l')
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     s.write_to_png(path)
     return path

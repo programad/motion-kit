@@ -21,7 +21,8 @@ class TestSiteCheck(unittest.TestCase):
 
     def test_the_repo_site_passes(self):
         import json
-        demos = json.load(open(os.path.join(build_site.ROOT, 'site', 'demos.json'), encoding='utf-8'))
+        with open(os.path.join(build_site.ROOT, 'site', 'demos.json'), encoding='utf-8') as f:
+            demos = json.load(f)
         errs = [e for e in build_site.check(demos, build_site.read_styles(), os.path.join(build_site.ROOT, 'site'))
                 if 'is missing' not in e]   # pictures under img/docs/ exist only in the built site
         self.assertEqual(errs, [])

@@ -469,6 +469,24 @@ examples score 2.8 to 3.7). It warns when the same beats half a beat later fit b
 the off-beats. A BPM from your music tool still helps as a hint: `--bpm 128`. With a drum stem, `--stem drums.wav`
 takes the beats from the stem's hits, keeps the bars from the mix, and prints the fit line of both.
 
+Check the words before placing shots. This local check reads only the timing file. Set `--duration` to the
+length of the finished soundtrack in seconds, including any lead-in. Omit it to check the words alone.
+
+```sh
+python -m motionkit.timing check timing/words.json --duration 90.25
+```
+
+A timing slip stops the command and prints the affected words and times. Review these locally before sharing
+a log. In film code, `T.slips(duration=film_seconds)` checks the times after the track offset.
+
+For a new alignment source, keep the original spelling and accents. Convert milliseconds to seconds if needed.
+Each word holds its text, start and end. An omitted end uses the next start or the line's `end` for the last word.
+The check requires a final end time so it can catch a word clipped by the end of the film.
+
+```json
+{"lines": [{"words": [["São", 0.10, 0.35], ["Paulo", 0.40, 0.92]], "end": 0.92}]}
+```
+
 Then a film asks the timings and never types a second:
 
 ```python
@@ -989,6 +1007,38 @@ closing its letter-spacing), `mask_rise` (words from behind their own baseline),
 twelve, named on screen:
 
 ![The type reel: fifteen frames, every move named](docs/img/type-reel.jpg)
+
+### Type in two colours
+
+Use `kinetic.outline` for an unfilled word. A `kinetic.knockout` cuts the letters out of a solid plate so the
+artwork underneath stays visible. A `kinetic.window` clips a pattern to the letters. Each uses a baseline in
+pixels and returns the advance, or yields it inside the window. Set `lw` and `pad` as fractions of cap height.
+
+```python
+from motionkit import core as C, kinetic, style
+
+def poster(ctx, t):
+    ink = style.CURRENT.ink
+    C.rect(ctx, 0, 0, C.W, C.H, style.CURRENT.bg)
+
+    def pose(c, when, age):
+        if when < 0:
+            return
+        x = C.W / 2 - 300 * (1 - C.clamp(when / 0.6))
+        if age:
+            kinetic.outline(c, 'GO', x, 300, 160, lw=0.025)
+        else:
+            kinetic.knockout(c, 'GO', x, 300, 160)
+
+    kinetic.echo(ctx, t, pose, n=3, dt=0.08)
+    with kinetic.window(ctx, 'AGAIN', C.W / 2, 720, 220):
+        for y in range(340, 800, 14):
+            C.rect(ctx, 0, y, C.W, 9, ink)
+```
+
+The echo draws the oldest sample first. The callback gets the context, time in seconds and an age that counts
+down to zero for the current pose. A sample can precede the start of the shot. Skip those samples in the
+callback. Choose the same ink for every outline to keep the design in two colours.
 
 ## Preview before the render
 

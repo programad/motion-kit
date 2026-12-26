@@ -1,3 +1,5 @@
+Read [AGENTS.md](AGENTS.md) first for shared main, file claims and handoff rules.
+
 # Rules for agents in this repo
 
 This repo draws motion-graphics videos in code. Read `docs/RULES.md` (correct) and `docs/CRAFT.md` (alive: story,

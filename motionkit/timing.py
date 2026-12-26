@@ -10,6 +10,10 @@ A film folder holds two small files:
     T.line(3).t0, T.line(3).t1      # a whole line
     T.beat_near(12.4)               # the beat nearest to 12.4 s: put cuts there
 
+Check word timing against the length of the film in seconds, without reading or changing any media:
+
+    python -m motionkit.timing check timing/words.json --duration 90.25
+
 Convert what your voice or music tool gives you:
 
     python -m motionkit.timing elevenlabs in.json timing/promo/words.json   # "words" from the connector, or the API's character alignment
@@ -17,6 +21,7 @@ Convert what your voice or music tool gives you:
     python -m motionkit.timing whisper transcript.json timing/x/words.json  # any transcript with word timestamps
 """
 import json, math, os, re, sys, bisect, unicodedata
+from numbers import Integral
 
 
 def _norm(s):
@@ -86,8 +91,13 @@ class Track:
 
     # ----- words -----
     def find(self, phrase, nth=1, after=0.0):
-        """the Word objects of the nth time the phrase is said at or after `after`. Accents count ("e" is not "é"), but
-        a phrase typed without them is found too when nothing is said exactly that way ("acao" finds "ação")"""
+        """Occurrences start at 1 and count matches at or after the given time. Prefer the exact phrase.
+        If it is absent, an unaccented term can match an accented word ("acao" finds "ação"). A typed accent must match."""
+        if isinstance(nth, bool) or not isinstance(nth, Integral):
+            raise TypeError('nth must be a positive integer')
+        nth = int(nth)
+        if nth < 1:
+            raise ValueError('nth must be a positive integer')
         words = [w for w in self.words if w.key]                 # a dash or a lone comma in the transcript is not a word
         keys = [k for k in (_norm(w) for w in phrase.split()) if k]
         if not keys:
@@ -95,8 +105,15 @@ class Track:
         for same in (str, _plain):
             want, said = [same(k) for k in keys], [same(w.key) for w in words]
             hits = [i for i in range(len(words) - len(keys) + 1) if said[i:i + len(keys)] == want]
+            if same is _plain:
+                # In a mixed phrase like "é acao", only "acao" may have omitted accents.
+                accented = [j for j, key in enumerate(keys) if key != want[j]]
+                if accented:
+                    hits = [i for i in hits if all(words[i + j].key == keys[j] for j in accented)]
             if hits:
-                hits = [i for i in hits if words[i].t0 >= after]
+                # A decimal offset can put an onset a fraction below the inclusive boundary.
+                hits = [i for i in hits if words[i].t0 >= after
+                        or math.isclose(words[i].t0, after, rel_tol=0.0, abs_tol=1e-9)]
                 if len(hits) >= nth:
                     return words[hits[nth - 1]:hits[nth - 1] + len(keys)]
                 break
@@ -122,16 +139,28 @@ class Track:
         """the words that start between t0 and t1"""
         return [w for w in self.words if t0 <= w.t0 < t1]
 
-    def slips(self, gap=0.08, per_letter=0.035):
-        """Word timings that slipped: two onsets closer than `gap` s, two words glued (no gap and the first one
-        very short), or a word far shorter than its letters suggest. [(t, 'why')]; run it before any shot is placed."""
+    def slips(self, gap=0.08, per_letter=0.035, *, duration=None):
+        """List (time, reason) for tight onsets, invalid spans and unusually short words.
+        With a duration in seconds, also flag words outside the film after any track offset."""
+        if duration is not None and (not _seconds(duration) or duration <= 0):
+            raise ValueError('duration must be a positive number of seconds')
+        # Decimal timestamps such as 0.18 and 0.10 can subtract to just under 0.08.
+        epsilon = 1e-9
         out = []
         for a, b in zip(self.words, self.words[1:]):
-            if b.t0 - a.t0 < gap:
+            if math.isfinite(a.t0) and math.isfinite(b.t0) and b.t0 - a.t0 < gap - epsilon:
                 out.append((a.t0, f'"{a.text}" and "{b.text}" start {b.t0 - a.t0:.3f}s apart'))
         for w in self.words:
+            if not (math.isfinite(w.t0) and math.isfinite(w.t1)):
+                out.append((w.t0, f'line {w.line + 1}, "{w.text}" has a non-finite time'))
+                continue
+            if w.t1 <= w.t0:
+                out.append((w.t0, f'"{w.text}" must end after it starts (end {w.t1:.3f}s)'))
+                continue
+            if duration is not None and (w.t0 < -epsilon or w.t1 > duration + epsilon):
+                out.append((w.t0, f'"{w.text}" spans {w.t0:.3f}–{w.t1:.3f}s outside the film (0–{duration:.3f}s)'))
             letters = sum(ch.isalpha() for ch in w.text)
-            if letters >= 4 and w.t1 - w.t0 < letters * per_letter * 0.5:
+            if letters >= 4 and w.t1 - w.t0 < letters * per_letter * 0.5 - epsilon:
                 out.append((w.t0, f'"{w.text}" lasts {w.t1 - w.t0:.3f}s, short for {letters} letters: its time may '
                                   f'have gone to the next word'))
         return out
@@ -323,16 +352,68 @@ def from_whisper(d):
     return {'lines': lines}
 
 
-if __name__ == '__main__':
+def _seconds(value):
+    """A finite JSON number, excluding booleans."""
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def _checked_track(data):
+    """Read word times without guessing how long the last word of a line lasts."""
+    if not isinstance(data, dict) or not isinstance(data.get('lines'), list):
+        raise ValueError('expected a list of lines in words.json')
+    for i, line in enumerate(data['lines'], 1):
+        if not isinstance(line, dict) or not isinstance(line.get('words'), list):
+            raise ValueError(f'line {i} needs a list of words')
+        if 'end' in line and not _seconds(line['end']):
+            raise ValueError(f'line {i} needs a finite end time')
+        words = line['words']
+        for j, w in enumerate(words, 1):
+            if (not isinstance(w, list) or len(w) not in (2, 3) or not isinstance(w[0], str)
+                    or not w[0].strip() or not all(_seconds(t) for t in w[1:])):
+                raise ValueError(f'line {i}, word {j} needs text and finite times in seconds')
+            if w[1] < 0:
+                raise ValueError(f'line {i}, word {j} starts before zero')
+        if words and len(words[-1]) == 2 and 'end' not in line:
+            raise ValueError(f'line {i} needs an end time for its final word')
+    track = Track(data['lines'])
+    if not track.words:
+        raise ValueError('no timed words found')
+    return track
+
+
+def _check(args):
+    """Check one local words.json without changing it or reading any media."""
+    if len(args) not in (1, 3) or (len(args) == 3 and args[1] != '--duration'):
+        sys.exit('usage: python -m motionkit.timing check words.json [--duration SECONDS]')
+    try:
+        duration = float(args[2]) if len(args) == 3 else None
+        with open(args[0], encoding='utf-8') as f:
+            track = _checked_track(json.load(f))
+        issues = track.slips(duration=duration)
+    except (OSError, ValueError, OverflowError) as exc:
+        sys.exit(f'{args[0]}: {exc}')
+    if issues:
+        sys.exit('\n'.join(f'{t:.3f}s  {reason}' for t, reason in issues))
+    print(f'{len(track.lines)} lines, {len(track.words)} words, no timing slips found')
+
+
+def _main(argv):
+    if argv[1:2] == ['check']:
+        return _check(argv[2:])
     kinds = {'elevenlabs': from_elevenlabs, 'suno': from_suno, 'whisper': from_whisper}
-    if len(sys.argv) != 4 or sys.argv[1] not in kinds:
-        sys.exit('usage: python -m motionkit.timing {elevenlabs|suno|whisper} in.json out/words.json')
-    with open(sys.argv[2], encoding='utf-8') as f:
-        out = kinds[sys.argv[1]](json.load(f))
-    os.makedirs(os.path.dirname(os.path.abspath(sys.argv[3])), exist_ok=True)
-    with open(sys.argv[3], 'w', encoding='utf-8') as f:
+    if len(argv) != 4 or argv[1] not in kinds:
+        sys.exit('usage: python -m motionkit.timing {elevenlabs|suno|whisper} in.json out/words.json'
+                 '\n       python -m motionkit.timing check words.json [--duration SECONDS]')
+    with open(argv[2], encoding='utf-8') as f:
+        out = kinds[argv[1]](json.load(f))
+    os.makedirs(os.path.dirname(os.path.abspath(argv[3])), exist_ok=True)
+    with open(argv[3], 'w', encoding='utf-8') as f:
         f.write('{"lines": [\n' + ',\n'.join(json.dumps(l, ensure_ascii=False) for l in out['lines']) + '\n]}\n')
     if not out['lines']:
-        sys.exit(f'{sys.argv[2]}: no words found in it')
+        sys.exit(f'{argv[2]}: no words found in it')
     n = sum(len(l['words']) for l in out['lines'])
-    print(f"{len(out['lines'])} lines, {n} words, {out['lines'][0]['words'][0][1]:.2f}s to {out['lines'][-1]['end']:.2f}s -> {sys.argv[3]}")
+    print(f"{len(out['lines'])} lines, {n} words, {out['lines'][0]['words'][0][1]:.2f}s to {out['lines'][-1]['end']:.2f}s -> {argv[3]}")
+
+
+if __name__ == '__main__':
+    _main(sys.argv)

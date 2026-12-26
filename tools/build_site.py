@@ -23,7 +23,8 @@ def read_styles():
         path = os.path.join(base, name, 'style.md')
         if not os.path.isfile(path):
             continue
-        text = open(path, encoding='utf-8').read()
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
         m = re.match(r'---\n(.*?)\n---\n(.*)', text, re.S)
         if not m:
             sys.exit(f'{path}: no front matter')
