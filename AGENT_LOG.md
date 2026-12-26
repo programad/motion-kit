@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-26 16:38 BRT · Codex GPT-6 · Review group scenes at phone size
+- Added [staging and timing recipes](docs/RULES.md#read-a-group-scene-at-phone-size) and [review prompts](docs/REVIEW.md) for cast changes, seated reflections, close-ups and words that carry over a cut.
+- The approved local film passed frame, transition, sync and fade checks. Both exports decoded completely. Stopped the preview and moved only its temporary frame cache to Trash. Film materials stay outside Git.
+
 ## 2026-12-25 17:35 BRT · Claude Code cloud thread, Opus 5.5 · Troupe: shoulders as a slope, not balls
 - Owner: "The arm sockets look like balls." `troupe.shoulders` is now one form from the neck (chest thick) down to
   each arm (arm thin), with the arm's root at its end (`troupe.shoulder_at`). Rule added to the twenty-second remarks.

@@ -164,6 +164,12 @@ broken; the others are for whoever writes the film (you, or Claude).
   in a close-up. Draw rain at the screen's own scale, and leave blown leaves out of close-ups.
 
 ## Timing
+
+- **Time the lyrics and the cuts independently.** A singer can start a phrase before the picture changes
+  and sustain it into the next shot. Use the recorded word times to build [lyric blocks](../motionkit/lyrics.py).
+  Draw each block once over the composed picture. Inspect the first, middle and last transition frames with
+  both casts visible. If the words cross a face, reserve a clear corner across the cut or move the cut.
+  Keep the sung syllable aligned with its highlight.
 - **Sound first.** Words and beats are measured, then the picture is placed on them.
 - **Every word's time is measured, never guessed.** A song's aligner misses spoken lines (an intro, a voice
   interjection, an outro) and often lumps them into one long first token. Find their real start and end on a
@@ -644,6 +650,22 @@ broken; the others are for whoever writes the film (you, or Claude).
   in mid step, feelings with the head turned, body poses at three-quarter and side
   (`python examples/mascot-lab/cast.py out/cast`). A cycle (walk, run) is one function that must be right at every
   turn; show it on a turntable.
+
+### Read a group scene at phone size
+
+Before committing to a layout, put a real performer in the smallest seat and another in the largest close-up.
+Use [figure.person](../motionkit/figure.py) for the people and [robots.screen_face](../motionkit/robots.py)
+for a digital face. Make one test strip with the wide shot, a reaction and the next wide shot. Cover the labels.
+
+- For a handoff, keep the seat and one personal cue fixed. Give all replacements a shared piece of hardware.
+  A viewer should be able to say who took over and which seat changed, even when the colours are hidden.
+- If two clues tell different parts of the story, show them in order. Give the new role the first close-up
+  and the familiar identifying detail the second. Inspect the preceding wide shot for an early giveaway.
+- To break a run of similar grids, let the group's actions converge on the speaker. Match the number of
+  hands, pointers or microphones to the number of other participants, then show the speaker's reaction.
+- For a reflection, mirror the seat, the pose and the point of contact with the floor as one group.
+  Clip the group to the glass. Draw the rim and a highlight above it. Compare the last direct pose with
+  the first reflected pose, including which foot carries the weight.
 
 ### Keep one drawing style through the gag (owner review, 12 Dec 2026)
 

@@ -41,6 +41,10 @@ shot, in order). Do not ask for the code.
    - Effects: something visible lands every one to two seconds, each for a reason (a hit, a seam, a punch).
 3. Consistency: the same character looks the same size, colours and clothes in every shot; a prop does not change
    or vanish without a reason; text stays inside its card and inside the frame; things stand on their surfaces.
+   For a group handoff, cover the labels. Which seat changed and what detail connects the two occupants?
+   For a reflection, identify the surface and compare the seat, hands and feet with the direct view.
+   For words carried across a cut, check both faces at the midpoint of the transition. Flag any clue
+   that gives away the turn before its intended close-up. If the supplied frames omit that moment, say so.
 4. Name the three weakest shots, and for each one a concrete better picture (what is on screen, what moves, what
    lands on which word).
 5. List anything the film had to draw by hand that a reusable kit of props, places or effects should have had.
