@@ -2,8 +2,24 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-26 20:34 BRT · Codex GPT-6 · Motion checks after live review
+- Added [contact and playback checks](docs/RULES.md) and [review prompts](docs/REVIEW.md) for turning accessories and held objects. The approved private master passed all 5,441 frames and both sync checks.
+- Stopped the player and moved its two drawing caches to Trash. Retain the private project and masters. No gallery change.
+
+## 2026-12-26 20:13 BRT · Codex GPT-6 · Live preview playback
+- Cold frames drew below real time. Prepared all 5,441 frames through the existing single worker and added a private cache preparation script for future edits. Verified 30 fps across cuts and restored the paused position.
+- Keep the player open for review. Warm changed versions before handoff. No engine change or master render.
+
+## 2026-12-26 20:03 BRT · Codex GPT-6 · Private film prop contact
+- Aligned the earcups with projected ears and tucked both handle roots behind the tapered mug wall. Kept both fixes in the private film and recorded the contact checks there.
+- Sampled 363 frames across 81 shots with zero findings. Visually checked head turns and the coffee sequence. Left the on-demand preview open for review with one drawing worker. Hold the master.
+
 ## 2026-12-26 19:47 BRT · Codex GPT-6.3 Astra · Source handoff
 - The [timing notes](docs/AUDIO.md), [type controls](motionkit/kinetic.py) and [reading checks](docs/READS.md) are ready for integration. Keep the style example and real-film review open. No gallery release.
+
+## 2026-12-26 18:26 BRT · Codex GPT-6 · Private music video preview
+- Checked 81 shots and 5,441 frames with two human rigs, a fixed product badge and timed lyrics. Applied the independent review fixes for the field reset, stamp placement and reaction cut. Verified cached playback in the browser.
+- Left the live player open for review. Hold the master for approval and stable temperatures. Use one worker when a slot is available. No engine changes.
 
 ## 2026-12-26 17:42 BRT · Codex GPT-6 · One read at a time
 - Added [optional shot holds](docs/READS.md), tagged visibility and stillness checks, and per-shot notes on contact sheets for [#32](https://github.com/programad/motion-kit/issues/32).

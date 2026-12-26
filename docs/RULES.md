@@ -1321,6 +1321,14 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
   500 KB (the scenes overview, one cell per scene and dial, is the one larger file).
 
 ## Physical sense (owner, 11 Dec: "we need to check semantics and physical sense")
+
+- **Check earcups against ears through a turn.** Use the ear centres from `figure.draw_head` at both
+  ends and midway through the turn. For a 3D head, use `figure.head_view` and the projected head centre.
+  For a flat head, rotate its centre about the neck once. Join both arms of the band at the crown.
+  Hide the far cup behind the head as it turns. Watch for a sliver across the cheek or a gap over the hair.
+- **Check both ends of a handle.** The hand solver gives you the grip. Fit the two roots of the loop
+  to the visible side wall below the rim, allowing for taper. Paint the fingers behind the loop, the
+  ceramic over the roots and the thumb over the grip. Compare the lift, the held pose and the next cut.
 - **One size table for the cast** (owner, 21 Dec: "the moment the human is lying on the ground, he's tiny compared to
   the agent size"). A film with more than one character writes down once how tall each stands against a person, and every
   shot takes its sizes from that table through one function (`small(who, dev_height, near)`), lying, sitting and in
@@ -1670,6 +1678,11 @@ doing push-ups fails this test, even if its timing and anatomy are correct.
 - **Sizes that follow a count are capped**: one bar, one row or one name looks as good as many.
 
 ## Process
+
+- **Check playback after the last edit.** A change can invalidate all drawn frames. If one worker draws
+  slower than the film plays, prepare the frames before review. Under a one-worker limit, keep the
+  background pool idle and request missing frames one at a time through the player. Check the frame
+  counter during normal playback across cuts and after a seek. A fast response to a still proves little.
 - **A film over 20 s has at least one designed seam** where the place or the story turns (craft SEAM FLOOR check).
   **check**
 - **The live preview never plays the picture in chunks under the music.** After a jump, or on a stretch not drawn yet,

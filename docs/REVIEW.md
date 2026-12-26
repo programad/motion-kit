@@ -41,6 +41,8 @@ shot, in order). Do not ask for the code.
    - Effects: something visible lands every one to two seconds, each for a reason (a hit, a seam, a punch).
 3. Consistency: the same character looks the same size, colours and clothes in every shot; a prop does not change
    or vanish without a reason; text stays inside its card and inside the frame; things stand on their surfaces.
+   Compare a head accessory to its attachment points before, during and after a turn. Does the far
+   earcup slip across the cheek? On a mug, trace the loop under the thumb to both joins on the side wall.
    For a group handoff, cover the labels. Which seat changed and what detail connects the two occupants?
    For a reflection, identify the surface and compare the seat, hands and feet with the direct view.
    For words carried across a cut, check both faces at the midpoint of the transition. Flag any clue
