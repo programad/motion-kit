@@ -6,6 +6,7 @@ card, prop, scene and character that draws with look.* changes with it. No film 
 
     marker     a whiteboard or chalkboard: a wobbling outline, the colour scribbled in as hatching
     crayon     the same hand without the dark outline: dense waxy hatching, the edge in the fill's own colour
+    pencil     one direction of coloured strokes, packed closer on the shaded side, on paper with tooth
     hud        a future interface: a thin bright line, a faint tint inside, corner brackets on boxes
     blueprint  a technical drawing: every line in one colour, dark things cross-hatched
     terminal   a text screen: a line box in the fill's colour, a double rule on boxes, a block cursor after titles
@@ -50,6 +51,7 @@ _seed(), scattered marks from _sets(), and whatever depends on a shape's size co
 A manner is a dict of functions with the signatures of look.block, look.title, look.backdrop and look.ink; a part
 it leaves out is drawn the kit's default way. Add one: write the functions, put them in MANNERS, add a style folder.
 """
+from functools import lru_cache
 import math
 import random
 import cairo
@@ -181,6 +183,80 @@ def _wobbly(ctx, path_fn, seed=0):
     ctx.new_path(); path_fn()
     if C.hand_on():
         C.wobble_path(ctx, seed=seed)
+
+
+# ---------- coloured pencil: paper tooth catches a little more pigment on each pass ----------
+@lru_cache(maxsize=1)
+def _pencil_tile():
+    """one repeating, colourless stroke mask shared by every size and colour"""
+    n = 192
+    rng = random.Random(29)
+    stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_A8, n)
+    data = bytearray(n * stride)
+    for row in range(0, n, 8):
+        phase = rng.random() * C.TAU
+        for x in range(n):
+            u = C.TAU * x / n
+            centre = 3.5 + 0.58 * math.sin(2 * u + phase) + 0.24 * math.sin(5 * u - phase)
+            pressure = 0.83 + 0.15 * math.sin(3 * u + phase)
+            for j in range(8):
+                mark = C.clamp(1.78 - abs(j - centre))
+                tooth = rng.random()
+                if tooth > 0.13:
+                    data[(row + j) * stride + x] = round(255 * mark * pressure * (0.35 + 0.65 * tooth))
+    return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_A8, n, n, stride)
+
+
+def _pencil_block(ctx, path_fn, fill, shadow=True, outline=True, lw=None, shadow_k=1.0):
+    """opts: gap between strokes (8 px), angle in radians (-0.85), shade pressure (0..1) and line (1 px)"""
+    s = S()
+    fill = s.col(fill)
+    if fill[3] < 0.999:
+        ctx.new_path(); path_fn(); C.fill(ctx, fill)
+        return
+    x0, y0, x1, y1, _ = _extent(ctx, path_fn)
+    k = _k(ctx)
+    small = min(x1 - x0, y1 - y0) * k
+    # Keep the page, lettering and fine features solid. Fade texture in with size.
+    strength = _on(small, 6, 36) * _on(min(_far(fill, c) for c in (s.bg, s.paper, s.ink)), 0.02, 0.10)
+    ctx.save()
+    ctx.new_path(); path_fn()
+    C.src(ctx, C.mixc(fill, s.bg, 0.47 * strength))
+    ctx.fill_preserve()
+    if strength:
+        ctx.save(); ctx.clip_preserve()
+        gap = max(2.0, opt('gap', 8.0))
+        a = opt('angle', -0.85)
+        # A fresh pattern on the same tile keeps the matrix local to this shape.
+        mask = cairo.SurfacePattern(_pencil_tile())
+        mask.set_extend(cairo.EXTEND_REPEAT)
+        mask.set_filter(cairo.FILTER_GOOD)
+        # Snap the basis before translating. Rounding only the final offset in
+        # Cairo can make a stationary grain flicker during a whole-pixel slide.
+        scale = k * 8 / gap
+        co = round(math.cos(a) * scale * 65536) / 65536
+        si = round(math.sin(a) * scale * 65536) / 65536
+        mat = cairo.Matrix(co, -si, si, co)
+        mat.translate(-(x0 + x1) / 2, -(y0 + y1) / 2)
+        mask.set_matrix(mat)
+        C.src(ctx, C.alpha(C.shade(fill, -0.20), strength))
+        ctx.mask(mask)
+        # Fill the gaps on the shaded side, keeping the grain in the same direction.
+        shade = C.clamp(opt('shade', 0.95)) * strength
+        if shade:
+            grad = cairo.LinearGradient(x0, y0, x1, y1)
+            dark = C.shade(fill, -0.38)
+            grad.add_color_stop_rgba(0.28, *C.alpha(dark, 0))
+            grad.add_color_stop_rgba(0.93, *C.alpha(dark, shade))
+            mat.y0 += 4.0
+            mask.set_matrix(mat)
+            ctx.set_source(grad); ctx.mask(mask)
+        ctx.restore()
+    line = opt('line', 1.0) if lw is None else lw
+    if outline and line > 0:
+        C.stroke(ctx, C.shade(fill, -0.32), line / k)
+    ctx.new_path()
+    ctx.restore()
 
 
 # ---------- marker (whiteboard, chalkboard) and crayon ----------
@@ -2337,6 +2413,7 @@ def _transit_backdrop(ctx, t, col='bg', pattern=None, tint=None, drift=(0, 0)):
 
 
 MANNERS = {
+    'pencil': {'block': _pencil_block, 'ink': _marker_ink, 'title': _plain_title},
     'marker': {'block': _marker_block, 'ink': _marker_ink, 'title': _marker_title, 'backdrop': _board_backdrop},
     'crayon': {'block': lambda *a, **k: _marker_block(*a, crayon=True, **k), 'ink': _marker_ink, 'title': _plain_title},
     'hud': {'block': _hud_block, 'title': _hud_title, 'backdrop': _hud_backdrop},

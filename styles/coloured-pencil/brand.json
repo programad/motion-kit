@@ -1,0 +1,15 @@
+{
+  "name": "Coloured pencil",
+  "colors": {
+    "bg": "#FBF4E5", "ink": "#283445", "paper": "#FFFEF7", "primary": "#CF482C", "secondary": "#167580",
+    "accent": "#F7B835", "soft": "#DEA7AA", "muted": "#878C91", "wall": "#F5E1B8", "floor": "#CE9961",
+    "wood": "#985331", "metal": "#B8C6CC", "screen": "#3D515B", "night": "#39456A", "sky": "#9ACFDC",
+    "skin": "#F6C193", "alarm": "#C73A32", "ok": "#399066", "glow": "#FBC540", "plant": "#438B55"
+  },
+  "fonts": {},
+  "outline": 0, "shadow": [0, 0], "radius": 18, "grain": 0.01, "pattern": "none",
+  "manner": "pencil",
+  "manner_opts": {"gap": 8, "angle": -0.85, "shade": 0.95, "line": 1.0},
+  "hand": {"wobble": 0, "boil": 0, "misreg": [0, 0], "text": 0, "paper": 0.1},
+  "finish": [["paper", {"amount": 0.07}]]
+}

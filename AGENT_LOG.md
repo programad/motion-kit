@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 07:26 BRT · Codex GPT-6 · Coloured pencil (#29)
+- The [recipe](styles/coloured-pencil/style.md) and [brand](styles/coloured-pencil/brand.json) select a new [drawing manner](motionkit/manners.py). One 36 KiB tile supplies the strokes. The second pass adds shade. The other styles are unchanged.
+- Of 229 tests, 228 passed initially. A slide changed a few pixels. After correcting the sampling and lightening the outline, all [five pencil checks](tests/test_pencil.py) passed. The motion check measured 0.00 for slides, 4.82 for camera pushes and no jumps during growth. The sample sheet drew all nine panels. Catalog and history checks passed. Review the recipe on a phone before using it in a film. Keep wet mixing separate. Local main only.
+
 ## 2026-12-27 06:58 BRT · Codex GPT-6 · Readable flip boundaries (#27)
 - [Day and night](motionkit/daynight.py) now checks both sides of each ink flip. If black or white is insufficient, the paper moves just enough. The text-free cut still crosses its original midpoint. See the [regression tests](tests/test_looks.py).
 - All 224 tests and the scene, catalog and history checks passed. Across 78 styles only Handheld green changed in the comparison. Its edge ratio rose from 4.47 to 4.50. Leave the scene lamp controls as they are pending the separate art direction decision. Local main only.
