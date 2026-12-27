@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 06:58 BRT · Codex GPT-6 · Readable flip boundaries (#27)
+- [Day and night](motionkit/daynight.py) now checks both sides of each ink flip. If black or white is insufficient, the paper moves just enough. The text-free cut still crosses its original midpoint. See the [regression tests](tests/test_looks.py).
+- All 224 tests and the scene, catalog and history checks passed. Across 78 styles only Handheld green changed in the comparison. Its edge ratio rose from 4.47 to 4.50. Leave the scene lamp controls as they are pending the separate art direction decision. Local main only.
+
 ## 2026-12-27 04:43 BRT · Codex GPT-6 · Linked timing suggestions (#32)
 - The optional [shot planner](motionkit/readplan.py) suggests frame placements within chosen windows and preserves locked reveals and linked offsets. See the [worked example](docs/READ-PLANNING.md) and [independent tests](tests/test_readplan.py). Existing films and reading checks are unchanged.
 - All 219 tests passed. Across six frame rates the example held 1,050 legal placements and rejected 1,050 shortened shots. Catalog and history checks passed. Review each proposed hold on a real shot before adopting it. No release.

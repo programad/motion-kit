@@ -53,9 +53,14 @@ class Palette:
     place: dict
 
 
+def _from_flip(tau):
+    """Signed distance from the nearest ink change, positive on the night side."""
+    return abs(tau % 1.0 - 0.5) - (DUSK_FLIP - 0.5)
+
+
 def _late(tau, half):
     """0 by day, 1 by night, eased over `half` of a day either side of the hour the ink flips (dusk and dawn alike)"""
-    return C.smooth(C.clamp((abs(tau % 1.0 - 0.5) - (DUSK_FLIP - 0.5) + half) / (2 * half)))
+    return C.smooth(C.clamp((_from_flip(tau) + half) / (2 * half)))
 
 
 def flipping(tau):
@@ -68,7 +73,10 @@ def legible(col, paper, ratio=READS):
     of the paper it is on) until its contrast is `ratio`"""
     if style.contrast(col, paper) >= ratio:
         return col
-    end = (0.0, 0.0, 0.0, col[3]) if style.luminance(col) < style.luminance(paper) else (1.0, 1.0, 1.0, col[3])
+    black = (0.0, 0.0, 0.0, col[3])
+    a, b = style.luminance(col), style.luminance(paper)
+    # Equal tones have no preferred direction. White on white must be able to turn dark.
+    end = black if a < b or (a == b and style.contrast(black, paper) >= ratio) else (1.0, 1.0, 1.0, col[3])
     lo, hi = 0.0, 1.0
     for _ in range(12):
         mid = (lo + hi) / 2
@@ -108,8 +116,15 @@ def palette(tau, S=None):
         paper = C.mixc(C.mixc(S.paper, dusk, warm), _sunk(C.mixc(tones['night'], deep, 0.62)), n)
         pale = S.ink if dark else S.paper
         by_day, by_night = S.ink, C.mixc(pale, moon, 0.3)
-        # an ink that would not read on this hour's paper is pushed as far as it needs, no farther: it moves as smoothly as the paper
-        ink = C.mixc(legible(by_day, paper) if flip < 1 else by_day, legible(by_night, paper) if flip > 0 else by_night, flip)
+        if flip < 1:
+            by_day = legible(by_day, paper)
+        if flip > 0:
+            by_night = legible(by_night, paper)
+        ink = C.mixc(by_day, by_night, flip)
+        # If even black or white falls short, move only the paper. Within the cut, let that requirement
+        # fall to 1 at the midpoint so the two inks can cross without pulling the paper along.
+        edge = min(1.0, abs(_from_flip(tau)) / FLIP)
+        paper = legible(paper, by_day if flip < 0.5 else by_night, 1.0 + (READS - 1.0) * edge)
         colors = {}
         for k, c in S.colors.items():                                      # the brand's own colours stay themselves, a shade cooler
             colors[k] = C.mixc(C.mixc(c, dusk, warm), dim, 0.18 * n)
@@ -242,11 +257,16 @@ STEP = 0.03             # the most a colour may change in 1/2000 of a day outsid
 
 
 def contrast_problems(fn=None, n=400):
-    """the hours at which ink on paper reads worse than READS (outside the window in which the ink turns), at n moments round
-    the clock and at the seven hours of the review"""
+    """Check ink on paper around the clock, at the review hours and on both readable sides of each flip."""
     fn = fn or palette
+    start, end = DUSK_FLIP - FLIP, DUSK_FLIP + FLIP
+    times = [i / n for i in range(n)] + [1 - end, 1 - start, start, end]
+    # Mirrored hours can differ from grid samples by one rounding error. Keep the exact time and any review name.
+    samples = {round(t, 12): (f'{t:.4f}', t) for t in times}
+    for name, t in HOURS:
+        samples[round(t, 12)] = (name, t)
     out = []
-    for name, tau in [(f'{i / n:.4f}', i / n) for i in range(n)] + list(HOURS):
+    for name, tau in samples.values():
         if flipping(tau):
             continue
         P = fn(tau)

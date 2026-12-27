@@ -241,6 +241,70 @@ class HoursOfTheDay(unittest.TestCase):
         self.assertEqual(daynight.contrast_problems(), [])
         self.assertEqual([n for n, tau in daynight.HOURS if daynight.flipping(tau)], [])
 
+    def test_contrast_dip_between_the_grid_and_the_flip(self):
+        from dataclasses import replace
+        sample = daynight.palette(0.5)
+
+        def narrow_dip(tau):
+            # Both dips fit between the regular samples and the intentional cut.
+            if abs(tau - 0.223) < 0.0001 or abs(tau - 0.777) < 0.0001:
+                return replace(sample, ink=sample.paper)
+            return sample
+
+        problems = daynight.contrast_problems(narrow_dip)
+        self.assertEqual(sorted(p.split(':')[0] for p in problems), ['0.2230', '0.7770'])
+
+    def test_paper_moves_only_when_the_ink_runs_out_of_contrast(self):
+        # In this brand even black ink used to dip below 4.5 at the day side of each flip.
+        colors = dict(style.DEFAULTS['colors'], paper='#E77D98', ink='#2A2142', soft='#73FA95', accent='#802A47')
+        brand = style.Style(dict(style.DEFAULTS, colors=colors))
+        was = style.CURRENT
+        for tau in (0.223, 0.777):
+            p = daynight.palette(tau, brand)
+            self.assertGreaterEqual(style.contrast(p.ink, p.paper), daynight.READS)
+            self.assertEqual((p.ink, p.paper), (p.colors['ink'], p.colors['paper']))
+        self.assertEqual(daynight.palette(0.5, brand).paper, brand.paper)
+        self.assertIs(style.CURRENT, was)
+
+    def test_the_midpoint_of_the_cut_keeps_the_original_paper(self):
+        # During the cut there is no text. Check the midpoint against the uncorrected paper blend.
+        from motionkit import light
+        brand = style.Style(style.DEFAULTS)
+        self.addCleanup(style.use, style.CURRENT)
+        style.use(brand)
+        tau = daynight.DUSK_FLIP
+        sunlight = light.day(tau)
+        day = C.mixc(brand.paper, light._col('dusk'), 0.16 * sunlight.warm * (1 - sunlight.night))
+        night = daynight._sunk(C.mixc(scenes.tone('night'), brand.ink, 0.62))
+        np.testing.assert_allclose(daynight.palette(tau).paper, C.mixc(day, night, 0.5), atol=1e-12)
+
+    def test_ink_and_paper_with_the_same_extreme_tone(self):
+        for v in (0.0, 1.0):
+            tone = (v, v, v, 1.0)
+            ink = daynight.legible(tone, tone)
+            self.assertGreaterEqual(style.contrast(ink, tone), daynight.READS)
+
+    def test_flip_edges_are_checked_once_even_when_the_grid_hits_them(self):
+        for n in (7, 1000):
+            with self.subTest(n=n):
+                seen = []
+                sample = daynight.palette(0.5)
+
+                def observe(tau):
+                    self.assertFalse(daynight.flipping(tau))
+                    seen.append(round(tau, 12))
+                    return sample
+
+                daynight.contrast_problems(observe, n)
+                checked = set(seen)
+                self.assertEqual(len(seen), len(checked))
+                self.assertTrue({0.207, 0.223, 0.777, 0.793}.issubset(checked))
+                for _, tau in daynight.HOURS:
+                    self.assertIn(round(tau, 12), checked)
+                for i in range(n):
+                    if not daynight.flipping(i / n):
+                        self.assertIn(round(i / n, 12), checked)
+
     def test_the_brand_comes_back(self):
         was = style.CURRENT
         with daynight.at(0.9, place=True) as s:
