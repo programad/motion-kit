@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 08:39 BRT · Codex GPT-6 · Outline caption fit (#4)
+- The optional [caption layout](motionkit/lyrics.py) accounts for accents, outlines, shadows and the largest size of a moving word. Use fit_ink=True with upright plain or outlined words that pop or grow. Existing layouts keep their settings.
+- All 236 tests passed, including [seven caption checks](tests/test_caption_ink.py). On 384 paired frames the number with overflow or overlap fell from 372 to zero. Catalog and identity checks passed. Review legibility in a real shot before adopting it. Local main only.
+
 ## 2026-12-27 07:26 BRT · Codex GPT-6 · Coloured pencil (#29)
 - The [recipe](styles/coloured-pencil/style.md) and [brand](styles/coloured-pencil/brand.json) select a new [drawing manner](motionkit/manners.py). One 36 KiB tile supplies the strokes. The second pass adds shade. The other styles are unchanged.
 - Of 229 tests, 228 passed initially. A slide changed a few pixels. After correcting the sampling and lightening the outline, all [five pencil checks](tests/test_pencil.py) passed. The motion check measured 0.00 for slides, 4.82 for camera pushes and no jumps during growth. The sample sheet drew all nine panels. Catalog and history checks passed. Review the recipe on a phone before using it in a film. Keep wet mixing separate. Local main only.

@@ -15,11 +15,22 @@ style: 'title' (the look's display type), 'label' (each word on its own label), 
 picture: each row on a solid strip in the colour `band`, ink by default, that grows word by word), 'outline' (no
 plate at all: each word in `fill` with a thick outline and a hard shadow in `band`, so the picture shows round every
 letter; the way to put words over animation), 'plain'.
+
+Use fit_ink=True with upright 'outline' or 'plain' words that pop or grow on a clean vector edge.
+It gives the whole block a common cap height and leaves room for accents, shadows and the entrance
+overshoot inside the box. Explicit row lengths keep a phrase together. With the default False each
+row keeps its original size and may extend outside the box during its entrance.
 """
+import math
 import re
+from unicodedata import normalize
+
+import cairo
+
 from . import core as C
 from . import look
 
+_OUTLINE, _SHADOW_X, _SHADOW_Y = 0.11, 0.04, 0.06
 ENTRANCES = ('pop', 'slam', 'drop', 'left', 'right', 'rise', 'grow')
 
 
@@ -35,9 +46,11 @@ class Block:
     """a line of sung or spoken words as moving type in a box: every word arrives on its own time"""
     def __init__(self, words, box, rows=None, enter='pop', fname='display', fill='paper', accent=(), accent_fill='accent',
                  size=150, gap=0.34, t1=None, hold=0.5, align='c', tilt=0.0, upper=True, style='title', fade=0.25,
-                 band='ink', commas=False):
+                 band='ink', commas=False, fit_ink=False):
         """commas=True keeps the commas inside the line (never after its last word): 'NÃO, DESLIGA' is not 'NÃO DESLIGA'"""
         self.words = list(words)
+        if fit_ink and not self.words:
+            raise ValueError('fit_ink needs at least one word')
         self.texts = [clean(w.text, upper, commas and i < len(self.words) - 1) for i, w in enumerate(self.words)]
         self.box, self.enter, self.fname, self.fill, self.accent_fill = box, enter, fname, fill, accent_fill
         self.accent = {a.lower().strip("?!.,'") for a in accent}
@@ -46,6 +59,9 @@ class Block:
         self.tilt, self.style, self.fade = tilt, style, fade
         self.band, self.gap = band, gap
         assert enter in ENTRANCES or isinstance(enter, (list, tuple)), f'unknown entrance {enter}'
+        if fit_ink:
+            self._fit_ink(rows, size, align)
+            return
         x, y, w, h = box
         n = len(self.words)
         if rows is None:                       # try 1..4 rows, keep the layout with the biggest type
@@ -72,6 +88,88 @@ class Block:
         xs0 = min(p[0] for p in self.places); xs1 = max(p[0] + p[3] for p in self.places)
         ys0 = min(p[1] - p[2] for p in self.places); ys1 = max(p[1] for p in self.places)
         self.region = (xs0, ys0, xs1, ys1)
+
+    def _fit_ink(self, rows, size, align):
+        """Lay out upright vector words once, including the largest shape during their entrance."""
+        x, y, w, h = self.box
+        n = len(self.words)
+        if self.style not in ('plain', 'outline') or self.tilt or C.HAND['wobble'] * C.HAND['text'] > 0:
+            raise ValueError('fit_ink needs upright plain or outlined type with a clean vector edge')
+        if not self.enter or any(self._way(i) not in ('pop', 'grow') for i in range(n)):
+            raise ValueError('fit_ink supports pop and grow entrances')
+        if (align not in ('l', 'c', 'r') or not all(math.isfinite(v) for v in (*self.box, size, self.gap))
+                or min(w, h) <= 6 or size <= 0 or self.gap < 0):
+            raise ValueError('fit_ink needs a positive size, room for a 3 px inset, a nonnegative gap and l, c or r alignment')
+        self.texts = [normalize('NFC', t) for t in self.texts]
+        self.accent = {normalize('NFC', a) for a in self.accent}
+
+        # Measure paths without drawing into the shot or adding a phantom word to the framing check.
+        ctx = cairo.Context(cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None))
+        ink = []
+        for i, text in enumerate(self.texts):
+            ctx.new_path()
+            advance = C.text_path(ctx, text, 0, 512, 1024, self.fname) / 1024
+            l, t, r, b = (v / 1024 for v in ctx.fill_extents())
+            if self.style == 'outline':
+                rim = _OUTLINE / 2
+                l, t, r, b = l - rim, t - rim, r + rim + _SHADOW_X, b + rim + _SHADOW_Y
+            # out_back peaks below 1.121. The damped 3 Hz settle stays below 1.05.
+            # Include the scale pivot so shrinking towards it stays inside the same rectangle.
+            peak = 1.18 if self._way(i) == 'pop' else 1.05
+            ink.append((min(l, 0) * peak, min(t, 0) * peak, max(r, 0) * peak, max(b, 0) * peak, advance))
+
+        if rows is None:
+            options = [self._split(r) for r in range(1, min(4, n) + 1)]
+        elif isinstance(rows, int) and rows > 0:
+            options = [self._split(rows)]
+        elif (isinstance(rows, (tuple, list)) and all(isinstance(k, int) and k > 0 for k in rows)
+              and sum(rows) == n):
+            options = [self._take(rows)]
+        else:
+            raise ValueError('fit_ink needs a row count or positive row lengths covering every word')
+
+        def layout(lines, cap):
+            # Keep normal word and baseline advances wherever the visible edges allow them.
+            places, left, right, baseline, bottom = [], w, 0, 0, 0
+            for row in lines:
+                top = cap * min(ink[i][1] for i in row)
+                baseline = bottom - top if not places else max(baseline + cap * (1 + self.gap), bottom + 4 - top)
+                bottom = baseline + cap * max(ink[i][3] for i in row)
+                edge, cursor, line = 0, 0, []
+                for i in row:
+                    l, _, r, _, advance = ink[i]
+                    width = cap * advance
+                    cx = -cap * l if not line else max(cursor + width / 2, edge + 3 - cap * l)
+                    line.append((cx - width / 2, baseline + cap / 2, cap, width))
+                    cursor = cx + width / 2 + cap * 0.32
+                    edge = cx + cap * r
+                if edge > w - 6 or bottom > h - 6:
+                    return None
+                dx = (w - edge) / 2 if align == 'c' else 3 if align == 'l' else w - 3 - edge
+                left, right = min(left, dx), max(right, dx + edge)
+                places.extend((px + dx, py, s, width) for px, py, s, width in line)
+            dy = y + (h - bottom) / 2
+            return [(x + a, dy + b, s, d) for a, b, s, d in places], (x + left, dy, x + right, dy + bottom)
+
+        best = 0
+        for lines in options:
+            lo, hi = 0, size
+            candidate = layout(lines, size)
+            if candidate is not None:
+                self.places, self.region = candidate
+                return
+            for _ in range(22):
+                mid = (lo + hi) / 2
+                trial = layout(lines, mid)
+                if trial is None:
+                    hi = mid
+                else:
+                    lo, candidate = mid, trial
+            if candidate is not None and lo > best * 1.02:
+                self.places, self.region = candidate
+                best = lo
+        if not best:
+            raise ValueError('fit_ink has no room for the word and row gaps in this box')
 
     def _split(self, r):
         """r rows of about equal length in letters, in order"""
@@ -172,7 +270,7 @@ class Block:
                         elif self.style == 'outline':           # lettering: a thick ink outline and a hard
                             ink = look.S().col(self.band)        # shadow, no plate: the picture shows round every letter
                             C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname,
-                                   outline=(s * 0.11, ink), shadow=(s * 0.04, s * 0.06, ink))
+                                   outline=(s * _OUTLINE, ink), shadow=(s * _SHADOW_X, s * _SHADOW_Y, ink))
                         else:                                   # 'plain'
                             C.text(ctx, self.texts[i], 0, s / 2, s, look.S().col(fill), self.fname)
                 C.group(ctx, one, a)
