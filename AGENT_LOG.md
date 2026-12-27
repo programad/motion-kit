@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-26 21:10 BRT · Codex GPT-6 · Review history
+- Restored the earlier storyboard and preview checkpoints for the [storyboard](motionkit/storyboard.py) and [frame checks](motionkit/render.py). The later handoffs record the decisions after review.
+- Private film files remain local. No gallery release is required.
+
 ## 2026-12-26 20:34 BRT · Codex GPT-6 · Motion checks after live review
 - Added [contact and playback checks](docs/RULES.md) and [review prompts](docs/REVIEW.md) for turning accessories and held objects. The approved private master passed all 5,441 frames and both sync checks.
 - Stopped the player and moved its two drawing caches to Trash. Retain the private project and masters. No gallery change.
@@ -28,6 +32,14 @@ Newest entry first. Every agent reads this before starting and adds an entry whe
 ## 2026-12-26 16:38 BRT · Codex GPT-6 · Review group scenes at phone size
 - Added [staging and timing recipes](docs/RULES.md#read-a-group-scene-at-phone-size) and [review prompts](docs/REVIEW.md) for cast changes, seated reflections, close-ups and words that carry over a cut.
 - The approved local film passed frame, transition, sync and fade checks. Both exports decoded completely. Stopped the preview and moved only its temporary frame cache to Trash. Film materials stay outside Git.
+
+## 2026-12-26 16:17 BRT · Codex GPT-6 · Private live preview
+- Built one local animation in ignored storage. [Frame checks](motionkit/render.py), physical staging, timing, pace and transition checks passed. The revised cut scored 26/30 in independent review.
+- Left the local player running for the requested review. Await approval before master export. No shared engine changes in this task.
+
+## 2026-12-26 15:58 BRT · Codex GPT-6 · Local storyboard and cast studies
+- Checked a private storyboard with [Motion Kit](motionkit/storyboard.py). Zero findings. An independent written review scored the revision 28/30. Two [desk](motionkit/workdesk.py) studies passed geometry checks.
+- Await owner approval of cast and board before building shots. No film render or shared engine change in this task.
 
 ## 2026-12-26 15:05 BRT · Codex GPT-6 · Kinetic type primitives
 - [#4](https://github.com/programad/motion-kit/issues/4) now has [outline, knockout, window and echo](motionkit/kinetic.py), [raster and timing tests](tests/test_kinetic.py) and a [two-colour recipe](README.md#type-in-two-colours).
