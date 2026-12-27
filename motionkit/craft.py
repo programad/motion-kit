@@ -13,8 +13,8 @@
             shots.
   SEAM      A film longer than SEAM_FROM seconds has at least one designed seam (SEAMS).
   RANDOM    Every random number of an item is drawn before the item can be skipped. Items share one seeded generator, so
-            a number drawn after `continue` gives all the later ones other numbers the moment one is skipped: a spark
-            dies and the rest jump. It reads the film's own code (the .py files of its folder); a skip that is the
+            a number drawn after a possible skip gives later items different numbers. It also checks conditional
+            expressions and short-circuit reads. It reads the film's own code (the .py files of its folder). A skip that is the
             same on every frame says so in a comment on its line: `# the same every frame`.
   STANDINS  A grey stand-in (scenes.standin) is for review sheets. In a film, one drawn at the cast's size
             (STANDIN of the tallest person in the frame, or of a person in a wide when no one is drawn) reads as an
@@ -342,36 +342,94 @@ CLOCK = {'t', 'k', 'lt', 'tt', 'p'}         # a function that takes one of these
 STEADY = 'same every frame'                 # in a comment on the line of a skip that never changes during a film
 
 
+def _late_in_loop(loop, text):
+    """Lines where skipping a shared draw can change the next item's random numbers."""
+    own = {x.id for s in ast.walk(loop) if isinstance(s, ast.Assign) for x in s.targets if isinstance(x, ast.Name)}
+    index = {n.id for n in ast.walk(loop.target) if isinstance(n, ast.Name)} if isinstance(loop, ast.For) else set()
+    skipped, lines = False, []
+
+    def shared(n):
+        return (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in DRAWS
+                and isinstance(n.func.value, ast.Name) and n.func.value.id not in own)
+
+    if not any(shared(n) for n in ast.walk(loop)):
+        return []
+
+    def changes(test):
+        return (STEADY not in text[test.lineno - 1]
+                and any(isinstance(n, ast.Name) and n.id not in index for n in ast.walk(test)))
+
+    def single_draw(expr):
+        # Arithmetic around the draw can vary. Both ranges in vfx.rays and both tree placements
+        # in the timeline consume one number each. Nested choices and variable-cost draws need review.
+        calls = []
+        for n in ast.walk(expr):
+            if isinstance(n, (ast.IfExp, ast.BoolOp, ast.Compare, ast.comprehension, ast.Lambda)):
+                return None
+            if shared(n):
+                calls.append(n.func)
+        if len(calls) == 1 and calls[0].attr in ('uniform', 'random'):
+            return calls[0].value.id, calls[0].attr
+        return None
+
+    def scan(node, optional=False, nested=False):
+        nonlocal skipped
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.GeneratorExp)):
+            return  # deferred code has its own control flow
+        if isinstance(node, (ast.For, ast.While)):
+            if not (optional or skipped):
+                return  # this loop will have its own pass
+            nested = True
+        if isinstance(node, (ast.Continue, ast.Break)) and optional and not nested:
+            skipped = True
+        elif isinstance(node, (ast.If, ast.IfExp)):
+            scan(node.test, optional, nested)  # the condition itself runs even when false
+            varying = STEADY not in text[node.lineno - 1] and changes(node.test)
+            if isinstance(node, ast.IfExp):
+                left = single_draw(node.body)
+                if left and left == single_draw(node.orelse):
+                    varying = False
+                branches = (node.body, node.orelse)
+            else:
+                branches = node.body + node.orelse
+            for part in branches:
+                scan(part, optional or varying, nested)
+        elif isinstance(node, ast.BoolOp):
+            for part in node.values:
+                scan(part, optional, nested)
+                # Only later operands can be skipped by this one.
+                optional = optional or changes(part)
+        else:
+            if (optional or skipped) and shared(node):
+                lines.append(node.lineno)
+            for child in ast.iter_child_nodes(node):
+                scan(child, optional, nested)
+
+    for statement in loop.body:
+        scan(statement)
+    return lines
+
+
 def late_draws(source):
-    """[(function, line)] where a random generator made outside a loop is read after an item of it may have been
-    skipped, or only for some of them: the numbers of the later items then change from one frame to the next"""
+    """Return (function, line) pairs for shared random draws that can move between items."""
     text, out = source.splitlines(), []
 
-    def draws(node, own):
-        return [n for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                and n.func.attr in DRAWS and isinstance(n.func.value, ast.Name) and n.func.value.id not in own]
+    def loops(body):
+        for child in ast.iter_child_nodes(body):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                continue
+            if isinstance(child, (ast.For, ast.While)):
+                yield child
+            yield from loops(child)
 
     for fn in ast.walk(ast.parse(source)):
-        if not isinstance(fn, ast.FunctionDef) or not CLOCK & {a.arg for a in fn.args.args}:
+        if not isinstance(fn, ast.FunctionDef):
             continue
-        for loop in ast.walk(fn):
-            if not isinstance(loop, (ast.For, ast.While)):
-                continue
-            own = {x.id for s in ast.walk(loop) if isinstance(s, ast.Assign) for x in s.targets if isinstance(x, ast.Name)}
-            index = {n.id for n in ast.walk(loop.target) if isinstance(n, ast.Name)} if isinstance(loop, ast.For) else set()
-            skipped = False
-            for st in loop.body:
-                if isinstance(st, ast.If):
-                    if {n.id for n in ast.walk(st.test) if isinstance(n, ast.Name)} <= index or STEADY in text[st.lineno - 1]:
-                        continue                            # `if i < 6` is the same every frame
-                    some = [c for b in st.body + st.orelse for c in draws(b, own)]
-                    if some:
-                        out.append((fn.name, some[0].lineno))
-                    skipped = skipped or any(isinstance(b, (ast.Continue, ast.Break)) for b in st.body)
-                elif skipped and draws(st, own):
-                    out.append((fn.name, draws(st, own)[0].lineno))
-                    break
-    return out
+        args = fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs
+        if CLOCK & {arg.arg for arg in args}:
+            for loop in loops(fn):
+                out.extend((fn.name, line) for line in _late_in_loop(loop, text))
+    return list(dict.fromkeys(out))
 
 
 def check_random(m):

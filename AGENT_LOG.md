@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 09:16 BRT · Codex GPT-6 · Conditional random draws (#21)
+- The [random check](motionkit/craft.py) now catches conditional expressions, short-circuit reads and skips inside nested or alternate branches. It leaves fixed loop-index choices and per-item generators alone. Existing films and effects are unchanged.
+- The full run passed 243 of 244 tests and found a false warning on balanced tree placements. After handling equal draws inside arithmetic, all 11 affected tests passed, including [nine regression cases](tests/test_random_branches.py). Detection rose from 10 to 65 of 65 planted hazards. All 60 steady examples stayed clear. Craft, catalog and identity checks passed. This covers source patterns only. Check actual motion with the intended timing before a film handoff. Local main only.
+
 ## 2026-12-27 08:39 BRT · Codex GPT-6 · Outline caption fit (#4)
 - The optional [caption layout](motionkit/lyrics.py) accounts for accents, outlines, shadows and the largest size of a moving word. Use fit_ink=True with upright plain or outlined words that pop or grow. Existing layouts keep their settings.
 - All 236 tests passed, including [seven caption checks](tests/test_caption_ink.py). On 384 paired frames the number with overflow or overlap fell from 372 to zero. Catalog and identity checks passed. Review legibility in a real shot before adopting it. Local main only.
