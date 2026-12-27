@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 10:09 BRT · Codex GPT-6 · Board eraser (#1)
+- Use [erase_board](motionkit/lines.py) for the old drawing only. Paint the surface first, freeze the old marks at one time and add fresh ink afterwards. The default leaves a 6% trace. A zero trace leaves a clean surface.
+- All 253 tests passed, including [eight eraser checks](tests/test_erase_board.py). All 408 repeated frames matched across 24 setups. A flat cover changed 9,036 background pixels on six small boards. Clean erasure changed none. The napkin surface, pen pressure and film review remain open. Local main only.
+
 ## 2026-12-27 09:16 BRT · Codex GPT-6 · Conditional random draws (#21)
 - The [random check](motionkit/craft.py) now catches conditional expressions, short-circuit reads and skips inside nested or alternate branches. It leaves fixed loop-index choices and per-item generators alone. Existing films and effects are unchanged.
 - The full run passed 243 of 244 tests and found a false warning on balanced tree placements. After handling equal draws inside arithmetic, all 11 affected tests passed, including [nine regression cases](tests/test_random_branches.py). Detection rose from 10 to 65 of 65 planted hazards. All 60 steady examples stayed clear. Craft, catalog and identity checks passed. This covers source patterns only. Check actual motion with the intended timing before a film handoff. Local main only.

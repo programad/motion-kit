@@ -5,6 +5,7 @@ Everything takes k (0 nothing .. 1 all there), so you drive it with any ease:  k
     lines.draw_on(ctx, path_fn, k, 'accent', 8)          # any cairo path draws from its start to its end
     lines.write_on(ctx, 'hello', x, y, 120, k)           # the outline of a word draws, then it fills
     lines.arrow(ctx, a, b, k, bend=0.3)                  # a curved arrow grows from a, its head riding the tip
+    lines.erase_board(ctx, old_marks, box, k)           # wipe old ink and leave a faint trace on the board
     lines.connector(ctx, a, b, k, 'elbow')               # the line between two boxes of a diagram, with end dots
     lines.callout(ctx, (x, y), (lx, ly), k, 'the bug')   # a dot on a thing, a leader line, a label at its end
     lines.circle_it(ctx, x, y, rx, ry, k)                # the hand-drawn oval round the thing that matters
@@ -160,6 +161,70 @@ def write_on(ctx, s, x, y, size, k, col='ink', lw=None, fname='display', align='
     if f > 0.004:
         ctx.new_path(); path()
         C.fill(ctx, C.alpha(c, c[3] * f))
+
+
+def erase_board(ctx, marks, box, k, *, ghost=0.06, soft=44, smudge=12):
+    """Wipe old ink left to right over a board, leaving a faint trace of the whole drawing.
+
+    Paint the board first. Supply the old marks as a no-argument drawing function with a
+    fixed time or seed, then draw fresh marks afterwards. Only the old ink inside the
+    (left, top, width, height) box is drawn. The wipe travels from k=0 (full ink) to
+    k=1 (ghost opacity). Set ghost=0 for a clean board or smudge=0 for a plain fade.
+    The soft edge and the temporary drag of wet ink are measured in drawing units.
+    """
+    x, y, w, h = box
+    if not all(math.isfinite(v) for v in (x, y, w, h, k, ghost, soft, smudge)):
+        raise ValueError('expected finite board dimensions and wipe settings')
+    if w <= 0 or h <= 0 or soft <= 0 or smudge < 0 or not 0 <= ghost <= 1:
+        raise ValueError('use positive dimensions and softness, nonnegative smudge and a ghost from 0 to 1')
+
+    path = ctx.copy_path()
+    ctx.save()
+    try:
+        ctx.new_path()
+        ctx.rectangle(x, y, w, h)
+        ctx.clip()
+        ctx.set_operator(cairo.OPERATOR_OVER)
+        # Group the marks once. Wiping separate strokes leaves a dark knot where they meet.
+        ctx.push_group()
+        try:
+            marks()
+        finally:
+            ink = ctx.pop_group()
+        ctx.set_source(ink)
+        if k <= 0 or ghost == 1:
+            ctx.paint()
+            return
+        if k >= 1:
+            ctx.paint_with_alpha(ghost)
+            return
+
+        left = x - soft + (w + soft) * k
+        edge = cairo.LinearGradient(left, 0, left + soft, 0)
+        edge.add_color_stop_rgba(0, 0, 0, 0, ghost)
+        edge.add_color_stop_rgba(1, 0, 0, 0, 1)
+        ctx.mask(edge)
+        if smudge:
+            # Keep the streaks inside the moving edge. Sample the same ink, never
+            # the board or the last frame, so seeking to a frame gives the same wipe.
+            ctx.new_path()
+            ctx.rectangle(left, y, soft, h)
+            ctx.clip()
+            drag = cairo.LinearGradient(left, 0, left + soft, 0)
+            drag.add_color_stop_rgba(0, 0, 0, 0, 0)
+            drag.add_color_stop_rgba(0.45, 0, 0, 0, 0.11 * (1 - ghost))
+            drag.add_color_stop_rgba(1, 0, 0, 0, 0)
+            for fraction in (0.25, 0.5, 1):
+                ctx.save()
+                ctx.translate(fraction * smudge, 0)
+                ctx.set_source(ink)
+                ctx.translate(-fraction * smudge, 0)
+                ctx.mask(drag)
+                ctx.restore()
+    finally:
+        ctx.restore()
+        ctx.new_path()
+        ctx.append_path(path)
 
 
 def _bezier(a, b, bend, n=40):
