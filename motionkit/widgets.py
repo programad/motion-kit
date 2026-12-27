@@ -4,6 +4,9 @@ all laid out by containers (text is centred, fitted and padded by code), all log
 Each takes a position and a size and an optional 0..1 `k` for how far it has arrived or grown.
 """
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from . import core as C
 from . import look
 
@@ -303,6 +306,91 @@ def connector(ctx, a, b, k=1.0, bend=0.18, col='ink', lw=6, head=26, gap=14, das
         ctx.close_path(); C.fill(ctx, c)
     ctx.restore()
     return pt(e)
+
+
+@dataclass(frozen=True)
+class ExplodedPart:
+    """One layer in an exploded view. draw(ctx, travel) paints around (0, 0) and may return an anchor()."""
+    draw: Callable
+    rest: tuple
+    apart: tuple
+    depth: float = 0
+    arc: tuple = (0, 0)
+    label: str = ''
+    box: tuple = ()
+
+    def __post_init__(self):
+        if not callable(self.draw) or not math.isfinite(self.depth):
+            raise ValueError('a part needs a drawing function and a finite depth')
+        for point in (self.rest, self.apart, self.arc):
+            if len(point) != 2 or not all(map(math.isfinite, point)):
+                raise ValueError('rest, apart and arc must each be a finite (x, y)')
+        if not isinstance(self.label, str) or (self.label and not self.label.strip()) or bool(self.label) != bool(self.box):
+            raise ValueError('supply both a label and a screen box, or neither')
+        if self.box and (len(self.box) != 4 or not all(map(math.isfinite, self.box)) or min(self.box[2:]) <= 0):
+            raise ValueError('a label box needs finite (x, y, width, height) with positive size')
+
+    def pose(self, t):
+        """Return x, y and eased travel at local progress t. The arc is a midpoint offset in drawing units."""
+        if not math.isfinite(t):
+            raise ValueError('part progress must be finite')
+        u = C.smooth(t)
+        if u == 0 or u == 1:
+            x, y = self.apart if u else self.rest
+        else:
+            bow = 4 * u * (1 - u)
+            x, y = (C.mix(a, b, u) + bend * bow for a, b, bend in zip(self.rest, self.apart, self.arc))
+        return x, y, u
+
+
+def exploded(ctx, parts, k, *, stagger=0.48, size=24, fname='text', col='ink', lw=2):
+    """Draw parts leaving in list order, behind to front by depth. Wind k from 0 to 1 and back to reassemble.
+
+    stagger is the fraction of the motion between the first and last departures. Label boxes use
+    screen coordinates. A part may return anchor(ctx, x, y) to attach its leader away from the centre.
+    Returns (x, y, travel) for each part in input order. See docs/EXPLODED.md.
+    """
+    if not math.isfinite(k) or not 0 <= stagger < 1:
+        raise ValueError('use finite progress and a stagger in [0, 1)')
+    if not all(math.isfinite(v) and v > 0 for v in (size, lw)):
+        raise ValueError('text size and line width must be finite and positive')
+    parts = tuple(parts)
+    if not all(isinstance(p, ExplodedPart) for p in parts):
+        raise TypeError('expected ExplodedPart entries')
+    lag = stagger if len(parts) > 1 else 0
+    k = C.clamp(k)
+    spacing = lag / max(1, len(parts) - 1)
+    poses = [p.pose(k if k in (0, 1) else (k - spacing * i) / (1 - lag)) for i, p in enumerate(parts)]
+    labels = []
+    path = ctx.copy_path()
+    ctx.save()
+    try:
+        for i in sorted(range(len(parts)), key=lambda j: parts[j].depth):
+            p = parts[i]
+            x, y, u = poses[i]
+            ctx.new_path()
+            with C.at(ctx, x, y):
+                centre = anchor(ctx, 0, 0)
+                pin = p.draw(ctx, u)
+            if p.box and u > 0.65:
+                labels.append((p, centre if pin is None else pin, u))
+
+        ctx.identity_matrix()
+        ctx.scale(C.RS, C.RS)
+        for p, pin, u in labels:
+            x, y, w, h = p.box
+            start = (C.clamp(pin[0], x, x + w), C.clamp(pin[1], y, y + h))
+            ink = C.alpha(S().col(col), C.smooth(C.lin(u, 0.65, 1)))
+            connector(ctx, start, pin, bend=0, col=ink, lw=lw, head=0, gap=0)
+            ctx.new_path()
+            ctx.arc(*pin, lw * 1.75, 0, C.TAU)
+            C.fill(ctx, ink)
+            C.text_box(ctx, p.label, x, y, w, h, size, ink, fname)
+    finally:
+        ctx.restore()
+        ctx.new_path()
+        ctx.append_path(path)
+    return poses
 
 
 def speedometer(ctx, cx, cy, r, v, unit='KM/H', ticks=('0', '', '', '', ''), value=None, face='screen', needle='primary',

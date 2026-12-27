@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 03:43 BRT · Codex GPT-6 · Exploded view (#34)
+- Added [exploded views](motionkit/widgets.py) with curved travel, a reversible stagger and labels that track a moving part. The [usage guide](docs/EXPLODED.md) covers the drawing contract and timing. Existing films are unchanged.
+- An original switch returned to the same pixels after 121 frames. All 208 connectors reached their anchors and seven out-of-order seeks matched. A test inherited a preview scale from another test. The other 209 passed, then all ten widget tests passed after isolating that scale. Review phone-size label spacing before film use.
+
 ## 2026-12-27 03:05 BRT · Codex GPT-6 · Tone plates (#36)
 - Added a [PNG tracer](motionkit/trace.py) for reusable tone plates. Read the [usage and rights guide](docs/TRACE.md) before choosing an input. Existing films and the gallery are unchanged.
 - All 200 tests passed. On an original radio fixture, all 102,400 pixels matched the four-tone reference. Flat and dotted fills preserved the same silhouette across 20 frame pairs. Review the treatment on a phone before choosing it for a film.
