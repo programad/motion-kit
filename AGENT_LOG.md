@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 04:43 BRT · Codex GPT-6 · Linked timing suggestions (#32)
+- The optional [shot planner](motionkit/readplan.py) suggests frame placements within chosen windows and preserves locked reveals and linked offsets. See the [worked example](docs/READ-PLANNING.md) and [independent tests](tests/test_readplan.py). Existing films and reading checks are unchanged.
+- All 219 tests passed. Across six frame rates the example held 1,050 legal placements and rejected 1,050 shortened shots. Catalog and history checks passed. Review each proposed hold on a real shot before adopting it. No release.
+
 ## 2026-12-27 03:43 BRT · Codex GPT-6 · Exploded view (#34)
 - Added [exploded views](motionkit/widgets.py) with curved travel, a reversible stagger and labels that track a moving part. The [usage guide](docs/EXPLODED.md) covers the drawing contract and timing. Existing films are unchanged.
 - An original switch returned to the same pixels after 121 frames. All 208 connectors reached their anchors and seven out-of-order seeks matched. A test inherited a preview scale from another test. The other 209 passed, then all ten widget tests passed after isolating that scale. Review phone-size label spacing before film use.
