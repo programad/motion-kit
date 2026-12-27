@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 03:05 BRT · Codex GPT-6 · Tone plates (#36)
+- Added a [PNG tracer](motionkit/trace.py) for reusable tone plates. Read the [usage and rights guide](docs/TRACE.md) before choosing an input. Existing films and the gallery are unchanged.
+- All 200 tests passed. On an original radio fixture, all 102,400 pixels matched the four-tone reference. Flat and dotted fills preserved the same silhouette across 20 frame pairs. Review the treatment on a phone before choosing it for a film.
+
 ## 2026-12-27 02:55 BRT · Codex GPT-6 · Isometric boxes (#5)
 - Added [a 30° camera and box drawing](motionkit/iso.py) for flat, opaque scenes. Aligned cubes use a simple sort. Mixed boxes use the overlap order and clip across cycles. Shared edges keep their coverage.
 - The suite passed 184 tests. After refining seams, all nine [isometric checks](tests/test_iso.py) passed. A 64-scene ray comparison found zero errors in 581,091 interior pixels. Next, try the helper in a moving scene before choosing the style. No existing films or gallery files changed.
