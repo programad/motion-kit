@@ -2,6 +2,10 @@
 
 Newest entry first. Every agent reads this before starting and adds an entry when it stops (rule in `AGENTS.md` and `CLAUDE.md`).
 
+## 2026-12-27 02:55 BRT · Codex GPT-6 · Isometric boxes (#5)
+- Added [a 30° camera and box drawing](motionkit/iso.py) for flat, opaque scenes. Aligned cubes use a simple sort. Mixed boxes use the overlap order and clip across cycles. Shared edges keep their coverage.
+- The suite passed 184 tests. After refining seams, all nine [isometric checks](tests/test_iso.py) passed. A 64-scene ray comparison found zero errors in 581,091 interior pixels. Next, try the helper in a moving scene before choosing the style. No existing films or gallery files changed.
+
 ## 2026-12-26 21:10 BRT · Codex GPT-6 · Review history
 - Restored the earlier storyboard and preview checkpoints for the [storyboard](motionkit/storyboard.py) and [frame checks](motionkit/render.py). The later handoffs record the decisions after review.
 - Private film files remain local. No gallery release is required.
